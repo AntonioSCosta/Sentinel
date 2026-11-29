@@ -7,6 +7,7 @@ import { sideOf } from '../combat.js';
 import { makeRng } from '../../campaign/rng.js';
 import { concealAt, coverAt, roadAhead } from './field.js';
 import { TUNING } from '../data.js';
+import { cartLive, touches } from '../cargo.js';
 
 /** Afinação do controlador provisório. */
 export const STUB = {
@@ -99,6 +100,28 @@ export function createRomanStub(tuning = STUB) {
     return best;
   }
 
+  /**
+   * Comboio (G1, provisório até à IA do G2): o carro a defender mais perto de `g`, a menos de `support` metros, e quem o
+   * ameaça. Um carro romano com um lusitano encostado, ou um carro já tomado (vai-se sobre quem o reboca, ou ao carro
+   * largado para o retomar). null se não houver.
+   */
+  function cartThreat(battle, g) {
+    let best = null, bd = Infinity;
+    for (const c of battle.cargo || []) {
+      if (!cartLive(c)) continue;
+      const d = dist(g, c);
+      if (d > tuning.support || d >= bd) continue;
+      if (c.state === 'romano') {
+        const taker = nearestOf(c, battle.groups.filter(l => l.side === 'lusitanos' && able(l) && !l.hidden && touches(l, c)));
+        if (taker) { best = { cart: c, foe: taker }; bd = d; }
+      } else {
+        const tower = c.tow ? battle.groups.find(l => l.id === c.tow) : null;
+        best = { cart: c, foe: tower && able(tower) && !tower.hidden ? tower : null }; bd = d;
+      }
+    }
+    return best;
+  }
+
   function decide(battle, g, threats, romans, legions, events) {
     if (!g.alerted || g.engaged) { holding.delete(g.id); return; }   // em marcha tranquila, ou já em corpo a corpo: a simulação trata
     const near = nearestOf(g, threats);
@@ -138,6 +161,13 @@ export function createRomanStub(tuning = STUB) {
       if (busy) return give(battle, g, { type: 'atacar', target: busy.target });   // ajudar quem está a lutar
     }
     const temper = tempers.get(g.id);
+    // comboio: a escolta defende os carros antes de tudo o resto (os cautelosos não entram no mato nem por eles)
+    const threat = g.role === 'legionario' && g.disorderT <= 0 ? cartThreat(battle, g) : null;
+    if (threat && !(temper === 'cauteloso' && (threat.foe ? inRough(threat.foe) : inRough(threat.cart)))) {
+      const cmd = threat.foe ? { type: 'atacar', target: threat.foe.id } : { type: 'atacar', x: Math.round(threat.cart.x), y: Math.round(threat.cart.y) };
+      if (give(battle, g, cmd)) { intents.set(g.id, 'protect'); events.push({ type: 'protege', group: g.id, cart: threat.cart.id, ...(threat.foe ? { target: threat.foe.id } : {}) }); }
+      return;
+    }
     // ninguém entra no mato atrás de quem lá espera: só se ataca quem está a descoberto (os agressivos perseguem, abaixo)
     const open = threats.filter(t => !inRough(t));
     const nearOpen = nearestOf(g, open), dOpen = nearOpen ? dist(g, nearOpen) : Infinity;
@@ -208,7 +238,7 @@ export function createRomanStub(tuning = STUB) {
       if (holds.length) return { mode: 'halted', resumeIn: Math.max(0, Math.ceil(Math.min(...holds.map(g => tuning.holdFor - (battle.t - holding.get(g.id)))))) };
       return { mode: romans.some(g => g.order.type !== 'manter') ? 'moving' : 'halted', resumeIn: null };
     },
-    /** Intenção atual de um grupo romano para o ecrã: 'support' | 'pursue' | 'hold' | 'shelter' | 'skirmish' | null. */
+    /** Intenção atual de um grupo romano para o ecrã: 'support' | 'pursue' | 'hold' | 'shelter' | 'skirmish' | 'protect' | null. */
     intentOf: id => intents.get(id) ?? null,
     /** Doutrina da coluna: 'cerrar' ou 'espalhar' (null antes do primeiro passo). */
     get doctrine() { return doctrine; },

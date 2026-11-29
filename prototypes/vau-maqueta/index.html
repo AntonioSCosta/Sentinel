@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION: maqueta visual do G1.5 «Campo vivo» (etapa 0). Ver README.md. -->
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O Vau — maqueta</title>
+<link rel="stylesheet" href="../../vendor/fonts/fonts.css">
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<style>
+:root { --ink: #f1e6cc; --dim: #b9aa86; --bronze: #d7b46a; --panel: rgba(26, 21, 15, 0.86); --edge: #5c4a32; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1a150f; color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+#top { position: fixed; left: 12px; right: 12px; top: 10px; display: flex; gap: 10px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
+#top h1 { margin: 0; font: 700 18px/1 'Cinzel', Georgia, serif; letter-spacing: .04em; color: var(--bronze); }
+#top .sub { color: var(--dim); font-size: 12px; }
+#top .grow { flex: 1; }
+button { font: inherit; color: var(--ink); background: #3a2d1f; border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; cursor: pointer; min-height: 34px; }
+button:hover { background: #4c3b28; border-color: var(--bronze); }
+button.on { background: #6b5330; border-color: var(--bronze); }
+.group { display: flex; gap: 4px; align-items: center; }
+.group span { color: var(--dim); font-size: 12px; margin-right: 2px; }
+#labels { position: fixed; inset: 0; pointer-events: none; }
+.lbl { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; font-size: 12px; text-align: center; text-shadow: 0 1px 3px #000, 0 0 2px #000; will-change: transform; }
+.lbl b { font-weight: 700; }
+.lbl .s { font-size: 11px; color: var(--bronze); }
+.lbl.rom { color: #ffd0c8; }
+.lbl.clip { font-size: 12px; color: var(--ink); }
+#perf { position: fixed; right: 12px; bottom: 12px; padding: 8px 10px; font: 12px/1.45 ui-monospace, monospace; white-space: pre; }
+#help { position: fixed; left: 12px; bottom: 12px; padding: 8px 12px; font-size: 12px; color: var(--dim); max-width: 520px; }
+@media (max-width: 760px) { #help { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="labels"></div>
+<header id="top" class="panel">
+  <div><h1>O Vau</h1><div class="sub">Maqueta G1.5 · recursos reais do Sentinel</div></div>
+  <div class="grow"></div>
+  <div class="group" id="g-scale"><span>Campo</span><button data-scale="160">160 × 110 m</button><button data-scale="240">240 × 180 m</button></div>
+  <div class="group" id="g-view"><span>Vista</span><button data-view="longe">Distante</button><button data-view="meio">Intermédia</button><button data-view="perto">Próxima</button></div>
+  <div class="group" id="g-mode"><span>Ver</span><button data-mode="cena">Emboscada</button><button data-mode="tropas">Guerreiros</button><button data-mode="animacoes">Animações</button></div>
+</header>
+<div id="help" class="panel">Arrastar: deslocar · Botão direito ou do meio a arrastar, ou Q/E: rodar · Roda: zoom · R/F: inclinar · WASD: deslocar · Espaço: pausa · Shift+P: medições</div>
+<div id="perf" class="panel" hidden></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

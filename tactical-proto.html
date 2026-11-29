@@ -55,6 +55,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
 
 #bar { position: fixed; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; flex-wrap: wrap; }
 #cards { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões não encolhem, as ordens passam para baixo */
 .card { text-align: left; width: 142px; padding: 6px 8px; display: grid; gap: 2px; background: #2e241a; }
 .card.sel { border-color: var(--bronze); background: #4a3a26; box-shadow: 0 0 0 1px var(--bronze) inset; }
 .card.gone { opacity: .5; }
@@ -105,6 +106,11 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
 .lbl .s { font-size: 11px; color: var(--bronze); }
 .lbl.rom { color: #ffd0c8; }
 .lbl.sel b { color: #ffcf4a; }
+.lbl.cart b { font-style: italic; }
+.lbl.cart.ours { color: #cfe8c4; }
+#convoy { font-size: 13px; }
+#seed-row { align-items: center; margin: 0 0 12px; }
+#seed-in { width: 6em; font: inherit; font-size: 16px; color: var(--ink); background: #2e241a; border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; min-height: 36px; }
 .pop { position: absolute; transform: translate(-50%, -100%); font: 700 18px Cinzel, Georgia, serif; text-shadow: 0 2px 6px #000; animation: rise 1.4s ease-out forwards; pointer-events: none; white-space: nowrap; }
 .pop.ack { color: #f4ead0; font: 600 13px system-ui, sans-serif; }
 .pop.bad { color: #ff9b84; } .pop.good { color: #ffe39a; } .pop.loss { color: #ff7b6b; font-size: 16px; } .pop.kill { color: #f3e3b8; font-size: 15px; }
@@ -127,7 +133,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
 @media (max-width: 760px) { #top .sub, #phase { display: none; } .card { width: calc(50% - 4px); } #hint, #feed { bottom: 210px; } }
 @media (prefers-reduced-motion: reduce) { #signal.ready, .pop, .ping, #feed div, .card.threat { animation: none; } }
 </style>
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
 <canvas id="view" aria-label="Battlefield"></canvas>
@@ -142,6 +148,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
   <div id="march" hidden></div>
   <div id="progress" aria-hidden="true"><div class="track"></div><div class="done"></div><div class="sig"></div><div class="mark"></div><div class="label" data-t="progress">Column</div></div>
   <div class="right">
+    <button id="restart" data-t="restart" hidden>Restart</button>
     <button id="sound" class="on" data-t="sound">Sound</button>
     <button id="help-btn" data-t="help">Controls</button>
   </div>
@@ -149,7 +156,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
 
 <aside id="prep" class="panel">
   <p id="goal" data-t="prep.goal"></p>
+  <p id="convoy" hidden></p>
   <p id="prep-warn" aria-live="polite"></p>
+  <div class="row" id="seed-row" hidden><label for="seed-in" data-t="prep.seed">Battle no.</label><input id="seed-in" type="number" min="1" step="1" inputmode="numeric"><button id="seed-new" data-t="prep.newSeed">New battle</button></div>
   <div class="row"><button id="start" data-t="prep.start">Start</button><button id="reset" data-t="prep.reset">Reset</button></div>
   <button id="campaign-cancel" data-t="campaign.back" hidden>Back to campaign</button>
   <p id="campaign-prep-error" role="status" hidden></p>
@@ -165,6 +174,8 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
     <button id="hold"><span data-t="cmd.hold">Hold</span><kbd>H</kbd></button>
     <button id="fallback"><span data-t="cmd.fallBack">Fall back (stay)</span><kbd>B</kbd></button>
     <button id="retreat"><span data-t="cmd.retreat">Leave battle</span><kbd>R</kbd></button>
+    <button id="burn" hidden><span data-t="cmd.burn">Burn cart</span><kbd>X</kbd></button>
+    <button id="withdraw-all" hidden><span data-t="cmd.withdrawAll">Withdraw the band</span><kbd>Shift R</kbd></button>
     <button id="signal"><span data-t="signal">Signal</span><kbd>Space</kbd></button>
   </div>
   <div id="time">
@@ -185,6 +196,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
     <button id="campaign-return" class="primary" data-t="campaign.back" hidden>Back to campaign</button>
     <button id="replay" class="primary" data-t="result.replay">Play again</button>
     <button id="plan" data-t="result.plan">Change plan</button>
+    <button id="same" data-t="result.sameSeed" hidden>Same battle, new plan</button>
     <button id="copy" data-t="result.copy">Copy results</button>
   </div>
   <p id="campaign-result-error" role="status" hidden></p>

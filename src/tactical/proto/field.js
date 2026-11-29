@@ -107,6 +107,20 @@ export const COLUMN_VARIANTS = [
   [{ id: 'vanguarda', role: 'legionario', men: 5, along: 26 }, { id: 'retaguarda', role: 'legionario', men: 5, along: 16 }, { id: 'velites', role: 'velite', men: 3, along: 3 }],
 ];
 
+/**
+ * Comboio de abastecimento (Guerrilha V1, G1): escolta e carros na mesma estrada, por ordem de marcha (`along`: metros
+ * ao longo da estrada; negativo = ainda fora do campo, a oeste). Uma ordem por semente: muda quantos carros há, o que
+ * levam e onde vai a escolta. A força é a mesma ordem de grandeza (11 romanos contra 15 do bando).
+ */
+export const CONVOY_VARIANTS = [
+  [{ id: 'vanguarda', role: 'legionario', men: 4, along: 16 }, { id: 'carro-1', cart: 'comida', along: 8 }, { id: 'velites', role: 'velite', men: 3, along: 1 },
+    { id: 'carro-2', cart: 'armas', along: -6 }, { id: 'retaguarda', role: 'legionario', men: 4, along: -14 }],
+  [{ id: 'vanguarda', role: 'legionario', men: 4, along: 16 }, { id: 'velites', role: 'velite', men: 3, along: 9 }, { id: 'carro-1', cart: 'comida', along: 2 },
+    { id: 'carro-2', cart: 'armas', along: -5 }, { id: 'carro-3', cart: 'comida', along: -12 }, { id: 'retaguarda', role: 'legionario', men: 4, along: -20 }],
+  [{ id: 'vanguarda', role: 'legionario', men: 5, along: 16 }, { id: 'velites', role: 'velite', men: 3, along: 9 }, { id: 'carro-1', cart: 'armas', along: 2 },
+    { id: 'carro-2', cart: 'comida', along: -5 }, { id: 'retaguarda', role: 'legionario', men: 3, along: -12 }],
+];
+
 /** O bando: até quatro grupos. A posição inicial é a orla norte, à vista; o jogador esconde-os. */
 export const BAND = [
   { id: 'lobos', role: 'guerreiro', men: 4, x: 52, y: 9 },
