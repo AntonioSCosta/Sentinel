@@ -50,8 +50,8 @@ function makeRecorder(battle, capabilities) {
   const lastProgress = new Map(); // group id -> { t, x, y } of the last checkpoint
   const stuck = new Map();
 
-  const detectionTypes = new Set(['avistado', 'descoberto']);
-  const reactionTypes = new Set(['apoio', 'persegue', 'segura', 'cerra']);
+  const detectionTypes = new Set(['avistado', 'descoberto', 'exposto']);
+  const reactionTypes = new Set(['apoio', 'persegue', 'segura', 'cerra', 'investiga', 'foge', 'corneta', 'alerta']);
 
   const checkpoint = (group, t) => {
     lastProgress.set(group.id, { t, x: group.x, y: group.y });
@@ -190,4 +190,46 @@ export function createPrototypeDriver(adapter, seed, { placement = 'pincer' } = 
     commandFn: cmd => match.order(cmd),
     reportFn: () => match.report().data,
   });
+}
+
+/** G1.5a O Vau. */
+export function createVauDriver(adapter, seed) {
+  const { sessionVau, vauField } = adapter.proto;
+  if (!sessionVau || !vauField) throw new Error('O Vau modules are not available in this checkout.');
+  const field = vauField.vauField();
+  const placement = field.defaultBand();
+  const match = sessionVau.createVauSession({ seed, placement, field });
+  const battle = match.battle;
+  const recorder = makeRecorder(battle, { detection: true });
+  const driver = makeDriver({
+    battle,
+    recorder,
+    stepFn: () => match.tick(),
+    commandFn: cmd => match.order(cmd),
+    reportFn: () => match.report().data,
+  });
+  driver.convoyResult = () => null;
+  return driver;
+}
+
+/** G1.5b O Vau convoy. */
+export function createConvoyDriver(adapter, seed) {
+  const { sessionVau, vauField } = adapter.proto;
+  if (!sessionVau || !vauField) throw new Error('Convoy modules are not available in this checkout.');
+  const field = vauField.vauField();
+  const placement = field.defaultBand();
+  const match = sessionVau.createVauSession({ seed, placement, field, convoy: true });
+  const battle = match.battle;
+  const recorder = makeRecorder(battle, { detection: true });
+  const driver = makeDriver({
+    battle,
+    recorder,
+    stepFn: () => match.tick(),
+    commandFn: cmd => match.order(cmd),
+    reportFn: () => match.report().data,
+  });
+  driver.convoyResult = () => (typeof match.convoyResult === 'function' ? match.convoyResult() : match.report().data.convoy);
+  driver.carts = () => (typeof match.carts === 'function' ? match.carts() : []);
+  driver.convoyFrame = () => (typeof match.convoyFrame === 'function' ? match.convoyFrame() : null);
+  return driver;
 }

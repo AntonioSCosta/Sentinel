@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { SCENARIOS } from './scenarios.mjs';
 import { strategies } from './strategies.mjs';
+import { convoyMetricsFromContract } from './g15b.mjs';
 
 export const OUTCOMES = ['vitoria', 'derrota', 'retirada', 'escapou', 'tempo'];
 
@@ -168,6 +169,8 @@ function collect(adapter, driver, scenario, seed, strategy, elapsedMs) {
     accountingOk,
     accounting: { lusitanos: lusitanianAccounting, romanos: romanAccounting },
     score: summary.romanos.dead - summary.lusitanos.dead,
+    convoyResult: typeof driver.convoyResult === 'function' ? driver.convoyResult() : null,
+    convoyMetrics: typeof driver.convoyResult === 'function' ? convoyMetricsFromContract(driver.convoyResult()) : null,
 
     orders: orders.length,
     refused: refused.length,

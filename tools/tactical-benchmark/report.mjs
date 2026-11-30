@@ -345,9 +345,13 @@ export function buildReport(result) {
   lines.push('');
   const oVau = result.scenarios['o-vau'];
   if (oVau) {
-    lines.push(`- Expected: ${oVau.expected.description}.`);
-    lines.push(`- Available: **no**. ${oVau.reason}`);
-    lines.push('- The legacy patrol is 160 × 110 m with 14 Lusitanians and 8 Romans; it is not O Vau. The M1.2 prototype is also 160 × 110 m and is not O Vau.');
+    if (oVau.available) {
+      lines.push(`- Available: **yes**. Field ${oVau.field.w} × ${oVau.field.h} m, ${oVau.sides.lusitanos} Lusitanians vs ${oVau.sides.romanos} Romans.`);
+      lines.push('- This is the real O Vau scenario, separate from the legacy patrol and the M1.2 prototype.');
+    } else {
+      lines.push(`- Expected: ${oVau.expected?.description ?? 'G1.5a O Vau, 240 × 180 m, 66 Romans and 35 Lusitanians'}.`);
+      lines.push(`- Available: **no**. ${oVau.reason}`);
+    }
   } else {
     lines.push('- O Vau was not part of this run.');
   }
