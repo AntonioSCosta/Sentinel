@@ -230,11 +230,12 @@ void KINDS;
 // now uses 2*TUNING.arrive (4 m) when nav is present, so Roman velites complete tactical
 // withdrawals instead of stalling. First divergence on seed 1 occurs at the first retirar
 // completion that previously never fired. See docs/tactical/vau-movement-diagnostics.md.
-// AFTER_G15 updated for fix/vau-movement: retirar-to-point arrival tolerance now uses
-// 2*TUNING.arrive (4 m) when nav is present, so Roman velites complete tactical
-// withdrawals instead of stalling. First divergence on each seed is the first retirar
-// completion that previously never fired. See docs/tactical/vau-movement-diagnostics.md.
-const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: 'b8720acc559c3f04', 2: '2b3e9e96ce483bc8', 3: '8088d32cb1bb3b22', 7: 'ab736366b3512afa' };
+// AFTER_G15 updated for fix/vau-movement (Codex review): exit-crossing is now authoritative
+// (previous+current positions, direction, lateral bounds); retirar tolerance only applies to
+// demonstrably stalled groups (g.nav.still > 0). First divergence on seed 1 is the first
+// Roman group that previously stalled at the exit and now leaves via crossedExit.
+// See docs/tactical/vau-movement-diagnostics.md.
+const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: '8e77fc5b81e631cc', 2: '1a45155b91266244', 3: 'd5a430b30695ca23', 7: 'ffd2c37034ca9f1d' };
 test('impressões digitais: o terreno do Vau e as sessões das sementes 1, 2, 3 e 7 não mudaram', () => {
   assert.equal(hash64(F.map.grid), AFTER_G15.terrain);
   for (const seed of [1, 2, 3, 7]) {

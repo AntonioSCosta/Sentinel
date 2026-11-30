@@ -35,3 +35,37 @@ test('Velite tactical withdrawal: issued retirar(x,y) completes (transitions to 
   }
   assert.ok(completed || vel.left !== null, 'retirar(x,y) should complete or the group should leave');
 });
+
+test('Negative: a group still inside the battlefield cannot escape via exit-crossing', () => {
+  const session = createVauSession({ seed: 1, placement: field.defaultBand() });
+  const b = session.battle;
+  const g = b.groups.find(x => x.side === 'romanos' && x.left === null);
+  assert.ok(g, 'roman group exists');
+  g.x = 120; g.y = 90; g.facing = 0;
+  g.order = { type: 'mover', path: [{ x: 130, y: 90 }], pace: 'marcha', leave: true };
+  session.tick();
+  assert.equal(g.left, null, 'group inside the field must not leave');
+});
+
+test('Negative: a group moving inward does not trigger exit-crossing', () => {
+  const session = createVauSession({ seed: 1, placement: field.defaultBand() });
+  const b = session.battle;
+  const g = b.groups.find(x => x.side === 'romanos' && x.left === null);
+  assert.ok(g, 'roman group exists');
+  g.x = -20; g.y = 72; g.facing = 0;
+  g.order = { type: 'mover', path: [{ x: 0, y: 72 }], pace: 'marcha', leave: true };
+  session.tick();
+  assert.equal(g.left, null, 'inward-moving group must not leave');
+});
+
+test('Retreat tolerance: normally moving group does not get premature completion', () => {
+  const session = createVauSession({ seed: 1, placement: field.defaultBand() });
+  const b = session.battle;
+  const g = b.groups.find(x => x.side === 'romanos' && x.left === null);
+  assert.ok(g, 'roman group exists');
+  const target = { x: g.x + 3.65, y: g.y };
+  const r = command(b, 'romanos', { group: g.id, type: 'retirar', x: target.x, y: target.y });
+  assert.ok(r.ok, 'order accepted');
+  session.tick();
+  assert.equal(g.left, null, 'retreat must not leave the battlefield');
+});

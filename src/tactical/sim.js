@@ -204,22 +204,34 @@ const exitOf = (battle, g) => nearest(g, battle.exits[g.side]);
  * saída mas nunca dispara `leave`. Não usa distância global: exige estar do lado de
  * fora do ponto de saída no eixo dominante.
  */
-function hasCrossedExit(battle, g) {
+/**
+ * Autoritativo: o segmento de (prevX,prevY) a (g.x,g.y) cruzou genuinamente uma
+ * porta de saída. Requer:
+ *  - a saída estar à frente na direção de marcha (produto escalar > 0);
+ *  - posição anterior no lado interior e posição atual no lado exterior (produto escalar
+ *    face à saída muda de sinal);
+ *  - distância lateral à porta <= TUNING.arrive (limites laterais), evitando saídas
+ *    por fronteiras não relacionadas.
+ * Guardado por g.left !== null (sem eventos duplicados).
+ */
+function crossedExit(battle, g, prevX, prevY) {
   if (g.left !== null) return false;
   const exits = battle.exits[g.side];
   if (!exits || !exits.length) return false;
-  // Interior of the field, estimated from the exits (min/max along each axis).
-  const cx = (Math.min(...exits.map(e => e.x)) + Math.max(...exits.map(e => e.x))) / 2;
-  const cy = (Math.min(...exits.map(e => e.y)) + Math.max(...exits.map(e => e.y))) / 2;
   const hx = Math.cos(g.facing), hy = Math.sin(g.facing);
-  // Only groups moving away from the interior can be exiting (not entering).
-  const awayFromInterior = (g.x - cx) * hx + (g.y - cy) * hy > 0;
-  if (!awayFromInterior) return false;
-  const exit = exits.reduce((best, e) =>
-    Math.hypot(g.x - e.x, g.y - e.y) < Math.hypot(g.x - best.x, g.y - best.y) ? e : best, exits[0]);
-  // Crossed: on the outside (past the exit) along the heading.
-  const dot = (g.x - exit.x) * hx + (g.y - exit.y) * hy;
-  return dot >= 0;
+  for (const exit of exits) {
+    // Saída deve estar à frente na direção de marcha.
+    const toExit = (exit.x - prevX) * hx + (exit.y - prevY) * hy;
+    if (toExit <= 0) continue;
+    // Interior -> exterior: produto escalar muda de sinal.
+    const prevDot = (prevX - exit.x) * hx + (prevY - exit.y) * hy;
+    const currDot = (g.x - exit.x) * hx + (g.y - exit.y) * hy;
+    if (!(prevDot < 0 && currDot >= 0)) continue;
+    // Limites laterais: distância perpendicular à porta.
+    const lateral = Math.abs((g.y - exit.y) * hx - (g.x - exit.x) * hy);
+    if (lateral <= TUNING.arrive) return true;
+  }
+  return false;
 }
 
 /** Avança o grupo para `to` à velocidade `speed`; devolve true se chegou. Atualiza a frente e o caminho corrido (`charging`: conta para a carga). */
@@ -267,7 +279,7 @@ function act(battle, g, events) {
     // Retirada para um ponto: completa quando chega (moveTo) OU quando está suficientemente perto
     // (tolerância local 2×arrive) e parado — evita stalling permanente por limiar de chegada.
     const arrived = moveTo(g, to, capSpeed(battle, g, role.speed), false, battle)
-      || (g.order.x !== undefined && battle.env.nav && dist(g, to) <= TUNING.arrive * 2);
+      || (g.order.x !== undefined && battle.env.nav && g.nav && g.nav.still > 0 && dist(g, to) <= TUNING.arrive * 2);
     if (arrived) {
       if (g.order.x !== undefined) { g.order = { type: 'manter' }; events.push({ type: 'recuou', group: g.id }); }
       else leave(g, 'retirou', events);
@@ -309,13 +321,15 @@ function act(battle, g, events) {
   if (o.type === 'atacar' || o.type === 'mover') {
     const path = o.type === 'atacar' ? [{ x: o.x, y: o.y }] : o.path;
     const speed = capSpeed(battle, g, o.pace === 'marcha' ? role.march : o.pace === 'furtivo' ? role.march * NAV.sneak : role.speed);
+    // Record position before movement for authoritative exit-crossing detection.
+    const prevX = g.x, prevY = g.y;
     if (moveTo(g, path[0], speed, o.pace !== 'marcha' && o.pace !== 'furtivo', battle)) {
       if (path.length > 1 && o.type === 'mover') path.shift();
       else if (o.type === 'mover' && o.leave) leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
       else g.order = { type: 'manter' };
-    } else if (o.type === 'mover' && o.leave && battle.env.nav && hasCrossedExit(battle, g)) {
-      // Authoritative exit-crossing: a group that has passed its exit leaves even
-      // if nav.move never reports arrival (terrain/separation). Guarded by g.left.
+    } else if (o.type === 'mover' && o.leave && battle.env.nav && crossedExit(battle, g, prevX, prevY)) {
+      // Authoritative exit-crossing: segment from (prevX,prevY) to (g.x,g.y) genuinely
+      // crossed an exit gate (interior->exterior, with lateral bounds). Guarded by g.left.
       leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
     }
     return null;
