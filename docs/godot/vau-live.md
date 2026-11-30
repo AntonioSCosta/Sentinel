@@ -128,3 +128,7 @@ determinism regressions and a long period without a playable build. Neither esti
 1. The hardware benchmark results (§6) on the target desktop and, if relevant, a Steam Deck.
 2. Visual approval of the presentation look in the interactive build.
 3. A decision on the architecture (bridge vs port), informed by §7.
+
+## 9. Follow-up
+
+The adoption gate (performance, responsiveness, soldier presentation, readability, UI, recommendation) is in `docs/godot/adoption-gate.md`.

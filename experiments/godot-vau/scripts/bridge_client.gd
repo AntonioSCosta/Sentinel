@@ -26,6 +26,14 @@ var _eof := false
 var _t_start := 0
 var _t_last := 0
 var _next_id := 1
+# traffic and latency, measured on the client (overlay / perf log)
+var node_perf := {}                 # the server's own last `perf` report (CPU, tick time, JSON time, RSS)
+var _sent_at := {}                  # id -> usec when sent
+var _win := {"t0": 0, "bytes": 0, "msgs": 0, "snaps": 0, "parse_us": 0}
+var _rates := {}
+var rtt_ms := 0.0
+var rtt_max_ms := 0.0
+var _ping_t := 0
 
 ## Resolves node + server + simulator root: exported build (sim/ next to the executable), then the source tree (dev),
 ## then command-line overrides node=... server=... sim_root=...
@@ -77,24 +85,46 @@ func send(msg: Dictionary) -> int:
 	var id := _next_id; _next_id += 1
 	msg["v"] = PROTOCOL; msg["id"] = id
 	_io.store_line(JSON.stringify(msg)); _io.flush()
+	_sent_at[id] = Time.get_ticks_usec()
 	return id
+
+## Client-side traffic and latency over the last second: snapshots/s, bytes/s, parse time, ack/pong round trip.
+func stats() -> Dictionary:
+	var r := _rates.duplicate(); r["rtt_ms"] = rtt_ms; r["rtt_max_ms"] = rtt_max_ms; r["node"] = node_perf
+	return r
 
 func _process(_dt: float) -> void:
 	if state not in [State.STARTING, State.READY]: return
 	_mutex.lock(); var batch := _lines.duplicate(); _lines.clear(); var eof := _eof; _mutex.unlock()
 	var now := Time.get_ticks_msec()
+	Perf.begin("bridge")
+	if state == State.READY and now - _ping_t > 1000:   # continuous round-trip measurement
+		_ping_t = now; send({"type": "ping", "t": now})
+	if now - int(_win["t0"]) >= 1000:
+		var s := maxf((now - int(_win["t0"])) / 1000.0, 0.001)
+		_rates = {"snaps_s": _win["snaps"] / s, "bytes_s": _win["bytes"] / s, "msgs_s": _win["msgs"] / s, "parse_ms_s": _win["parse_us"] / 1000.0 / s, "bytes_per_snap": float(_win["bytes"]) / maxf(1.0, float(_win["msgs"]))}
+		_win = {"t0": now, "bytes": 0, "msgs": 0, "snaps": 0, "parse_us": 0}
+		rtt_max_ms *= 0.5
 	for line in batch:
+		var tp := Time.get_ticks_usec()
 		var m = JSON.parse_string(line)
+		_win["parse_us"] += Time.get_ticks_usec() - tp; _win["bytes"] += line.length() + 1; _win["msgs"] += 1
 		if typeof(m) != TYPE_DICTIONARY:
 			_fail("unreadable message from the simulation: %s" % line.left(80)); return
 		_t_last = now
 		if int(m.get("v", -1)) != PROTOCOL:
 			_fail("protocol mismatch (client %d, server %s)" % [PROTOCOL, str(m.get("v"))]); return
+		if m["type"] == "snapshot": _win["snaps"] += 1
+		elif m["type"] == "perf": node_perf = m; continue
+		elif (m["type"] == "ack" or m["type"] == "pong") and _sent_at.has(int(m.get("id", -1))):
+			rtt_ms = (Time.get_ticks_usec() - int(_sent_at[int(m["id"])])) / 1000.0; rtt_max_ms = maxf(rtt_max_ms, rtt_ms); _sent_at.erase(int(m["id"]))
+			if m["type"] == "pong": continue
 		if m["type"] == "hello":
 			info = m; state = State.READY
 		elif m["type"] == "error" and m.get("code") == "protocol":
 			_fail("protocol refused: %s" % m.get("message")); return
 		message.emit(m)
+	Perf.end("bridge")
 	if eof or (pid > 0 and not OS.is_process_running(pid)):
 		_fail("the simulation process stopped"); return
 	if state == State.STARTING and now - _t_start > HELLO_TIMEOUT_MS:

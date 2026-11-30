@@ -7,7 +7,8 @@ extends "res://scripts/vau.gd"
 ## attack a visible Roman, right drag = grab and pan the ground, middle drag = rotate/tilt, wheel = zoom to cursor.
 ## Keys: Enter = start, Space = ambush signal, H = hold, R = retreat (leave the field), P = pause, 1/2/3 = speed x1/x2/x4,
 ## Tab = next band, Ctrl+A = all bands, Esc = clear selection, Home = overview, WASD = pan, F5 = restart, F1 = help.
-## CLI (after --): seed=N autotest=1 bench=1 node=... server=... sim_root=...
+## F2 = cycle graphics quality (low/medium/high), F3 = performance overlay.
+## CLI (after --): seed=N q=low|medium|high perf=1 perflog=file.csv perfrun=DIR autotest=1 demo=DIR node=... server=... sim_root=...
 
 const DT_SIM := 0.1
 const EVENT_EN := {"sinal": "Signal!", "corneta": "Roman horn", "carga": "Charge", "salva": "Missile volley", "baixas": "Casualties",
@@ -33,6 +34,17 @@ var result := {}
 var acks := {}
 var _t_wall := 0.0
 var _autotest := {}
+var perf: Perf
+var quality := "medium"
+var _st_cache := {}
+var _st_frame := -1
+var _snap_step := 1.0               # ticks between consecutive snapshots (EMA): the interpolation delay follows it
+var _pause_hold_ms := 0             # local pause prediction: ignore in-flight snapshots' paused flag until then
+var marks: Array = []               # order feedback: {id, group, kind, to, target, state, t0, t_ack}
+var _marks_mesh: ImmediateMesh
+var _mv := PackedVector3Array()
+var _mc := PackedColorArray()
+var _effect_ms: Array[float] = []   # command -> first snapshot showing the order, ms
 
 func _ready() -> void:
 	args = parse_args()
@@ -50,10 +62,25 @@ func _ready() -> void:
 	rig.focus(float(data.m["def"]["ford"][0]) - 26.0, float(data.m["def"]["ford"][1]) - 10.0, 118.0); rig.yaw = 0.4; rig.pitch = 0.82
 	_build_ui()
 	bridge = BridgeClient.new(); add_child(bridge)
+	perf = Perf.new(); add_child(perf); perf.bridge = bridge; perf.extra = _perf_extra
+	if args.has("perf"): perf.toggle()
+	if args.has("perflog"): perf.open_log(args["perflog"])
+	_set_quality(Quality.normalize(args.get("q", "medium")))
+	_apply_ablation(String(args.get("abl", "")))
 	bridge.message.connect(_on_message); bridge.failed.connect(_on_failed)
 	_connect()
 	if args.has("autotest"): _run_autotest()
+	elif args.has("perfrun"): _run_perf()
 	elif args.has("demo"): _run_demo()
+
+func _set_quality(q: String) -> void:
+	quality = q
+	Quality.apply(q, get_viewport(), sun, env, land, troops)
+
+func _perf_extra() -> Dictionary:
+	var lag := 0.0
+	if not snaps.is_empty(): lag = (float(_latest()["tick"]) - render_tick) * DT_SIM / maxf(sim_speed, 0.01) * 1000.0
+	return {"quality": quality, "render_delay_ms": lag, "cmd_effect_ms": Perf._mean(_effect_ms), "cmd_effect_max_ms": Perf._pct(_effect_ms, 1.0)}
 
 func _connect() -> void:
 	phase = "connecting"; snaps.clear(); result = {}; _feed_lines.clear(); sel.clear()
@@ -68,12 +95,16 @@ func _on_message(m: Dictionary) -> void:
 			bridge.send({"type": "start", "seed": seed_value, "paused": true, "speed": 1})
 		"started":
 			phase = "ready"
+			var c := rig.target(); troops.prewarm(c)   # compile troop shaders now, not at the first Roman sighting
 		"snapshot":
 			for r in m.get("roster", []):
 				names[r["id"]] = r.get("name", r["id"]); sides[r["id"]] = r["side"]
 				troops.add_group(r)
-			sim_paused = m["paused"]; sim_speed = float(m["speed"])
-			snaps.append(m)
+			if Time.get_ticks_msec() > _pause_hold_ms: sim_paused = m["paused"]
+			sim_speed = float(m["speed"])
+			if not snaps.is_empty(): _snap_step = lerpf(_snap_step, clampf(float(m["tick"]) - float(_latest()["tick"]), 1.0, 40.0), 0.2)
+			snaps.append(m); _st_frame = -1
+			_check_effects(m)
 			if snaps.size() > 6: snaps.pop_front()
 			if render_tick < float(m["tick"]) - 3.0 or snaps.size() == 1: render_tick = maxf(float(m["tick"]) - 1.0, 0.0)
 			for e in m.get("events", []): _feed_event(e)
@@ -81,13 +112,16 @@ func _on_message(m: Dictionary) -> void:
 			result = m; phase = "over"; _show_result()
 		"ack":
 			acks[int(m["id"])] = m
+			for mk in marks:
+				if mk["id"] == int(m["id"]): mk["state"] = "ok" if m["ok"] else "refused"; mk["t_ack"] = Time.get_ticks_msec()
 			if not m["ok"]: _feed("[color=#e8a07a]Order refused: %s[/color]" % str(m.get("reason")))
 		"error":
 			_feed("[color=#e8a07a]Simulation: %s[/color]" % str(m.get("message")))
 
 func _on_failed(reason: String) -> void:
 	phase = "error"
-	ui["error_text"].text = "The simulation stopped.\n%s\n\nPress F5 to restart it." % reason
+	ui["error_title"].text = "THE SIMULATION STOPPED"
+	ui["error_text"].text = "%s\n\nPress F5 to restart it." % reason
 	ui["error"].visible = true
 
 func _latest() -> Dictionary:
@@ -95,6 +129,12 @@ func _latest() -> Dictionary:
 
 ## Interpolated authoritative states at render_tick: id -> [x, y, facing, men, state, flags, order].
 func _states() -> Dictionary:
+	var f := Engine.get_process_frames()
+	if f != _st_frame:   # computed once per frame (UI, picking and troops all read it)
+		Perf.begin("states"); _st_cache = _compute_states(); _st_frame = f; Perf.end("states")
+	return _st_cache
+
+func _compute_states() -> Dictionary:
 	var out := {}
 	if snaps.is_empty(): return out
 	var b: Dictionary = snaps[-1]; var a: Dictionary = b
@@ -117,17 +157,102 @@ func _process(dt: float) -> void:
 	rig.update(dt, _keys_move)
 	if not snaps.is_empty():
 		var latest := float(_latest()["tick"])
+		# smooth presentation clock: advance at the simulation rate and steer gently towards one snapshot interval behind
+		# the newest snapshot (needed to interpolate, never extrapolate); hard reset only if far off
 		if not sim_paused and phase == "running": render_tick += dt / DT_SIM * sim_speed
-		render_tick = clampf(render_tick, latest - 2.0, latest)
-	troops.cam_dist = rig.dist; troops.cam_pos = rig.position()
+		var target := latest - (_snap_step * 1.1 if not sim_paused else 0.0)
+		var err := target - render_tick
+		if absf(err) > maxf(4.0, _snap_step * 3.0): render_tick = target
+		else: render_tick += err * minf(1.0, dt * 2.5)
+		render_tick = minf(render_tick, latest)
+	troops.cam_dist = rig.dist; troops.cam_pos = rig.position(); troops.cam = cam
 	troops.selected_ids = sel
+	_st_frame = -1   # render_tick moved: recompute
 	troops.apply_states(_states(), dt if not sim_paused else 0.0)
-	_place_camera()
-	_update_ui()
+	Perf.begin("camera"); _place_camera(); Perf.end("camera")
+	Perf.begin("marks"); _draw_marks(); Perf.end("marks")
+	Perf.begin("ui"); _update_ui(); Perf.end("ui")
 
 # ───────────────────────── commands ─────────────────────────
 func _order(group: String, cmd: Dictionary) -> int:
-	return bridge.send({"type": "order", "group": group, "cmd": cmd})
+	var id := bridge.send({"type": "order", "group": group, "cmd": cmd})
+	var kind: String = {"mover": "move", "atacar": "attack", "retirar": "retreat", "manter": "hold"}.get(String(cmd["type"]), "move")
+	var to = null
+	if cmd.has("path"): to = Vector2(cmd["path"][-1]["x"], cmd["path"][-1]["y"])
+	elif cmd.has("x"): to = Vector2(cmd["x"], cmd["y"])
+	marks = marks.filter(func(mk): return mk["group"] != group)   # a new order replaces the group's previous mark
+	marks.append({"id": id, "group": group, "kind": kind, "to": to, "target": cmd.get("target", ""), "state": "pending", "t0": Time.get_ticks_msec(), "t_ack": 0, "code": {"move": 0, "attack": 3, "retreat": 4, "hold": -1}[kind], "seen": false})
+	return id
+
+## Command -> effect latency: the first snapshot whose order field shows the new order (move = march/sneak, attack, retreat).
+func _check_effects(m: Dictionary) -> void:
+	for mk in marks:
+		if mk["seen"] or mk["state"] == "refused": continue
+		for g in m["groups"]:
+			if g[0] != mk["group"]: continue
+			var o := int(g[7])
+			if (mk["kind"] == "move" and (o == 1 or o == 2)) or (mk["code"] > 0 and o == mk["code"]) or mk["kind"] == "hold":
+				mk["seen"] = true; _effect_ms.append(Time.get_ticks_msec() - int(mk["t0"]))
+				if _effect_ms.size() > 50: _effect_ms.pop_front()
+
+## Order feedback drawn on the ground the same frame the order is given: a ribbon from the band to its destination (or
+## to the attacked band), dashed and pale while the simulator has not answered, solid gold (move) / red (attack) once
+## accepted, a short red cross if refused. Fades out after 2.5 s; follows the bands while it is shown.
+func _draw_marks() -> void:
+	if _marks_mesh == null:
+		_marks_mesh = ImmediateMesh.new()
+		var mi := MeshInstance3D.new(); mi.mesh = _marks_mesh; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.no_depth_test = true; mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.render_priority = 1
+		mi.material_override = mat; add_child(mi)
+	_marks_mesh.clear_surfaces()
+	var now := Time.get_ticks_msec(); var st := _states()
+	marks = marks.filter(func(mk): return now - int(mk["t0"]) < 3200)
+	if marks.is_empty(): return
+	var w := 0.16 + rig.dist * 0.0035
+	_mv.clear(); _mc.clear()
+	for mk in marks:
+		if not st.has(mk["group"]): continue
+		var from := Vector2(st[mk["group"]][0], st[mk["group"]][1])
+		var to = mk["to"]
+		if mk["kind"] == "attack" and st.has(mk["target"]): to = Vector2(st[mk["target"]][0], st[mk["target"]][1])
+		if to == null: continue
+		var age := (now - int(mk["t_ack"] if mk["t_ack"] > 0 else mk["t0"])) / 1000.0
+		var col: Color
+		match mk["state"]:
+			"pending": col = Color(0.95, 0.9, 0.75, 0.55)
+			"refused": col = Color(0.9, 0.2, 0.15, clampf(1.0 - age, 0.0, 1.0))
+			_: col = (Color(0.9, 0.25, 0.18) if mk["kind"] == "attack" else Color(1.0, 0.82, 0.3)); col.a = 0.9 * clampf(1.0 - (age - 1.2) / 1.3, 0.0, 1.0)
+		if col.a <= 0.01: continue
+		var dashed: bool = mk["state"] == "pending"
+		_ribbon(from, to, w, col, dashed)
+		_cross(to, w * 4.0, w, col, mk["state"] == "refused")
+	if _mv.is_empty(): return   # an ImmediateMesh surface needs at least one vertex
+	_marks_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in _mv.size():
+		_marks_mesh.surface_set_color(_mc[i]); _marks_mesh.surface_add_vertex(_mv[i])
+	_marks_mesh.surface_end()
+
+func _ribbon(a: Vector2, b: Vector2, w: float, col: Color, dashed: bool) -> void:
+	var len := a.distance_to(b)
+	if len < 0.5: return
+	var dir := (b - a) / len; var side := Vector2(-dir.y, dir.x) * w
+	var step := 2.0; var n := ceili(len / step)
+	for i in n:
+		if dashed and i % 2 == 1: continue
+		var p0 := a + dir * (i * step); var p1 := a + dir * minf((i + 1) * step, len)
+		var c0 := col; c0.a *= clampf(i * step / 6.0, 0.15, 1.0)   # fades in from the band so it never hides the men
+		_quad(p0 - side, p0 + side, p1 + side, p1 - side, c0)
+
+func _cross(p: Vector2, r: float, w: float, col: Color, x_shape: bool) -> void:
+	var dirs := [Vector2(1, 1).normalized(), Vector2(1, -1).normalized()] if x_shape else [Vector2(1, 0), Vector2(0, 1)]
+	for d in dirs:
+		var sd := Vector2(-d.y, d.x) * w
+		_quad(p - d * r - sd, p - d * r + sd, p + d * r + sd, p + d * r - sd, col)
+
+func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
+	for q in [a, b, c, a, c, d]:
+		_mc.append(col); _mv.append(Vector3(q.x, land.height_at(q.x, q.y) + 0.25, q.y))
 
 func _own_states() -> Dictionary:
 	var out := {}
@@ -163,9 +288,10 @@ func _command_all(cmd: Dictionary) -> void:
 	for i in sel: _order(i, cmd)
 
 func _toggle_pause() -> void:
-	if phase == "ready": phase = "running"; bridge.send({"type": "resume"}); return
+	if phase == "ready": phase = "running"; bridge.send({"type": "resume"}); sim_paused = false; _pause_hold_ms = Time.get_ticks_msec() + 300; return
 	if phase != "running": return
 	bridge.send({"type": "resume" if sim_paused else "pause"})
+	sim_paused = not sim_paused; _pause_hold_ms = Time.get_ticks_msec() + 300   # shown at once; the simulator confirms
 
 func _set_speed(v: float) -> void:
 	bridge.send({"type": "speed", "value": v})
@@ -216,6 +342,8 @@ func _input(ev: InputEvent) -> void:
 			KEY_HOME: rig.focus(float(data.m["def"]["ford"][0]) - 26.0, float(data.m["def"]["ford"][1]) - 10.0, 118.0)
 			KEY_F5: _connect()
 			KEY_F1: ui["help"].visible = not ui["help"].visible
+			KEY_F2: _set_quality(Quality.next(quality))
+			KEY_F3: perf.toggle()
 	_keys_move = Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A) and not Input.is_key_pressed(KEY_CTRL)), float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
 
 func _pick(pos: Vector2):
@@ -262,31 +390,70 @@ func _right_click(pos: Vector2, shift: bool) -> void:
 	_command_move(p, shift)
 
 # ───────────────────────── UI ─────────────────────────
+const UI_INK := Color("#efe6cf")
+const UI_DIM := Color("#b9ab8a")
+const UI_GOLD := Color("#e8c46a")
+
+static func _box(bg: Color, border: Color, bw := 1, radius := 3) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new(); sb.bg_color = bg; sb.border_color = border; sb.set_border_width_all(bw); sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 5; sb.content_margin_bottom = 6
+	return sb
+
+func _font(file: String) -> Font:
+	var path := "res://assets/fonts/" + file
+	return load(path) if ResourceLoader.exists(path) else ThemeDB.fallback_font
+
+## The battle HUD: a thin status strip (top centre), quiet event feed (top right), one card per band (bottom left) and
+## centred result/error panels. Typography and colours of the game (Cinzel titles, EB Garamond text); no debug data —
+## frame times live in the F3 overlay.
 func _build_ui() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
-	var top := Label.new(); top.position = Vector2(14, 10); top.add_theme_font_size_override("font_size", 15)
-	top.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8)); layer.add_child(top); ui["top"] = top
-	var cards := HBoxContainer.new(); cards.anchor_top = 1.0; cards.anchor_bottom = 1.0; cards.offset_top = -64; cards.offset_left = 14; cards.add_theme_constant_override("separation", 6); layer.add_child(cards); ui["cards"] = cards
-	feed = RichTextLabel.new(); feed.bbcode_enabled = true; feed.fit_content = true; feed.scroll_active = false; feed.custom_minimum_size = Vector2(320, 0)
-	feed.anchor_left = 1.0; feed.anchor_right = 1.0; feed.offset_left = -334; feed.offset_right = -14; feed.offset_top = 12; feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	feed.add_theme_font_size_override("normal_font_size", 14); feed.add_theme_color_override("default_color", Color("#efe6cf")); layer.add_child(feed)
-	var box := ColorRect.new(); box.color = Color(0.96, 0.9, 0.75, 0.15); box.visible = false; box.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(box); ui["box"] = box
-	var help := Label.new(); help.position = Vector2(14, 40); help.add_theme_font_size_override("font_size", 13); help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	help.text = "Enter start · Space ambush signal · LMB select (Shift add, drag box) · RMB move / attack (drag = pan) · H hold · R retreat · P pause · 1/2/3 speed · Tab / Ctrl+A bands · wheel zoom · middle drag rotate · F5 restart · F1 help"
-	layer.add_child(help); ui["help"] = help
-	for k in ["result", "error"]:
-		var panel := PanelContainer.new(); panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
-		panel.offset_left = -260; panel.offset_right = 260; panel.offset_top = -130; panel.offset_bottom = 130; panel.visible = false
-		var l := Label.new(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.add_theme_font_size_override("font_size", 16)
-		panel.add_child(l); layer.add_child(panel); ui[k] = panel; ui[k + "_text"] = l
+	var theme := Theme.new(); theme.default_font = _font("eb-garamond-latin-400-normal.woff2"); theme.default_font_size = 17
+	theme.set_color("font_color", "Label", UI_INK); theme.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.6))
+	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = theme; layer.add_child(root)
+	ui["title_font"] = _font("cinzel-latin-700-normal.woff2"); ui["bold_font"] = _font("eb-garamond-latin-600-normal.woff2")
 	var vg := ColorRect.new(); vg.set_anchors_preset(Control.PRESET_FULL_RECT); vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new(); sh.code = "shader_type canvas_item; void fragment(){ vec2 p = UV - 0.5; float v = smoothstep(0.35, 0.95, length(p * vec2(1.0, 1.15))); COLOR = vec4(0.05, 0.04, 0.02, v * 0.38); }"
-	var sm := ShaderMaterial.new(); sm.shader = sh; vg.material = sm; layer.add_child(vg); layer.move_child(vg, 0)
+	var sm := ShaderMaterial.new(); sm.shader = sh; vg.material = sm; root.add_child(vg)
+	# status strip
+	var strip := PanelContainer.new(); strip.add_theme_stylebox_override("panel", _box(Color(0.07, 0.06, 0.045, 0.72), Color(0.6, 0.5, 0.3, 0.45)))
+	strip.anchor_left = 0.5; strip.anchor_right = 0.5; strip.offset_top = 10; strip.grow_horizontal = Control.GROW_DIRECTION_BOTH; strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 18); strip.add_child(hb)
+	var title := Label.new(); title.text = "O VAU"; title.add_theme_font_override("font", ui["title_font"]); title.add_theme_font_size_override("font_size", 16); title.add_theme_color_override("font_color", UI_GOLD); hb.add_child(title)
+	for k in ["status", "clock", "signal", "speed"]:
+		var l := Label.new(); l.add_theme_font_size_override("font_size", 16); hb.add_child(l); ui[k] = l
+	root.add_child(strip); ui["strip"] = strip
+	# band cards
+	var cards := HBoxContainer.new(); cards.anchor_top = 1.0; cards.anchor_bottom = 1.0; cards.offset_top = -86; cards.offset_left = 16; cards.add_theme_constant_override("separation", 6); root.add_child(cards); ui["cards"] = cards
+	ui["card_box"] = _box(Color(0.07, 0.06, 0.045, 0.74), Color(0.55, 0.46, 0.3, 0.5)); ui["card_box_sel"] = _box(Color(0.14, 0.11, 0.06, 0.86), UI_GOLD, 2)
+	ui["card_box_hover"] = _box(Color(0.11, 0.09, 0.06, 0.8), Color(0.75, 0.63, 0.4, 0.7))
+	# event feed
+	feed = RichTextLabel.new(); feed.bbcode_enabled = true; feed.fit_content = true; feed.scroll_active = false; feed.custom_minimum_size = Vector2(300, 0)
+	feed.anchor_left = 1.0; feed.anchor_right = 1.0; feed.offset_left = -318; feed.offset_right = -16; feed.offset_top = 14; feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feed.add_theme_font_override("normal_font", theme.default_font); feed.add_theme_font_override("bold_font", ui["bold_font"]); feed.add_theme_font_size_override("normal_font_size", 16); feed.add_theme_font_size_override("bold_font_size", 16)
+	feed.add_theme_color_override("default_color", UI_INK); feed.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7)); root.add_child(feed)
+	var box := ColorRect.new(); box.color = Color(0.96, 0.9, 0.75, 0.12); box.visible = false; box.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(box); ui["box"] = box
+	# controls: a one-line hint; F1 opens the full list
+	var hint := Label.new(); hint.text = "F1  controls"; hint.add_theme_font_size_override("font_size", 14); hint.add_theme_color_override("font_color", UI_DIM)
+	hint.anchor_left = 1.0; hint.anchor_right = 1.0; hint.anchor_top = 1.0; hint.anchor_bottom = 1.0; hint.offset_left = -120; hint.offset_top = -34; root.add_child(hint)
+	var help := PanelContainer.new(); help.add_theme_stylebox_override("panel", _box(Color(0.07, 0.06, 0.045, 0.86), Color(0.6, 0.5, 0.3, 0.5)))
+	help.anchor_left = 1.0; help.anchor_right = 1.0; help.anchor_top = 1.0; help.anchor_bottom = 1.0; help.offset_left = -420; help.offset_top = -330; help.offset_right = -16; help.offset_bottom = -44; help.visible = false; help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hl := Label.new(); hl.add_theme_font_size_override("font_size", 15)
+	hl.text = "Enter  start the battle\nSpace  ambush signal\nLeft click  select a band  ·  Shift  add  ·  drag  box\nRight click  move (hidden bands sneak) / attack a Roman\nShift + right click  fall back to a point\nH  hold   ·   R  leave the field\nP  pause   ·   1 2 3  speed\nTab  next band   ·   Ctrl+A  all bands\nWheel  zoom   ·   right drag  pan   ·   middle drag  rotate\nF2  graphics quality   ·   F3  performance   ·   F5  restart"
+	help.add_child(hl); root.add_child(help); ui["help"] = help
+	for k in ["result", "error"]:
+		var panel := PanelContainer.new(); panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
+		panel.offset_left = -280; panel.offset_right = 280; panel.offset_top = -150; panel.offset_bottom = 150; panel.visible = false
+		var pb := _box(Color(0.08, 0.065, 0.045, 0.9), Color(0.7, 0.58, 0.35, 0.7), 1, 4); pb.set_content_margin_all(22); panel.add_theme_stylebox_override("panel", pb)
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
+		var t := Label.new(); t.add_theme_font_override("font", ui["title_font"]); t.add_theme_font_size_override("font_size", 24); t.add_theme_color_override("font_color", UI_GOLD); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
+		var l := Label.new(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.add_theme_font_size_override("font_size", 17); v.add_child(l)
+		root.add_child(panel); ui[k] = panel; ui[k + "_text"] = l; ui[k + "_title"] = t
 
 func _feed(line: String) -> void:
 	var t := float(_latest().get("t", 0.0))
-	_feed_lines.append("[color=#d8c9a0][font_size=12]%d:%02d[/font_size][/color]  %s" % [int(t) / 60, int(t) % 60, line])
-	if _feed_lines.size() > 6: _feed_lines.pop_front()
+	_feed_lines.append("[color=#b9ab8a][font_size=13]%d:%02d[/font_size][/color]   %s" % [int(t) / 60, int(t) % 60, line])
+	if _feed_lines.size() > 5: _feed_lines.pop_front()
 	feed.text = "\n".join(_feed_lines)
 
 func _feed_event(e: Dictionary) -> void:
@@ -300,29 +467,45 @@ func _ping(p: Vector2) -> void:
 	mi.material_override = m; add_child(mi); mi.global_position = Vector3(p.x, land.height_at(p.x, p.y) + 0.3, p.y)
 	var tw := create_tween(); tw.tween_property(mi, "scale", Vector3(2.2, 1, 2.2), 0.6); tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.6); tw.tween_callback(mi.queue_free)
 
+static func _set_text(l: Label, t: String) -> bool:
+	if l.text == t: return false
+	l.text = t; return true   # only on change: avoids a relayout every frame
+
 func _update_ui() -> void:
-	var l := _latest()
-	var status: String = {"connecting": "Starting the simulation…", "ready": "Ready — press Enter to start", "running": ("PAUSED" if sim_paused else "x%d" % int(sim_speed)), "over": "Battle over", "error": "Simulation stopped"}[phase]
-	ui["top"].text = "O Vau — %s   t %s   %s   seed %d   %d fps" % [status, "%d:%02d" % [int(l.get("t", 0.0)) / 60, int(l.get("t", 0.0)) % 60], "signal given" if l.get("signal", false) else "no signal yet", seed_value, Engine.get_frames_per_second()]
+	var l := _latest(); var t := int(l.get("t", 0.0))
+	var status: String = {"connecting": "Preparing the field…", "ready": "Ready — press Enter", "running": ("Paused" if sim_paused else "Battle"), "over": "Battle over", "error": "Simulation stopped"}[phase]
+	_set_text(ui["status"], status); _set_text(ui["clock"], "%d:%02d" % [t / 60, t % 60])
+	if _set_text(ui["signal"], "Signal given" if l.get("signal", false) else "Signal not given"): (ui["signal"] as Label).add_theme_color_override("font_color", Color("#e8a07a") if l.get("signal", false) else UI_DIM)
+	_set_text(ui["speed"], "×%s" % str(sim_speed).trim_suffix(".0")); (ui["speed"] as Label).visible = phase == "running"
 	var cards: HBoxContainer = ui["cards"]; var st := _states(); var ids := []
 	for id in sides:
 		if sides[id] == "lusitanos": ids.append(id)
 	ids.sort()
 	while cards.get_child_count() < ids.size():
-		var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(118, 50); cards.add_child(b)
-		b.pressed.connect(_card_pressed.bind(b))
+		var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(132, 66); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 15); b.add_theme_color_override("font_color", UI_INK); b.add_theme_color_override("font_hover_color", UI_INK)
+		b.add_theme_stylebox_override("hover", ui["card_box_hover"]); b.add_theme_stylebox_override("pressed", ui["card_box_sel"])
+		cards.add_child(b); b.pressed.connect(_card_pressed.bind(b))
 	for i in ids.size():
 		var b: Button = cards.get_child(i); var id: String = ids[i]; b.set_meta("id", id)
 		var s = st.get(id)
 		var men := int(s[3]) if s != null else 0
 		var state: String = "gone" if s == null or (int(s[5]) & 4) != 0 else ("hidden" if (int(s[5]) & 1) != 0 else ("fighting" if (int(s[5]) & 2) != 0 else {"ativo": "ready", "debandada": "routed", "destruido": "destroyed"}.get(String(s[4]), String(s[4]))))
-		b.text = "%s %s\n%s" % [names.get(id, id), "●".repeat(men), state]
-		b.modulate = Color(1.0, 0.86, 0.45) if sel.has(id) else Color.WHITE
+		var total: int = troops.by_id[id]["men0"] if troops.by_id.has(id) else men
+		var txt := "%s\n%s%s  %s" % [String(names.get(id, id)).to_upper(), "●".repeat(men), "○".repeat(maxi(0, total - men)), state]
+		var key := "%s|%s|%s" % [txt, sel.has(id), state]
+		if b.get_meta("key", "") == key: continue   # unchanged: no restyle, no relayout
+		b.set_meta("key", key); b.text = txt
+		b.add_theme_stylebox_override("normal", ui["card_box_sel"] if sel.has(id) else ui["card_box"])
+		b.modulate = Color(1, 1, 1, 0.55) if state in ["gone", "destroyed"] else ({"fighting": Color(1.0, 0.86, 0.82), "routed": Color(1.0, 0.8, 0.6)}.get(state, Color.WHITE))
+	var strip: Control = ui["strip"]; var x := (get_viewport().get_visible_rect().size.x - strip.size.x) / 2.0
+	if absf(strip.position.x - x) > 0.5: strip.position.x = x
 
 func _show_result() -> void:
 	var r: Dictionary = result.get("report", {})
 	var lus: Dictionary = r.get("lusitanians", {}); var rom: Dictionary = r.get("romans", {})
-	ui["result_text"].text = "%s\n\n%s\n\nYour losses: %s / %s   ·   Romans killed: %s / %s\nDuration %d s\n\nF5: new battle (same seed)" % [result.get("title", result.get("outcome")), result.get("text", ""), int(lus.get("dead", 0)), int(lus.get("start", 0)), int(rom.get("dead", 0)), int(rom.get("start", 0)), int(float(r.get("duration", _latest().get("t", 0.0))))]
+	ui["result_title"].text = String(result.get("title", result.get("outcome"))).to_upper()
+	ui["result_text"].text = "%s\n\nYour losses  %s / %s      Romans fallen  %s / %s\nDuration  %d:%02d\n\nF5  fight again (same seed)" % [result.get("text", ""), int(lus.get("dead", 0)), int(lus.get("start", 0)), int(rom.get("dead", 0)), int(rom.get("start", 0)), int(float(r.get("duration", _latest().get("t", 0.0)))) / 60, int(float(r.get("duration", _latest().get("t", 0.0)))) % 60]
 	ui["result"].visible = true
 	_feed("[b]%s[/b]" % result.get("title", ""))
 
@@ -439,3 +622,88 @@ func _run_demo() -> void:
 	await _shot(dir, "06-result")
 	bridge.stop()
 	get_tree().quit()
+
+
+# ───────────────────────── performance run (diagnostics) ─────────────────────────
+## abl=a,b,...: switches one cost off to measure it (diagnostics only): shadows, troop_shadows, grass, veg, anim, troops,
+## ground (plain material), post (glow/fog/tonemap off), ui.
+func _apply_ablation(list: String) -> void:
+	for a in list.split(",", false):
+		match a:
+			"shadows": sun.shadow_enabled = false
+			"troop_shadows": troops.lod["troop_shadow_m"] = 0.0
+			"grass": land.set_detail(land.lod_near, land.cull_scale, 0.0)
+			"veg":
+				for c in land.get_children(): if c is MultiMeshInstance3D: (c as Node3D).visible = false
+			"anim": troops.lod["anim_full_m"] = 0.0; troops.lod["anim_mid_m"] = 0.0; troops.lod["anim_far_m"] = 0.0
+			"anim_full", "legacy":   # legacy = the gate's starting point: every man posed every frame, every man casts a shadow
+				troops.lod["anim_full_m"] = 9999.0; troops.lod["anim_mid_m"] = 9999.0; troops.lod["anim_far_m"] = 9999.0
+				if a == "legacy": troops.lod["troop_shadow_m"] = 9999.0
+			"troops": troops.visible = false
+			"ground":
+				var g := land.get_node_or_null("chao") as MeshInstance3D
+				if g: var m := StandardMaterial3D.new(); m.albedo_color = Color("#7d8a55"); g.material_override = m
+			"post": env.glow_enabled = false; env.fog_enabled = false; env.adjustment_enabled = false
+			"ui":
+				for c in get_children(): if c is CanvasLayer and c != perf: (c as CanvasLayer).visible = false
+
+## perfrun=DIR [label=NAME] [seg=SECONDS]: a reproducible scripted battle (same orders as the demo) with fixed cameras;
+## writes DIR/perf-NAME.json with frame-time statistics, per-subsystem GDScript time, render CPU/GPU time, counters, bridge
+## traffic/latency and the Node process report for each segment.
+func _run_perf() -> void:
+	var dir: String = args["perfrun"]
+	if dir.is_relative_path() and not dir.begins_with("user://"): dir = OS.get_executable_path().get_base_dir().path_join(dir) if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join(dir)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var seg_s := float(args.get("seg", "6"))
+	var out := {"label": args.get("label", "run"), "quality": quality, "ablation": args.get("abl", ""), "renderer": RenderingServer.get_video_adapter_name(), "cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "resolution": str(get_viewport().get_visible_rect().size), "headless": DisplayServer.get_name() == "headless", "segments": {}}
+	while phase != "ready": await get_tree().process_frame
+	for i in 10: await get_tree().process_frame
+	sel = ["ursos", "linces"]
+	_toggle_pause(); _set_speed(1)
+	_order("ursos", {"type": "mover", "path": [{"x": 72.0, "y": 108.0}], "pace": "furtivo"})
+	rig.focus(float(data.m["def"]["ford"][0]) - 26.0, float(data.m["def"]["ford"][1]) - 10.0, 118.0); rig.yaw = 0.4; rig.pitch = 0.82
+	out["segments"]["approach-118m"] = await _measure(seg_s)
+	_set_speed(8)
+	var w0 := Time.get_ticks_msec(); var foes := []
+	while foes.is_empty() and phase == "running" and Time.get_ticks_msec() - w0 < 180000:
+		await get_tree().process_frame
+		foes = []
+		for g in _latest().get("groups", []):
+			if sides.get(g[0]) == "romanos" and (int(g[6]) & 4) == 0: foes.append(g[0])
+	bridge.send({"type": "signal"})
+	sel = _own_states().keys(); _command_all({"type": "atacar", "target": foes[0]})
+	var w1 := Time.get_ticks_msec(); var engaged := []
+	while engaged.size() < 2 and phase == "running" and Time.get_ticks_msec() - w1 < 120000:
+		await get_tree().process_frame
+		engaged = []
+		for id in _states():
+			if (int(_states()[id][5]) & 2) != 0: engaged.append(id)
+	_set_speed(1)
+	_focus_on(engaged, 24.0, 0.8, 0.5); out["segments"]["melee-24m"] = await _measure(seg_s)
+	_focus_on(engaged, 75.0, 0.5, 0.75); out["segments"]["melee-75m"] = await _measure(seg_s)
+	_focus_on(engaged, 170.0, 0.5, 0.9); out["segments"]["melee-170m"] = await _measure(seg_s)
+	out["result_phase"] = phase
+	var f := FileAccess.open("%s/perf-%s.json" % [dir, out["label"]], FileAccess.WRITE); f.store_string(JSON.stringify(out, "  ")); f.close()
+	print("perfrun ", out["label"], " written")
+	bridge.stop()
+	get_tree().quit()
+
+func _measure(seconds: float) -> Dictionary:
+	for i in 20: await get_tree().process_frame   # settle the camera
+	var frames: Array[float] = []; var secs := {}; var cnt := {"men_visible": 0, "men_animated": 0, "troop_shadows": 0}
+	var calls := 0.0; var prims := 0.0; var gpu := 0.0; var cpur := 0.0; var n := 0
+	var t0 := Time.get_ticks_usec(); var last := t0
+	Perf.hist.clear()
+	while Time.get_ticks_usec() - t0 < int(seconds * 1e6):
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec(); frames.append((now - last) / 1000.0); last = now; n += 1
+		calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME); prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()); cpur += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
+		for k in cnt: cnt[k] += int(Perf.counters.get(k, 0))
+	for k in Perf.hist: secs[k] = snappedf(Perf._mean(Perf.hist[k]) / 1000.0, 0.001)
+	for k in cnt: cnt[k] = cnt[k] / maxi(n, 1)
+	var b := bridge.stats()
+	return {"frames": n, "fps": snappedf(n / seconds, 0.1), "frame_ms": {"mean": snappedf(Perf._mean(frames), 0.01), "p50": snappedf(Perf._pct(frames, 0.5), 0.01), "p95": snappedf(Perf._pct(frames, 0.95), 0.01), "p99": snappedf(Perf._pct(frames, 0.99), 0.01), "max": snappedf(Perf._pct(frames, 1.0), 0.01)},
+		"gdscript_ms": secs, "render_cpu_ms": snappedf(cpur / maxi(n, 1), 0.001), "render_gpu_ms": snappedf(gpu / maxi(n, 1), 0.001), "draw_calls": int(calls / maxi(n, 1)), "primitives": int(prims / maxi(n, 1)), "counters": cnt,
+		"bridge": {"snaps_s": b.get("snaps_s"), "bytes_s": b.get("bytes_s"), "bytes_per_msg": b.get("bytes_per_snap"), "parse_ms_s": b.get("parse_ms_s"), "rtt_ms": b.get("rtt_ms"), "rtt_max_ms": b.get("rtt_max_ms")}, "node": b.get("node", {}),
+		"render_delay_ms": snappedf(float(_perf_extra()["render_delay_ms"]), 0.1), "cmd_effect_ms": snappedf(Perf._mean(_effect_ms), 0.1), "cmd_effect_max_ms": snappedf(Perf._pct(_effect_ms, 1.0), 0.1), "sim_t": _latest().get("t")}

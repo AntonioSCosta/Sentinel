@@ -56,15 +56,22 @@ fs.writeFileSync(path.join(out, 'sim', 'VERSION.txt'), `simulator ${rev} from ${
 if (platform === 'win') {
   fs.writeFileSync(path.join(out, 'play.bat'), `@echo off\r\nstart "" "%~dp0${exe}"\r\n`);
   fs.writeFileSync(path.join(out, 'run-benchmark.bat'), ['@echo off', 'cd /d "%~dp0"', ...['faithful', 'presentation'].map(v => `"${exe}" --resolution 1920x1080 -- bench=1 shots=benchmark variant=${v} quit=1`), 'echo Results: %~dp0benchmark', 'pause', ''].join('\r\n'));
+  // the live battle, scripted, once per graphics preset (adoption gate): frame times, GDScript and bridge costs per segment
+  fs.writeFileSync(path.join(out, 'run-perf.bat'), ['@echo off', 'cd /d "%~dp0"', ...['low', 'medium', 'high'].map(q => `"${exe}" --resolution 1920x1080 -- perfrun=benchmark label=${q} q=${q} seg=10`), 'echo Results: %~dp0benchmark\\perf-*.json', 'pause', ''].join('\r\n'));
 } else {
   fs.writeFileSync(path.join(out, 'play.sh'), `#!/bin/sh\ncd "$(dirname "$0")" && exec ./${exe}\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(out, 'run-benchmark.sh'), `#!/bin/sh\ncd "$(dirname "$0")"\nfor v in faithful presentation; do ./${exe} --resolution 1920x1080 -- bench=1 shots=benchmark variant=$v quit=1; done\necho "Results: $(pwd)/benchmark"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(out, 'run-perf.sh'), `#!/bin/sh\ncd "$(dirname "$0")"\nfor q in low medium high; do ./${exe} --resolution 1920x1080 -- perfrun=benchmark label=$q q=$q seg=10; done\necho "Results: $(pwd)/benchmark/perf-*.json"\n`, { mode: 0o755 });
 }
 fs.writeFileSync(path.join(out, 'README.txt'), [
   'Sentinel - Godot interactive feasibility gate "O Vau" (experiment/godot-vau-live). Test build, not the game.',
   'The battle is simulated by the existing JavaScript simulator (sim/, run with the bundled Node.js); Godot only renders it.',
-  '', `Play: ${platform === 'win' ? 'play.bat' : './play.sh'}   Benchmark: ${platform === 'win' ? 'run-benchmark.bat' : './run-benchmark.sh'} (see docs/godot/vau-live.md section 6)`,
+  '', `Play: ${platform === 'win' ? 'play.bat' : './play.sh'}`,
+  `Live battle performance (scripted battle, low/medium/high, ~2 min): ${platform === 'win' ? 'run-perf.bat' : './run-perf.sh'} -> benchmark/perf-*.json (docs/godot/adoption-gate.md)`,
+  `Engine comparison with Three.js (replay, 5 cameras): ${platform === 'win' ? 'run-benchmark.bat' : './run-benchmark.sh'} (docs/godot/vau-live.md section 6)`,
   '', 'Enter start | Space ambush signal | left click / Shift / drag box: select bands | right click: move (hidden bands sneak) or attack a visible Roman',
   'Shift+right click: fall back to a point | H hold | R leave the field | P pause | 1/2/3 speed | right drag pan | middle drag rotate | wheel zoom | F5 restart | F1 help',
+  'F2 graphics quality (low / medium / high) | F3 performance overlay (frame times, render CPU/GPU, GDScript per subsystem, bridge and Node costs)',
+  'Command line (after --): q=low|medium|high  perf=1 (overlay on)  perflog=perf.csv (one line per second)',
   '', 'Renderer: Godot 4.7.2 Compatibility (OpenGL 3.3). Unsigned build: Windows SmartScreen may warn. Node.js is MIT licensed (sim/NODE-LICENSE.txt).', ''].join(platform === 'win' ? '\r\n' : '\n'));
 console.log(JSON.stringify({ out, node: NODE_VERSION, modules: seen.size, simRev: rev }));

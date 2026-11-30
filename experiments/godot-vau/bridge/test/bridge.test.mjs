@@ -151,3 +151,15 @@ test('orders are validated by the simulator: attacking an enemy the band cannot 
   assert.equal(a.ok, false);
   br.send({ type: 'quit' }); await br.closed;
 });
+
+test('diagnostics: the server reports its own cost once per second and pong echoes the request id', async () => {
+  const br = bridge();
+  br.send({ type: 'hello' }); await br.next('hello');
+  br.send({ type: 'start', seed: 1, paused: false, speed: 4 }); await br.next('started');
+  br.send({ type: 'ping', id: 42, t: 7 }); const pong = await br.next('pong');
+  assert.equal(pong.id, 42); assert.equal(pong.t, 7);
+  const p = await br.next('perf', 3000);
+  for (const k of ['seconds', 'cpu_pct', 'ticks', 'tick_ms_avg', 'tick_ms_max', 'json_ms', 'bytes', 'msgs', 'snapshots', 'rss_mb']) assert.equal(typeof p[k], 'number', k);
+  assert.ok(p.ticks > 0 && p.snapshots > 0 && p.bytes > 0);
+  br.send({ type: 'quit' }); await br.closed;
+});

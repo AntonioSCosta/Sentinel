@@ -84,9 +84,25 @@ func _build_scatters(base_mat: StandardMaterial3D) -> void:
 					else: mmi.visibility_range_begin = lod_near; mmi.visibility_range_begin_margin = 4.0; mmi.visibility_range_end = minf(cull, 700.0)
 				else:
 					mmi.visibility_range_end = minf(cull, 700.0)
+				mmi.set_meta("lod", lod); mmi.set_meta("cull", float(sc["cull"])); mmi.set_meta("has_far", sc["far"] != null)
 				# tile AABB (instances are CPU-culled per tile by the engine)
 				add_child(mmi); stats["multimesh_nodes"] += 1; stats["instances"] += ids.size() if lod == 0 else 0
 		stats["tiles"] += tiles.size()
+
+## Quality preset: near/far vegetation switch distance, cull distance scale and grass distance (0 = no grass).
+func set_detail(p_lod_near: float, p_cull_scale: float, grass_m: float) -> void:
+	lod_near = p_lod_near; cull_scale = p_cull_scale
+	for c in get_children():
+		if not (c is MultiMeshInstance3D): continue
+		var mmi := c as MultiMeshInstance3D
+		if String(mmi.name).begins_with("tufts_"):
+			mmi.visible = grass_m > 0.0; mmi.visibility_range_end = grass_m; continue
+		if not mmi.has_meta("lod"): continue
+		var cull := minf(float(mmi.get_meta("cull")) * cull_scale, 700.0)
+		if mmi.get_meta("has_far"):
+			if int(mmi.get_meta("lod")) == 0: mmi.visibility_range_end = lod_near
+			else: mmi.visibility_range_begin = lod_near; mmi.visibility_range_end = cull
+		else: mmi.visibility_range_end = cull
 
 ## Bilinear height, the same formula as terrain.js heightAt (clamped to the grid).
 func height_at(x: float, y: float) -> float:

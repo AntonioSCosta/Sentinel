@@ -24,7 +24,13 @@ const { vauField } = await load('src/tactical/maps/vau-field.js');
 const { DT } = await load('src/tactical/data.js');
 const EN = (await load('src/i18n/catalogs/en/tactical.js')).default;   // names and outcome texts from the game's own catalogue
 
-const out = msg => { process.stdout.write(JSON.stringify({ v: PROTOCOL, ...msg }) + '\n'); };
+/** Self-measurement, reported once per second as a `perf` message (CPU of this process, tick and serialisation cost). */
+const perf = { ticks: 0, tickMs: 0, tickMax: 0, jsonMs: 0, bytes: 0, msgs: 0, snapshots: 0, cpu: process.cpuUsage(), t0: performance.now() };
+const out = msg => {
+  const a = performance.now(), line = JSON.stringify({ v: PROTOCOL, ...msg }) + '\n';
+  perf.jsonMs += performance.now() - a; perf.bytes += line.length; perf.msgs++; if (msg.type === 'snapshot') perf.snapshots++;
+  process.stdout.write(line);
+};
 const log = (...a) => { const s = `[bridge] ${a.join(' ')}\n`; process.stderr.write(s); if (LOG) fs.appendFileSync(LOG, s); };
 
 /** The same outfit rule as view-vau.js (outfitOf) and export-vau.mjs, so the client dresses men identically. The tunic
@@ -65,7 +71,9 @@ export function createBattleHost({ seed = 1 } = {}) {
     advance(n = 1) {
       const evs = [];
       for (let k = 0; k < n && !b.over; k++) {
+        const ta = performance.now();
         const e = session.tick(); tick++;
+        const dt = performance.now() - ta; perf.ticks++; perf.tickMs += dt; if (dt > perf.tickMax) perf.tickMax = dt;
         const vis = session.visibleIds(); for (const id of vis) everSeen.add(id);
         evs.push(...filterEvents(e, vis));
       }
@@ -134,7 +142,7 @@ async function main() {
         return sendSnapshot(ev);
       }
       case 'hash': return reply(msg.id, true, null, { hash: host ? host.stateHash() : null, tick: host?.tick ?? 0, commands: host?.commands ?? [] });
-      case 'ping': return out({ type: 'pong', t: msg.t ?? null });
+      case 'ping': return out({ type: 'pong', id: msg.id ?? null, t: msg.t ?? null });
       case 'quit': quitting = true; out({ type: 'bye' }); return setTimeout(() => process.exit(0), 20);
       default: out({ type: 'error', code: 'unknown-type', message: `unknown message type ${msg.type}` });
     }
@@ -152,6 +160,12 @@ async function main() {
 
   // the fixed-step clock: real time x speed, in whole DT ticks; a snapshot after every batch, a heartbeat while paused
   let beat = 0;
+  setInterval(() => {   // once per second: what this process costs
+    const now = performance.now(), secs = (now - perf.t0) / 1000, c = process.cpuUsage(perf.cpu);
+    out({ type: 'perf', seconds: +secs.toFixed(3), cpu_pct: +((c.user + c.system) / 1000 / (secs * 1000) * 100).toFixed(1), ticks: perf.ticks, tick_ms_avg: perf.ticks ? +(perf.tickMs / perf.ticks).toFixed(3) : 0,
+      tick_ms_max: +perf.tickMax.toFixed(3), json_ms: +perf.jsonMs.toFixed(3), bytes: perf.bytes, msgs: perf.msgs, snapshots: perf.snapshots, rss_mb: +(process.memoryUsage().rss / 1048576).toFixed(1) });
+    Object.assign(perf, { ticks: 0, tickMs: 0, tickMax: 0, jsonMs: 0, bytes: 0, msgs: 0, snapshots: 0, cpu: process.cpuUsage(), t0: now });
+  }, 1000);
   setInterval(() => {
     const now = performance.now(), real = Math.min(0.25, (now - last) / 1000); last = now;
     if (!host) return;

@@ -133,7 +133,7 @@ func _process(dt: float) -> void:
 	if playing:
 		t_play += dt
 		if t_play > float(data.replay["duration"]): t_play = 0.0
-	troops.cam_dist = rig.dist; troops.cam_pos = rig.position()
+	troops.cam_dist = rig.dist; troops.cam_pos = rig.position(); troops.cam = cam
 	troops.apply(t_play, dt, false)
 	_place_camera()
 	_update_events(t_play)

@@ -19,7 +19,7 @@ The client never simulates; it only sends commands and displays snapshots.
 | `speed` | `value` (0.25–64) | time scale |
 | `step` | `ticks` | advance exactly N fixed ticks (tests, frame-locked clients) |
 | `hash` | `id` | `ack` with the SHA-256 (16 hex) of the full authoritative state and the command log — never the hidden data itself |
-| `ping` | `t` | `pong` |
+| `ping` | `id`, `t` | `pong` (echoes `id` and `t`; the Godot client pings once per second to measure the round trip) |
 | `quit` | | `bye`, then exit 0. Closing stdin has the same effect |
 
 ## Server → client
@@ -33,7 +33,9 @@ The client never simulates; it only sends commands and displays snapshots.
 | `result` | `tick`, `outcome`, `title`, `text` (from the game's EN catalogue), `report` (`session.report().data`), `hash`, `commands` |
 | `ack` | `id`, `ok`, `reason`, `tick` (+ `hash`, `commands` for `hash`) |
 | `error` | `code` (`parse`, `unknown-type`, `protocol`, `internal`), `message` |
-| `pong`, `bye` | |
+| `perf` | once per second, the server's own cost over that second: `seconds`, `cpu_pct` (process CPU), `ticks`, `tick_ms_avg`, `tick_ms_max` (simulator step time), `json_ms` (serialisation), `bytes`, `msgs`, `snapshots`, `rss_mb`. Diagnostics only; clients may ignore it |
+| `pong` | `id`, `t` |
+| `bye` | |
 
 `flags`: 1 hidden, 2 engaged, 4 off the field, 8 alerted, 16 rough ground. `order`: 0 none, 1 march, 2 sneak, 3 attack, 4 retreat.
 
