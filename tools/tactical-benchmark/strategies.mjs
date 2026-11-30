@@ -136,14 +136,17 @@ export const strategies = {
       }
       return;
     }
+    // Convoy: concentrated attack on the largest Roman escort; no cargo interaction.
     waitForKillZone(driver, scenario);
     signal(driver);
-    const dcDeadline = driver.battle.t + 120;
-    while (!driver.battle.over && driver.battle.t < dcDeadline) {
+    const caDeadline = driver.battle.t + 120;
+    while (!driver.battle.over && driver.battle.t < caDeadline) {
       driver.step();
-      for (const cargo of visibleCargo(driver)) {
-        const actor = ownGroup(driver, 'guerreiro');
-        if (actor) driver.command({ type: 'convoy', kind: 'destroy', group: actor.id, target: { kind: 'cargo', id: cargo.id } });
+      const foes = driver.visibleEnemies();
+      const t = foes.reduce((a, c) => (!a || c.men > a.men ? c : a), null);
+      for (const g of driver.ownGroups()) {
+        if (g.engaged) continue;
+        if (t) driver.command({ group: g.id, type: 'atacar', target: t.id });
       }
       if (driver.convoyResult && driver.convoyResult()) { withdraw(driver, scenario); break; }
     }
@@ -181,6 +184,22 @@ export const strategies = {
         const actor = ownGroup(driver, 'guerreiro');
         if (actor && !cart.immobilised) driver.command({ type: 'convoy', kind: 'immobilise', group: actor.id, target: { kind: 'cart', id: cart.id } });
       }
+    }
+    withdraw(driver, scenario);
+    driver.finish();
+  },
+
+  'destroy-cargo': (driver, scenario) => {
+    waitForKillZone(driver, scenario);
+    signal(driver);
+    const dcDeadline = driver.battle.t + 120;
+    while (!driver.battle.over && driver.battle.t < dcDeadline) {
+      driver.step();
+      for (const cargo of visibleCargo(driver)) {
+        const actor = ownGroup(driver, 'guerreiro');
+        if (actor) driver.command({ type: 'convoy', kind: 'destroy', group: actor.id, target: { kind: 'cargo', id: cargo.id } });
+      }
+      if (driver.convoyResult && driver.convoyResult()) { withdraw(driver, scenario); break; }
     }
     withdraw(driver, scenario);
     driver.finish();
@@ -244,4 +263,5 @@ export const STRATEGY_META = {
   'early-retreat': { label: 'Early retreat', intent: 'Signal and leave immediately.', commands: 'signal + retreat', weaknesses: ['Baseline bloodless withdrawal.'] },
   'delayed-retreat': { label: 'Delayed retreat', intent: 'Engage 30 s, then withdraw.', commands: 'signal + attack + convoy + retreat', weaknesses: ['Fixed delay.'] },
   'selective-engagement': { label: 'Selective engagement', intent: 'Capture one cart/bundle then withdraw.', commands: 'signal + convoy (one)', weaknesses: ['Leaves most cargo.'] },
+  'destroy-cargo': { label: 'Destroy cargo', intent: 'Destroy visible cargo, withdraw.', commands: 'signal + convoy (destroy)', weaknesses: ['No resource gain.'] },
 };

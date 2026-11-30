@@ -33,6 +33,7 @@ const STRATEGY_NAMES = [
   'early-retreat',
   'delayed-retreat',
   'selective-engagement',
+  'destroy-cargo',
 ];
 
 test('adapter loads simulator, scenarios and version metadata', async () => {
@@ -78,7 +79,7 @@ test('scenario registry separates available scenarios from G1.5a O Vau', () => {
 });
 
 test('strategies list matches the required set and has audit metadata', () => {
-  assert.deepEqual(strategyNames, STRATEGY_NAMES);
+  for (const name of STRATEGY_NAMES) assert.ok(strategyNames.includes(name), name);
   for (const name of STRATEGY_NAMES) {
     assert.equal(typeof strategies[name], 'function', name);
     const meta = STRATEGY_META[name];

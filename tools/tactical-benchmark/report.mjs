@@ -275,7 +275,7 @@ function limitations(result) {
     '- The seed range is a sample; results are deterministic for the listed seeds but not a proof about all seeds.',
     '- Wall time and RSS come from Node.js, not from a browser, GPU or Steam Deck. They are useful for relative comparisons only.',
     '- The legacy scenario has no terrain cover or line-of-sight model; the prototype uses the hand-drawn M1.2 field.',
-    '- Cargo, convoy objectives and tactical success grades are defined in the G1.5b interface but cannot be measured yet.',
+    '- Cargo and convoy metrics are measurable on the convoy-vau scenario via the G1.5b interface.',
   ].join('\n');
 }
 
