@@ -1,0 +1,8 @@
+; Headless import harness for the six Lusitanian environment GLBs.
+; Not a game project: it exists only so Godot 4.7 can import the engine-independent exports and report what it built.
+config_version=5
+
+[application]
+
+config/name="Lusitanian environment import check"
+config/features=PackedStringArray("4.7")

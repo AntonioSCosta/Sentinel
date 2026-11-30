@@ -1,0 +1,760 @@
+{
+  "assets": [
+    {
+      "asset": "cork_oak",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_bark_cork": {
+              "albedo": "#ffffff",
+              "albedo_texture": "512x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "512x512",
+              "resource": "M_env_bark_cork",
+              "roughness": 0.920000016689301,
+              "transparency": "disabled"
+            },
+            "M_env_leaves": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_leaves",
+              "roughness": 0.680000007152557,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -3.88537073135376,
+                  0.0,
+                  -4.20213460922241
+                ],
+                "size": [
+                  8.12239933013916,
+                  10.2343130111694,
+                  8.3840446472168
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_bark_cork",
+                "M_env_leaves"
+              ],
+              "name": "env_cork_oak_LOD0",
+              "surfaces": 2,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 1503
+            }
+          ],
+          "node": "env_cork_oak_LOD0",
+          "triangles": 1503
+        },
+        {
+          "materials": {
+            "M_env_bark_cork": {
+              "albedo": "#ffffff",
+              "albedo_texture": "512x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "512x512",
+              "resource": "M_env_bark_cork",
+              "roughness": 0.920000016689301,
+              "transparency": "disabled"
+            },
+            "M_env_leaves": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_leaves",
+              "roughness": 0.680000007152557,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -3.95793533325195,
+                  0.0,
+                  -4.27265691757202
+                ],
+                "size": [
+                  8.8038272857666,
+                  10.7938261032104,
+                  7.52077198028564
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_bark_cork",
+                "M_env_leaves"
+              ],
+              "name": "env_cork_oak_LOD1",
+              "surfaces": 2,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 404
+            }
+          ],
+          "node": "env_cork_oak_LOD1",
+          "triangles": 404
+        }
+      ],
+      "path": "res://assets/cork_oak.glb",
+      "root_children": [
+        "env_cork_oak_LOD0",
+        "env_cork_oak_LOD1"
+      ],
+      "triangles": 1907
+    },
+    {
+      "asset": "iberian_oak",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_bark_oak": {
+              "albedo": "#ffffff",
+              "albedo_texture": "512x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "512x512",
+              "resource": "M_env_bark_oak",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            },
+            "M_env_leaves": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_leaves",
+              "roughness": 0.680000007152557,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -3.90118718147278,
+                  0.0,
+                  -3.02708554267883
+                ],
+                "size": [
+                  7.56873989105225,
+                  5.71596479415894,
+                  5.85934066772461
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_bark_oak",
+                "M_env_leaves"
+              ],
+              "name": "env_iberian_oak_LOD0",
+              "surfaces": 2,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 828
+            }
+          ],
+          "node": "env_iberian_oak_LOD0",
+          "triangles": 828
+        },
+        {
+          "materials": {
+            "M_env_bark_oak": {
+              "albedo": "#ffffff",
+              "albedo_texture": "512x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "512x512",
+              "resource": "M_env_bark_oak",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            },
+            "M_env_leaves": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_leaves",
+              "roughness": 0.680000007152557,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -3.39000630378723,
+                  0.0,
+                  -2.58454298973083
+                ],
+                "size": [
+                  6.68649768829346,
+                  5.6227650642395,
+                  4.53568983078003
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_bark_oak",
+                "M_env_leaves"
+              ],
+              "name": "env_iberian_oak_LOD1",
+              "surfaces": 2,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 336
+            }
+          ],
+          "node": "env_iberian_oak_LOD1",
+          "triangles": 336
+        }
+      ],
+      "path": "res://assets/iberian_oak.glb",
+      "root_children": [
+        "env_iberian_oak_LOD0",
+        "env_iberian_oak_LOD1"
+      ],
+      "triangles": 1164
+    },
+    {
+      "asset": "heather",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_understory": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_understory",
+              "roughness": 0.899999976158142,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.893471121788025,
+                  0.0,
+                  -0.766579508781433
+                ],
+                "size": [
+                  1.77484679222107,
+                  1.20823562145233,
+                  1.41981673240662
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_understory"
+              ],
+              "name": "env_heather_LOD0",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 540
+            }
+          ],
+          "node": "env_heather_LOD0",
+          "triangles": 540
+        },
+        {
+          "materials": {
+            "M_env_understory": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_understory",
+              "roughness": 0.899999976158142,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.733128607273102,
+                  0.0,
+                  -0.607595980167389
+                ],
+                "size": [
+                  1.38015472888947,
+                  0.945305347442627,
+                  1.14697527885437
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_understory"
+              ],
+              "name": "env_heather_LOD1",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 160
+            }
+          ],
+          "node": "env_heather_LOD1",
+          "triangles": 160
+        }
+      ],
+      "path": "res://assets/heather.glb",
+      "root_children": [
+        "env_heather_LOD0",
+        "env_heather_LOD1"
+      ],
+      "triangles": 700
+    },
+    {
+      "asset": "fern",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_understory": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_understory",
+              "roughness": 0.899999976158142,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.58992326259613,
+                  0.0,
+                  -0.534013390541077
+                ],
+                "size": [
+                  1.15629506111145,
+                  0.762079477310181,
+                  1.2406347990036
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_understory"
+              ],
+              "name": "env_fern_LOD0",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 240
+            }
+          ],
+          "node": "env_fern_LOD0",
+          "triangles": 240
+        },
+        {
+          "materials": {
+            "M_env_understory": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x512",
+              "class": "StandardMaterial3D",
+              "cull_mode": "disabled",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x512",
+              "resource": "M_env_understory",
+              "roughness": 0.899999976158142,
+              "transparency": "alpha_scissor"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.515946209430695,
+                  0.0,
+                  -0.590437173843384
+                ],
+                "size": [
+                  1.01171875,
+                  0.762079477310181,
+                  1.18036043643951
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_understory"
+              ],
+              "name": "env_fern_LOD1",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 96
+            }
+          ],
+          "node": "env_fern_LOD1",
+          "triangles": 96
+        }
+      ],
+      "path": "res://assets/fern.glb",
+      "root_children": [
+        "env_fern_LOD0",
+        "env_fern_LOD1"
+      ],
+      "triangles": 336
+    },
+    {
+      "asset": "granite_boulder",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_granite": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x1024",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x1024",
+              "resource": "M_env_granite",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.716109275817871,
+                  0.0,
+                  -0.905696630477905
+                ],
+                "size": [
+                  1.43221855163574,
+                  1.72554039955139,
+                  1.81139326095581
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_granite"
+              ],
+              "name": "env_granite_boulder_LOD0",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 1280
+            }
+          ],
+          "node": "env_granite_boulder_LOD0",
+          "triangles": 1280
+        },
+        {
+          "materials": {
+            "M_env_granite": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x1024",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x1024",
+              "resource": "M_env_granite",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -0.681748509407043,
+                  0.0,
+                  -0.869567453861237
+                ],
+                "size": [
+                  1.36349701881409,
+                  1.6695511341095,
+                  1.73913490772247
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_granite"
+              ],
+              "name": "env_granite_boulder_LOD1",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 320
+            }
+          ],
+          "node": "env_granite_boulder_LOD1",
+          "triangles": 320
+        }
+      ],
+      "path": "res://assets/granite_boulder.glb",
+      "root_children": [
+        "env_granite_boulder_LOD0",
+        "env_granite_boulder_LOD1"
+      ],
+      "triangles": 1600
+    },
+    {
+      "asset": "granite_outcrop",
+      "imported": true,
+      "lods": [
+        {
+          "materials": {
+            "M_env_granite": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x1024",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x1024",
+              "resource": "M_env_granite",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -2.20090579986572,
+                  0.0,
+                  -1.4794260263443
+                ],
+                "size": [
+                  4.40181159973145,
+                  2.55997848510742,
+                  2.95885181427002
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_granite"
+              ],
+              "name": "env_granite_outcrop_LOD0",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 2240
+            }
+          ],
+          "node": "env_granite_outcrop_LOD0",
+          "triangles": 2240
+        },
+        {
+          "materials": {
+            "M_env_granite": {
+              "albedo": "#ffffff",
+              "albedo_texture": "1024x1024",
+              "class": "StandardMaterial3D",
+              "cull_mode": "back",
+              "metallic": 0.0,
+              "normal_map": true,
+              "normal_texture": "1024x1024",
+              "resource": "M_env_granite",
+              "roughness": 0.949999988079071,
+              "transparency": "disabled"
+            }
+          },
+          "meshes": [
+            {
+              "aabb": {
+                "position": [
+                  -2.00085973739624,
+                  0.0,
+                  -1.40035498142242
+                ],
+                "size": [
+                  4.00171947479248,
+                  2.38030529022217,
+                  2.80070972442627
+                ]
+              },
+              "cast_shadow": 1,
+              "materials": [
+                "M_env_granite"
+              ],
+              "name": "env_granite_outcrop_LOD1",
+              "surfaces": 1,
+              "transform_origin": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "triangles": 560
+            }
+          ],
+          "node": "env_granite_outcrop_LOD1",
+          "triangles": 560
+        }
+      ],
+      "path": "res://assets/granite_outcrop.glb",
+      "root_children": [
+        "env_granite_outcrop_LOD0",
+        "env_granite_outcrop_LOD1"
+      ],
+      "triangles": 2800
+    }
+  ],
+  "engine": {
+    "build": "official",
+    "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+    "hex": 263938,
+    "major": 4,
+    "minor": 7,
+    "patch": 2,
+    "status": "stable",
+    "string": "4.7.2-stable (official)",
+    "timestamp": 0
+  },
+  "materials": {
+    "M_env_bark_cork": {
+      "albedo": "#ffffff",
+      "albedo_texture": "512x512",
+      "class": "StandardMaterial3D",
+      "cull_mode": "back",
+      "metallic": 0.0,
+      "normal_map": true,
+      "normal_texture": "512x512",
+      "resource": "M_env_bark_cork",
+      "roughness": 0.920000016689301,
+      "transparency": "disabled"
+    },
+    "M_env_bark_oak": {
+      "albedo": "#ffffff",
+      "albedo_texture": "512x512",
+      "class": "StandardMaterial3D",
+      "cull_mode": "back",
+      "metallic": 0.0,
+      "normal_map": true,
+      "normal_texture": "512x512",
+      "resource": "M_env_bark_oak",
+      "roughness": 0.949999988079071,
+      "transparency": "disabled"
+    },
+    "M_env_granite": {
+      "albedo": "#ffffff",
+      "albedo_texture": "1024x1024",
+      "class": "StandardMaterial3D",
+      "cull_mode": "back",
+      "metallic": 0.0,
+      "normal_map": true,
+      "normal_texture": "1024x1024",
+      "resource": "M_env_granite",
+      "roughness": 0.949999988079071,
+      "transparency": "disabled"
+    },
+    "M_env_leaves": {
+      "albedo": "#ffffff",
+      "albedo_texture": "1024x512",
+      "class": "StandardMaterial3D",
+      "cull_mode": "disabled",
+      "metallic": 0.0,
+      "normal_map": true,
+      "normal_texture": "1024x512",
+      "resource": "M_env_leaves",
+      "roughness": 0.680000007152557,
+      "transparency": "alpha_scissor"
+    },
+    "M_env_understory": {
+      "albedo": "#ffffff",
+      "albedo_texture": "1024x512",
+      "class": "StandardMaterial3D",
+      "cull_mode": "disabled",
+      "metallic": 0.0,
+      "normal_map": true,
+      "normal_texture": "1024x512",
+      "resource": "M_env_understory",
+      "roughness": 0.899999976158142,
+      "transparency": "alpha_scissor"
+    }
+  },
+  "totals": {
+    "assets": 6,
+    "high": 0,
+    "low": 0,
+    "materials": 5,
+    "triangles": 8507
+  }
+}

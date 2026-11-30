@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinel · Lusitanian environment prototype</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/lusitanian-environment/preview.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+  <script type="module" src="./src/lusitanian-environment/preview.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Sentinel <span>Lusitanian environment</span></div>
+    <div class="views" role="group" aria-label="Tactical camera distances">
+      <button type="button" data-view="distant" aria-pressed="true">Distant</button>
+      <button type="button" data-view="medium" aria-pressed="false">Medium</button>
+      <button type="button" data-view="close" aria-pressed="false">Close</button>
+    </div>
+    <label class="control">LOD
+      <select id="lod">
+        <option value="LOD0">LOD0</option>
+        <option value="LOD1">LOD1</option>
+      </select>
+    </label>
+    <label class="control check"><input type="checkbox" id="compare"> O Vau comparison</label>
+    <label class="control check"><input type="checkbox" id="wire"> Wireframe</label>
+  </header>
+  <main class="stage">
+    <canvas id="view" tabindex="0" aria-label="3D view of the Lusitanian environment prototype"></canvas>
+    <aside class="counts-panel" aria-label="Scene content">
+      <p class="panel-title">Diorama</p>
+      <div id="counts"></div>
+      <p class="hint">Drag to orbit · wheel to zoom</p>
+    </aside>
+    <aside class="info" aria-live="polite">
+      <h1>Lusitanian environment</h1>
+      <dl id="facts"></dl>
+    </aside>
+  </main>
+  <p class="status" id="status">Loading…</p>
+</body>
+</html>

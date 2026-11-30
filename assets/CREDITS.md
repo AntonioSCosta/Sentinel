@@ -21,6 +21,12 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 | foliage/moss_clump.png | moss (licopódios recortados do atlas e recompostos) | https://polyhaven.com/a/moss |
 | foliage/grass_tuft.png | grass_medium_01 (tufos recortados do atlas e recompostos) | https://polyhaven.com/a/grass_medium_01 |
 
+## Ambiente lusitano (original)
+
+As texturas de `assets/lusitanian-environment/` (casca de sobreiro e de cerquinho, folhagem, sub-bosque, granito e o
+chão da cena) são originais, sintetizadas em numpy por `art/blender/lusitanian_environment/src/environment_build.py`
+e `ground_texture.py`. Não usam imagens de terceiros; não há atribuição a fazer além do CC0 do projeto.
+
 ## Personagens e animações (CC0)
 - Corpo e cabelos: **Universal Base Characters** — Quaternius (CC0 1.0). Texturas do corpo repintadas como túnicas.
 - Animações: **Universal Animation Library 1 e 2** — Quaternius (CC0 1.0). https://quaternius.com
