@@ -213,7 +213,7 @@ func _t_determinism() -> void:
 		enemy.intent_source = brain.think
 		player.intent_source = func(f: Fighter, _dt: float) -> Dictionary:
 			var t := Engine.get_physics_frames() % 120
-			var d := [&"right", &"left", &"up", &"thrust"][(Engine.get_physics_frames() / 120) % 4]
+			var d: StringName = [&"right", &"left", &"up", &"thrust"][(Engine.get_physics_frames() / 120) % 4]
 			f.face_toward(f.foe.global_position, _dt)
 			return {"move": Vector2(0, 1 if f.global_position.distance_to(f.foe.global_position) > 1.6 else 0), "attack": t < 20, "attack_dir": d, "block": false}
 		await wait(60 * 12)
