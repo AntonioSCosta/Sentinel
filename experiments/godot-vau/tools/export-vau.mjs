@@ -128,5 +128,6 @@ fs.writeFileSync(path.join(OUT, 'replay.json'), JSON.stringify({ seed, dt: 0.2, 
 manifest.navpairs = [[[20,100],[220,80]],[[30,20],[210,160]],[[60,150],[200,30]],[[10,70],[230,90]],[[100,20],[100,165]],[[40,40],[45,150]],[[150,160],[170,10]],[[75,128],[160,60]]].map(([a, c]) => ({ a, b: c, js: field.nav.findPath({ x: a[0], y: a[1] }, { x: c[0], y: c[1] }, 5).map(q => [q.x, q.y]) }));
 manifest.camera = { presets: { distante: { tx: 120, ty: 92, dist: 225, yaw: 0.4, pitch: 1.0 }, intermedia: { tx: 82, ty: 94, dist: 100, yaw: 0.4, pitch: 0.8 }, proxima: { tx: 66, ty: 112, dist: 22, yaw: 0.8, pitch: 0.5 } }, fov: 36 };
 fs.writeFileSync(path.join(OUT, 'vau.bin'), Buffer.concat(chunks));
+fs.writeFileSync(new URL('../bench/shots.json', import.meta.url), JSON.stringify(manifest.shots, null, 1) + '\n');   // the same cameras for the Three.js benchmark page
 fs.writeFileSync(path.join(OUT, 'vau.json'), JSON.stringify(manifest));
 console.log(`bin ${(size / 1e6).toFixed(1)} MB; geos ${manifest.geos.length}; scatters ${manifest.scatters.length}; instances ${manifest.scatters.reduce((a, s) => a + s.n, 0)}; variants ${Object.values(manifest.variants).flat().length}; frames ${frames.length}; events ${events.length}; outcome ${rep.outcome} at ${b.t.toFixed(1)} s`);

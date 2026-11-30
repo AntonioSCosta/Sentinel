@@ -21,7 +21,8 @@ var cam_pos := Vector3.ZERO
 var cam_dist := 100.0
 var variant := "faithful"         # "faithful" (same look as Three.js) | "presentation"
 var stats := {"men": 0, "skinned_tris": 0}
-var selected := ""                # group id with the selection ring (presentation variant)
+var selected := ""                # group id with the selection ring (presentation variant, replay)
+var selected_ids: Array = []      # live client: every selected group
 var rings := {}
 var ring_mesh: ArrayMesh
 
@@ -32,7 +33,7 @@ static func hash2(a: float, b: float) -> float:
 	var s := sin(a * 127.1 + b * 311.7) * 43758.5453
 	return s - floor(s)
 
-func build() -> void:
+func build_assets() -> void:
 	skel_proto = d.m["skeleton"]
 	skin = Skin.new()
 	for i in skel_proto.size():
@@ -46,27 +47,38 @@ func build() -> void:
 	var template := _make_man("rom_proto", "legionario", 0)
 	lib = Retarget.build_library([load("res://assets/chars/anim_ual1.glb"), load("res://assets/chars/anim_ual2.glb")], template.get_node("Skel") as Skeleton3D, template)
 	template.free()
+	for loop in ["Idle", "Sword_Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Idle", "Crouch_Fwd"]:
+		lib.get_animation(loop).loop_mode = Animation.LOOP_LINEAR
 	ring_mesh = _annulus(0.86, 1.0, 48)
-	for g in d.replay["groups"]:
-		var rm := MeshInstance3D.new(); rm.mesh = ring_mesh; rm.name = "Ring_" + String(g["id"])
-		var rmat := StandardMaterial3D.new(); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rmat.no_depth_test = true; rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		rmat.albedo_color = Color("#efe0b0") if g["side"] == "lusitanos" else Color("#d8483c")
-		rm.material_override = rmat; rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rm.visible = false; add_child(rm); rings[g["id"]] = rm
-		var men := []
-		for i in int(g["men"]):
-			var ol: Array = g["men_list"][i]
-			var root := _make_man("%s_%d" % [g["id"], i], ol[0], int(ol[1]))
-			add_child(root)
-			var ap := AnimationPlayer.new(); ap.name = "Anim"; root.add_child(ap)
-			ap.root_node = NodePath("..")
-			ap.add_animation_library("", lib)
-			for loop in ["Idle", "Sword_Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Idle", "Crouch_Fwd"]:
-				lib.get_animation(loop).loop_mode = Animation.LOOP_LINEAR
-			root.scale = Vector3.ONE * FIG
-			root.visible = false
-			men.append({"node": root, "ap": ap, "x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0, "h": NAN, "gait": "idle", "phase": hash2(i, 9), "pace": (0.9 + hash2(i, 13) * 0.2) if g["side"] == "lusitanos" else 1.0, "clip": "", "alive": true, "lying": false})
-			stats["men"] += 1
-		groups.append({"id": g["id"], "side": g["side"], "role": g["role"], "men": men, "x": 0.0, "y": 0.0, "facing": 0.0, "face": 0.0, "vel": 0.0, "march": false, "alive": men.size(), "shown": false, "init": false, "corpses": []})
+
+## Replay mode: every group of the recorded battle exists from the start.
+func build() -> void:
+	build_assets()
+	for g in d.replay["groups"]: add_group(g)
+
+var by_id := {}
+## Creates the visuals of one group (roster entry {id, side, role, men, men_list:[[outfit, tunic]]}). Live mode calls this
+## the first time the bridge reveals a group, so enemies the band has never seen do not even exist on the client.
+func add_group(g: Dictionary) -> void:
+	if by_id.has(g["id"]): return
+	var rm := MeshInstance3D.new(); rm.mesh = ring_mesh; rm.name = "Ring_" + String(g["id"])
+	var rmat := StandardMaterial3D.new(); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rmat.no_depth_test = true; rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rmat.albedo_color = Color("#efe0b0") if g["side"] == "lusitanos" else Color("#d8483c")
+	rm.material_override = rmat; rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rm.visible = false; add_child(rm); rings[g["id"]] = rm
+	var men := []
+	for i in int(g["men"]):
+		var ol: Array = g["men_list"][i]
+		var root := _make_man("%s_%d" % [g["id"], i], ol[0], int(ol[1]))
+		add_child(root)
+		var ap := AnimationPlayer.new(); ap.name = "Anim"; root.add_child(ap)
+		ap.root_node = NodePath("..")
+		ap.add_animation_library("", lib)
+		root.scale = Vector3.ONE * FIG
+		root.visible = false
+		men.append({"node": root, "ap": ap, "x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0, "h": NAN, "gait": "idle", "phase": hash2(i, 9), "pace": (0.9 + hash2(i, 13) * 0.2) if g["side"] == "lusitanos" else 1.0, "clip": "", "alive": true, "lying": false})
+		stats["men"] += 1
+	var gd := {"id": g["id"], "side": g["side"], "role": g["role"], "men": men, "x": 0.0, "y": 0.0, "facing": 0.0, "face": 0.0, "vel": 0.0, "march": false, "alive": men.size(), "shown": false, "init": false, "corpses": []}
+	groups.append(gd); by_id[g["id"]] = gd
 
 func _annulus(r0: float, r1: float, n: int) -> ArrayMesh:
 	var v := PackedVector3Array(); var idx := PackedInt32Array()
@@ -136,18 +148,27 @@ func apply(t: float, dt: float, snap: bool) -> void:
 
 func _apply_once(t: float, dt: float) -> void:
 	var f := _frame(t); var a: Array = f[0]; var b: Array = f[1]; var u: float = f[2]
-	var vis := int(a[1])
+	var vis := int(a[1]); var names: Array = d.replay["states"]
+	var states := {}
 	for gi in groups.size():
-		var g: Dictionary = groups[gi]
 		var ga: Array = a[2 + gi]; var gb: Array = b[2 + gi]
-		var x := lerpf(ga[0], gb[0], u); var y := lerpf(ga[1], gb[1], u)
-		var facing := lerp_angle(ga[2], gb[2], u)
-		var men_n := int(ga[3]); var flags := int(ga[5]); var state := int(ga[4])
-		var left := (flags & 4) != 0
-		var visible_g: bool = (g["side"] == "lusitanos" or (vis & (1 << gi)) != 0) and not left
-		if dt > 0.0:
+		if groups[gi]["side"] == "lusitanos" or (vis & (1 << gi)) != 0:
+			states[groups[gi]["id"]] = [lerpf(ga[0], gb[0], u), lerpf(ga[1], gb[1], u), lerp_angle(ga[2], gb[2], u), int(ga[3]), names[int(ga[4])], int(ga[5]), int(ga[6])]
+	apply_states(states, dt)
+
+## Shows the authoritative state of every group the player may see: states[id] = [x, y, facing, men, state, flags, order].
+## Groups absent from `states` are hidden (fog of war). dt = seconds of presentation time since the previous call.
+func apply_states(states: Dictionary, dt: float) -> void:
+	for g in groups:
+		var st = states.get(g["id"])
+		var visible_g: bool = st != null and (int(st[5]) & 4) == 0
+		var x: float = st[0] if st != null else g["x"]; var y: float = st[1] if st != null else g["y"]
+		var facing: float = st[2] if st != null else g["facing"]
+		var men_n: int = int(st[3]) if st != null else int(g["alive"]); var flags: int = int(st[5]) if st != null else 0
+		var routed: bool = st != null and String(st[4]) == "debandada"
+		if dt > 0.0 and st != null:
 			g["vel"] = g["vel"] * 0.7 + Vector2(x - g["x"], y - g["y"]).length() / dt * 0.3
-		if not g["init"]:
+		if not g["init"] and st != null:
 			g["init"] = true; g["x"] = x; g["y"] = y; g["face"] = facing
 			for m in g["men"]:
 				m["x"] = x + (hash2(m["phase"] * 10, 1) - 0.5) * 3; m["y"] = y + (hash2(m["phase"] * 10, 2) - 0.5) * 3
@@ -157,8 +178,7 @@ func _apply_once(t: float, dt: float) -> void:
 		g["shown"] = visible_g; g["x"] = x; g["y"] = y; g["facing"] = facing
 		g["march"] = g["vel"] > (0.3 if g["march"] else 0.7)
 		var alive_n := mini(men_n, (g["men"] as Array).size())
-		# casualties: the last men fall where they stand
-		if alive_n < int(g["alive"]):
+		if alive_n < int(g["alive"]):   # casualties: the last men fall where they stand
 			for k in range(alive_n, int(g["alive"])):
 				var m: Dictionary = g["men"][k]; m["alive"] = false; m["clip"] = "Death01"; (m["ap"] as AnimationPlayer).play("Death01", 0.05)
 		g["alive"] = alive_n
@@ -172,12 +192,12 @@ func _apply_once(t: float, dt: float) -> void:
 			var r := 1.6 * sqrt(maxf(1.0, float(alive_n))) / 2.0 * 1.15 + 0.9
 			ring.position = Vector3(x, land.height_at(x, y) + 0.15, y); ring.scale = Vector3.ONE * r
 			var k := clampf((cam_dist - 12.0) / 50.0, 0.25, 1.0)
-			var op := 0.45 if ((flags & 1) != 0 and g["side"] == "lusitanos") else (0.35 if state == 2 else 0.9)
+			var op := 0.45 if ((flags & 1) != 0 and g["side"] == "lusitanos") else (0.35 if routed else 0.9)
 			var c: Color = (ring.material_override as StandardMaterial3D).albedo_color; c.a = op * k
 			(ring.material_override as StandardMaterial3D).albedo_color = c
 		if not visible_g: continue
 		if dt > 0.0: g["face"] = g["face"] + _ang(facing, g["face"]) * minf(1.0, dt * (8.0 if (flags & 2) else (2.0 if g["side"] == "romanos" else 3.2)))
-		_update_men(g, dt, flags, int(ga[6]), state, groups)
+		_update_men(g, dt, flags, int(st[6]), routed, groups)
 
 static func _ang(a: float, b: float) -> float:
 	return atan2(sin(a - b), cos(a - b))
@@ -239,7 +259,7 @@ func _melee_slots(slots: Array, g: Dictionary, foe: Dictionary) -> Array:
 		out.append(p)
 	return out
 
-func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, all: Array) -> void:
+func _update_men(g: Dictionary, dt: float, flags: int, order: int, routed: bool, all: Array) -> void:
 	var alive: int = g["alive"]
 	var slots := _slots(alive, g, flags)
 	var foe = null
@@ -259,7 +279,7 @@ func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, a
 			continue
 		var tp: Vector2 = slots[i]; var dx: float = tp.x - m["x"]; var dy: float = tp.y - m["y"]; var dd := sqrt(dx * dx + dy * dy)
 		var gain := 6.0 if roman else 3.4 + hash2(i, 15) * 2.4
-		var top := (9.0 if state == 2 else 6.5) * float(m["pace"])
+		var top := (9.0 if routed else 6.5) * float(m["pace"])
 		var sp: float = dd if dd > 12.0 else minf(dd, top * dt + dd * minf(1.0, dt * gain))
 		if dd > 1e-3:
 			m["x"] += dx / dd * sp; m["y"] += dy / dd * sp
@@ -278,7 +298,7 @@ func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, a
 		node.position = Vector3(m["x"], m["h"], m["y"]); node.rotation.y = PI / 2.0 - m["yaw"]
 		# clip choice, as clipOf() in view-vau.js
 		var clip := ""; var rate := 1.0
-		if state == 2: clip = "Sprint"
+		if routed: clip = "Sprint"
 		elif engaged:
 			clip = ("Sword_Regular_B" if (i & 1) else "Sword_Regular_A") if roman else ("Sword_Attack" if i % 3 == 0 else ("Sword_Regular_B" if (i & 1) else "Sword_Regular_A"))
 			rate = 0.9 + float(m["phase"]) * 0.2
@@ -327,7 +347,7 @@ func _update_marker(g: Dictionary, show: bool, x: float, y: float, n_alive: int)
 		if c.name == "SelRing": continue
 		(c as Node3D).visible = far > 0.02
 	var ring: MeshInstance3D = mk.get_node("SelRing")
-	ring.visible = String(g["id"]) == selected
+	ring.visible = String(g["id"]) == selected or selected_ids.has(g["id"])
 	if ring.visible:
 		var r := (1.6 * sqrt(maxf(1.0, float(n_alive))) / 2.0 * 1.15 + 0.9) / sc
 		ring.scale = Vector3(r, 1, r); ring.position.y = 0.12 / sc

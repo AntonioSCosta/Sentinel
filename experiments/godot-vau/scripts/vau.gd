@@ -36,8 +36,7 @@ func _ready() -> void:
 	var t1 := Time.get_ticks_msec()
 	_build_environment()
 	land = Landscape.new(data); land.variant = variant
-	if args.get("q", "media") == "baixa": land.lod_near = 45.0
-	elif args.get("q", "media") == "alta": land.lod_near = 110.0
+	land.lod_near = {"baixa": 35.0, "media": 60.0, "alta": 95.0}.get(args.get("q", "media"), 60.0)   # the Three.js QUALITY.lodNear values
 	add_child(land); land.build()
 	_build_roundhouse()
 	var t2 := Time.get_ticks_msec()
@@ -69,7 +68,8 @@ func _ready() -> void:
 	t_play = float(args.get("t", "0"))
 	troops.apply(t_play, 0.0, true)
 	_update_events(t_play)
-	if args.has("shots"):
+	if args.has("shots") or args.has("bench"):
+		if not args.has("shots"): args["shots"] = "user://benchmark"
 		_run_shots()
 	elif args.has("out"):
 		_shot_and_quit()
@@ -181,12 +181,19 @@ func _shot_and_quit() -> void:
 	print("shot ", args["out"], " draw_calls=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " prims=", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	get_tree().quit()
 
-## All equivalent shots of data/vau.json: screenshots + frame-time / draw-call / memory measurements.
+## All equivalent shots of data/vau.json: screenshots + measurements. bench=1 measures `frames` frames per shot (default 600)
+## after a warm-up, with vsync off: average FPS, frame-time percentiles, CPU and GPU render time (Godot's viewport timers),
+## memory (static, video, process RSS on Linux). Results: <shots>/<tag>-measure.json, and on screen.
 func _run_shots() -> void:
-	var out_dir: String = args["shots"]; var tag: String = args.get("tag", "godot")
+	var out_dir: String = args["shots"]; var tag: String = args.get("tag", "godot-" + variant)
+	if not out_dir.is_absolute_path() and not out_dir.begins_with("user://") and not out_dir.begins_with("res://"): out_dir = OS.get_executable_path().get_base_dir().path_join(out_dir)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var res := {}
 	var bench: bool = args.has("bench")
+	var n_frames := int(args.get("frames", "600"))
+	if bench:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	for s in data.m["shots"]:
 		_set_cam(s["cam"]); t_play = float(s["t"]); troops.cam_dist = rig.dist; troops.cam_pos = rig.position(); _update_events(t_play)
 		troops.apply(t_play, 0.0, true)
@@ -195,22 +202,37 @@ func _run_shots() -> void:
 		get_viewport().get_texture().get_image().save_png("%s/%s-%s.png" % [out_dir, tag, s["name"]])
 		var r := {"t": t_play, "draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), "objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), "rss_mb": _rss_mb(), "static_mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, "vram_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0}
 		if bench:
-			var a := []
-			var last := Time.get_ticks_usec()
-			for i in 24:
+			for i in 120: await get_tree().process_frame   # warm-up
+			var a := []; var gpu := []; var cpu := []
+			var last := Time.get_ticks_usec(); var rid := get_viewport().get_viewport_rid()
+			for i in n_frames:
 				await get_tree().process_frame
-				var n := Time.get_ticks_usec(); a.append((n - last) / 1000.0); last = n
-			a.sort()
-			var sum := 0.0
-			for x in a: sum += x
-			r["frame_ms"] = {"mean": sum / a.size(), "p50": a[a.size() / 2], "p95": a[int(a.size() * 0.95)], "max": a[a.size() - 1]}
+				var now := Time.get_ticks_usec(); a.append((now - last) / 1000.0); last = now
+				gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid)); cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+			r["frame_ms"] = _stats(a); r["gpu_render_ms"] = _stats(gpu); r["cpu_render_ms"] = _stats(cpu)
+			r["avg_fps"] = 1000.0 / float(r["frame_ms"]["mean"])
 			r["process_ms"] = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		res[s["name"]] = r
 		print(s["name"], " ", JSON.stringify(r))
-	var f := FileAccess.open("%s/%s-measure.json" % [out_dir, tag], FileAccess.WRITE)
-	f.store_string(JSON.stringify({"results": res, "load_ms": load_ms, "godot": Engine.get_version_info()["string"], "renderer": RenderingServer.get_video_adapter_name()}, "  ")); f.close()
+	var meta := {"results": res, "load_ms": load_ms, "godot": Engine.get_version_info()["string"], "renderer": RenderingServer.get_video_adapter_name(), "vendor": RenderingServer.get_video_adapter_vendor(), "api": RenderingServer.get_video_adapter_api_version(), "os": OS.get_name(), "cpu": OS.get_processor_name(), "cores": OS.get_processor_count(), "resolution": get_viewport().get_visible_rect().size, "msaa": get_viewport().msaa_3d, "shadow_size": ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"), "variant": variant, "frames": n_frames}
+	var path := "%s/%s-measure.json" % [out_dir, tag]
+	var f := FileAccess.open(path, FileAccess.WRITE); f.store_string(JSON.stringify(meta, "  ")); f.close()
+	print("results: ", ProjectSettings.globalize_path(path) if path.begins_with("user://") else path)
+	if bench and DisplayServer.get_name() != "headless" and not args.has("quit"):
+		hud.visible = true; hud.add_theme_font_size_override("font_size", 18)
+		var txt := "Benchmark %s — %s\n" % [variant, RenderingServer.get_video_adapter_name()]
+		for k in res: txt += "%-12s  avg %5.1f fps   p50 %5.1f   p95 %5.1f   p99 %5.1f ms   GPU %5.2f ms\n" % [k, res[k]["avg_fps"], res[k]["frame_ms"]["p50"], res[k]["frame_ms"]["p95"], res[k]["frame_ms"]["p99"], res[k]["gpu_render_ms"]["mean"]]
+		hud.text = txt + "\nSaved to " + ProjectSettings.globalize_path(path) + "\nPress Esc to quit."
+		set_process(false)
+		return
 	get_tree().quit()
 
+static func _stats(a: Array) -> Dictionary:
+	var b := a.duplicate(); b.sort()
+	var sum := 0.0
+	for x in b: sum += x
+	var pick := func(q: float) -> float: return b[clampi(int(round(q * (b.size() - 1))), 0, b.size() - 1)]
+	return {"mean": sum / b.size(), "p50": pick.call(0.5), "p95": pick.call(0.95), "p99": pick.call(0.99), "max": b[b.size() - 1], "n": b.size()}
 
 ## Native atmosphere: procedural sky, low warm sun with soft shadows, aerial perspective (exponential fog tinted like the
 ## horizon), glow, filmic grade. Forward+/Mobile-only effects (SSAO, SSIL, volumetric fog, SDFGI, SSR, DoF) are NOT used:

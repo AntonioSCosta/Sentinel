@@ -1,0 +1,58 @@
+[
+ {
+  "name": "distante",
+  "t": 58,
+  "cam": {
+   "tx": 120,
+   "ty": 92,
+   "dist": 225,
+   "yaw": 0.4,
+   "pitch": 1
+  }
+ },
+ {
+  "name": "intermedia",
+  "t": 58,
+  "cam": {
+   "tx": 82,
+   "ty": 94,
+   "dist": 100,
+   "yaw": 0.4,
+   "pitch": 0.8
+  }
+ },
+ {
+  "name": "proxima",
+  "t": 58,
+  "cam": {
+   "tx": 66,
+   "ty": 112,
+   "dist": 22,
+   "yaw": 0.8,
+   "pitch": 0.5
+  }
+ },
+ {
+  "name": "melee",
+  "t": 74.6,
+  "cam": {
+   "tx": 53.2,
+   "ty": 86.9,
+   "dist": 20,
+   "yaw": 0.8,
+   "pitch": 0.5
+  },
+  "engagedGroups": 5
+ },
+ {
+  "name": "melee-longe",
+  "t": 74.6,
+  "cam": {
+   "tx": 53.2,
+   "ty": 86.9,
+   "dist": 70,
+   "yaw": 0.5,
+   "pitch": 0.75
+  }
+ }
+]
