@@ -35,7 +35,7 @@ export function createVauSession({ seed, placement, field = vauField() }) {
   const band = placement.map(p => ({ id: p.id, role: p.role, men: p.men, x: p.x, y: p.y, facing: toRoad(p), hidden: field.startsHidden(p.x, p.y) }));
   const height = (a, b) => field.map.heightAt(a.x, a.y) - field.map.heightAt(b.x, b.y);
   const battle = createBattle({ seed, groups: [...column, ...band], exits: field.EXITS, coverAt: field.coverAt, los: field.los,
-    terrain: { nav: field.nav, concealAt: field.concealAt, mist, signalRange: 110, rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
+    terrain: { nav: field.nav, exitGates: field.exitGates, concealAt: field.concealAt, mist, signalRange: 110, rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
   const brain = createRomanVau(field, seed);
   const stats = { orders: 0, refused: 0, signalAt: null, signalSurprised: 0, firstBloodAt: null, discovered: [], charges: 0, volleys: 0, flanks: { lusitanos: 0, romanos: 0 },
     fallBacks: 0, broke: [], seen: [], flankedOn: {}, horns: [], sneaks: [], exposed: [], responses: [] };

@@ -31,7 +31,7 @@ const nearest = (from, list) => list.reduce((best, g) => (!best || dist(from, g)
  * @param {(a:{x,y}, b:{x,y}) => boolean} [setup.los] linha de vista entre dois pontos (terreno: PR T2)
  * @param {number} [setup.maxTime]
  * @param {object[]} [setup.cargo] carros de um comboio (cargo.js `createCargo`); sem eles a batalha é a de sempre
- * @param {object} [setup.terrain] campo com mapa (G1.5a): `nav` (nav.js), `concealAt`, `rangeMul(a, b)`, `mist`, `signalRange`;
+ * @param {object} [setup.terrain] campo com mapa (G1.5a): `nav` (nav.js), `exitGates`, `concealAt`, `rangeMul(a, b)`, `mist`, `signalRange`;
  *   sem ele, a batalha é a de sempre (movimento reto, sem visão por distância)
  * @returns {object} estado da batalha (dados simples; `env` guarda as funções do terreno)
  */
@@ -105,7 +105,15 @@ function parseOrder(battle, g, cmd) {
     const path = cmd.path;
     if (!Array.isArray(path) || !path.length || !path.every(p => finite(p?.x) && finite(p?.y))) return { why: 'caminho' };
     const pace = cmd.pace === 'marcha' ? 'marcha' : cmd.pace === 'furtivo' && battle.env.nav ? 'furtivo' : 'corrida';   // furtivo: só com mapa
-    return { order: { type: 'mover', path: path.map(p => ({ x: p.x, y: p.y })), pace, leave: !!cmd.leave } };
+    const order = { type: 'mover', path: path.map(p => ({ x: p.x, y: p.y })), pace, leave: !!cmd.leave };
+    if (order.leave && battle.env.exitGates) {
+      const gate = gateFor(battle, g, cmd.exitId), end = path.at(-1);
+      if (!gate || gateDepth(gate, end.x, end.y) <= 0 || Math.abs(gateLateral(gate, end.x, end.y)) > gate.halfWidth) {
+        return { why: 'saida' };
+      }
+      order.exitId = gate.id;
+    }
+    return { order };
   }
   if (cmd.type === 'retirar' && (cmd.x !== undefined || cmd.y !== undefined)) {   // recuar para um ponto: larga o combate mas fica no campo
     if (!finite(cmd.x) || !finite(cmd.y)) return { why: 'alvo' };
@@ -197,6 +205,23 @@ export function alert(battle, id) {
 
 /** Saída mais próxima do lado do grupo. */
 const exitOf = (battle, g) => nearest(g, battle.exits[g.side]);
+const nearestGate = (battle, g) => nearest(g, battle.env.exitGates[g.side]);
+
+const gateFor = (battle, g, id) => battle.env.exitGates?.[g.side].find(gate => gate.id === id);
+const gateDepth = (gate, x, y) => (x - gate.x) * gate.nx + (y - gate.y) * gate.ny;
+const gateLateral = (gate, x, y) => (y - gate.y) * gate.nx - (x - gate.x) * gate.ny;
+
+function moveThroughGate(battle, g, gate, speed) {
+  const x = g.x, y = g.y, before = gateDepth(gate, x, y);
+  // Regroup on the inner side if the group started outside or missed the opening.
+  const offset = before < 0 ? 3 : -3;
+  const destination = { x: gate.x + gate.nx * offset, y: gate.y + gate.ny * offset };
+  moveTo(g, destination, speed, false, battle);
+  const after = gateDepth(gate, g.x, g.y);
+  if (before >= 0 || after < 0) return false;
+  const t = -before / (after - before);
+  return Math.abs(gateLateral(gate, x + (g.x - x) * t, y + (g.y - y) * t)) <= gate.halfWidth;
+}
 
 /** Avança o grupo para `to` à velocidade `speed`; devolve true se chegou. Atualiza a frente e o caminho corrido (`charging`: conta para a carga). */
 function moveTo(g, to, speed, charging = true, battle = null) {
@@ -232,16 +257,35 @@ const reachOf = (battle, g, t, range) => (battle.env.rangeMul ? range * battle.e
 function act(battle, g, events) {
   const role = ROLES[g.role];
   if (g.state === 'debandada') {   // foge para a saída, sem combater
-    if (moveTo(g, exitOf(battle, g), role.speed * TUNING.routed.speed, true, battle)) leave(g, 'fugiu', events);
+    const speed = role.speed * TUNING.routed.speed;
+    const arrived = battle.env.exitGates
+      ? moveThroughGate(battle, g, gateFor(battle, g, g.routExitId ??= nearestGate(battle, g).id), speed)
+      : moveTo(g, exitOf(battle, g), speed, true, battle);
+    if (arrived) leave(g, 'fugiu', events);
     return null;
   }
   const sneaking = g.order.type === 'mover' && g.order.pace === 'furtivo' && battle.env.nav;   // com mapa, um grupo escondido pode deslocar-se sem se mostrar
   if (g.hidden && !(g.order.type === 'retirar' && g.order.quiet) && !sneaking) return null;   // escondido: só a retirada do bando o põe em movimento
   if (g.order.type === 'retirar') {   // retirada: larga o combate (vira as costas) e sai pela saída mais próxima, ou recua até um ponto
     g.engaged = false;
-    const to = g.order.x !== undefined ? { x: g.order.x, y: g.order.y } : exitOf(battle, g);
-    if (moveTo(g, to, capSpeed(battle, g, role.speed), false, battle)) {
-      if (g.order.x !== undefined) { g.order = { type: 'manter' }; events.push({ type: 'recuou', group: g.id }); }
+    const order = g.order, inField = order.x !== undefined;
+    const speed = capSpeed(battle, g, role.speed);
+    if (!inField && battle.env.exitGates) {
+      const gate = gateFor(battle, g, order.exitId ??= nearestGate(battle, g).id);
+      if (moveThroughGate(battle, g, gate, speed)) leave(g, 'retirou', events);
+      return null;
+    }
+    const to = inField ? order : exitOf(battle, g);
+    const x = g.x, y = g.y;
+    const arrived = moveTo(g, to, speed, false, battle);
+    // Count actual consecutive blocked ticks for this order, including nav replans.
+    if (inField && battle.env.nav && !arrived && g.x === x && g.y === y && dist(g, to) <= TUNING.arrive * 2) {
+      order.stillTicks = (order.stillTicks ?? 0) + 1;
+    } else if (order.stillTicks !== undefined) {
+      delete order.stillTicks;
+    }
+    if (arrived || order.stillTicks >= NAV.stuckTicks) {
+      if (inField) { g.order = { type: 'manter' }; events.push({ type: 'recuou', group: g.id }); }
       else leave(g, 'retirou', events);
     }
     return null;
@@ -281,6 +325,11 @@ function act(battle, g, events) {
   if (o.type === 'atacar' || o.type === 'mover') {
     const path = o.type === 'atacar' ? [{ x: o.x, y: o.y }] : o.path;
     const speed = capSpeed(battle, g, o.pace === 'marcha' ? role.march : o.pace === 'furtivo' ? role.march * NAV.sneak : role.speed);
+    if (o.type === 'mover' && o.leave && battle.env.exitGates && path.length === 1) {
+      const gate = gateFor(battle, g, o.exitId);
+      if (gate && moveThroughGate(battle, g, gate, speed)) leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
+      return null;
+    }
     if (moveTo(g, path[0], speed, o.pace !== 'marcha' && o.pace !== 'furtivo', battle)) {
       if (path.length > 1 && o.type === 'mover') path.shift();
       else if (o.type === 'mover' && o.leave) leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
