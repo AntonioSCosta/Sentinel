@@ -10,6 +10,7 @@ import { dist, bearing, radius } from './combat.js';
 const LIVE = ['romano', 'nosso'];
 const onField = g => g.left === null;
 const able = g => onField(g) && g.state === 'ativo';
+export const canWorkCargo = g => able(g) && !g.hidden && !g.engaged;
 /** O carro ainda está no campo (pode ser tomado, rebocado, queimado)? */
 export const cartLive = c => LIVE.includes(c.state);
 /** O grupo `g` toca no carro `c`? */
@@ -66,7 +67,7 @@ const touching = (battle, c, side) => battle.groups.filter(g => g.side === side 
 /** Há escolta romana capaz e à vista a `CARGO.guard` metros do carro? */
 const guarded = (battle, c) => battle.groups.some(g => g.side === 'romanos' && able(g) && dist(g, c) <= CARGO.guard);
 /** Lusitanos capazes, encostados ao carro e sem estarem em corpo a corpo, com a ordem `type` para este carro. */
-const working = (battle, c, type) => battle.groups.filter(g => g.side === 'lusitanos' && able(g) && !g.hidden && !g.engaged
+const working = (battle, c, type) => battle.groups.filter(g => g.side === 'lusitanos' && canWorkCargo(g)
   && g.order.type === type && g.order.cart === c.id && touches(g, c));
 
 /**
