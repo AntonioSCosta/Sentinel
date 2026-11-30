@@ -3,7 +3,7 @@
 // fila de assuntos, interrupções e tempo. Tudo puro (sem DOM).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newCampaign, serialize } from '../src/campaign/state.js';
+import { newCampaign, serialize, foodPerDay } from '../src/campaign/state.js';
 import { createFlow, loadFlow, STORAGE_KEY } from '../src/campaign/flow.js';
 import { stepDay } from '../src/campaign/simulation.js';
 import { makeRng } from '../src/campaign/rng.js';
@@ -11,9 +11,11 @@ import { ensureDoctrine } from '../src/campaign/doctrine.js';
 import { COMMUNITY_IDS, IDENTITY, postureFor, margin } from '../src/campaign/communities.js';
 import { punish, burn, ensureRome, TRIBUTE } from '../src/campaign/rome.js';
 import { MARCH_SPEED } from '../src/campaign/simulation.js';
+import { intelView } from '../src/campaign/intel.js';
 import { placeName, POSTURE_LABEL, SITUATION_LABEL } from '../src/campaign/strings.js';
 import { postureSnapshot, postureChanges, record, validJournal, JOURNAL_MAX, categoryOf } from '../src/campaign/journal.js';
-import { buildIssues, detectInterruptions, foodDays, LOW_FOOD_DAYS, RECENT_DAYS } from '../src/campaign/issues.js';
+import { buildIssues, detectInterruptions, foodDays, interruptionText, LOW_FOOD_DAYS, RECENT_DAYS } from '../src/campaign/issues.js';
+import { createI18n } from '../src/i18n/index.js';
 import { SPEEDS, DAY_MS, SPEED_KEY, loadSpeed, saveSpeed, standingOrder } from '../src/campaign/pace.js';
 import { eventText } from '../src/campaign/ui.js';
 
@@ -207,36 +209,63 @@ test('assuntos: uma força romana só aparece se o jogador a conhece', () => {
   assert.ok(t); assert.equal(t.community, 'souto');
 });
 
+test('o idioma muda os textos da decisão e da mesma interrupção sem mudar o estado ou as opções', () => {
+  const { state, journal } = quietFlow();
+  const { vau } = state.communities;
+  Object.assign(vau, { situation: 'tributada', due: { day: 4, food: 6 } });
+  const before = JSON.stringify({ state, journal });
+  const locale = createI18n({ languages: ['en'] });
+  const events = [{ type: 'tributo-exigido', id: vau.settlement, food: 6, day: 4 }, { type: 'colheita', season: 'outono', total: 9 }];
+  const reasons = detectInterruptions({ state, events });
+  const harvest = { type: 'colheita', event: events[1] };   // a colheita já não interrompe, mas o registo usa o mesmo texto
+  const [en] = buildIssues(state, journal, { i18n: locale });
+  assert.match(en.title, /Rome demands tribute from Vau Village/);
+  assert.match(interruptionText(reasons[0], state, locale), /Rome has demanded tribute from Vau Village/);
+  assert.match(interruptionText(harvest, state, locale), /autumn harvest added 9 food/);
+  locale.setLocale('pt-PT');
+  const [pt] = buildIssues(state, journal, { i18n: locale });
+  assert.match(pt.title, /Roma exige tributo a Aldeia do Vau/);
+  assert.match(interruptionText(harvest, state, locale), /colheita de outono acrescentou 9/);
+  assert.deepEqual([en.key, en.deadline, en.actions.map(a => a.id)], [pt.key, pt.deadline, pt.actions.map(a => a.id)]);
+  assert.equal(JSON.stringify({ state, journal }), before);
+});
+
 // ——— interrupções ———
 
-test('interrupções: tributo exigido, postura, colheita e comida baixa, agrupados numa só', () => {
+test('interrupções: só o tributo exigido para o tempo; postura, colheita e comida não interrompem', () => {
   const f = quietFlow(), s = f.state, id = s.communities.vau.settlement;
   const mem = {};
   const r = detectInterruptions({ state: s, events: [{ type: 'tributo-exigido', id, food: 5, day: 10 }, { type: 'postura', id, community: 'vau', from: 'amiga', to: 'neutra' }, { type: 'colheita', season: 'primavera', total: 9, villages: [] }, { type: 'espera' }], memory: mem });
-  assert.deepEqual(r.map(x => x.type), ['pedido', 'postura', 'colheita']);
-  s.food = 1;
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }).map(x => x.type), ['comida']);
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }), [], 'não repete enquanto a comida continuar baixa');
-  s.food = 1e4; detectInterruptions({ state: s, events: [], memory: mem }); s.food = 1;
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }).map(x => x.type), ['comida'], 'volta a avisar se recuperou e voltou a baixar');
+  assert.deepEqual(r.map(x => x.type), ['pedido']);
+  assert.deepEqual(detectInterruptions({ state: s, events: [{ type: 'postura', id, community: 'vau', from: 'amiga', to: 'neutra' }, { type: 'colheita', season: 'primavera', total: 9, villages: [] }], memory: {} }), [], 'postura e colheita são informação: não param o tempo');
+  for (const what of ['crise', 'desertor']) {
+    assert.deepEqual(detectInterruptions({ state: s, events: [{ type: 'capitao', what, id: 'c1', name: 'Caturo' }], memory: {} }).map(x => x.type), ['capitao'], `decisão obrigatória do capitão (${what}) para o tempo`);
+  }
+  s.food = foodPerDay(s.men) * 2; // 2 dias de comida: baixa, mas não esgotada.
+  assert.equal(foodDays(s), 2);
+  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }).map(x => x.type), [], 'comida baixa nunca interrompe');
+  assert.equal(mem.lowFood, true);
+  assert.equal(mem.emptyFood, false);
+  s.food = 0;
+  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }), [], 'comida esgotada também não interrompe');
+  assert.equal(mem.emptyFood, true);
+  s.food = 1e4;
+  detectInterruptions({ state: s, events: [], memory: mem });
+  assert.equal(mem.lowFood, false);
+  assert.equal(mem.emptyFood, false);
+  s.food = foodPerDay(s.men) * 2;
+  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }), [], 'nova quebra não interrompe');
 });
 
-test('interrupções: força conhecida a menos de um dia do bando ou de uma aldeia amiga, uma vez por aproximação', () => {
-  const f = quietFlow(), s = f.state, mem = {};
+test('interrupções: uma força avistada perto do bando ou de uma aldeia amiga não para o tempo (fica no mapa)', () => {
+  const f = quietFlow(), s = f.state;
   s.intel.known = { p1: { kind: 'patrulha', x: s.party.x + MARCH_SPEED - 1, y: s.party.y, day: s.day, men: 6 } };
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }).map(x => x.type), ['forca']);
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }), [], 'a mesma força, ainda perto: não repete');
-  s.intel.known.p1.x = s.party.x + 400; detectInterruptions({ state: s, events: [], memory: mem });
-  s.intel.known.p1.x = s.party.x + 10;
-  assert.deepEqual(detectInterruptions({ state: s, events: [], memory: mem }).map(x => x.type), ['forca'], 'afastou-se e voltou');
-  const g = quietFlow(), t = g.state, m2 = {}, v = place(t, 'vau'); t.party = { x: 0, y: 0 };
-  be(t.communities.vau, 'receosa');
+  assert.deepEqual(detectInterruptions({ state: s, events: [{ type: 'avistamento', id: 'p1', kind: 'patrulha' }], memory: {} }), []);
+  assert.ok(intelView(s).forces.some(x => x.id === 'p1'), 'a força continua no mapa');
+  const g = quietFlow(), t = g.state, v = place(t, 'vau'); t.party = { x: 0, y: 0 };
+  be(t.communities.vau, 'amiga');
   t.intel.known = { p2: { kind: 'patrulha', x: v.x + 10, y: v.y, day: t.day, men: 6 } };
-  assert.deepEqual(detectInterruptions({ state: t, events: [], memory: m2 }), [], 'perto de uma aldeia receosa não interrompe');
-  be(t.communities.vau, 'amiga'); t.intel.known.p2.day = t.day;
-  assert.deepEqual(detectInterruptions({ state: t, events: [], memory: {} }).map(x => x.type), ['forca']);
-  t.intel.known.p2.day = t.day - 1;
-  assert.deepEqual(detectInterruptions({ state: t, events: [], memory: {} }), [], 'só avistamentos de hoje');
+  assert.deepEqual(detectInterruptions({ state: t, events: [], memory: {} }), []);
 });
 
 test('interrupções: uma batalha pedida interrompe', () => {

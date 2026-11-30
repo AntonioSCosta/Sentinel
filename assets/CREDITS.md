@@ -37,6 +37,11 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 - **Cinzel** e **EB Garamond** — SIL Open Font License 1.1, via `@fontsource`. https://fonts.google.com
 
 
+## Logística romana (peças do Blender)
+
+- **Carro de abastecimento, roda, saco, ânfora, caixote, rolo de corda e jugo** (`assets/roman-logistics/models/*.glb`): modelados no Blender para o projeto. O atlas de cor e o normal map são gerados em numpy pelo próprio construtor (`art/blender/roman_logistics/src/logistics_build.py`); não há modelos, scans nem texturas de terceiros. Licença: CC0 (original). Base histórica e orçamentos em `art/blender/roman_logistics/README.md`.
+- **Boi de tiro** (`assets/roman-logistics/models/ox.glb`): modelado, esqueletado e animado no Blender para o projeto (`art/blender/roman_logistics/src/draft_build.py`); pelo, chifre e casco gerados em numpy no próprio construtor. Licença: CC0 (original).
+
 ## Mapa 3D (peças do Blender)
 
 - **Casa redonda lusitana** (`assets/map/models/casa_redonda.glb`): modelada no Blender para o projeto; colmo gerado em numpy no próprio gerador e o grão da pedra cozido a partir da textura rock_boulder_dry do Poly Haven (CC0). Fontes, reprodução e licenças em `art/LICENSES.md` e `art/blender/README.md`.

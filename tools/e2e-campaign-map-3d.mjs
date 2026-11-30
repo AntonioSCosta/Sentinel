@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { newCampaign } from '../src/campaign/state.js';
 import { startE2E } from './e2e-lib.mjs';
 
-const { url, browser, check, finish } = await startE2E();
+const { url, browser, check, finish } = await startE2E({ entry: 'index.html?manual=1&map=3d' });
 const captures = process.argv[2];
 if (captures) await mkdir(captures, { recursive: true });
 
@@ -29,7 +29,8 @@ async function open(legacy = false, init) {
 async function checkReconClicks(page) {
   // Clear the replay's standing march before testing a new mouse order.
   await page.evaluate(() => {
-    if (window.__game.campaign.dest) document.getElementById('m-go').click();
+    const { campaign } = window.__game;
+    if (campaign.dest) { document.getElementById('m-ambush').click(); document.getElementById('m-ambush').click(); campaign.pause(); }   // outra ordem cancela-a; o segundo clique desarma a emboscada e o tempo volta a parar
   });
   await page.locator('#m-recon').click();
   let spot;
@@ -96,8 +97,7 @@ async function replay(legacy) {
       }
       clickPlace();
       const selected = document.getElementById('mctx').textContent.includes('Aldeia da Ribeira');
-      document.getElementById('m-go').click();
-      clickPlace();
+      document.querySelector('#mctx [data-act="ir"]').click();
       const destination = campaign.dest;
       document.getElementById('m-pause').click();
       campaign.step();
@@ -127,9 +127,15 @@ async function replay(legacy) {
       await page.locator(`#campaign-map-3d [data-id="${march.place.id}"]`).evaluate(button => button.click());
       assert.equal(await page.evaluate(() => window.__game.campaign.flow.state.day), 3);
       await page.locator('#m-time [data-speed="1"]').click();
+      await page.waitForTimeout(2000);
+      assert.deepEqual(await page.evaluate(() => [window.__game.campaign.flow.state.day, window.__game.campaign.running]), [3, false],
+        'parado, mudar a velocidade não faz passar tempo');
+      await page.locator('#m-camp').click();   // acampar é a ação explícita que faz passar o tempo com o bando parado
       await page.waitForFunction(() => window.__game.campaign.flow.state.day >= 4);
       await page.locator('#m-pause').click();
       assert.equal(await page.evaluate(() => window.__game.campaign.running), false);
+      await page.locator('#m-camp').click();
+      assert.equal(await page.evaluate(() => [window.__game.campaign.stance, window.__game.campaign.running].join()), ',false');
       await checkReconClicks(page);
       await page.setViewportSize({ width: 844, height: 390 });
       if (!await page.locator('#mside').isVisible()) await page.locator('#m-side-toggle').click();
@@ -197,7 +203,7 @@ try {
     await page.locator('#campaign-map-3d .map-error').waitFor();
     assert.match(await page.locator('#campaign-map-3d .map-error').textContent(), /WebGL/);
     assert.equal(await page.locator('#mapcv').isVisible(), false);
-    assert.equal(await page.locator('#m-go').isDisabled(), true);
+    assert.equal(await page.locator('#m-ambush').isDisabled(), true);
     check('Falha de WebGL apresenta mensagem e mantém o 2D oculto', true);
   } finally {
     await page.close();

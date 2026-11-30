@@ -10,10 +10,12 @@
     "test": "node --test \"tests/*.test.mjs\"",
     "smoke": "node tools/smoke.mjs",
     "balance": "node tools/balance.mjs",
+    "balance:capitaes": "node tools/balance-captains.mjs",
     "e2e:paineis": "node tools/e2e-campaign-panels.mjs",
     "e2e:menu": "node tools/e2e-menu.mjs",
     "e2e:mapa": "node tools/e2e-map-info.mjs",
-    "e2e:vale": "node tools/e2e-valley.mjs"
+    "e2e:vale": "node tools/e2e-valley.mjs",
+    "e2e:mapa-ilustrado": "node tools/e2e-campaign-default-map.mjs"
   },
   "keywords": [],
   "author": "",

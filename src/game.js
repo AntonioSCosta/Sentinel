@@ -23,6 +23,7 @@ import { JAVELINS, throwPower, allyThrows, veliteState } from './missiles.js';
 import { haltLayout, isFighter, companionsFrom, canLeave, alertRadius, REINFORCE_AFTER, RELIEF, CUT_TIME, FREE_TO_LEAVE } from './captives.js';
 import { installHook } from './hook.js';
 import { createCampaignUI } from './campaign/ui.js';
+import { createMenu } from './menu.js';
 import { spawnPlan, tallyResult, isBridged, isStory, storyTally, forceMultipliers } from './campaign/bridge.js';
 import { YEAR_DAYS } from './campaign/clock.js';
 import { campStart, campGarrison, campPhase, CAMP_MISSIONS, TENTS_TO_BURN, RELIEF_GUARD } from './camp.js';
@@ -31,7 +32,7 @@ import { campStart, campGarrison, campPhase, CAMP_MISSIONS, TENTS_TO_BURN, RELIE
  * Builds the whole game. Rendering, DOM and window are injected so the game can run headless in tests.
  * @returns game API used by boot() and by tools/smoke.mjs
  */
-export async function createGame({ THREE, renderer, canvas, document, window, rapier = null, loader = null, quality = 'medium', chars = null, i18n = createI18n(), legacyCampaignMapForTests = false, storage = (() => { try { return window.localStorage; } catch (_) { return null; } })() }) {
+export async function createGame({ THREE, renderer, canvas, document, window, rapier = null, loader = null, quality = 'medium', chars = null, i18n = createI18n(), legacyCampaignMapForTests = false, illustrated = null, storage = (() => { try { return window.localStorage; } catch (_) { return null; } })() }) {
 clearColliders();
 const $ = id => document.getElementById(id);
 
@@ -968,7 +969,7 @@ function dropShield(ent, mine = false) {
   const c = sh.clone(); sh.matrixWorld.decompose(c.position, c.quaternion, c.scale); scene.add(c); sh.visible = false;
   fallen.push({ mesh: c, vy: 1.5, t: 0, spin: rr(-3, 3) });
   SFX.thud(mine ? 1 : spatial(c.position)); burst('dust', c.position, 5);
-  if (mine) { showPrompt('O escudo partiu-se. Apara com a falcata (BOTÃO DIREITO ou Q)', 2.4); clog('Escudo partido', '#e08a6a'); } else if (!ent.ally) feed('Escudo romano partido');
+  if (mine) { showPrompt('O escudo partiu-se.', 2.4); clog('Escudo partido', '#e08a6a'); } else if (!ent.ally) feed('Escudo romano partido');
 }
 const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 function updateFallen(dt) {
@@ -1170,13 +1171,8 @@ function resetVillage(plan) {
     e.route = route; e.wp = 0;
   }
 }
-const CAMP_OPENING = {
-  emboscada: ['Emboscada', 'A patrulha vem pela estrada. Espera que passe por baixo de ti e cai-lhe em cima.'],
-  'campo-aberto': ['Campo aberto', 'Os romanos já te viram e vêm em linha. Z segue-me · X bandeira · T ao ataque.'],
-  'assalto-coluna': ['Assalto à coluna', 'Os carros descem a estrada com a escolta. Mata-a antes que saiam do vale; chega-te a um carro para o tomar.'],
-  'defesa-aldeia': ['Defesa da aldeia', 'Os romanos vêm pela estrada para a queimar. Não os deixes chegar ao centro.'],
-  decisiva: ['Batalha decisiva', 'O pretor está à frente da linha, com o grosso do exército. Z segue-me · X bandeira · T ao ataque.'],
-};
+// Só o título: o objetivo está no painel e os controlos no menu de pausa (sem conselhos automáticos).
+const CAMP_OPENING = { emboscada: 'Emboscada', 'campo-aberto': 'Campo aberto', 'assalto-coluna': 'Assalto à coluna', 'defesa-aldeia': 'Defesa da aldeia', decisiva: 'Batalha decisiva' };
 function checkCampaignBattle(dt = 0) {
   if (!campBattle || campBattle.result || campBattle.story) return;   // um capítulo da história acaba quando o capítulo acaba
   setObjective();
@@ -1426,7 +1422,7 @@ function betray() {
   near.slice(0, 3).forEach((e, i) => { e.alertIn = 3 + i * 1.2; });
   // the signal: a volley of pila into the crowd at once, a few of them at Viriato
   near.forEach((e, i) => { e.huntIn = rr(1, 16); e.style = rand() < .35 ? 'bash' : 'sword'; if (i < 3) { e.pilaAt = 'P'; e.pilaT = rr(1.6, 3.4); } else if (rand() < .12) { e.pilaAt = nearestAdultCiv(e.pos, 30); e.pilaT = rr(0, 6); } });   // the nearest legionaries turn on Viriato a few seconds later
-  showMsg('A TRAIÇÃO', 'Há uma brecha no cerco. Corre por ela até ao fumo na orla da floresta.', 6);
+  showMsg('A TRAIÇÃO', '', 6);
 }
 function nearestAdultCiv(pos, r) {
   let best = null, bd = r;
@@ -1942,7 +1938,7 @@ const patrolLeft = () => enemies.filter(e => e.group === 'patrol' && !e.dead).le
 const STORY_LABEL = { cativos: 'OS CATIVOS', acampamento: 'O ACAMPAMENTO' };
 function setObjective() { chapterObjective(); if (campBattle?.story) $('objm').textContent = 'CAMPANHA · ' + STORY_LABEL[chapter]; }
 function chapterObjective() { $('objh').classList.toggle('hidden', !campBattle?.retreat);
-  if (campBattle && !campBattle.story) { $('objm').textContent = 'CAMPANHA · ' + CAMP_OPENING[campBattle.plan.type][0].toUpperCase(); const left = enemies.filter(e => !e.dead).length, rt = campBattle.retreat;
+  if (campBattle && !campBattle.story) { $('objm').textContent = 'CAMPANHA · ' + CAMP_OPENING[campBattle.plan.type].toUpperCase(); const left = enemies.filter(e => !e.dead).length, rt = campBattle.retreat;
     if (rt) $('objh').textContent = rt.on ? 'G desfaz a retirada.' : `Retirada possível: orla a ${rt.dir} (G).`;
     if (rt && rt.on) { $('objt').textContent = `Retirada — chega à orla a ${rt.dir}`; return; }
     if (campBattle.plan.type === 'decisiva') { $('objt').textContent = `Decisiva — ${campBattle.spec.commander || 'o pretor'} (${left} romanos)`; return; }
@@ -2384,7 +2380,7 @@ function damagePlayer(dmg, from, ranged) {
     const fromAngle = deg(Math.acos(clamp(flatFwd().dot(dd), -1, 1)));
     const res = C.resolveHit(P.f, { dir: 'left', power: 1, fromAngle, baseDamage: dmg * DIFF[diff].dmg, kind: 'javelin' });
     P.lastDefense = res.result;
-    if (res.result === 'blocked') { SFX.thud(); P.shake = .15; clog('Dardo bloqueado', '#a8c8e0'); if (res.stuck) showPrompt('Dardo cravado no escudo — R para arrancar', 1.4); return; }
+    if (res.result === 'blocked') { SFX.thud(); P.shake = .15; clog('Dardo bloqueado', '#a8c8e0'); if (res.stuck) showPrompt('[R] Arrancar o dardo', 1.4); return; }
     hurtPlayer(res.damage, from); return;
   }
   hurtPlayer(dmg * DIFF[diff].dmg, from);
@@ -2811,7 +2807,7 @@ function updatePlayer(dt) {
   if (P.cleanT > 0) { P.cleanT -= dt; if (P.cleanT <= 0) { P.f.stuckJavelins = 0; feed('Escudo limpo'); } }
   // press / release edges of the left button
   if (mouseL && !P.prevL && placing) { placeFlag(); P.prevL = true; }
-  else if (mouseL && !P.prevL && P.unarmed) { showPrompt('Estás desarmado: recua', 1); }
+  else if (mouseL && !P.prevL && P.unarmed) { showPrompt('Estás desarmado', 1); }
   else if (mouseL && !P.prevL) {
     if (P.w === 0) { P.charging = true; P.chargeT = 0; P.acc.x = P.intent.x; P.acc.y = P.intent.y; }
     else beginThrow();
@@ -2843,8 +2839,6 @@ function updatePlayer(dt) {
   let inc = null, incD = 4;
   for (const e of enemies) if (!e.dead && e.f.phase === 'windup') { const d = e.pos.distanceTo(P.pos); if (d < incD) { incD = d; inc = e.f.dir; } }
   P.incomingDir = inc;
-  P.hintCd = Math.max(0, (P.hintCd || 0) - dt);
-  if (inc && incD < 3.4 && !P.f.blocking && !P.unarmed && P.w !== 2 && (P.blockHints || 0) < 4 && P.hintCd <= 0) { P.blockHints = (P.blockHints || 0) + 1; P.hintCd = 6; showPrompt('Golpe a caminho: segura o BOTÃO DIREITO para levantar o escudo', 1.4); }
   for (const ev of C.tickFighter(P.f, dt)) if (ev.type === 'swing') playerSwing(ev);
   sampleTrail('player', P.pos, playerFacing(), P.f);
   if (P.throwPending) { P.throwPending -= dt; if (P.throwPending <= 0) { P.throwPending = 0; releaseThrow(); } }
@@ -3038,11 +3032,7 @@ function skipHint() {
   if (skipEl) skipEl.style.display = on ? 'block' : 'none';
 }
 let introVeil = null, introTitled = false, introHorn = false;
-const OPENING = {
-  cativos: ['I · Os Cativos', 'Agacha-te (C), mata os guardas pelas costas ou com dardos, e corta as cordas (E). Os teus dois homens só atacam quando a luta começar.'],
-  emboscada: ['II · A Emboscada', 'Agacha-te (C) e aproxima-te sem seres visto. Um golpe pelas costas é mortal.'],
-  acampamento: ['III · O Acampamento', 'Agacha-te (C) e avança pelo mato: à vista, a guarnição dá o alarme. Queima os três depósitos (E) e o centurião sai para te enfrentar.'],
-};
+const OPENING = { cativos: 'I · Os Cativos', emboscada: 'II · A Emboscada', acampamento: 'III · O Acampamento' };   // só o título do capítulo
 function startGame(intro = false) {
   initAudio();
   campIntro = false;   // qualquer arranque de capítulo/batalha limpa o prólogo-da-campanha; startCampaign volta a ligá-lo depois
@@ -3059,7 +3049,7 @@ function startGame(intro = false) {
     introVeil.style.display = 'block'; introVeil.style.opacity = 1;
   }
   else if (chapter === 'prologo') { setRing(RING_R1); for (const e of enemies) if (e.group === 'cordon') { e.pos.set(e.home.x, heightAt(e.home.x, e.home.z), e.home.z); e.m.root.position.copy(e.pos); } betray(); }
-  else showMsg(...(campBattle && !campBattle.story ? CAMP_OPENING[campBattle.plan.type].map(t => campBattle.spec.commander ? t.replace('O pretor', campBattle.spec.commander) : t) : OPENING[chapter] || OPENING.emboscada), 5);
+  else showMsg(campBattle && !campBattle.story ? CAMP_OPENING[campBattle.plan.type] : OPENING[chapter] || OPENING.emboscada, '', 5);
   lock();
 }
 const INTRO_P = 17;
@@ -3135,7 +3125,7 @@ function endIntro() {
     for (const e of enemies) { if (e.hidden) { e.hidden = false; e.m.root.visible = true; } if (e.group === 'cordon' && !e.party && Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) > 6) { e.pos.set(e.home.x, heightAt(e.home.x, e.home.z), e.home.z); e.m.root.position.copy(e.pos); } }   // skipped: the ring is already shut
     betray(); return;
   } view = introView; $('hud').classList.remove('hidden'); updateHUDWeapon();
-  showMsg(...OPENING[chapter] || OPENING.emboscada, 5);
+  showMsg(OPENING[chapter] || OPENING.emboscada, '', 5);
 }
 /** Drop every held input and combat stance (used when the game loses focus). */
 function releaseAll() {
@@ -3195,17 +3185,22 @@ $('sens2').addEventListener('input', e => { setSens(+e.target.value); $('sens').
    Main loop
    ========================================================= */
 /* Campanha: ecrã do mapa (src/campaign/ui.js). Estado 'map': a arena não corre nem pede o rato. */
-const campUI = createCampaignUI({ document, window, storage, legacyMapForTests: legacyCampaignMapForTests, i18n, startBattle: spec => startCampaignBattle(spec), onClose: () => { campIntro = false; state = 'menu'; $('menu').classList.remove('hidden'); refreshCampMenu(); } });
+const campUI = createCampaignUI({ document, window, storage, legacyMapForTests: legacyCampaignMapForTests, illustrated, i18n, startBattle: spec => startCampaignBattle(spec), onClose: () => { campIntro = false; state = 'menu'; $('menu').classList.remove('hidden'); refreshCampMenu(); } });
+const menu = createMenu({ document, i18n });
 let continueMessage = 'interface.continueCampaign';
 function refreshCampMenu() {
   const saved = campUI.saveState();
   $('camp-cont').classList.toggle('hidden', !saved);
+  $('camp-new').classList.toggle('go', !saved);   // a ação principal é continuar, se houver campanha; senão, começar
   continueMessage = saved === 'fim' ? 'interface.result' : 'interface.continueCampaign';
   $('camp-cont').textContent = i18n.t(continueMessage);
   $('camp-confirm').classList.add('hidden');
+  menu.renderChronicle(campUI.savedState());
+  menu.open('campaign');
 }
 i18n.subscribe(() => {
   renderChapterBrief();
+  menu.renderChronicle();
   $('camp-cont').textContent = i18n.t(continueMessage);
   $('start').textContent = i18n.t($('start').disabled ? 'interface.loading' : 'interface.start');
   if ($('pausehint').textContent) $('pausehint').textContent = i18n.t('interface.pointerLock');
@@ -3239,15 +3234,12 @@ $('camp-new').addEventListener('click', () => {   // uma campanha a meio não se
 $('camp-confirm-yes').addEventListener('click', () => { $('camp-confirm').classList.add('hidden'); startCampaign(); });
 $('camp-confirm-no').addEventListener('click', () => { $('camp-confirm').classList.add('hidden'); $('camp-new').focus(); });
 $('camp-confirm').addEventListener('keydown', e => {
-  if (e.key === 'Escape' || e.code === 'Escape') { e.preventDefault(); $('camp-confirm-no').click(); return; }
-  if (e.key !== 'Tab') return;   // o foco fica nos dois botões
-  const a = $('camp-confirm-yes'), b = $('camp-confirm-no'), cur = document.activeElement;
-  if (e.shiftKey ? cur === a : cur === b) { e.preventDefault(); (e.shiftKey ? b : a).focus(); }
+  if (e.key === 'Escape' || e.code === 'Escape') { e.preventDefault(); $('camp-confirm-no').click(); }
 });
 $('camp-cont').addEventListener('click', () => openCampaign(() => campUI.resume()));
 refreshCampMenu();
-let menuT = 0;
 function step(dt) {
+  if (state === 'menu') return;
   if (state === 'map') { frameNo++; skipHint(); return; }   // o «ENTER para saltar» do epílogo não fica no mapa
   frameNo++;
   updateBoughs(P.pos.x, P.pos.z, camera.position.x, camera.position.z);
@@ -3268,16 +3260,9 @@ function step(dt) {
       const cp = V(P.pos.x, P.pos.y, P.pos.z).addScaledVector(back, 2.4 + k * 1.6).add(V(0, 1.6 + k * 2.4, 0));
       camera.position.lerp(cp, Math.min(1, dt * 3)); camera.lookAt(P.pos.x, P.pos.y + .3, P.pos.z);
     }
-  } else if (state === 'menu') {
-    menuT += dt * .04;
-    const cx = CAMP.x + 20, cz = 40;
-    camera.position.set(cx + Math.sin(menuT) * 90, 42, cz + Math.cos(menuT) * 90);
-    camera.lookAt(cx, 8, cz - 40);
-    sun.position.set(cx, 0, cz).addScaledVector(SUN_DIR, 150); sun.target.position.set(cx, 0, cz);
-    VM.visible = false;
   }
   if (campBattle && state === 'play') checkCampaignBattle(dt);   // também quando um romano cai sem passar por damageEnemy
-  if (state !== 'menu') VM.visible = view === 'first' && (state === 'play' || state === 'pause');
+  VM.visible = view === 'first' && (state === 'play' || state === 'pause');
   updateFires(dt); updateParticles(dt); updateTrails(dt); updateSignal(dt); updateWisps(dt);
 }
 const AV = soldier('lusitano', { scale: 1.04, outfit: 'lusitano_b', hair: ['hair_long', 'hair_beard'], hairColor: 0x2a1d14, cap: false }); scene.add(AV.root); AV.root.visible = false;
@@ -3303,9 +3288,9 @@ setListener(camera);
 resetWorld();
 $('start').disabled = false; $('start').textContent = i18n.t('interface.start');
 return {
-  startCampaign, showCampaignMap, get campIntro() { return campIntro; }, campaignStorage: storage, campaign: campUI, startCampaignBattle,
+  startCampaign, showCampaignMap, get campIntro() { return campIntro; }, campaignStorage: storage, i18n, campaign: campUI, startCampaignBattle,
   campaignTest: { YEAR_DAYS, get retreat() { const r = campBattle?.retreat; return r ? { on: r.on, at: { ...r.at }, via: r.via ? { ...r.via } : null, dir: r.dir } : { on: false, at: null, via: null }; }, forceBattle: spec => { const f = campUI.flow; f.battle = spec; f.phase = 'batalha'; campUI.render(); return f; } },
-  start: (d, ch = 'emboscada') => { if (d != null) diff = d; setChapter(ch); startGame(false); }, startIntro: (ch = chapter) => { setChapter(ch); startGame(true); }, get civs() { return civs; }, get riders() { return riders; }, get chapter() { return chapter; }, MEADOW, ESCAPE, CASTRO, roadX, get carts() { return carts; }, get introT() { return introT; }, step, render: () => { if (state === 'map') return; updateBoughs(P.pos.x, P.pos.z, camera.position.x, camera.position.z); cullChunks(CHUNKS, camera.position); cullCharacters(enemies, camera.position); cullCharacters(allies, camera.position); cullCharacters(civs, camera.position); R.render(); }, setQuality: q => R.setQuality(q), get quality() { return R.state.preset; }, resume, use, damagePlayer,
+  start: (d, ch = 'emboscada') => { if (d != null) diff = d; setChapter(ch); startGame(false); }, startIntro: (ch = chapter) => { setChapter(ch); startGame(true); }, get civs() { return civs; }, get riders() { return riders; }, get chapter() { return chapter; }, MEADOW, ESCAPE, CASTRO, roadX, get carts() { return carts; }, get introT() { return introT; }, step, render: () => { if (state === 'menu' || state === 'map') return; updateBoughs(P.pos.x, P.pos.z, camera.position.x, camera.position.z); cullChunks(CHUNKS, camera.position); cullCharacters(enemies, camera.position); cullCharacters(allies, camera.position); cullCharacters(civs, camera.position); R.render(); }, setQuality: q => R.setQuality(q), get quality() { return R.state.preset; }, resume, use, damagePlayer,
   P, supplyTents, heightAt, CAMP, scene, camera, CHUNKS,
   get enemies() { return enemies; }, get allies() { return allies; }, setCompanions: n => { companions = n; }, forceDir: d => { forcedDir = d; }, get order() { return order; }, get placing() { return placing; }, flag: FLAG, flagAt, hurtAllyForTest: (a, d) => hurtAlly(a, d, a.pos.clone()), get mission() { return mission; }, get tentsBurnt() { return tentsBurnt; }, alertForTest: e => alert(e), get halt() { return halt; }, get companions() { return companions; }, get alarm() { return alarm; }, get nextChapter() { return nextChapter; }, HALT, WOODS, CSTART, get state() { return state; },
   get projectiles() { return projectiles; }, get pickups() { return pickups; },
@@ -3328,9 +3313,15 @@ export async function boot(i18n = bindDocumentLanguage(window)) {
   const chars = await loadChars(THREE).catch(err => { console.warn('Animated characters unavailable, using simple models', err); return null; });
   const testQuery = new URLSearchParams(window.location.search);
   const legacyCampaignMapForTests = testQuery.get('manual') === '1' && testQuery.get('legacy-map-test') === '1';
-  const game = await createGame({ legacyCampaignMapForTests, i18n, chars, THREE, renderer, canvas, document, window, rapier, loader: new THREE.TextureLoader(), quality: (() => { try { return window.localStorage.getItem('viriato.quality') || 'medium'; } catch (_) { return 'medium'; } })() });
+  // Mapa ilustrado por defeito; ?map=3d mantém o mapa 3D legado (opt-in). ?map=illustrated = preview com storage em memória.
+  const mapParam = testQuery.get('map');
+  const preview = mapParam === 'illustrated'
+    ? await (await import('./campaign/illustrated/preview.js')).createIllustratedPreview(testQuery) : null;
+  const illustrated = preview?.illustrated ?? (mapParam === '3d' ? null : await (await import('./campaign/illustrated/index.js')).loadIllustrated()
+    .catch(err => { console.warn('Illustrated map unavailable, using the 3D map', err); return null; }));
+  const game = await createGame({ illustrated, storage: preview?.storage, legacyCampaignMapForTests, i18n, chars, THREE, renderer, canvas, document, window, rapier, loader: new THREE.TextureLoader(), quality: (() => { try { return window.localStorage.getItem('viriato.quality') || 'medium'; } catch (_) { return 'medium'; } })() });
   if (!game.physicsOk) document.getElementById('physnote').classList.remove('hidden');
-  let last = 0;
+  let last = null, frameId = null;
   // tuning aids: F8 = slow motion (1×, ½×, ¼×); window.__moves / window.__combat = poses and timings, editable live in the console
   let timeScale = 1;
   window.addEventListener('keydown', e => { if (e.code !== 'F8') return; e.preventDefault(); timeScale = timeScale === 1 ? .5 : timeScale === .5 ? .25 : 1; game.prompt && game.prompt(`Velocidade ${timeScale === 1 ? 'normal' : timeScale === .5 ? '½×' : '¼×'}`); });
@@ -3338,7 +3329,10 @@ export async function boot(i18n = bindDocumentLanguage(window)) {
   // window.game: the hook the studio framework's checks drive the game through (src/hook.js).
   // ?manual=1 holds the loop so only step() moves the game; ?scene=<chapter> starts in that chapter.
   const { manual, scene } = installHook(game, window);
-  if (scene) game.start(null, scene);
+  if (preview) {
+    preview.open(game.campaign);
+    game.showCampaignMap();
+  } else if (scene) game.start(null, scene);
   const fps = newFps(), fpsEl = document.getElementById('fps');
   let lastFps;
   const renderFps = () => {
@@ -3348,13 +3342,28 @@ export async function boot(i18n = bindDocumentLanguage(window)) {
   };
   i18n.subscribe(renderFps);
   const frame = t => {
-    const dt = Math.min(.05, (t - last) / 1000 || 0) * timeScale; last = t;
+    const dt = last === null ? 0 : Math.min(.05, (t - last) / 1000) * timeScale;
+    last = t;
     game.step(dt); game.render();
     const f = tickFps(fps, t);
     if (f != null) { lastFps = f; renderFps(); }
-    requestAnimationFrame(frame);
+    frameId = requestAnimationFrame(frame);
   };
-  if (!manual) requestAnimationFrame(frame);
+  if (!manual) {
+    // The menu has its own still image and needs no simulation or WebGL frames.
+    const menu = document.getElementById('menu');
+    const syncFrameLoop = () => {
+      if (menu.classList.contains('hidden')) {
+        if (frameId === null) frameId = requestAnimationFrame(frame);
+      } else if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+        frameId = last = null;
+        Object.assign(fps, newFps());
+      }
+    };
+    new MutationObserver(syncFrameLoop).observe(menu, { attributes: true, attributeFilter: ['class'] });
+    syncFrameLoop();
+  }
   window.__game = game;
 }
 
