@@ -264,6 +264,28 @@ export function createView(canvas) {
     for (let i = 0; i < g.men; i++) soldiers.push({ x: g.x + (hash(i, 1) - 0.5) * 3, y: g.y + (hash(i, 2) - 0.5) * 3, yaw: g.facing ?? 0, phase: hash(i, 9) * 6.28, flash: 0, alive: true });
     return { id: g.id, side: g.side, role: g.role, soldiers, ring, line, x: g.x, y: g.y, men: g.men };
   }
+  // --- carros do comboio: estrado, rodas e carga (cor pela carga); um anel diz de quem é ---
+  const carts = new Map();   // id → { group, ring, wood, load, smoke }
+  const CART_LOAD = { comida: '#d9c79a', armas: '#8a8f96' };
+  function makeCart(c) {
+    const group = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 0.9 });
+    const load = new THREE.MeshStandardMaterial({ color: CART_LOAD[c.kind] ?? '#c8b48a', roughness: 1 });
+    const bed = new THREE.Mesh(box(3.2, 0.35, 1.7), wood); bed.position.y = 0.9;
+    const cargo = new THREE.Mesh(box(2.6, 0.8, 1.4), load); cargo.position.y = 1.45;
+    const pole = new THREE.Mesh(box(1.8, 0.12, 0.12), wood); pole.position.set(2.4, 0.75, 0);
+    group.add(bed, cargo, pole);
+    for (const z of [-0.95, 0.95]) { const w = new THREE.Mesh(cyl(0.6, 0.6, 0.18, 12).rotateX(Math.PI / 2), wood); w.position.set(0, 0.6, z); group.add(w); }
+    group.traverse(o => { o.castShadow = true; });
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }));
+    ring.renderOrder = 20;
+    scene.add(group, ring);
+    return { group, ring, wood, load, smoke: 0 };
+  }
+  function dropCart(v) {
+    scene.remove(v.group, v.ring); v.wood.dispose(); v.load.dispose(); v.ring.material.dispose();
+    v.group.traverse(o => o.geometry?.dispose());
+  }
   function dropVisual(v) { scene.remove(v.ring, v.line); v.ring.material.dispose(); v.line.geometry.dispose(); v.line.material.dispose(); }
 
   /** Lugares dos homens à volta do centro do grupo, virados para `facing`. Em marcha, duas filas; senão, um bloco. */
@@ -334,7 +356,7 @@ export function createView(canvas) {
     },
 
     /** Esquece todos os grupos e mortos (nova partida). */
-    reset() { for (const v of visuals.values()) dropVisual(v); visuals.clear(); corpses.length = 0; shots.length = 0; parts.length = 0; },
+    reset() { for (const v of visuals.values()) dropVisual(v); visuals.clear(); for (const v of carts.values()) dropCart(v); carts.clear(); corpses.length = 0; shots.length = 0; parts.length = 0; },
 
     /**
      * Sincroniza com o estado: `groups` = grupos da simulação ou da colocação ({id, side, role, men, x, y, facing, hidden, state, left, engaged, order, target}).
@@ -481,6 +503,33 @@ export function createView(canvas) {
       pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
       cam.shake = Math.max(0, cam.shake - dt * 2.5);
     },
+
+    /**
+     * Sincroniza os carros: `list` = carros da simulação ({id, kind, x, y, facing, state, take, burn}). Os levados e os
+     * que escaparam desaparecem; os queimados ficam negros e a fumegar; os disputados (a tomar ou a arder) pulsam.
+     */
+    syncCarts(list, dt) {
+      const seen = new Set();
+      for (const c of list) {
+        if (c.state === 'levado' || c.state === 'escapou') continue;
+        seen.add(c.id);
+        let v = carts.get(c.id); if (!v) { v = makeCart(c); carts.set(c.id, v); }
+        const h = heightAt(c.x, c.y), burnt = c.state === 'queimado', contested = !burnt && (c.take > 0 || c.burn > 0);
+        v.group.position.set(c.x, h, c.y); v.group.rotation.y = -c.facing;
+        v.wood.color.set(burnt ? '#211a14' : '#6b4a2b'); v.load.color.set(burnt ? '#2b2420' : CART_LOAD[c.kind] ?? '#c8b48a');
+        v.ring.visible = !burnt;
+        v.ring.position.set(c.x, h + 0.12, c.y);
+        v.ring.scale.setScalar(2.6 * (contested ? 1.05 + Math.abs(Math.sin(clock * 7)) * 0.12 : 1));
+        v.ring.material.color.copy(contested ? COLORS.broken : c.state === 'nosso' ? COLORS.lus : COLORS.rom);
+        if (c.burn > 0 || burnt) {   // chamas enquanto arde, fumo depois
+          v.smoke -= dt;
+          if (v.smoke <= 0) { v.smoke = burnt ? 0.4 : 0.15; burst(c.x, c.y, burnt ? 2 : 4, burnt ? '#3a3633' : '#e8762e', 1.2, 4, 1.2); }
+        }
+      }
+      for (const [id, v] of carts) if (!seen.has(id)) { dropCart(v); carts.delete(id); }
+    },
+    /** Labareda de um carro que pega fogo. */
+    flare(x, y) { burst(x, y, 40, '#f0772e', 5, 5, 1.4); cam.shake = Math.max(cam.shake, 0.3); },
 
     /** Uma salva: pedras de funda ou dardos, do grupo `from` para o grupo `to`. */
     volley(from, to, kind, men) {

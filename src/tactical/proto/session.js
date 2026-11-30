@@ -5,8 +5,10 @@ import { ROLES } from '../data.js';
 import { routThreshold } from '../combat.js';
 import { createRomanStub, spotRange } from './roman-stub.js';
 import { EXITS, FIELD, coverAt, canPlace, nearestPlaceable } from './field.js';
-import { defaultPlacement, startsHidden, columnVariant, marchingColumn, PROTO_VERSION } from './setup.js';
-export { defaultPlacement, startsHidden, columnVariant, PROTO_VERSION } from './setup.js';
+import { defaultPlacement, startsHidden, columnVariant, marchingColumn, convoyColumn, convoyVariant, PROTO_VERSION } from './setup.js';
+import { cartOf } from '../cargo.js';
+import { createVauSession } from './session-vau.js';
+export { defaultPlacement, startsHidden, columnVariant, convoyVariant, opOf, seedOf, OPS, PROTO_VERSION } from './setup.js';
 
 /** Segundos de jogo como «m:ss». */
 export const clockText = secs => { const n = Math.max(0, Math.floor(secs)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
@@ -30,15 +32,21 @@ export function momentText(k) {
     case 'lost': return `${at}The ${k.group} broke${k.foes > 1 ? `, fighting ${k.foes} Roman units at once` : ''}.`;
     case 'romanBroke': return `${at}The ${k.group} broke${k.flanked ? ' after being attacked from the flank or rear' : k.foes > 1 ? ` under attack from ${k.foes} bands` : ''}.`;
     case 'escaped': return `${at}The column marched on: it was never forced to fight.`;
+    case 'cartTaken': return `${at}The ${k.group} seized ${k.cart}.`;
+    case 'cartCarried': return `${at}The ${k.group} got ${k.cart} away.`;
+    case 'cartBurned': return `${at}The ${k.group} set ${k.cart} on fire.`;
+    case 'cartEscaped': return `${at}${k.cart} reached the end of the road.`;
+    case 'cartRetaken': return `${at}The ${k.group} took ${k.cart} back.`;
+    case 'bandWithdrew': return `${at}You withdrew the whole band.`;
     default: return `${at}${k.code}`;
   }
 }
 
 /** Move um grupo na preparação para o ponto válido mais próximo de (x, y). */
-export function placeGroup(placement, id, x, y) {
+export function placeGroup(placement, id, x, y, field = null) {
   const g = placement.find(p => p.id === id);
   if (!g) return false;
-  const p = nearestPlaceable(x, y);
+  const p = (field?.nearestPlaceable ?? nearestPlaceable)(x, y);   // `field`: o campo com mapa (Vau); sem ele, o M1.2
   g.x = p.x; g.y = p.y;
   return true;
 }
@@ -62,14 +70,18 @@ function columnProgress(battle) {
  * Cria a partida a partir da colocação feita na preparação.
  * Os grupos colocados em mato ou rocha começam escondidos; os outros estão à vista e a coluna pode vê-los.
  */
-export function createSession({ seed, placement = defaultPlacement(), column = marchingColumn(seed) }) {
+export function createSession({ seed, placement = defaultPlacement(), op = 'patrulha', column, field = null }) {
+  if (field) return createVauSession({ seed, placement, field, convoy: op === 'vau-convoy' });
   for (const p of placement) if (!canPlace(p.x, p.y)) throw new Error(`colocação inválida: ${p.id}`);
-  const variant = columnVariant(seed);
+  const convoy = op === 'comboio' ? convoyColumn(seed) : null;   // o comboio traz escolta e carros; a patrulha só a coluna
+  column ??= convoy ? convoy.groups : marchingColumn(seed);
+  const variant = convoy ? convoyVariant(seed) : columnVariant(seed);
   const band = placement.map(p => ({ id: p.id, role: p.role, men: p.men, x: p.x, y: p.y, facing: p.y < 55 ? Math.PI / 2 : -Math.PI / 2, hidden: startsHidden(p.x, p.y) }));
-  const battle = createBattle({ seed, groups: [...column, ...band], exits: EXITS, coverAt });
+  const battle = createBattle({ seed, groups: [...column, ...band], exits: EXITS, coverAt, ...(convoy ? { cargo: convoy.carts } : {}) });
   const stub = createRomanStub();
   const stats = { orders: 0, refused: 0, signalAt: null, signalProgress: null, signalSurprised: 0, firstBloodAt: null, discovered: [], charges: 0, volleys: 0,
-    flanks: { lusitanos: 0, romanos: 0 }, fallBacks: 0, fallBackLog: [], broke: [], drawnIntoWoods: [], responses: [], seen: [], flankedOn: {} };
+    flanks: { lusitanos: 0, romanos: 0 }, fallBacks: 0, fallBackLog: [], broke: [], drawnIntoWoods: [], responses: [], seen: [], flankedOn: {},
+    ...(convoy ? { carts: [], withdrewAt: null } : {}) };   // comboio: o que aconteceu a cada carro, e quando o bando saiu
   const placementLog = placement.map(p => ({ id: p.id, role: p.role, men: p.men, x: Math.round(p.x), y: Math.round(p.y), hidden: startsHidden(p.x, p.y) }));
 
   /**
@@ -87,7 +99,14 @@ export function createSession({ seed, placement = defaultPlacement(), column = m
     if (lost) cands.push({ p: 2, code: 'lost', t: lost.t, group: lost.group, foes: lost.foes });
     const romanBroke = stats.broke.find(b => b.side === 'romanos');
     if (romanBroke) cands.push({ p: 2, code: 'romanBroke', t: romanBroke.t, group: romanBroke.group, foes: romanBroke.foes, flanked: !!stats.flankedOn[romanBroke.group] });
-    if (s.outcome === 'escapou') cands.push({ p: 2, code: 'escaped', t: s.t });
+    if (s.outcome === 'escapou' && !convoy) cands.push({ p: 2, code: 'escaped', t: s.t });
+    if (convoy) {   // o que aconteceu aos carros vem primeiro: é o objetivo do raide
+      const at = (type, p, code) => { for (const e of stats.carts.filter(x => x.type === type)) cands.push({ p, code, t: e.t, cart: e.cart, ...(e.group ? { group: e.group } : {}) }); };
+      at('carro-levado', 1, 'cartCarried'); at('carro-queimado', 1, 'cartBurned'); at('carro-escapou', 1, 'cartEscaped');
+      at('carro-retomado', 2, 'cartRetaken');
+      for (const e of stats.carts.filter(x => x.type === 'carro-tomado' && !stats.carts.some(y => y.type === 'carro-levado' && y.cart === x.cart))) cands.push({ p: 2, code: 'cartTaken', t: e.t, cart: e.cart, group: e.group });
+      if (stats.withdrewAt !== null) cands.push({ p: 1, code: 'bandWithdrew', t: stats.withdrewAt });
+    }
     for (const w of stats.drawnIntoWoods) cands.push({ p: 3, code: 'woods', t: w.t, group: w.group });
     const fb = stats.fallBackLog[0]; if (fb) cands.push({ p: 3, code: 'fallBack', t: fb.t, group: fb.group });
     const resp = [first('apoio'), first('segura')].filter(Boolean).sort((a, b) => a.t - b.t)[0];   // uma só reação romana, a primeira
@@ -108,7 +127,7 @@ export function createSession({ seed, placement = defaultPlacement(), column = m
   const foesOn = id => battle.groups.filter(o => o.left === null && o.state === 'ativo' && o.engaged && o.target === id);
 
   return {
-    battle, seed, stats, variant,
+    battle, seed, stats, variant, op,
     /** Avança um passo (0,1 s) e devolve os acontecimentos da simulação e da reação romana. */
     tick() {
       if (battle.over) return [];
@@ -122,6 +141,7 @@ export function createSession({ seed, placement = defaultPlacement(), column = m
           stats.seen.push({ group: e.group, t: battle.t, cause, d: e.d ?? 0, by: e.by ?? null });
           e.cause = cause;   // para o ecrã dizer porquê
         }
+        if (convoy && e.type.startsWith('carro-') && !['carro-parado', 'carro-segue'].includes(e.type)) stats.carts.push({ type: e.type, cart: e.cart, group: e.group ?? null, t: battle.t });
         if (e.type === 'carga') stats.charges++;
         if (e.type === 'salva' && groupOf(battle, e.group)?.side === 'lusitanos') stats.volleys++;
         if (e.type === 'flanco') { stats.flanks[groupOf(battle, e.group).side]++; stats.flankedOn[e.target] = (stats.flankedOn[e.target] || 0) + 1; }
@@ -140,12 +160,16 @@ export function createSession({ seed, placement = defaultPlacement(), column = m
         stats.signalSurprised = battle.groups.filter(g => g.side === 'romanos' && g.left === null && g.disorderT > 0).length;
       } else stats.orders++;
       if (cmd.type === 'retirar' && cmd.x !== undefined) { stats.fallBacks++; stats.fallBackLog.push({ group: cmd.group, t: battle.t }); }
+      if (cmd.type === 'retirar-bando' && convoy && stats.withdrewAt === null) stats.withdrewAt = battle.t;
       return r;
     },
     /** Intenção atual de um grupo romano (provisório), para o ecrã. */
     intentOf: id => stub.intentOf(id),
     /** Temperamento de um grupo de legionários (provisório): 'agressivo' ou 'cauteloso'. */
     temperOf: id => stub.temperOf(id),
+    /** Os carros do comboio (vazio na patrulha), para o ecrã: estado, dono, quem reboca, progresso de tomar ou queimar. */
+    carts: () => battle.cargo ?? [],
+    cartOf: id => cartOf(battle, id),
     /** Progresso atual da coluna (0–1). */
     progress: () => columnProgress(battle),
     /** Estado da marcha romana para o ecrã: { mode: 'marching'|'halted'|'moving'|'fighting'|'gone', resumeIn }. */
@@ -185,15 +209,19 @@ export function createSession({ seed, placement = defaultPlacement(), column = m
         flanks: stats.flanks, fallBacks: stats.fallBacks, romanResponses: stats.responses, keyMoments: keyMoments(s),
         lusitanians: lus, romans: rom, ...meta,
       };
+      if (convoy) {   // só no comboio, para o relatório da patrulha continuar igual
+        Object.assign(data, { op, raid: s.cargo, carts: battle.cargo.map(c => ({ id: c.id, kind: c.kind, fate: c.end ?? c.state, food: c.load.food, arms: c.load.arms })), withdrewAt: stats.withdrewAt });
+      }
       const pct = data.signalColumnProgress === null ? 'never' : `${data.signalAt}s (column at ${Math.round(data.signalColumnProgress * 100)}%)`;
       const text = [
-        `Sentinel ambush prototype ${PROTO_VERSION} — seed ${seed}`,
+        `Sentinel ${convoy ? 'convoy raid' : 'ambush'} prototype ${PROTO_VERSION} — seed ${seed}`,
         `Outcome: ${s.outcome} after ${s.t}s (combat ${data.combatSeconds}s)`,
         `Signal: ${pct}; orders after signal: ${data.orders}; charges: ${data.charges}; sling volleys: ${data.slingVolleys}`,
         `Your band: ${lus.start} men, ${lus.dead} dead, ${lus.fled} fled, ${lus.withdrawn} withdrew`,
         `Romans: ${rom.start} men, ${rom.dead} dead, ${rom.fled} fled, ${rom.escaped} escaped`,
         `Seen by the column: ${stats.seen.length ? stats.seen.map(d => `${d.group} at ${d.t}s (${d.cause})`).join(', ') : 'none'}`,
         `Flank and rear attacks: yours ${stats.flanks.lusitanos}, Roman ${stats.flanks.romanos}`,
+        ...(convoy ? [`Raid: ${s.cargo.grade}; ${s.cargo.carts} carts — carried ${s.cargo.levados}, held ${s.cargo.tomados}, burned ${s.cargo.queimados}, reached Rome ${s.cargo.escaparam + s.cargo.perdidos}; loot ${s.cargo.food} food, ${s.cargo.arms} weapons`] : []),
         ...data.keyMoments.map(k => `Why: ${momentText(k)}`),
         `Placement: ${placementLog.map(p => `${p.id}(${p.role} ${p.men}) ${p.hidden ? 'hidden' : 'exposed'} @${p.x},${p.y}`).join('; ')}`,
       ].join('\n');
