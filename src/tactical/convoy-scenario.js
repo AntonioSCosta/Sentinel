@@ -8,7 +8,7 @@ const presentationAssets = Object.freeze({
   commit: 'b44d7dbe391c1a96d33472330f58b9ad27e6dbd1',
   manifestPath: 'assets/roman-logistics/manifest.json',
 });
-const footprint = Object.freeze({ rear: 1.45, front: 3.65, width: 2 });
+export const CONVOY_CART_FOOTPRINT = Object.freeze({ rear: 1.45, front: 3.65, width: 2 });
 const slots = [
   ['forward', 2, ['provisions', 'provisions']],
   ['centre', 4, ['provisions', 'equipment']],
@@ -40,6 +40,7 @@ export function createVauConvoySetup({ seed, encounterId, timings = {}, grades =
   const stationOf = group => group.x < atEntry.x
     ? (group.x - atEntry.x) * Math.cos(atEntry.facing) + (group.y - atEntry.y) * Math.sin(atEntry.facing)
     : lineDist(group.x, group.y, field.map.def.road).along;
+  const footprint = CONVOY_CART_FOOTPRINT;
   const carts = slots.map(([id, index]) => {
     const ahead = romans[index], behind = romans[index + 1];
     const lower = stationOf(behind) + radius(behind.men) + footprint.rear + NAV.gap;
