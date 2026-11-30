@@ -226,7 +226,9 @@ void KINDS;
 
 // Impressões digitais do Vau (G1.5a): terreno pré-calculado e sessões completas (relatório, acontecimentos, grupos e visão).
 // Se mudarem sem querer, a simulação ou o terreno mudaram de comportamento; se mudaram de propósito, atualizam-se aqui e diz-se porquê.
-const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: 'd418e4734fcc31b9', 2: '01c73ba8970e0e13', 3: '822b99e6626bb04f', 7: '90f50482f96e288e' };
+// O Vau records its march destination gate and counts blocked retreat ticks per order.
+// The terrain and the legacy M1.2 fingerprints are unchanged.
+const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: '520a8e429cc1aa73', 2: '556bf2217baa1394', 3: '93acd32c973fd4c4', 7: 'a2898d27f8cbae0b' };
 test('impressões digitais: o terreno do Vau e as sessões das sementes 1, 2, 3 e 7 não mudaram', () => {
   assert.equal(hash64(F.map.grid), AFTER_G15.terrain);
   for (const seed of [1, 2, 3, 7]) {

@@ -27,6 +27,18 @@ export function vauField() {
     romanos: [{ x: -14, y: d.road[0].y }, { x: W + 14, y: d.road[d.road.length - 1].y }],
     lusitanos: [{ x: 0.2 * W, y: H + 10 }, { x: 0.65 * W, y: H + 10 }, { x: 0.55 * W, y: -10 }, { x: 0.9 * W, y: -10 }],
   };
+  const roadGate = (id, point, station, direction) => {
+    const end = roadAt(station);
+    const x = Math.cos(end.facing), y = Math.sin(end.facing);
+    const centre = roadAt(station + (point.x - end.x) / x);
+    return { id, x: centre.x, y: centre.y, nx: direction * x, ny: direction * y, halfWidth: 2 };
+  };
+  const exitGates = {
+    romanos: [roadGate('roman-west', exits.romanos[0], 0, -1), roadGate('roman-east', exits.romanos[1], roadLen, 1)],
+    lusitanos: exits.lusitanos.map((point, i) => ({
+      id: `band-${i + 1}`, ...point, nx: 0, ny: point.y > H ? 1 : -1, halfWidth: 2,
+    })),
+  };
   const tuning = { minX: 0.14 * W, maxX: 0.97 * W, margin: 5, roadClear: 7 };
   const canPlace = (x, y) => {
     if (x < tuning.minX || x > tuning.maxX || y < tuning.margin || y > H - tuning.margin) return false;
@@ -90,10 +102,11 @@ export function vauField() {
   const mistOf = variant => (variant === 2 ? 0.7 : 1);
   const column = seed => COLUMNS[vauVariant(seed)].map(([id, role, men, along, tag]) => {
     const p = roadAt(along);
-    return { id, role, men, x: p.x, y: p.y, facing: p.facing, ...(tag ? { tag } : {}), order: { type: 'mover', path: roadAhead(p.x), pace: 'marcha', leave: true } };
+    return { id, role, men, x: p.x, y: p.y, facing: p.facing, ...(tag ? { tag } : {}),
+      order: { type: 'mover', path: roadAhead(p.x), pace: 'marcha', leave: true, exitId: 'roman-east' } };
   });
 
-  cached = { id: 'vau', FIELD: { w: W, h: H }, EXITS: exits, map, nav, roadAt, roadLen, roadAhead, canPlace, nearestPlaceable, coverSpot, startsHidden, defaultBand, column, mistOf,
+  cached = { id: 'vau', FIELD: { w: W, h: H }, EXITS: exits, exitGates, map, nav, roadAt, roadLen, roadAhead, canPlace, nearestPlaceable, coverSpot, startsHidden, defaultBand, column, mistOf,
     tuning, coverAt: map.coverAt, concealAt, los: map.los, ford, fordAlong: d.fordAlong, groupIds: { band: spots.map(s => s[0]) } };
   return cached;
 }

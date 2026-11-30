@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkAll } from '../tools/check-map-assets.mjs';
 
-const BUDGETS = new URL('../assets/map/budgets.json', import.meta.url).pathname;
+const BUDGETS = fileURLToPath(new URL('../assets/map/budgets.json', import.meta.url));
 
 test('mapa 3D: todas as peças exportadas cumprem os orçamentos e as convenções', async () => {
   const res = await checkAll(BUDGETS);
