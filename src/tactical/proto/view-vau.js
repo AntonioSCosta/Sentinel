@@ -2,6 +2,7 @@
 // simulação lhe dá: recebe apenas os grupos que o bando vê, nunca decide quem vê quem, e nada que a câmara faça revela mais.
 // Mesma interface que `view.js` (M1.2), que continua como está. Qualidade baixa/média/alta: nunca muda o número de tropas.
 import * as THREE from 'three';
+import { createRig } from './camera-rig.js';
 import { loadTroops } from './troops.js';
 import { buildLandscape } from './flora.js';
 import { loadRoundhouse } from '../../campaign-map-3d/roundhouse.js';
@@ -47,7 +48,9 @@ export function createVauView(canvas, field, opts = {}) {
   sun.castShadow = true; sun.shadow.mapSize.set(Q().shadowMap, Q().shadowMap); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
   scene.add(sun, sun.target);
   const W = map.w, H = map.h;
-  const cam = { tx: field.ford.x - 26, ty: field.ford.y - 10, dist: 118, yaw: 0.4, pitch: 0.82, shake: 0 };
+  // câmara: a lógica (zoom ao cursor, limites, chão) está em camera-rig.js; `cam` é o seu estado, editável à mão (testes, capturas)
+  const rig = createRig({ ground: (x, y) => map.heightAt(x, y), bounds: { w: W, h: H }, state: { tx: field.ford.x - 26, ty: field.ford.y - 10, dist: 118, yaw: 0.4, pitch: 0.82, shake: 0 } });
+  const cam = rig.state;
 
   // --- paisagem: a mesma definição de terreno que a simulação usa ---
   const land = buildLandscape(map, { seed: 7 });
@@ -62,16 +65,22 @@ export function createVauView(canvas, field, opts = {}) {
   // --- camada da preparação: o que não se pode ocupar (estrada, água, rochas, orla) ---
   const prepLayer = new THREE.Group();
   {
-    const pos = [], idx = [], step = 1;
-    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) {
-      if (field.canPlace(x + 0.5, y + 0.5)) continue;
-      const b = pos.length / 3;
-      for (const [dx, dy] of [[0, 0], [step, 0], [0, step], [step, step]]) pos.push(x + dx, map.heightAt(x + dx, y + dy) + 0.25, y + dy);
-      idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    // um valor por vértice (a fração das quatro células à volta que está vedada): os limites ficam suaves em vez de degraus de 1 m
+    const bw = Math.ceil(W), bh = Math.ceil(H), blocked = new Uint8Array(bw * bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) blocked[y * bw + x] = field.canPlace(x + 0.5, y + 0.5) ? 0 : 1;
+    const at = (x, y) => (x < 0 || y < 0 || x >= bw || y >= bh ? 0 : blocked[y * bw + x]);
+    const vx = bw + 1, vy = bh + 1, pos = new Float32Array(vx * vy * 3), col = new Float32Array(vx * vy * 4), idx = [];
+    for (let y = 0; y < vy; y++) for (let x = 0; x < vx; x++) {
+      const k = y * vx + x, a4 = (at(x - 1, y - 1) + at(x, y - 1) + at(x - 1, y) + at(x, y)) / 4;
+      pos.set([x, map.heightAt(x, y) + 0.25, y], k * 3); col.set([0.75, 0.22, 0.17, Math.min(1, a4 * 1.4) * 0.27], k * 4);
+    }
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      if (!(at(x, y) || at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) continue;
+      const a0 = y * vx + x; idx.push(a0, a0 + vx, a0 + 1, a0 + 1, a0 + vx, a0 + vx + 1);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#c0392b', transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     m.renderOrder = 3; prepLayer.add(m);
   }
   scene.add(prepLayer);
@@ -94,40 +103,63 @@ export function createVauView(canvas, field, opts = {}) {
       s.pose();
       if (g.side === 'lusitanos') s.addGhost('#d9cba6');   // silhueta, desenhada só onde algo alto tapa o homem
       scene.add(s.object);
-      men.push({ s, arm, rest, x: g.x + (hash(i, 1) - 0.5) * 3, y: g.y + (hash(i, 2) - 0.5) * 3, yaw: g.facing ?? 0, alive: true, acc: 0, once: 0, phase: hash(i, 9) });
+      men.push({ s, arm, rest, x: g.x + (hash(i, 1) - 0.5) * 3, y: g.y + (hash(i, 2) - 0.5) * 3, yaw: g.facing ?? 0, alive: true, acc: 0, once: 0, phase: hash(i, 9), v: 0, h: null, gait: 'idle', pace: g.side === 'lusitanos' ? 0.9 + hash(i, 13) * 0.2 : 1 });
     }
     const ring = new THREE.Mesh(ringGeo, ringMat(g.side)); ring.renderOrder = 20; scene.add(ring);
     const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(MAXLINE * 3), 3)), lineMat());
     line.renderOrder = 19; line.frustumCulled = false; line.visible = false; scene.add(line);
-    return { id: g.id, side: g.side, role: g.role, men, ring, line, x: g.x, y: g.y, vel: 0, stale: false, lastMen: g.men, volleyT: 0 };
+    return { id: g.id, side: g.side, role: g.role, men, ring, line, x: g.x, y: g.y, vel: 0, face: g.facing ?? 0, sq: 0, march: false, stale: false, lastMen: g.men, volleyT: 0 };
   }
   function dropVisual(v) {
     for (const m of v.men) { scene.remove(m.s.object); m.s.mixer.stopAllAction(); m.s.mixer.uncacheRoot(m.s.object); }
     scene.remove(v.ring, v.line); v.ring.material.dispose(); v.line.geometry.dispose(); v.line.material.dispose();
   }
 
-  /** Lugares dos homens: formação (legionários e vélites em ordem), coluna (em marcha ou em sítios estreitos) ou bando solto (lusitanos). */
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  /** Quanto o sítio aperta (0 livre … 1 muito estreito), olhando também um pouco à frente: a formação comprime-se antes de entrar. */
+  function squeezeAt(g) {
+    const f = g.facing ?? 0, thr = Math.min(5.5, radius(Math.max(1, g.men)) * 2.2);   // só aperta junto a obstáculos próximos; num corredor largo não há nada a comprimir
+    const room = Math.min(field.nav.clearAt(g.x, g.y), field.nav.clearAt(g.x + Math.cos(f) * 5, g.y + Math.sin(f) * 5));
+    return Math.min(1, Math.max(0, (thr - room) / (thr * 0.5)));
+  }
+  /**
+   * Lugares dos homens: formação (legionários e vélites em ordem), coluna (em marcha ou em sítios estreitos) ou bando solto (lusitanos).
+   * Só vista: a orientação é a suavizada do grupo (`v.face`, vira devagar), a largura comprime-se com `v.sq` e os lusitanos
+   * têm um desvio lento e próprio, de modo que a formação nunca gira nem muda de forma como um bloco rígido.
+   */
   function slots(n, g, v) {
-    const out = [], loose = g.side === 'lusitanos', fx = Math.cos(g.facing ?? 0), fy = Math.sin(g.facing ?? 0), sx = -fy, sy = fx;
-    const narrow = field.nav.clearAt(g.x, g.y) < radius(g.men) * 1.6, marching = v.vel > 0.5 && !g.engaged;
+    const out = [], loose = g.side === 'lusitanos', f = v.face, fx = Math.cos(f), fy = Math.sin(f), sx = -fy, sy = fx;
+    const narrow = v.sq > 0.5, marching = v.march && !g.engaged;
     const files = loose ? Math.max(2, Math.ceil(Math.sqrt(n))) : g.rough ? 3 : narrow || marching ? 2 : Math.ceil(Math.sqrt(n * 2));
-    const gap = loose ? (g.hidden ? 1.3 : 1.9) : g.rough ? 1.9 : 1.3, back = loose ? 1.7 : 1.45;
+    const gap = (loose ? (g.hidden ? 1.3 : 1.9) : g.rough ? 1.9 : 1.3) * (1 - 0.38 * v.sq), back = (loose ? 1.7 : 1.45) * (1 + 0.15 * v.sq);
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / files), file = i % files, lat = (file - (Math.min(files, n - row * files) - 1) / 2) * gap, bk = row * back - (Math.ceil(n / files) - 1) * back / 2;
       const j = loose ? 0.45 : g.rough ? 0.6 : 0.08;
-      out.push({ x: g.x + sx * lat - fx * bk + (hash(i, 5) - 0.5) * j * 2, y: g.y + sy * lat - fy * bk + (hash(i, 6) - 0.5) * j * 2 });
+      const w = loose ? 0.55 * (1 - 0.6 * v.sq) : 0, ph = hash(i, 11) * 6.283;   // deriva própria de cada guerreiro
+      const wl = w * Math.sin(clock * 0.43 + ph), wb = w * Math.sin(clock * 0.31 + ph * 1.7);
+      out.push({ x: g.x + sx * (lat + wl) - fx * (bk - wb) + (hash(i, 5) - 0.5) * j * 2, y: g.y + sy * (lat + wl) - fy * (bk - wb) + (hash(i, 6) - 0.5) * j * 2 });
     }
     return out;
   }
-  /** A animação de um homem pelo estado do grupo (movimento, combate, cobertura, debandada). */
+  // passo natural (m/s) de cada animação, para a velocidade da animação seguir a do homem
+  const NATURAL = { Walk_Loop: 1.35, Crouch_Fwd_Loop: 1.1, Jog_Fwd_Loop: 3.3, Sprint_Loop: 5.6 };
+  /** A andadura de um homem pela sua própria velocidade, com histerese (não pisca entre marcha e corrida). */
+  function gaitOf(m, sneak) {
+    const s = m.v, g = m.gait ?? 'idle';
+    if (g === 'idle') return s > 0.38 ? 'walk' : 'idle';
+    if (g === 'walk') return s < 0.16 ? 'idle' : s > (sneak ? 9 : 2.5) ? 'jog' : 'walk';
+    if (g === 'jog') return s < 2.1 ? 'walk' : s > 4.1 ? 'sprint' : 'jog';
+    return s < 3.5 ? 'jog' : 'sprint';
+  }
+  /** A animação de um homem pelo estado do grupo (movimento, combate, cobertura, debandada). Devolve [clip, ritmo]. */
   function clipOf(g, v, m, i) {
     if (g.state === 'debandada') return ['Sprint_Loop', 1];
-    const sneak = g.order?.type === 'mover' && g.order.pace === 'furtivo';
     if (g.engaged) return [g.side === 'romanos' ? (i & 1 ? 'Sword_Regular_B' : 'Sword_Regular_A') : (i % 3 === 0 ? 'Sword_Attack' : i & 1 ? 'Sword_Regular_B' : 'Sword_Regular_A'), 0.9 + m.phase * 0.2];
-    if (v.vel > 0.25) {
-      if (g.side === 'lusitanos' && g.hidden) return ['Crouch_Fwd_Loop', Math.max(0.6, v.vel / 1.1)];
-      if (v.vel < 2.2 || sneak) return ['Walk_Loop', Math.max(0.55, v.vel / 1.35)];
-      return [v.vel < 3.6 ? 'Jog_Fwd_Loop' : 'Sprint_Loop', Math.max(0.7, v.vel / (v.vel < 3.6 ? 3.3 : 5.6))];
+    const sneak = g.order?.type === 'mover' && g.order.pace === 'furtivo';
+    m.gait = gaitOf(m, sneak);
+    if (m.gait !== 'idle') {
+      const clip = g.side === 'lusitanos' && g.hidden ? 'Crouch_Fwd_Loop' : m.gait === 'walk' ? 'Walk_Loop' : m.gait === 'jog' ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
+      return [clip, Math.min(1.5, Math.max(0.5, m.v / NATURAL[clip])) * m.pace];
     }
     if (g.side === 'lusitanos') return [g.hidden ? 'Crouch_Idle_Loop' : 'Idle_Loop', 1];
     return [g.alerted ? 'Sword_Idle' : 'Idle_Loop', 1];
@@ -158,22 +190,22 @@ export function createVauView(canvas, field, opts = {}) {
   const ready = loadTroops().then(t => { troops = t; });
 
   function placeCamera() {
-    cam.tx = Math.min(W + 20, Math.max(-20, cam.tx)); cam.ty = Math.min(H + 20, Math.max(-20, cam.ty));
-    cam.pitch = Math.min(1.45, Math.max(0.28, cam.pitch)); cam.dist = Math.min(240, Math.max(9, cam.dist));
-    const tz = map.heightAt(cam.tx, cam.ty), s = cam.shake > 0 ? cam.shake : 0, jx = (Math.random() - 0.5) * s, jy = (Math.random() - 0.5) * s;
-    camera.position.set(cam.tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist + jx, tz + Math.sin(cam.pitch) * cam.dist + jy, cam.ty + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
-    // a câmara nunca fica dentro do relevo
-    const floor = map.heightAt(camera.position.x, camera.position.z) + 2.5;
-    if (camera.position.y < floor) camera.position.y = floor;
-    camera.lookAt(cam.tx + jx * 0.5, tz + 0.8, cam.ty);
+    const sh = cam.shake > 0 ? cam.shake : 0, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
+    const t = rig.target(), c = rig.position(), tz = map.heightAt(cam.tx, cam.ty);
+    camera.position.set(c.x + jx, c.y + jy, c.z);
+    camera.lookAt(t.x + jx * 0.5, t.y, t.z);
     const span = Math.min(170, Math.max(40, cam.dist * 0.95));
     Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 10, far: 700 }); sun.shadow.camera.updateProjectionMatrix();
     sun.target.position.set(cam.tx, tz, cam.ty); sun.position.set(cam.tx - 95, tz + 105, cam.ty - 70);
-    scene.fog.near = 200 + cam.dist * 1.2; scene.fog.far = 700 + cam.dist * 2;
+    scene.fog.near = 130 + cam.dist * 1.2; scene.fog.far = 640 + cam.dist * 2;   // um pouco de neblina ao longe dá profundidade
   }
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, pr = renderer.getPixelRatio();
-    if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
+      renderer.setSize(w, h, false); camera.aspect = w / h;
+      rig.view.shift = Math.round(h * 0.13); camera.setViewOffset(w, h, 0, rig.view.shift, w, h);   // o alvo fica na parte livre do ecrã, acima da barra de grupos
+      camera.updateProjectionMatrix();
+    }
   }
   const linePath = (v, g, to, opts2) => {   // a ordem desenhada pelo caminho real que o grupo vai seguir
     const a = v.line.geometry.attributes.position; let n = 0;
@@ -218,7 +250,7 @@ export function createVauView(canvas, field, opts = {}) {
         let v = visuals.get(g.id);
         if (!v) { v = makeVisual(g); visuals.set(g.id, v); }
         const off = g.left !== null && g.left !== undefined;
-        if (v.stale) { for (const m of v.men) { m.x = g.x; m.y = g.y; } v.stale = false; v.x = g.x; v.y = g.y; }   // voltou a ser visto: sem deslizar desde onde estava
+        if (v.stale) { for (const m of v.men) { m.x = g.x; m.y = g.y; m.v = 0; m.h = null; } v.stale = false; v.x = g.x; v.y = g.y; v.face = g.facing ?? v.face; v.sq = 0; }   // voltou a ser visto: sem deslizar desde onde estava
         if (dt > 0) v.vel = v.vel * 0.7 + Math.hypot(g.x - v.x, g.y - v.y) / dt * 0.3;
         v.x = g.x; v.y = g.y; v.volleyT = Math.max(0, v.volleyT - dt);
         const living = v.men.filter(m => m.alive);
@@ -233,19 +265,37 @@ export function createVauView(canvas, field, opts = {}) {
         for (const m of v.men) { m.s.object.visible = !off || !m.alive; if (m.s.ghost && !m.alive) m.s.ghost.visible = false; }
         v.ring.visible = !off && alive.length > 0;
         if (off) { v.line.visible = false; continue; }
-        const sl = slots(alive.length, g, v);
+        // formação: vira devagar (os romanos, em ordem, mais devagar), comprime-se onde aperta e a marcha não pisca
+        if (dt > 0) {
+          const turn = g.engaged ? 8 : g.side === 'romanos' ? 2 : 3.2;
+          v.face += angDiff(g.facing ?? v.face, v.face) * Math.min(1, dt * turn);
+          v.sq += (squeezeAt(g) - v.sq) * Math.min(1, dt * 2.5);
+          v.march = v.vel > (v.march ? 0.3 : 0.7);
+        }
+        const sl = slots(alive.length, g, v), roman = g.side === 'romanos';
         alive.forEach((m, i) => {
           const t = sl[i], dx = t.x - m.x, dy = t.y - m.y, d = Math.hypot(dx, dy);
-          const sp = d > 12 ? d : Math.min(d, (g.state === 'debandada' ? 9 : 6.5) * dt + d * Math.min(1, dt * 5));
+          // quem fica para trás apressa-se; os romanos seguem os seus lugares de perto, os lusitanos cada um ao seu ritmo
+          const gain = roman ? 6 : 3.4 + hash(i, 15) * 2.4, top = (g.state === 'debandada' ? 9 : 6.5) * m.pace;
+          const sp = d > 12 ? d : Math.min(d, top * dt + d * Math.min(1, dt * gain));
           if (d > 1e-3) { m.x += dx / d * sp; m.y += dy / d * sp; }
-          let want = g.facing ?? 0;
+          if (dt > 0) m.v += (sp / dt - m.v) * Math.min(1, dt * 6);
+          let want = v.face;
           const tgt = g.engaged && g.target && o.lookup ? o.lookup(g.target) : null;
-          if (tgt) want = Math.atan2(tgt.y - m.y, tgt.x - m.x); else if (d > 0.4) want = Math.atan2(dy, dx);
-          let dyaw = want - m.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); m.yaw += dyaw * Math.min(1, dt * 8);
-          const obj = m.s.object;
-          obj.position.set(m.x, map.heightAt(m.x, m.y), m.y); obj.rotation.y = Math.PI / 2 - m.yaw;
+          if (tgt) want = Math.atan2(tgt.y - m.y, tgt.x - m.x); else if (m.v > 0.45 && d > 0.15) want = Math.atan2(dy, dx);
+          m.yaw += angDiff(want, m.yaw) * Math.min(1, dt * 8);
+          const obj = m.s.object, gh = map.heightAt(m.x, m.y);
+          m.h = m.h === null || dt === 0 ? gh : m.h + (gh - m.h) * Math.min(1, dt * 16);   // sem saltos nos degraus da grelha
+          // o corpo inclina-se com o declive ao longo do seu rumo (para a frente a subir, para trás a descer), com limite
+          const cy = Math.cos(m.yaw), sy2 = Math.sin(m.yaw), slope = (map.heightAt(m.x + cy * 0.7, m.y + sy2 * 0.7) - map.heightAt(m.x - cy * 0.7, m.y - sy2 * 0.7)) / 1.4;
+          obj.rotation.order = 'YXZ';
+          obj.position.set(m.x, m.h, m.y); obj.rotation.y = Math.PI / 2 - m.yaw; obj.rotation.x = Math.max(-0.17, Math.min(0.17, -slope * 0.45));
           if (m.once > 0) { m.once -= dt; if (m.once <= 0) m.s.clip = null; }
-          if (m.once <= 0) { const [clip, rate] = clipOf(g, v, m, i); m.s.play(clip, { fade: 0.25, rate, offset: m.phase * 1.7 }); }
+          if (m.once <= 0) {
+            const [clip, rate] = clipOf(g, v, m, i);
+            m.s.play(clip, { fade: 0.25, rate, offset: roman ? m.phase * 0.12 : m.phase * 1.7 });   // os romanos marcham a passo; os lusitanos, cada um com o seu
+            if (NATURAL[clip]) m.s.setRate(rate);
+          }
           m.s.mesh && (m.s.mesh.castShadow = camera.position.distanceTo(obj.position) < q.troopShadow);
           if (m.s.ghost) m.s.ghost.visible = g.side === 'lusitanos' && field.nav.passable(m.x, m.y) && ['souto', 'sobreiral', 'granito'].includes(map.kindNameAt(m.x, m.y));
           // animação: perto a cada imagem, longe com menos frequência; em pausa só se aplica uma mudança pedida
@@ -254,7 +304,7 @@ export function createVauView(canvas, field, opts = {}) {
           else if (m.s.dirty) m.s.pose();
         });
         // anel e linha da ordem
-        const r = radius(Math.max(1, alive.length)) * 1.15 + 0.9, sel = o.selected === g.id, threat = o.threats?.has(g.id);
+        const r = radius(Math.max(1, alive.length)) * 1.15 + 0.9, sel = o.selected instanceof Set ? o.selected.has(g.id) : o.selected === g.id, threat = o.threats?.has(g.id);
         v.ring.position.set(g.x, map.heightAt(g.x, g.y) + 0.15, g.y);
         v.ring.scale.setScalar(r * (sel ? 1 + Math.sin(clock * 6) * 0.05 : 1));
         v.ring.material.color.set(sel ? COLORS.sel : threat ? COLORS.threat : g.side === 'lusitanos' ? COLORS.lus : g.rough ? COLORS.broken : COLORS.rom);
@@ -332,21 +382,8 @@ export function createVauView(canvas, field, opts = {}) {
     where(id) { const v = visuals.get(id); return v && v.ring.visible ? { x: v.x, y: v.y } : null; },
     /** Converte um ponto do ecrã em coordenadas do campo ({x, y}) seguindo o raio pelo relevo: com desníveis, o plano plano erraria. */
     pick(clientX, clientY) {
-      const r = canvas.getBoundingClientRect();
-      ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(ndc, camera);
-      const o = ray.ray.origin, d = ray.ray.direction;
-      let prev = 0;
-      for (let t = 0; t < 900; t += 1.5) {
-        const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-        if (y <= map.heightAt(x, z)) {
-          let a = prev, b = t;
-          for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (o.y + d.y * m <= map.heightAt(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
-          return { x: o.x + d.x * b, y: o.z + d.z * b };
-        }
-        prev = t;
-      }
-      return null;
+      const r = canvas.getBoundingClientRect(), p = rig.pick(clientX - r.left, clientY - r.top, r.width, r.height);
+      return p && { x: p.x, y: p.y };
     },
     project(x, y, h = 0) {
       tmpV.set(x, map.heightAt(x, y) + h, y).project(camera);
@@ -355,6 +392,16 @@ export function createVauView(canvas, field, opts = {}) {
     },
     pan(dx, dy) { const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); cam.tx += dx * c + dy * s; cam.ty += -dx * s + dy * c; },
     zoom(f) { cam.dist *= f; },
+    /** Roda do rato: aproxima ou afasta em direção ao ponto sob o cursor. */
+    zoomAt(deltaY, clientX, clientY, mode = 0) { const r = canvas.getBoundingClientRect(); rig.zoom(deltaY, clientX - r.left, clientY - r.top, r.width, r.height, mode); },
+    /** Arrastar o chão: o ponto sob o cursor acompanha o cursor. */
+    grabStart(clientX, clientY) { const r = canvas.getBoundingClientRect(); rig.grabStart(clientX - r.left, clientY - r.top, r.width, r.height); },
+    grabMove(clientX, clientY) { const r = canvas.getBoundingClientRect(); rig.grabMove(clientX - r.left, clientY - r.top, r.width, r.height); },
+    grabEnd() { rig.grabEnd(); },
+    /** Teclas de movimento ({x, y, rot, fast}) e avanço da câmara em tempo real (independente da simulação e da pausa). */
+    cameraKeys(i) { rig.setInput(i); },
+    cameraUpdate(dt) { rig.update(dt); },
+    get rig() { return rig; },
     rotate(a) { cam.yaw += a; },
     tilt(a) { cam.pitch += a; },
     /** Centra a câmara num ponto (por omissão, sem mexer na distância). */
@@ -368,6 +415,25 @@ export function createVauView(canvas, field, opts = {}) {
     },
     info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     /** Ids dos grupos com figuras visíveis e quantos homens (para provar que a câmara nada revela: só há figuras do que a simulação deixa ver). */
+    /** Quanto aperta o sítio onde está o grupo (0 livre … 1 muito estreito), como a formação o vê; sem id, o máximo dos romanos. */
+    squeezeOf(id) { return id ? visuals.get(id)?.sq ?? null : Math.max(0, ...[...visuals.values()].filter(v => v.side === 'romanos').map(v => v.sq)); },
+    /** Largura (m) ocupada pelos homens vivos de um grupo, medida entre os extremos do seu eixo lateral. */
+    formationWidth(id) {
+      const v = visuals.get(id); if (!v) return 0;
+      const sx = -Math.sin(v.face), sy = Math.cos(v.face); let lo = 1e9, hi = -1e9;
+      for (const m of v.men) if (m.alive) { const l = m.x * sx + m.y * sy; lo = Math.min(lo, l); hi = Math.max(hi, l); }
+      return hi - lo;
+    },
+    /** Andaduras e ritmo de animação dos homens visíveis (para provar que a animação acompanha o movimento real). */
+    gaitStats() {
+      const out = { idle: 0, walk: 0, jog: 0, sprint: 0, rateErr: 0, moving: 0 };
+      for (const v of visuals.values()) for (const m of v.men) if (m.alive && m.s.object.visible) {
+        out[m.gait] = (out[m.gait] ?? 0) + 1;
+        if (m.gait !== 'idle' && NATURAL[m.s.clip]) { out.moving++; out.rateErr += Math.abs((m.s.rt ?? 1) * NATURAL[m.s.clip] / m.pace - m.v) / Math.max(0.5, m.v); }
+      }
+      out.rateErr = out.moving ? out.rateErr / out.moving : 0;
+      return out;
+    },
     visibleMen() {
       const out = {};
       for (const [id, v] of visuals) { const n = v.men.filter(m => m.alive && m.s.object.visible).length; if (n && v.ring.visible) out[id] = n; }

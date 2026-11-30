@@ -223,7 +223,7 @@ export default {
   "group.aguias": "Eagles",
   "vau.title": "The Ford",
   "vau.goal": "A Roman column of about 66 men will enter this valley from the west, scouts first, and cross the ford. You have 35. Hide your seven bands in the cover, move unseen if you must, and strike when the column is strung out and crossing.",
-  "help.vau": "Before the signal: right-click to move (hidden bands sneak and stay hidden while in cover) · Tab: next band · C: centre on band · Home: overview · Right or middle drag: rotate and tilt",
+  "help.vau": "Before the signal: right-click to move (hidden bands sneak and stay hidden while in cover) · Shift + click or Shift + drag: select several bands (a right-click then moves them together) · Tab: next band · C: centre on band · Home: overview · Wheel: zoom to the cursor · Drag the ground: pan · Middle drag: rotate and tilt",
   "pop.exposed": "Out of cover!",
   "feed.exposed": "{group} leave the cover",
   "banner.horn": "A Roman horn!",

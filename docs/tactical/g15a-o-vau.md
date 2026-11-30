@@ -12,7 +12,7 @@ com terreno, caminhos, visão por linha de vista e uma reação romana local. A 
 - **Durante a aproximação (antes do sinal):**
   - botão direito no terreno: mover. Um grupo escondido avança **em silêncio** (devagar) e continua escondido enquanto houver cobertura; ao sair dela, mostra-se;
   - botão direito num romano visível: atacar quando houver sinal;
-  - Tab, 1–9: escolher o grupo; **C** centra a câmara no grupo; **Home**: vista geral; roda do rato: zoom; botão direito ou do meio a arrastar: rodar e inclinar.
+  - Tab, 1–9: escolher o grupo; **Shift + clique** acrescenta ou tira um grupo e **Shift + arrastar** escolhe os que ficam dentro da caixa (o botão direito move-os todos); **C** centra a câmara no grupo; **Home**: vista geral; roda do rato: zoom para o cursor; arrastar o chão: deslocar; botão do meio a arrastar (ou Q/E): rodar e inclinar; WASD/setas: deslocar (Shift: mais depressa).
 - **Sinal (Espaço):** os escondidos aparecem e os romanos ao alcance do grito (110 m) são apanhados de surpresa. Os que estão mais longe só se alertam pela corneta.
 - Outros comandos: **H** manter, **B** recuar para o bosque mais perto, **R** sair do campo, **P** pausa (as figuras ficam na pose em que estavam), **F** velocidade. «Mesma batalha, novo plano» repete a semente; «Nova batalha» passa à seguinte.
 
@@ -39,7 +39,7 @@ Ambiente: Chromium 158 headless com SwiftShader, Xeon 2,1 GHz × 4. **O tempo de
 
 - A reação romana é local e simples (não é a IA do G2): sem formações complexas, sem cavalaria, sem reforços, sem retirada ordenada.
 - Não há comboio no Vau (volta antes do próximo playtest completo), nem cavalos, nem variantes romanas novas.
-- Sem seleção múltipla nem ordens coletivas: cada grupo é comandado à parte (a escala já pede isto).
+- Seleção múltipla básica (G1.5a.1): move-se e para-se em conjunto, sem formação nem ataque coordenado (isso fica para um incremento próprio).
 - O equilíbrio é só um indicador: nos robôs, as emboscadas totais perdem (o bando aguenta uma coluna maior, mas não a destrói); golpe e fuga rende «retirada» com poucas baixas. O Vau não tem fim de batalha por objetivo nem graus de sucesso.
 - Um grupo que se mostra (saiu da cobertura, atacou) não volta a esconder-se.
 - O chão mostra degraus nos limites do mato (grelha de 1 m); a arte dos romanos e dos lusitanos é uma adaptação dos guerreiros do mapa (sem Blender).
@@ -49,3 +49,14 @@ Ambiente: Chromium 158 headless com SwiftShader, Xeon 2,1 GHz × 4. **O tempo de
 Simulação: `src/tactical/nav.js`, `vision.js`, `terrain.js`, `maps/vau.js`, `maps/vau-field.js`, `sim.js` (ganchos opcionais), `data.js` (`NAV`, `VISION`, `HORN`).
 Protótipo: `proto/session-vau.js`, `roman-vau.js`, `view-vau.js`, `troops.js`, `flora.js`, `main.js` e `tactical-proto.html`.
 Testes e ferramentas: `tests/tactical-terrain.test.mjs`, `tests/tactical-vau.test.mjs`, `tools/e2e-tactical-vau.mjs`, `tools/tactical-bots.mjs`; capturas em `production/qa/evidence/guerrilla-g15a/`.
+
+## G1.5a.1 — Polimento de jogabilidade e arte (só vista e interface)
+
+A simulação não mudou (fingerprints `BEFORE_G1` e `AFTER_G15` iguais). Evidência em `production/qa/evidence/guerrilla-g15a1/` (`antes-*`, `depois-*`, `comparacao-*` a partir das mesmas câmaras de `tools/capture-vau-views.mjs`).
+
+- **Câmara** (`proto/camera-rig.js`, lógica pura e testada em `tests/tactical-camera.test.mjs`): o zoom da roda vai para o ponto do terreno sob o cursor (que fica sob o cursor); arrastar o chão «agarra-o»; a velocidade das teclas é proporcional à distância (Shift acelera); a inclinação baixa ao aproximar e sobe ao afastar; limites de distância e do campo (com 20 m de margem); nunca fica dentro do relevo (raio até ao alvo livre de terreno); a suavização é curta (≈ 50–70 ms) e sem inércia; usa o tempo real, por isso funciona em pausa; o alvo fica na parte livre do ecrã, acima da barra de grupos. Nada disto toca no que se vê dos romanos (a vista só recebe os grupos que o bando vê).
+- **Formações** (`proto/view-vau.js`): a orientação da formação é suavizada (os romanos viram mais devagar), a largura comprime-se onde o terreno aperta (olhando 5 m à frente) e volta a abrir, cada homem tem o seu ritmo (os lusitanos com desvio lento e ritmos próprios; os romanos seguem os lugares de perto e a passo), a animação de andar/correr acompanha a velocidade real de cada homem (com histerese entre parado, andar, correr e sprint), a altura assenta sem saltos e o corpo inclina-se um pouco com o declive.
+- **Terreno** (`proto/flora.js`, `view-vau.js`): as cores misturam cinco amostras com o ponto deformado por ruído (sem os degraus da grelha de 1 m); manchas secas e húmidas e tons de grande escala; margens do ribeiro (seixos e faixa húmida); sombra de contacto debaixo das copas e dos penedos; erva a invadir a berma da estrada; relevo pintado com mais contraste; um pouco de neblina ao longe; a urze 15 % mais baixa; a camada «não se pode ocupar» da preparação com limites suaves. A geografia e a grelha tática são as mesmas.
+- **Seleção múltipla**: Shift + clique (num grupo ou no seu cartão) e Shift + arrastar. O botão direito move cada grupo para o ponto clicado mais a sua posição relativa (até 30 m do centro), levado para chão transitável e afastado dos outros destinos; cada grupo escolhe o seu passo (em silêncio se escondido). Ataque, H, B e Shift + botão direito aplicam-se a todos. Um clique simples volta a um só grupo.
+- **Testes**: `tests/tactical-camera.test.mjs` e `tools/e2e-tactical-camera.mjs`, `tools/e2e-tactical-formation.mjs`, `tools/e2e-tactical-selection.mjs`. Medição de triângulos por vista: `tools/measure-vau-views.mjs`.
+- **Limitações**: sem ordens coletivas avançadas (formação, ataque coordenado); o tempo de imagem em Chromium sem GPU continua a não ser representativo (o desempenho em GPU integrada continua por verificar); a compressão da formação só se vê onde o terreno aperta (a garganta do Vau tem 12 m de largura).

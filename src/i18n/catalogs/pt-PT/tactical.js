@@ -224,7 +224,7 @@ export default {
   "group.aguias": "Águias",
   "vau.title": "O Vau",
   "vau.goal": "Uma coluna romana de cerca de 66 homens vai entrar neste vale pelo oeste, com os batedores à frente, e atravessar o vau. Tens 35. Esconde os teus sete grupos na cobertura, desloca-te sem seres visto se for preciso e ataca quando a coluna estiver esticada e a atravessar.",
-  "help.vau": "Antes do sinal: botão direito para mover (os grupos escondidos avançam em silêncio e continuam escondidos enquanto houver cobertura) · Tab: grupo seguinte · C: centrar no grupo · Home: vista geral · Botão direito ou do meio: rodar e inclinar",
+  "help.vau": "Antes do sinal: botão direito para mover (os grupos escondidos avançam em silêncio e continuam escondidos enquanto houver cobertura) · Shift + clique ou Shift + arrastar: escolher vários grupos (o botão direito move-os em conjunto) · Tab: grupo seguinte · C: centrar no grupo · Home: vista geral · Roda: zoom para o cursor · Arrastar o chão: deslocar · Botão do meio: rodar e inclinar",
   "pop.exposed": "Fora da cobertura!",
   "feed.exposed": "Saiu da cobertura: {group}",
   "banner.horn": "Uma corneta romana!",

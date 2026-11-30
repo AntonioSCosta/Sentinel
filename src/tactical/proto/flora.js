@@ -12,9 +12,12 @@ export const PALETTE = {
   prado: '#8f9a62', pradoClaro: '#a3a46c', seco: '#c2a872', urze: '#867556', urzeFlor: '#8b6478', souto: '#5d5638',
   sobreiral: '#a49866', granito: '#a9a491', granitoEscuro: '#8c8676', vau: '#b8ac86', leito: '#7a8670', estrada: '#c9a46c',
   estradaBorda: '#8a7350', trilho: '#b39561', socalco: '#aea16a', socalcoB: '#b8a579', clareira: '#9da56d',
-  agua: '#6e958f', aguaRasa: '#9fbab1',
+  agua: '#6e958f', aguaRasa: '#9fbab1', humido: '#718a52', seixo: '#bdb596',
 };
 const C = Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, new THREE.Color(v)]));
+
+
+const TAPS = [[0, 0, 0.36], [1.3, 0, 0.16], [-1.3, 0, 0.16], [0, 1.3, 0.16], [0, -1.3, 0.16]];
 
 // --- distribuição: dardos com distância mínima numa grelha de aceleração ---
 function scatter(rng, { x0, y0, x1, y1, r, tries, accept }) {
@@ -149,7 +152,27 @@ export function buildLandscape(map, { seed = 7, roundhouse = null, fieldStep = 1
   const d = map.def, group = new THREE.Group(), rng = makeRng(seed), stats = {};
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
 
+  /** Cor de base de um tipo de terreno num ponto (a mistura com os vizinhos e o relevo fazem-se depois). */
+  const kindColor = (kind, x, y, z, mott, fine, c) => {
+    switch (kind) {
+      case 'prado': return c.copy(C.prado).lerp(C.pradoClaro, mott * 0.8);
+      case 'seco': return c.copy(C.seco).lerp(C.prado, (1 - mott) * 0.35);
+      case 'urze': return c.copy(C.urze).lerp(C.urzeFlor, smoothstep(0.55, 0.8, fbm(x / 5, y / 5, 53)) * 0.6);
+      case 'souto': return c.copy(C.souto).lerp(C.prado, mott * 0.25);
+      case 'sobreiral': return c.copy(C.sobreiral).lerp(C.seco, mott * 0.4);
+      case 'granito': return c.copy(C.granito).lerp(C.granitoEscuro, mott);
+      case 'agua': return c.copy(C.leito);
+      case 'vau': return c.copy(C.vau).lerp(C.leito, fine * 0.25);
+      case 'estrada': { const r = lineDist(x, y, d.road).d; return c.copy(C.estrada).lerp(C.estradaBorda, smoothstep(1.4, 2.6, r) * 0.6 + (Math.abs(r - 1.1) < 0.35 ? 0.35 : 0)).lerp(C.pradoClaro, smoothstep(2.4, 6.5, r) * 0.8); }   // fora da faixa o pó esbate-se e a erva invade a berma
+      case 'trilho': return c.copy(C.trilho);
+      case 'socalco': return c.copy(Math.floor(z / 1.3) % 2 ? C.socalco : C.socalcoB).lerp(C.prado, mott * 0.3);
+      case 'clareira': return c.copy(C.clareira).lerp(C.pradoClaro, mott * 0.5);
+      default: return c.copy(C.prado);
+    }
+  };
+
   // --- chão ---
+  let groundRef = null;
   {
     // malha do chão: 1 m no campo (o leito do ribeiro e as bermas precisam), 4 m na margem do diorama (as alturas e os
     // tipos vêm da mesma grelha; estradas e trilhos levam faixas próprias, nítidas, por cima)
@@ -159,25 +182,30 @@ export function buildLandscape(map, { seed = 7, roundhouse = null, fieldStep = 1
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, x = xs[i], y = ys[j], z = map.heightAt(x, y), kind = map.kindNameAt(x, y);
       pos.set([x, z, y], k * 3);
+      // cor: mistura de cinco amostras do tipo de terreno à volta do vértice, com o ponto de amostragem deformado por ruído —
+      // os limites do mato, do prado e da pedra deixam de seguir a grelha de 1 m (sem degraus) e ficam orgânicos
       const mott = fbm(x / 9, y / 9, 51), fine = noise(x / 2.2, y / 2.2, 52);
-      switch (kind) {
-        case 'prado': c.copy(C.prado).lerp(C.pradoClaro, mott * 0.8); break;
-        case 'seco': c.copy(C.seco).lerp(C.prado, (1 - mott) * 0.35); break;
-        case 'urze': c.copy(C.urze).lerp(C.urzeFlor, smoothstep(0.55, 0.8, fbm(x / 5, y / 5, 53)) * 0.6); break;
-        case 'souto': c.copy(C.souto).lerp(C.prado, mott * 0.25); break;
-        case 'sobreiral': c.copy(C.sobreiral).lerp(C.seco, mott * 0.4); break;
-        case 'granito': c.copy(C.granito).lerp(C.granitoEscuro, mott); break;
-        case 'agua': c.copy(C.leito); break;
-        case 'vau': c.copy(C.vau).lerp(C.leito, fine * 0.25); break;
-        case 'estrada': { const r = lineDist(x, y, d.road).d; c.copy(C.estrada).lerp(C.estradaBorda, smoothstep(1.4, 2.6, r) * 0.6 + (Math.abs(r - 1.1) < 0.35 ? 0.35 : 0)); break; }
-        case 'trilho': c.copy(C.trilho); break;
-        case 'socalco': c.copy(Math.floor(z / 1.3) % 2 ? C.socalco : C.socalcoB).lerp(C.prado, mott * 0.3); break;
-        case 'clareira': c.copy(C.clareira).lerp(C.pradoClaro, mott * 0.5); break;
-        default: c.copy(C.prado);
+      const wx = (fbm(x / 7, y / 7, 101) - 0.5) * 2.2, wy = (fbm(x / 7 + 13, y / 7 + 5, 102) - 0.5) * 2.2;
+      c.setRGB(0, 0, 0);
+      for (const [ox, oy, w] of TAPS) {
+        const sx = x + wx + ox, sy = y + wy + oy;
+        kindColor(map.kindNameAt(sx, sy), sx, sy, z, mott, fine, t);
+        c.r += t.r * w; c.g += t.g * w; c.b += t.b * w;
+      }
+      // variação de grande escala: manchas secas e húmidas, e tons mais quentes e mais frios, para o campo não ser uma cor plana
+      if (kind !== 'agua' && kind !== 'estrada' && kind !== 'trilho' && kind !== 'granito') {
+        const macro = fbm(x / 55, y / 55, 111), dry = smoothstep(0.5, 0.74, fbm(x / 23, y / 23, 112));
+        c.lerp(t.copy(C.seco), dry * 0.52).lerp(t.copy(macro > 0.5 ? C.pradoClaro : C.souto), Math.abs(macro - 0.5) * 0.32);
+      }
+      // margens do ribeiro: seixos claros junto à água e uma faixa verde e húmida mais afastada
+      const bank = lineDist(x, y, d.stream).d;
+      if (kind !== 'agua' && kind !== 'vau' && bank < 11) {
+        c.lerp(t.copy(C.humido), (1 - smoothstep(3, 11, bank)) * 0.5 * (kind === 'estrada' ? 0.3 : 1));
+        c.lerp(t.copy(C.seixo), (1 - smoothstep(3.2, 4.8, bank)) * (0.4 + fine * 0.3));
       }
       // sombreado do relevo pintado (luz de noroeste, como o mapa ilustrado): as encostas viradas a sul e leste escurecem
       const e = 2, gx = (map.heightAt(x + e, y) - map.heightAt(x - e, y)) / (2 * e), gy = (map.heightAt(x, y + e) - map.heightAt(x, y - e)) / (2 * e);
-      const shade = Math.max(0.72, Math.min(1.16, 1 + (gx * 0.62 + gy * 0.5) * -0.55));
+      const shade = Math.max(0.68, Math.min(1.18, 1 + (gx * 0.62 + gy * 0.5) * -0.68));
       const slope = map.slopeAt(x, y);   // encostas fortes mostram a pedra
       if (slope > 0.45 && kind !== 'agua') c.lerp(t.copy(C.granitoEscuro), smoothstep(0.45, 1.1, slope) * 0.7);
       c.multiplyScalar((0.93 + fine * 0.12) * shade);
@@ -190,6 +218,7 @@ export function buildLandscape(map, { seed = 7, roundhouse = null, fieldStep = 1
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals();
+    groundRef = { col, xs, ys, nx, g };
     // grão fino: uma textura de ruído desenhada em canvas multiplica as cores (coordenadas do mundo, 6 m por repetição)
     const uv = new Float32Array(nx * ny * 2);
     for (let k = 0; k < nx * ny; k++) { uv[k * 2] = pos[k * 3] / 6; uv[k * 2 + 1] = pos[k * 3 + 2] / 6; }
@@ -295,6 +324,23 @@ export function buildLandscape(map, { seed = 7, roundhouse = null, fieldStep = 1
   });
   stats.rocks = rocks.length;
 
+
+  // --- sombra de contacto: o chão escurece debaixo das copas e junto aos penedos (assenta as coisas no terreno e dá profundidade) ---
+  {
+    const { col, xs, ys, nx, g } = groundRef, lb = (arr, v) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; } return lo; };
+    const darken = (x, y, rad, amt) => {
+      for (let j = lb(ys, y - rad); j < ys.length && ys[j] <= y + rad; j++) for (let i = lb(xs, x - rad); i < nx && xs[i] <= x + rad; i++) {
+        const dd = Math.hypot(xs[i] - x, ys[j] - y); if (dd >= rad) continue;
+        const k = (j * nx + i) * 3, f = 1 - amt * (1 - dd / rad) ** 2;
+        col[k] *= f; col[k + 1] *= f; col[k + 2] *= f;
+      }
+    };
+    for (const o of [...souto, ...sobro]) darken(o.x, o.y, 3.6, 0.3);
+    for (const o of ridgeTrees) darken(o.x, o.y, 4, 0.28);
+    for (const o of rocks) darken(o.x, o.y, 0.9 + o.s * 1.1, 0.3);
+    g.attributes.color.needsUpdate = true;
+  }
+
   // --- urze, giesta, fetos e erva (sem sombra: são baixos; ao longe desbastam-se e somem) ---
   const scrub = scatter(rng, { x0: -M, y0: -M, x1: map.w + M, y1: map.h + M, r: 1.7, tries: 26000, accept: (x, y) => {
     const k = kindAt(x, y);
@@ -306,7 +352,7 @@ export function buildLandscape(map, { seed = 7, roundhouse = null, fieldStep = 1
   } });
   const heathColor = o => o.fern ? new THREE.Color('#5d6e32') : o.tone > 0.66 ? new THREE.Color('#c9a536') : o.tone > 0.42 ? new THREE.Color('#87607a') : new THREE.Color('#6e6045');
   add('mato', paint(lump(0.5, 0, 0.6, 3, 0.3), new THREE.Color('#ffffff')), null, scrub.map(o => {
-    const sc = rng.range(0.6, 1.25);
+    const sc = rng.range(0.6, 1.25) * 0.85;   // a urze é mais baixa do que parecia de perto
     return { ...o, s: sc, sy: sc * rng.range(0.7, 1.2), dz: 0.12, ry: rng.range(0, 6.28), color: heathColor(o).multiplyScalar(rng.range(0.85, 1.12)) };
   }), { radius: 1, thin: 110 });   // a urze e a giesta são a identidade do vale vista de cima: desbastam-se ao longe, não somem
   const grass = scatter(rng, { x0: -10, y0: -10, x1: map.w + 10, y1: map.h + 10, r: 0.9, tries: 30000, accept: (x, y) => ['prado', 'clareira', 'seco', 'sobreiral'].includes(kindAt(x, y)) && fbm(x / 11, y / 11, 95) > 0.64 && clearOf(x, y, 2.6) });

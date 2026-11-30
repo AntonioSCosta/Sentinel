@@ -104,6 +104,26 @@ const groupsNow = () => ui.session ? (vau ? shownGroups() : ui.session.battle.gr
     ...(convoy ? convoyNow().groups.map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: c.x, y: c.y, facing: c.facing ?? 0, state: 'ativo', left: null, order: c.order })) : []),
     ...(convoy || vau ? [] : column ?? COLUMN).map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: column ? c.x - 60 : -20 - (22 - c.along), y: 58, facing: 0, state: 'ativo', left: null, order: { type: 'mover', pace: 'marcha', path: [] } }))];
 const lookup = id => groupsNow().find(g => g.id === id) || null;
+// seleção de vários grupos (só no Vau): `ui.selected` é o principal e `ui.also` os restantes; qualquer outra mudança de `ui.selected` desfaz a seleção múltipla
+ui.also = new Set(); ui.alsoFor = null;
+/** Ids dos grupos selecionados (o principal primeiro), só os que ainda existem e estão em campo. */
+function selectedIds() {
+  if (ui.alsoFor !== ui.selected) ui.also.clear();
+  if (!ui.selected) return [];
+  return [ui.selected, ...ui.also].filter(id => { const g = lookup(id); return g && !g.left; });
+}
+const isSelected = id => selectedIds().includes(id);
+/** Acrescenta ou tira um grupo da seleção (Shift + clique). */
+function toggleSelect(id) {
+  const ids = selectedIds();
+  if (!ids.includes(id)) ids.push(id);
+  else if (ids.length > 1) ids.splice(ids.indexOf(id), 1);
+  else return;
+  setSelection(ids, ids.includes(id) ? id : ids[0]);
+}
+function setSelection(ids, primary = ids[0]) {
+  ui.selected = primary ?? null; ui.also = new Set(ids.filter(i => i !== primary)); ui.alsoFor = ui.selected;
+}
 /** Os carros (vazio na patrulha): os da simulação, ou os do comboio desta semente na preparação. */
 const cartsNow = () => ui.session ? ui.session.carts() : convoy ? convoyNow().carts.map(c => ({ ...c, state: 'romano', moving: false, take: 0, burn: 0, tow: null })) : [];
 const cartName = id => t('cart.name', { n: String(id).replace(/\D+/g, '') });
@@ -187,7 +207,7 @@ const pips = g => {
 // --- cartões dos grupos e botões ---
 function renderCards() {
   const gs = groupsNow().filter(g => g.side === 'lusitanos');
-  $('cards').innerHTML = gs.map((g, i) => `<button class="card${ui.selected === g.id ? ' sel' : ''}${g.left ? ' gone' : ''}${threatOf(g) ? ' threat' : ''}${!g.left && ui.phase !== 'over' && exposureOf(g) === 'exposed' ? ' exposed' : ''}" data-id="${g.id}">
+  $('cards').innerHTML = gs.map((g, i) => `<button class="card${isSelected(g.id) ? ' sel' : ''}${g.left ? ' gone' : ''}${threatOf(g) ? ' threat' : ''}${!g.left && ui.phase !== 'over' && exposureOf(g) === 'exposed' ? ' exposed' : ''}" data-id="${g.id}">
     <span class="n">${t(`group.${g.id}`)} <span class="role">${t(`role.${g.role}`)}</span></span>
     <span class="pips">${pips(g)}</span><span class="state">${stateOf(g)}</span><kbd style="justify-self:end;margin:0">${i + 1}</kbd></button>`).join('');
 }
@@ -416,13 +436,43 @@ function giveSignal() {
   renderOrders();
 }
 function order(cmd) {
-  if (!ui.session || !ui.selected) return false;
-  const r = ui.session.order({ group: ui.selected, ...cmd });
-  if (r.ok) {
-    const kind = cmd.pace === 'furtivo' ? 'furtivo' : cmd.type === 'retirar' && cmd.x !== undefined ? 'recuar' : cmd.type;
-    pop(ui.selected, t(`ack.${kind}`), 'ack'); sfx.play.order(kind);
+  if (!ui.session) return false;
+  const ids = selectedIds(); if (!ids.length) return false;
+  let first = null;
+  for (const id of ids) {
+    const c = typeof cmd === 'function' ? cmd(lookup(id), id, ids) : cmd;   // `cmd` pode ser uma função: um comando por grupo
+    if (!c) continue;
+    const r = ui.session.order({ group: id, ...c });
+    if (r.ok) { first ??= c; pop(id, t(`ack.${c.pace === 'furtivo' ? 'furtivo' : c.type === 'retirar' && c.x !== undefined ? 'recuar' : c.type}`), 'ack'); }
   }
-  return r.ok;
+  if (first) sfx.play.order(first.pace === 'furtivo' ? 'furtivo' : first.type === 'retirar' && first.x !== undefined ? 'recuar' : first.type);
+  return !!first;
+}
+/**
+ * Destino de cada grupo ao mover vários: o ponto clicado mais a posição relativa que cada um tinha (a disposição mantém-se,
+ * apertada até 30 m do centro), levado para o chão livre mais perto e afastado dos outros destinos.
+ */
+function snapToGround(x, y) {   // o ponto transitável mais perto (os destinos de grupo podem ficar na estrada ou no vau, mas não em rocha ou água funda)
+  const W = field.FIELD.w, H = field.FIELD.h, cx = Math.min(W - 1, Math.max(1, x)), cy = Math.min(H - 1, Math.max(1, y));
+  if (field.nav.passable(cx, cy)) return { x: cx, y: cy };
+  for (let r = 2; r <= 40; r += 2) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * 6.283185307179586, px = Math.min(W - 1, Math.max(1, cx + r * Math.cos(a))), py = Math.min(H - 1, Math.max(1, cy + r * Math.sin(a)));
+    if (field.nav.passable(px, py)) return { x: px, y: py };
+  }
+  return { x: cx, y: cy };
+}
+function spreadTargets(ids, p) {
+  const gs = ids.map(lookup).filter(Boolean);
+  if (gs.length < 2 || !vau) return new Map(gs.map(g => [g.id, { x: p.x, y: p.y }]));
+  const cx = gs.reduce((a, g) => a + g.x, 0) / gs.length, cy = gs.reduce((a, g) => a + g.y, 0) / gs.length;
+  const far = Math.max(...gs.map(g => Math.hypot(g.x - cx, g.y - cy))), k = far > 30 ? 30 / far : 1;
+  const out = gs.map(g => ({ id: g.id, men: g.men, ...snapToGround(p.x + (g.x - cx) * k, p.y + (g.y - cy) * k) }));
+  for (let it = 0; it < 6; it++) for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {   // nenhum par de destinos mais perto do que os seus raios
+    const a = out[i], b = out[j], need = radius(a.men) + radius(b.men) + 1.5, d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < need) { const ux = d > 1e-6 ? (b.x - a.x) / d : 1, uy = d > 1e-6 ? (b.y - a.y) / d : 0, push = (need - d) / 2;
+      Object.assign(a, snapToGround(a.x - ux * push, a.y - uy * push)); Object.assign(b, snapToGround(b.x + ux * push, b.y + uy * push)); }
+  }
+  return new Map(out.map(o => [o.id, { x: o.x, y: o.y }]));
 }
 /** Tomar um carro com o grupo selecionado (ir lá e ficar encostado até ser nosso). */
 function takeCart(c) { if (order({ type: 'tomar', cart: c.id })) ping(c.x, c.y); }
@@ -439,9 +489,13 @@ function withdrawAll() {
 }
 /** Recuar para o bosque mais perto do grupo selecionado (larga o combate e fica lá a manter). */
 function fallBack() {
-  const g = ui.selected && lookup(ui.selected); if (!g) return;
-  const w = vau ? field.coverSpot(g.x, g.y, 0.9) : WOODS.reduce((b, o) => (!b || Math.hypot(o.x - g.x, o.y - g.y) < Math.hypot(b.x - g.x, b.y - g.y) ? o : b), null);
-  if (order({ type: 'retirar', x: w.x, y: w.y })) ping(w.x, w.y);
+  const spots = [];
+  order(g => {
+    if (!g) return null;
+    const w = vau ? field.coverSpot(g.x, g.y, 0.9) : WOODS.reduce((b, o) => (!b || Math.hypot(o.x - g.x, o.y - g.y) < Math.hypot(b.x - g.x, b.y - g.y) ? o : b), null);
+    spots.push(w); return { type: 'retirar', x: w.x, y: w.y };
+  });
+  for (const w of spots) ping(w.x, w.y);
 }
 
 // --- resultados ---
@@ -512,7 +566,20 @@ function ping(x, y) {
   const p = view.project(x, y, 0.2); const el = document.createElement('div');
   el.className = 'ping'; el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; $('labels').appendChild(el); setTimeout(() => el.remove(), 650);
 }
-let panDrag = null;
+let panDrag = null, box = null;
+const boxEl = document.createElement('div');   // o retângulo da seleção por arrasto (Shift + arrastar)
+boxEl.style.cssText = 'position:fixed;display:none;pointer-events:none;border:1px dashed #f4e7c0;background:rgba(244,231,192,0.12);z-index:30';
+document.body.appendChild(boxEl);
+/** Seleciona (ou acrescenta à seleção) os grupos lusitanos cujo centro cai dentro do retângulo, em píxeis do ecrã. */
+function selectInBox(x0, y0, x1, y1) {
+  const r = canvas.getBoundingClientRect(), lo = { x: Math.min(x0, x1) - r.left, y: Math.min(y0, y1) - r.top }, hi = { x: Math.max(x0, x1) - r.left, y: Math.max(y0, y1) - r.top };
+  const ids = groupsNow().filter(g => g.side === 'lusitanos' && !g.left && g.state === 'ativo' && g.men > 0).filter(g => {
+    const q = view.project(g.x, g.y, 1); return q.visible && q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y;
+  }).map(g => g.id);
+  if (!ids.length) return;
+  const all = [...new Set([...selectedIds(), ...ids])];
+  setSelection(all, ui.selected && all.includes(ui.selected) ? ui.selected : all[0]);
+}
 canvas.addEventListener('pointerdown', ev => {
   sfx.unlock();
   const p = view.pick(ev.clientX, ev.clientY); if (!p) return;
@@ -520,26 +587,38 @@ canvas.addEventListener('pointerdown', ev => {
   const cart = cartUnder(p);
   if ((ev.button === 0 || ev.button === 2) && !ev.shiftKey && cart && ui.selected && !nearestGroup(p, 'lusitanos')) { takeCart(cart); return; }
   if (ev.button === 0 && foe && ui.selected && !nearestGroup(p, 'lusitanos')) { order({ type: 'atacar', target: foe.id }); ping(foe.x, foe.y); return; }
+  if (ev.button === 0 && vau && ev.shiftKey && ui.session && !ui.session.battle.over) {   // vários grupos: Shift + clique alterna, Shift + arrastar faz uma caixa
+    const g = nearestGroup(p, 'lusitanos');
+    box = { x0: ev.clientX, y0: ev.clientY, x1: ev.clientX, y1: ev.clientY, hit: g ? g.id : null };   // um clique num grupo alterna-o; um arrasto, mesmo a partir de um grupo, é uma caixa
+    canvas.setPointerCapture(ev.pointerId);
+    return;
+  }
   if (ev.button === 0) {
     const g = nearestGroup(p, 'lusitanos');
     ui.selected = g ? g.id : null;
     if (g && ui.phase === 'prep') { ui.drag = g.id; canvas.setPointerCapture(ev.pointerId); }
-    else if (!g) { panDrag = { x: ev.clientX, y: ev.clientY }; canvas.setPointerCapture(ev.pointerId); }
+    else if (!g) { panDrag = { x: ev.clientX, y: ev.clientY, grab: !!view.grabStart }; view.grabStart?.(ev.clientX, ev.clientY); canvas.setPointerCapture(ev.pointerId); }
   } else if (ev.button === 1) { panDrag = { x: ev.clientX, y: ev.clientY, rotate: true }; canvas.setPointerCapture(ev.pointerId); }
   else if (ev.button === 2 && ui.session && ui.selected && !ui.session.battle.over) {
-    if (ev.shiftKey) { if (order({ type: 'retirar', x: p.x, y: p.y })) ping(p.x, p.y); }
+    if (ev.shiftKey) { const tg = spreadTargets(selectedIds(), p); if (order(g => g && tg.has(g.id) ? { type: 'retirar', ...tg.get(g.id) } : null)) ping(p.x, p.y); }
     else if (foe) { order({ type: 'atacar', target: foe.id }); ping(foe.x, foe.y); }
     else if (vau && !ui.session.battle.signals.includes('lusitanos')) {   // antes do sinal: mover (em silêncio, se está escondido)
-      const g = lookup(ui.selected);
-      if (order({ type: 'mover', path: [{ x: p.x, y: p.y }], pace: g?.hidden ? 'furtivo' : 'marcha' })) ping(p.x, p.y);
+      const tg = spreadTargets(selectedIds(), p);   // vários grupos: cada um para o seu lugar, com a disposição que tinham
+      if (order(g => g && tg.has(g.id) ? { type: 'mover', path: [tg.get(g.id)], pace: g.hidden ? 'furtivo' : 'marcha' } : null)) { for (const q of tg.values()) ping(q.x, q.y); }
     } else { order({ type: 'atacar', x: p.x, y: p.y }); ping(p.x, p.y); }
   }
 });
 canvas.addEventListener('pointermove', ev => {
+  if (box) {
+    box.x1 = ev.clientX; box.y1 = ev.clientY;
+    Object.assign(boxEl.style, { display: 'block', left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` });
+    return;
+  }
   if (ui.drag) { const p = view.pick(ev.clientX, ev.clientY); if (p) placeGroup(ui.placement, ui.drag, p.x, p.y, field); return; }
   if (panDrag) {
     const dx = ev.clientX - panDrag.x, dy = ev.clientY - panDrag.y; panDrag.x = ev.clientX; panDrag.y = ev.clientY;
     if (panDrag.rotate) { view.rotate(-dx * 0.006); view.tilt?.(dy * 0.004); }
+    else if (panDrag.grab) view.grabMove(ev.clientX, ev.clientY);   // o chão acompanha o cursor
     else { const k = view.camera.dist / 900; view.pan(-dx * k, -dy * k); }
     canvas.style.cursor = 'grabbing';
     return;
@@ -549,10 +628,15 @@ canvas.addEventListener('pointermove', ev => {
   const own = nearestGroup(p, 'lusitanos'), foe = ui.session && ui.selected ? nearestGroup(p, 'romanos') : null;
   canvas.style.cursor = own ? (ui.phase === 'prep' ? 'grab' : 'pointer') : ui.selected && cartUnder(p) ? 'pointer' : foe ? 'crosshair' : 'default';
 });
-const endDrag = () => { ui.drag = null; panDrag = null; canvas.style.cursor = 'default'; };
+const endDrag = () => {
+  if (box) {
+    if (Math.abs(box.x1 - box.x0) > 4 || Math.abs(box.y1 - box.y0) > 4) selectInBox(box.x0, box.y0, box.x1, box.y1); else if (box.hit) toggleSelect(box.hit);
+    box = null; boxEl.style.display = 'none';
+  }
+  ui.drag = null; panDrag = null; view.grabEnd?.(); canvas.style.cursor = 'default'; };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
-canvas.addEventListener('wheel', ev => { ev.preventDefault(); view.zoom(ev.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
+canvas.addEventListener('wheel', ev => { ev.preventDefault(); if (view.zoomAt) view.zoomAt(ev.deltaY, ev.clientX, ev.clientY, ev.deltaMode); else view.zoom(ev.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
 
 const keys = new Set();
 window.addEventListener('keydown', ev => {
@@ -580,7 +664,7 @@ function setSpeed(s) { ui.speed = s; for (const b of document.querySelectorAll('
 
 // A barra de baixo muda de altura (duas linhas em ecrãs estreitos): a dica e o registo ficam sempre por cima dela.
 new ResizeObserver(() => { const b = `${$('bar').offsetHeight + 22}px`; $('hint').style.bottom = $('feed').style.bottom = b; }).observe($('bar'));
-$('cards').addEventListener('click', ev => { const c = ev.target.closest('.card'); if (c) ui.selected = c.dataset.id; });
+$('cards').addEventListener('click', ev => { const c = ev.target.closest('.card'); if (!c) return; if (vau && ev.shiftKey && ui.session) toggleSelect(c.dataset.id); else ui.selected = c.dataset.id; });
 $('start').addEventListener('click', async () => {
   if (!campaign) { startBattle(); return; }
   sfx.unlock();
@@ -645,7 +729,7 @@ function renderLabels() {
     const w = view.where(g.id) || g, p = view.project(w.x, w.y, 3.6);
     el.style.display = p.visible ? '' : 'none';
     const threat = threatOf(g);
-    el.className = `lbl ${g.side === 'romanos' ? 'rom' : ''}${ui.selected === g.id ? ' sel' : ''}${threat ? ' danger' : ''}${g.engaged ? ' fight' : ''}`;
+    el.className = `lbl ${g.side === 'romanos' ? 'rom' : ''}${isSelected(g.id) ? ' sel' : ''}${threat ? ' danger' : ''}${g.engaged ? ' fight' : ''}`;
     el.dataset.ax = p.x; el.dataset.ay = p.y;
     const s = stateOf(g);
     el.innerHTML = `<b>${t(`group.${g.id}`)}</b> <span class="p">${pips(g)}</span>${s ? `<div class="s">${s}</div>` : ''}`;
@@ -710,22 +794,23 @@ function detectionRings() {
   if (!ui.session || ui.session.battle.over || ui.session.columnAlerted()) return [];
   return ui.session.battle.groups.filter(g => g.side === 'lusitanos' && g.left === null).flatMap(g => {
     const kind = ui.session.exposureOf(g.id), r = ui.session.detectionRange(g.id);
-    return r !== null && (kind === 'exposed' || g.id === ui.selected) ? [{ x: g.x, y: g.y, r, kind }] : [];
+    return r !== null && (kind === 'exposed' || isSelected(g.id)) ? [{ x: g.x, y: g.y, r, kind }] : [];
   });
 }
 
 // --- ciclo ---
 let last = performance.now(), uiT = 0, clashT = 0, campaignReady = false;
 function frame(now) {
-  const real = Math.min(0.1, (now - last) / 1000); last = now;
-  // câmara pelo teclado
-  const k = view.camera.dist / 60 * real * 40;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) view.pan(0, -k);
-  if (keys.has('KeyS') || keys.has('ArrowDown')) view.pan(0, k);
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) view.pan(-k, 0);
-  if (keys.has('KeyD') || keys.has('ArrowRight')) view.pan(k, 0);
-  if (keys.has('KeyQ')) view.rotate(real * 1.2);
-  if (keys.has('KeyE')) view.rotate(-real * 1.2);
+  const real = ui.fixedDt ?? Math.min(0.1, (now - last) / 1000); last = now;   // `ui.fixedDt`: só para testes e capturas (passo de imagem fixo)
+  // câmara pelo teclado, em tempo real (não depende da simulação nem da pausa)
+  const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  const ky = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const kr = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0), fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  if (view.cameraKeys) { view.cameraKeys({ x: kx, y: ky, rot: kr, fast }); view.cameraUpdate(real); }
+  else {
+    const k = view.camera.dist / 60 * real * 40;
+    view.pan(kx * k, -ky * k); view.rotate(kr * real * 1.2);
+  }
 
   let simDt = 0;
   if (ui.session && !ui.session.battle.over && !ui.paused) {
@@ -738,7 +823,7 @@ function frame(now) {
   }
   const visDt = ui.paused ? 0 : (ui.session ? Math.max(simDt, real * 0.3) : real);
   const threats = new Set(groupsNow().filter(g => threatOf(g)).map(g => g.id));
-  view.sync(groupsNow(), visDt, { selected: ui.selected, showPlans: ui.phase === 'waiting', lookup, threats });
+  view.sync(groupsNow(), visDt, { selected: new Set(selectedIds()), showPlans: ui.phase === 'waiting', lookup, threats });
   view.syncCarts(cartsNow(), visDt);
   view.setRanges(detectionRings());
   view.render();
@@ -773,7 +858,7 @@ requestAnimationFrame(frame);
 window.__proto = {
   get ui() { return ui; }, view, i18n,
   seed(n) { ui.seed = n; applyTexts(); },
-  start: startBattle, signal: giveSignal, order: (id, cmd) => { ui.selected = id; order(cmd); },
+  start: startBattle, signal: giveSignal, order: (id, cmd) => { ui.selected = id; order(cmd); }, selectedIds,
   place: (id, x, y) => placeGroup(ui.placement, id, x, y, field), role: id => toggleRole(ui.placement, id),
   run(seconds) { const end = ui.session.battle.t + seconds; while (!ui.session.battle.over && ui.session.battle.t < end) onEvents(ui.session.tick()); },
   info: () => view.info(), view, field, vau, visible: () => (ui.session ? ui.session.visibleIds() : []),

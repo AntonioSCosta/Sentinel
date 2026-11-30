@@ -343,8 +343,10 @@ function soldier(template, outfit, clips, split) {
         a.timeScale = held ? 0 : rate; a.time = held ? a.userData.hold : offset % a.getClip().duration; a.fadeIn(fade).play();
       }
       for (const a of current) if (!parts.includes(a)) a.fadeOut(fade);
-      current = parts; this.clip = name; this.dirty = true;
+      current = parts; this.clip = name; this.rt = rate; this.dirty = true;
     },
+    /** Velocidade da animação em curso (marcha, corrida): acompanha a velocidade real do homem, sem pés a deslizar. */
+    setRate(r) { if (this.rt === r) return; this.rt = r; for (const a of current) if (a.userData?.hold === undefined) a.timeScale = r; },
     /** Aplica a pose atual sem avançar o tempo (criação, mudança de animação em pausa). */
     pose() { mixer.update(0); this.dirty = false; },
     /** Silhueta através do que o tapa (só para o lado do jogador: nunca revela inimigos escondidos). */
