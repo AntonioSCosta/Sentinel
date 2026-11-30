@@ -46,7 +46,7 @@ export function createRomanVau(field, seed = 1) {
     last.set(g.id, key); intents.set(g.id, cmd.intent ?? null);
     return true;
   };
-  const resume = (battle, g) => give(battle, g, { type: 'mover', path: field.roadAhead(g.x), pace: 'marcha', leave: true, intent: 'march' });
+  const resume = (battle, g) => give(battle, g, { type: 'mover', path: field.roadAhead(g.x), pace: 'marcha', leave: true, exitId: 'roman-east', intent: 'march' });
 
   /** Toca a corneta: quem a ouvir, a menos de HORN.range e depois de um atraso, fica alerta e sabe onde estava o inimigo. */
   function sound(battle, g, enemies, events) {
