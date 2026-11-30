@@ -6,6 +6,8 @@ import { routThreshold } from '../combat.js';
 import { VISION } from '../data.js';
 import { vauField, vauVariant } from '../maps/vau-field.js';
 import { createRomanVau } from './roman-vau.js';
+import { CONVOY_RULESET, createVauConvoySetup } from '../convoy-scenario.js';
+import { createVauConvoy } from './convoy-vau.js';
 
 export const VAU_VERSION = 'g1.5a-vau-1';
 
@@ -27,15 +29,17 @@ export function vauMomentText(k) {
 }
 
 /** Cria a partida do Vau a partir da colocação feita na preparação. Os grupos em mato, urze ou rocha começam escondidos. */
-export function createVauSession({ seed, placement, field = vauField() }) {
+export function createVauSession({ seed, placement, field = vauField(), convoy = false }) {
   for (const p of placement) if (!field.canPlace(p.x, p.y)) throw new Error(`colocação inválida: ${p.id}`);
   const variant = vauVariant(seed), mist = field.mistOf(variant);
-  const column = field.column(seed);
+  const column = field.column(seed, convoy);
   const toRoad = p => Math.atan2(field.roadAt(field.fordAlong).y - p.y, field.roadAt(field.fordAlong).x - p.x);
   const band = placement.map(p => ({ id: p.id, role: p.role, men: p.men, x: p.x, y: p.y, facing: toRoad(p), hidden: field.startsHidden(p.x, p.y) }));
   const height = (a, b) => field.map.heightAt(a.x, a.y) - field.map.heightAt(b.x, b.y);
+  const raid = convoy ? createVauConvoy(createVauConvoySetup({ seed, placement, encounterId: `vau-convoy-${seed}` }), field) : null;
   const battle = createBattle({ seed, groups: [...column, ...band], exits: field.EXITS, coverAt: field.coverAt, los: field.los,
-    terrain: { nav: field.nav, exitGates: field.exitGates, concealAt: field.concealAt, mist, signalRange: 110, rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
+    terrain: { nav: field.nav, exitGates: field.exitGates, concealAt: field.concealAt, mist, signalRange: 110,
+      ...(raid && { convoy: raid }), rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
   const brain = createRomanVau(field, seed);
   const stats = { orders: 0, refused: 0, signalAt: null, signalSurprised: 0, firstBloodAt: null, discovered: [], charges: 0, volleys: 0, flanks: { lusitanos: 0, romanos: 0 },
     fallBacks: 0, broke: [], seen: [], flankedOn: {}, horns: [], sneaks: [], exposed: [], responses: [] };
@@ -61,7 +65,7 @@ export function createVauSession({ seed, placement, field = vauField() }) {
   }
 
   return {
-    battle, seed, stats, variant, op: 'vau', field, mist,
+    battle, seed, stats, variant, op: raid ? 'vau-convoy' : 'vau', field, mist,
     /** Avança um passo (0,1 s): simulação e reação romana. Devolve os acontecimentos (o ecrã filtra os que a visão não permite mostrar). */
     tick() {
       if (battle.over) return [];
@@ -89,8 +93,13 @@ export function createVauSession({ seed, placement, field = vauField() }) {
     },
     /** Ordem do jogador (lado lusitano). */
     order(cmd) {
-      const r = command(battle, 'lusitanos', cmd);
+      const r = raid && cmd.type === 'convoy' ? raid.give(battle, cmd) : command(battle, 'lusitanos', cmd);
       if (!r.ok) { stats.refused++; return r; }
+      if (raid && cmd.type !== 'convoy') {
+        if (cmd.type === 'retirar-bando') {
+          for (const group of battle.groups) if (group.side === 'lusitanos') raid.cancel(group.id);
+        } else if (cmd.group) raid.cancel(cmd.group);
+      }
       if (cmd.type === 'sinal') {
         stats.signalAt = battle.t;
         stats.signalSurprised = battle.groups.filter(g => g.side === 'romanos' && g.left === null && g.disorderT > 0).length;
@@ -100,7 +109,9 @@ export function createVauSession({ seed, placement, field = vauField() }) {
     },
     intentOf: id => brain.intentOf(id),
     temperOf: id => brain.temperOf(id),
-    carts: () => [], cartOf: () => null,
+    carts: () => raid?.presentation(battle).carts ?? [],
+    cartOf: id => raid?.presentation(battle).carts.find(c => c.id === id) ?? null,
+    ...(raid && { convoyFrame: () => raid.presentation(battle), convoyResult: raid.result }),
     /** O que o bando vê dos romanos: ids dos grupos visíveis agora (a única fonte para o ecrã) e a última posição vista dos que se perderam. */
     visibleIds: () => battle.vision?.lusitanos ?? [],
     lastSeen: () => battle.vision?.known.lusitanos ?? {},
@@ -127,14 +138,16 @@ export function createVauSession({ seed, placement, field = vauField() }) {
     },
     report(meta = {}) {
       const s = summary(battle), lus = s.lusitanos, rom = s.romanos, combat = stats.signalAt ?? stats.firstBloodAt;
+      const version = raid ? CONVOY_RULESET : VAU_VERSION;
       const data = {
-        version: VAU_VERSION, map: 'vau', seed, columnOrder: variant, mist, outcome: s.outcome, time: s.t, signalAt: stats.signalAt,
+        version, map: 'vau', seed, columnOrder: variant, mist, outcome: s.outcome, time: s.t, signalAt: stats.signalAt,
         combatSeconds: combat === null ? 0 : Math.round((s.t - combat) * 10) / 10, orders: stats.orders, refusedOrders: stats.refused,
         charges: stats.charges, slingVolleys: stats.volleys, discovered: stats.discovered, seen: stats.seen, horns: stats.horns, sneaks: stats.sneaks,
-        placement: placementLog, flanks: stats.flanks, fallBacks: stats.fallBacks, keyMoments: keyMoments(s), lusitanians: lus, romans: rom, ...meta,
+        placement: placementLog, flanks: stats.flanks, fallBacks: stats.fallBacks, keyMoments: keyMoments(s), lusitanians: lus, romans: rom,
+        ...(raid && { convoy: raid.result() }), ...meta,
       };
       const text = [
-        `Sentinel Vau prototype ${VAU_VERSION} — seed ${seed} (column ${variant}${mist < 1 ? ', mist' : ''})`,
+        `Sentinel Vau${raid ? '' : ' prototype'} ${version} — seed ${seed} (column ${variant}${mist < 1 ? ', mist' : ''})`,
         `Outcome: ${s.outcome} after ${s.t}s (combat ${data.combatSeconds}s)`,
         `Signal: ${stats.signalAt === null ? 'never' : `${stats.signalAt}s`}; orders: ${data.orders}; charges: ${data.charges}; sling volleys: ${data.slingVolleys}; moves unseen: ${stats.sneaks.length}`,
         `Your band: ${lus.start} men, ${lus.dead} dead, ${lus.fled} fled, ${lus.withdrawn} withdrew`,

@@ -203,6 +203,7 @@ test('presentation is immutable JSON with pinned art and only explicitly visible
   assert.deepEqual(cart.footprint, { rear: 1.45, front: 3.65, width: 2 });
   assert.deepEqual(frame.carts, [{
     id: cart.id, x: cart.x, y: cart.y, facing: cart.facing, control: 'roman', immobilised: false,
+    moving: false, distanceTravelled: 0,
     bundles: [
       { id: 'centre-1', type: 'provisions', quantity: 1 },
       { id: 'centre-2', type: 'equipment', quantity: 1 },

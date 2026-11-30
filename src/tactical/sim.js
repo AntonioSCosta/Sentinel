@@ -225,6 +225,7 @@ function moveThroughGate(battle, g, gate, speed) {
 
 /** Avança o grupo para `to` à velocidade `speed`; devolve true se chegou. Atualiza a frente e o caminho corrido (`charging`: conta para a carga). */
 function moveTo(g, to, speed, charging = true, battle = null) {
+  if (battle?.env.convoy) speed *= battle.env.convoy.speedMultiplier(g.id);
   if (battle?.env.nav) return battle.env.nav.move(battle, g, to, speed, charging);   // com mapa: caminhos, terreno e separação
   const d = dist(g, to), step = speed * DT, moved = Math.min(d, step);
   if (d > 1e-9) g.facing = bearing(g, to);
@@ -243,6 +244,14 @@ function turnTo(g, to) {
 function leave(g, how, events) {
   g.left = how;
   events.push({ type: 'saiu', group: g.id, how, men: g.men });
+}
+
+function leaveThroughGate(battle, g, how, gate, events) {
+  if (battle.env.convoy && g.side === 'lusitanos' && how === 'retirou') {
+    battle.convoyCrossings.push({ g, gate });
+  } else {
+    leave(g, how, events);
+  }
 }
 
 /** Inimigos visíveis e em campo de `g` (os escondidos não se veem). */
@@ -272,7 +281,7 @@ function act(battle, g, events) {
     const speed = capSpeed(battle, g, role.speed);
     if (!inField && battle.env.exitGates) {
       const gate = gateFor(battle, g, order.exitId ??= nearestGate(battle, g).id);
-      if (moveThroughGate(battle, g, gate, speed)) leave(g, 'retirou', events);
+      if (moveThroughGate(battle, g, gate, speed)) leaveThroughGate(battle, g, 'retirou', gate, events);
       return null;
     }
     const to = inField ? order : exitOf(battle, g);
@@ -327,7 +336,9 @@ function act(battle, g, events) {
     const speed = capSpeed(battle, g, o.pace === 'marcha' ? role.march : o.pace === 'furtivo' ? role.march * NAV.sneak : role.speed);
     if (o.type === 'mover' && o.leave && battle.env.exitGates && path.length === 1) {
       const gate = gateFor(battle, g, o.exitId);
-      if (gate && moveThroughGate(battle, g, gate, speed)) leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
+      if (gate && moveThroughGate(battle, g, gate, speed)) {
+        leaveThroughGate(battle, g, g.side === 'romanos' ? 'escapou' : 'retirou', gate, events);
+      }
       return null;
     }
     if (moveTo(g, path[0], speed, o.pace !== 'marcha' && o.pace !== 'furtivo', battle)) {
@@ -377,6 +388,7 @@ export function step(battle) {
     if (finder) { g.hidden = false; finder.alerted = true; events.push({ type: 'revelado', group: g.id, by: finder.id }); }
   }
   // movimento e alvos: tudo decidido sobre o mesmo instante, o dano é aplicado depois, de uma vez
+  if (battle.env.convoy) battle.convoyCrossings = [];
   const hits = new Map();
   const hit = (t, dmg) => hits.set(t.id, (hits.get(t.id) || 0) + dmg);
   const jitter = () => 1 + (rng.next() * 2 - 1) * TUNING.jitter;
@@ -422,6 +434,21 @@ export function step(battle) {
     }
     if (battle.tick % VISION.every === 0) stepVision(battle);
   }
+  if (battle.env.convoy) {
+    const exits = [];
+    for (const { g, gate } of battle.convoyCrossings) {
+      if (!able(g) || battle.groups.some(o => o.side !== g.side && able(o) && inContact(g, o))) continue;
+      leave(g, 'retirou', events);
+      exits.push({ groupId: g.id, exitId: gate.id });
+    }
+    events.push(...battle.env.convoy.afterCombat(battle, exits));
+    const result = battle.env.convoy.result();
+    if (result) {
+      const grade = result.grade;
+      finish(battle, grade === 'failure' ? 'derrota' : grade === 'withdrawal' ? 'retirada' : 'vitoria', events);
+    }
+    return events;
+  }
   if (battle.cargo) stepCargo(battle, events);
   const end = outcomeOf(battle);
   if (end) finish(battle, end, events);
@@ -456,6 +483,7 @@ function tally(battle, side) {
  * - Passou o tempo máximo: «tempo».
  */
 export function outcomeOf(battle) {
+  if (battle.env.convoy) return battle.over;
   const lus = battle.groups.filter(g => g.side === 'lusitanos'), rom = battle.groups.filter(g => g.side === 'romanos');
   if (!lus.some(able)) return lus.some(g => g.left === 'retirou') && !lus.some(g => g.state === 'debandada' || g.left === 'fugiu') ? 'retirada' : 'derrota';
   if (!rom.some(able)) {

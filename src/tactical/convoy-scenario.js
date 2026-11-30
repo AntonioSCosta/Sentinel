@@ -28,12 +28,12 @@ export function createVauConvoySetup({ seed, encounterId, timings = {}, grades =
     throw new Error('A positive seed and encounter ID are required');
   }
   const field = vauField();
-  const romans = field.column(seed);
+  const romans = field.column(seed, true);
   const expectedBand = field.defaultBand();
   const band = placement ?? expectedBand;
   if (band.length !== expectedBand.length || expectedBand.some(expected => {
     const group = band.find(g => g.id === expected.id);
-    return !group || group.men !== expected.men || group.role !== expected.role
+    return !group || group.men !== expected.men || !['guerreiro', 'fundeiro'].includes(group.role)
       || !Number.isFinite(group.x) || !Number.isFinite(group.y) || !field.canPlace(group.x, group.y);
   })) throw new Error('Invalid O Vau convoy deployment');
   const atEntry = field.roadAt(0);
@@ -83,8 +83,8 @@ export function createVauConvoySetup({ seed, encounterId, timings = {}, grades =
     roster: [...romans.map(group => ({ ...group, side: 'romanos' })),
       ...band.map(({ id, role, men, x, y }) => ({ id, role, men, x, y, side: 'lusitanos' }))],
     exits: {
-      delivery: { id: 'roman-east', ...field.EXITS.romanos[1] },
-      withdrawal: field.EXITS.lusitanos.map((point, i) => ({ id: `band-${i + 1}`, ...point })),
+      delivery: field.exitGates.romanos.find(gate => gate.id === 'roman-east'),
+      withdrawal: field.exitGates.lusitanos.map(gate => ({ ...gate })),
     },
     carts, manifest, presentationAssets, tuning: { timing, thresholds, carryingSpeed: 0.75 },
   });

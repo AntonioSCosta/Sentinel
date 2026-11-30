@@ -77,6 +77,9 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
 .state { font-size: 11px; color: var(--bronze); min-height: 15px; }
 #orders { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #orders button:not(#signal) { padding: 7px 10px; }
+#vau-cargo:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+#vau-cargo button { padding: 5px 8px; }
+#vau-cargo progress { width: 4rem; }
 #signal { font: 700 17px Cinzel, Georgia, serif; letter-spacing: .04em; padding: 10px 22px; background: #8f2d1c; border-color: #e0a36b; min-height: 52px; }
 #signal.ready { animation: pulse 1.6s ease-in-out infinite; }
 #signal.late { background: #5a3326; border-color: #8a6a4e; }
@@ -175,9 +178,11 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
     <button id="fallback"><span data-t="cmd.fallBack">Fall back (stay)</span><kbd>B</kbd></button>
     <button id="retreat"><span data-t="cmd.retreat">Leave battle</span><kbd>R</kbd></button>
     <button id="burn" hidden><span data-t="cmd.burn">Burn cart</span><kbd>X</kbd></button>
+    <button id="drop-cargo" data-t="vauConvoy.drop" hidden>Drop supplies</button>
     <button id="withdraw-all" hidden><span data-t="cmd.withdrawAll">Withdraw the band</span><kbd>Shift R</kbd></button>
     <button id="signal"><span data-t="signal">Signal</span><kbd>Space</kbd></button>
   </div>
+  <div id="vau-cargo" class="minibar" hidden></div>
   <div id="time">
     <button id="pause" aria-label="Pause">❚❚</button>
     <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>

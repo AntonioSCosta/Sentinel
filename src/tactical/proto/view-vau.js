@@ -7,6 +7,7 @@ import { loadTroops } from './troops.js';
 import { buildLandscape } from './flora.js';
 import { loadRoundhouse } from '../../campaign-map-3d/roundhouse.js';
 import { radius } from '../combat.js';
+import { loadConvoyView } from './view-convoy.js';
 
 /** Qualidade: sombras, distâncias de detalhe, densidade do mato, sombras dos homens e ritmo das animações ao longe. */
 export const QUALITY = {
@@ -187,7 +188,11 @@ export function createVauView(canvas, field, opts = {}) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tmpV = new THREE.Vector3();
   const quality = () => ({ lodNear: Q().lodNear, cullFar: Q().cullFar, scrubKeep: Q().scrubKeep, grass: Q().grass });
   let clock = 0;
-  const ready = loadTroops().then(t => { troops = t; });
+  let convoyView = null;
+  const ready = Promise.all([
+    loadTroops().then(t => { troops = t; }),
+    opts.convoy && loadConvoyView(scene, map).then(v => { convoyView = v; }),
+  ]);
 
   function placeCamera() {
     const sh = cam.shake > 0 ? cam.shake : 0, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
@@ -237,6 +242,7 @@ export function createVauView(canvas, field, opts = {}) {
       for (let i = rings.length; i < rangeLines.length; i++) rangeLines[i].visible = false;
     },
     reset() {
+      convoyView?.reset();
       for (const v of visuals.values()) dropVisual(v); visuals.clear();
       for (const c of corpses) { scene.remove(c.m.s.object); c.m.s.mixer.stopAllAction(); } corpses.length = 0; shots.length = 0; parts.length = 0;
     },
@@ -361,6 +367,7 @@ export function createVauView(canvas, field, opts = {}) {
       cam.shake = Math.max(0, cam.shake - dt * 2.5);
     },
     syncCarts() {},
+    syncConvoy(frame, dt) { convoyView?.sync(frame, dt, Q().lodNear, camera); },
     flare(x, y) { burst(x, y, 30, '#f0772e', 5, 5); },
     volley(from, to, kind, men) {
       const n = Math.min(kind === 'stone' ? 8 : 4, Math.max(1, men));

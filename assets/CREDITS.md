@@ -24,7 +24,6 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 ## Personagens e animações (CC0)
 - Corpo e cabelos: **Universal Base Characters** — Quaternius (CC0 1.0). Texturas do corpo repintadas como túnicas.
 - Animações: **Universal Animation Library 1 e 2** — Quaternius (CC0 1.0). https://quaternius.com
-- Os guerreiros do mapa estratégico (`assets/map/models/guerreiros.glb`) reutilizam o mesmo corpo, os mesmos cabelos e as animações Idle_Loop e Walk_Loop, vestidos e reduzidos no Blender (`art/blender/guerreiros.blend`; ver `art/LICENSES.md`).
 
 ## Cavalo
 
@@ -37,6 +36,11 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 - **Rapier** (`@dimforge/rapier3d-compat`) 0.12.0 — Apache-2.0. https://rapier.rs
 - **Cinzel** e **EB Garamond** — SIL Open Font License 1.1, via `@fontsource`. https://fonts.google.com
 
+
+## Logística romana (peças do Blender)
+
+- **Carro de abastecimento, roda, saco, ânfora, caixote, rolo de corda e jugo** (`assets/roman-logistics/models/*.glb`): modelados no Blender para o projeto. O atlas de cor e o normal map são gerados em numpy pelo próprio construtor (`art/blender/roman_logistics/src/logistics_build.py`); não há modelos, scans nem texturas de terceiros. Licença: CC0 (original). Base histórica e orçamentos em `art/blender/roman_logistics/README.md`.
+- **Boi de tiro** (`assets/roman-logistics/models/ox.glb`): modelado, esqueletado e animado no Blender para o projeto (`art/blender/roman_logistics/src/draft_build.py`); pelo, chifre e casco gerados em numpy no próprio construtor. Licença: CC0 (original).
 
 ## Mapa 3D (peças do Blender)
 

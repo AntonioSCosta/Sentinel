@@ -85,7 +85,12 @@ export function vauField() {
   const defaultBand = () => spots.map(([id, role, x, y]) => { const p = coverSpot(x, y, 0.6, true); return { id, role, men: 5, x: p.x, y: p.y }; });
 
   /** Caminho de marcha da coluna a partir de `x`: os pontos da estrada ainda à frente e o fim, fora do campo. */
-  const roadAhead = x => { const pts = d.road.filter(p => p.x > x + 1); pts.push(roadAt(roadLen + 24)); return pts.map(p => ({ x: p.x, y: p.y })); };
+  const roadAhead = (x, stopAtGate = false) => {
+    const gateX = exitGates.romanos[1].x;
+    const pts = d.road.filter(p => p.x > x + 1 && (!stopAtGate || p.x < gateX));
+    pts.push(roadAt(roadLen + 24));
+    return pts.map(p => ({ x: p.x, y: p.y }));
+  };
 
   /**
    * A coluna romana desta semente: grupos em marcha pela estrada, de leste (batedores) a oeste (retaguarda). Cada
@@ -100,10 +105,10 @@ export function vauField() {
       ['velites', 'velite', 6, -16], ['escolta1', 'legionario', 8, -30], ['escolta2', 'legionario', 8, -44], ['escolta3', 'legionario', 8, -58], ['velites2', 'velite', 6, -72], ['retaguarda', 'legionario', 8, -86]],
   ];
   const mistOf = variant => (variant === 2 ? 0.7 : 1);
-  const column = seed => COLUMNS[vauVariant(seed)].map(([id, role, men, along, tag]) => {
+  const column = (seed, stopAtGate = false) => COLUMNS[vauVariant(seed)].map(([id, role, men, along, tag]) => {
     const p = roadAt(along);
     return { id, role, men, x: p.x, y: p.y, facing: p.facing, ...(tag ? { tag } : {}),
-      order: { type: 'mover', path: roadAhead(p.x), pace: 'marcha', leave: true, exitId: 'roman-east' } };
+      order: { type: 'mover', path: roadAhead(p.x, stopAtGate), pace: 'marcha', leave: true, exitId: 'roman-east' } };
   });
 
   cached = { id: 'vau', FIELD: { w: W, h: H }, EXITS: exits, exitGates, map, nav, roadAt, roadLen, roadAhead, canPlace, nearestPlaceable, coverSpot, startsHidden, defaultBand, column, mistOf,

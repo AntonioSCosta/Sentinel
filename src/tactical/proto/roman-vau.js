@@ -46,7 +46,8 @@ export function createRomanVau(field, seed = 1) {
     last.set(g.id, key); intents.set(g.id, cmd.intent ?? null);
     return true;
   };
-  const resume = (battle, g) => give(battle, g, { type: 'mover', path: field.roadAhead(g.x), pace: 'marcha', leave: true, exitId: 'roman-east', intent: 'march' });
+  const resume = (battle, g) => give(battle, g, { type: 'mover', path: field.roadAhead(g.x, !!battle.env.convoy),
+    pace: 'marcha', leave: true, exitId: 'roman-east', intent: 'march' });
 
   /** Toca a corneta: quem a ouvir, a menos de HORN.range e depois de um atraso, fica alerta e sabe onde estava o inimigo. */
   function sound(battle, g, enemies, events) {
@@ -103,6 +104,8 @@ export function createRomanVau(field, seed = 1) {
     for (const g of romans) {
       if (g.disorderT > 0 || g.engaged || g.state !== 'ativo') continue;
       const s = stateOf(g.id), role = ROLES[g.role], seen = seenBy.get(g.id).filter(l => !l.hidden);
+      const escort = battle.env.convoy?.guardOrder(battle, g, seen);
+      if (escort) { give(battle, g, escort); continue; }
       const fresh = [...s.known.entries()].filter(([, k]) => t - k.t <= BRAIN.fresh).map(([id, k]) => ({ id, ...k }));
       const rough = p => battle.env.coverAt(p.x, p.y) >= TUNING.roughCover;
       // apoio: um aliado ao lado em combate mostra onde está o inimigo

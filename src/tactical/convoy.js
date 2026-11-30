@@ -24,7 +24,7 @@ function gradeOf(thresholds, denied, withdrawn) {
  * canInteract(actor, target, kind) must enforce reach, visibility and local contest rules.
  * An orderly exit is evidence from the future crossing adapter, not a player command.
  */
-export function createConvoy(setup) {
+export function createConvoy(setup, { moveTraffic } = {}) {
   if (setup?.rulesetVersion !== CONVOY_RULESET) throw new Error('Unsupported convoy ruleset');
   const { timing, thresholds, carryingSpeed } = setup.tuning;
   const carts = new Map(setup.carts.map(cart => [cart.id, { ...cart, control: 'roman', immobilised: false }]));
@@ -61,6 +61,7 @@ export function createConvoy(setup) {
     const resolved = resolveTarget(target);
     if (!resolved) return null;
     const { cart, bundle } = resolved;
+    if (cart?.delivered) return null;
     const stopped = cart && (cart.immobilised || cart.control === 'abandoned' || stationary.has(cart.id));
     const lusitanian = group.side === 'lusitanos';
     const availableBundle = bundle && (bundle.state.kind === 'dropped' || stopped);
@@ -142,6 +143,8 @@ export function createConvoy(setup) {
     const abandoned = new Set(abandonedCartIds);
     const romanActive = groups.some(group => group.side === 'romanos' && aliveOnField(group));
     for (const cart of carts.values()) {
+      if (cart.delivered) continue;
+      if (cart.moving === false) stationary.add(cart.id);
       if ((!romanActive || abandoned.has(cart.id)) && cart.control === 'roman') {
         cart.control = 'abandoned';
         events.push({ type: 'cartAbandoned', cartId: cart.id });
@@ -195,6 +198,24 @@ export function createConvoy(setup) {
       else if (++action.ticks === timing[action.kind]) {
         complete(action, target, events);
         actions.delete(id);
+      }
+    }
+    if (moveTraffic) {
+      const held = new Set();
+      for (const action of actions.values()) {
+        const { cart } = resolveTarget(action.target);
+        if (cart && ['immobilise', 'pickup', 'destroy'].includes(action.kind)) held.add(cart.id);
+      }
+      for (const cart of moveTraffic([...carts.values()], groups, held)) {
+        const previous = carts.get(cart.id);
+        carts.set(cart.id, cart);
+        if (!previous.delivered && cart.delivered) {
+          for (const bundle of cargo.values()) {
+            if (bundle.state.kind === 'onCart' && bundle.state.cartId === cart.id) {
+              setState(bundle, { kind: 'delivered', cartId: cart.id, exitId: setup.exits.delivery.id }, events);
+            }
+          }
+        }
       }
     }
     if (!groups.some(group => group.side === 'lusitanos' && aliveOnField(group))) finalise(byId, events);

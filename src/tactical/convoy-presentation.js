@@ -6,7 +6,6 @@ import { freezeData } from './convoy-scenario.js';
  * Pose x/y are ground coordinates in metres, and facing is radians from
  * +x toward +y. A +Y-up client maps ground x/y to world X/Z and aims the
  * asset's local +Z along (cos(facing), 0, sin(facing)).
- * The Stage 2A cart poses are spawn poses until the movement adapter is wired.
  */
 export function convoyPresentationFrame(setup, snapshot, {
   cartIds = [], groupIds = [], looseCargoIds = [],
@@ -14,9 +13,10 @@ export function convoyPresentationFrame(setup, snapshot, {
   const visibleCarts = new Set(cartIds);
   const visibleGroups = new Set(groupIds);
   const visibleLooseCargo = new Set(looseCargoIds);
-  const carts = snapshot.carts.filter(cart => visibleCarts.has(cart.id)).map(cart => ({
+  const carts = snapshot.carts.filter(cart => !cart.delivered && visibleCarts.has(cart.id)).map(cart => ({
     id: cart.id, x: cart.x, y: cart.y, facing: cart.facing,
-    control: cart.control, immobilised: cart.immobilised, bundles: [],
+    control: cart.control, immobilised: cart.immobilised,
+    moving: cart.moving ?? false, distanceTravelled: cart.distanceTravelled ?? 0, bundles: [],
   }));
   const byCartId = new Map(carts.map(cart => [cart.id, cart]));
   const looseCargo = [];
@@ -38,5 +38,9 @@ export function convoyPresentationFrame(setup, snapshot, {
     tick: snapshot.tick,
     assets: { ...setup.presentationAssets },
     carts, looseCargo, carriedCargo,
+    actions: snapshot.actions.filter(action => visibleGroups.has(action.actorId)
+      && (action.target.kind === 'cart' ? visibleCarts.has(action.target.id)
+        : visibleLooseCargo.has(action.target.id) || carts.some(cart => cart.bundles.some(bundle => bundle.id === action.target.id))))
+      .map(({ actorId, kind, target, ticks }) => ({ actorId, kind, target: { ...target }, ticks, total: setup.tuning.timing[kind] })),
   });
 }

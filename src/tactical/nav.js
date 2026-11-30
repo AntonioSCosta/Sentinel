@@ -173,6 +173,7 @@ export function makeNav(map, cfg = NAV) {
     const mates = nv.pass > 0 ? [] : battle.groups.filter(o => o !== g && o.side === g.side && o.left === null && o.state === 'ativo');
     const free = (x, y) => {
       if (cost[cellOf(x, y)] === 0) return false;
+      if (battle.env.convoy?.blocksGroup(g, x, y)) return false;
       for (const o of mates) {
         const need = r + radius(o.men) + cfg.gap, nowD = dist(g, o), newD = Math.hypot(o.x - x, o.y - y);
         if (newD < need && newD < nowD) return false;   // já sobrepostos: só se pode afastar

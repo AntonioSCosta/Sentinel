@@ -12,6 +12,7 @@ import { spotRange, STUB } from './roman-stub.js';
 import { radius } from '../combat.js';
 import { COLUMN, WOODS } from './field.js';
 import { patrolColumn, patrolPlacement, patrolResult } from '../../campaign/tactical-patrol.js';
+import { CONVOY_RULESET } from '../convoy-scenario.js';
 
 const $ = id => document.getElementById(id);
 const campaign = window.frameElement?.sentinelCampaignArena;
@@ -23,9 +24,10 @@ const t = (k, p) => i18n.t(`tactical.${k}`, p);
 // O campo: o M1.2 (por omissão, e sempre na campanha) ou o Vau (?map=vau, ou <html data-map="vau"> numa página publicada).
 const params = new URLSearchParams(location.search);
 const vau = !campaign && (params.get('map') ?? document.documentElement.dataset.map ?? 'm12') === 'vau';
+const vauConvoy = vau && params.get('op') === 'comboio';
 const field = vau ? (await import('../maps/vau-field.js')).vauField() : null;
 let view;
-try { view = vau ? (await import('./view-vau.js')).createVauView($('view'), field, { quality: params.get('q') ?? 'media' }) : createView($('view')); } catch (error) { campaign?.fail(); throw error; }
+try { view = vau ? (await import('./view-vau.js')).createVauView($('view'), field, { quality: params.get('q') ?? 'media', convoy: vauConvoy }) : createView($('view')); } catch (error) { campaign?.fail(); throw error; }
 if (view.ready) await view.ready;   // o Vau espera pelo modelo das tropas
 const hiddenAt = vau ? field.startsHidden : startsHidden;
 const spotNow = vau ? Math.round(VISION.range * VISION.scout) : STUB.spotOpen;   // alcance a que um batedor romano vê quem está à vista
@@ -33,8 +35,9 @@ const sfx = createSfx();
 const column = campaign ? patrolColumn(campaign.request) : null;
 // A operação escolhe-se pela URL (?op=comboio); sem parâmetro, e sempre na campanha, é a patrulha M1.2. ?seed=N fixa a batalha.
 // Uma página publicada sem parâmetros pode fixar a operação por omissão em <html data-op>; a URL manda sempre.
-const op = vau ? 'vau' : campaign ? 'patrulha' : opOf(/[?&]op=/.test(location.search) ? location.search : `?op=${document.documentElement.dataset.op ?? ''}`);
-const convoy = op === 'comboio';
+const op = vau ? (vauConvoy ? 'vau-convoy' : 'vau') : campaign ? 'patrulha' : opOf(/[?&]op=/.test(location.search) ? location.search : `?op=${document.documentElement.dataset.op ?? ''}`);
+const legacyConvoy = op === 'comboio';
+const convoy = legacyConvoy || vauConvoy;
 const initialPlacement = () => vau ? field.defaultBand() : campaign ? patrolPlacement(campaign.request) : defaultPlacement();
 
 const ui = {
@@ -51,7 +54,7 @@ function applyTexts() {
   if (document.activeElement !== $('seed-in')) $('seed-in').value = ui.seed;
   $('restart').title = t('restartTip');
   $('fallback').title = t('cmd.fallBackTip'); $('retreat').title = t('cmd.retreatTip');
-  $('ver').textContent = PROTO_VERSION;   // discreto, para não misturar resultados de versões diferentes no playtest
+  $('ver').textContent = vauConvoy ? CONVOY_RULESET : PROTO_VERSION;
   $('pause').setAttribute('aria-label', ui.paused ? t('time.play') : t('time.pause'));
   if (campaign) {
     $('top').querySelector('[data-t="subtitle"]').textContent = t('campaign.subtitle');
@@ -63,7 +66,13 @@ function applyTexts() {
     $('help').querySelector('p').textContent += ` · ${t('help.vau')}`;
     $('progress').hidden = true;   // a posição da coluna só se conhece vendo-a
   }
-  if (convoy) {
+  if (vauConvoy) {
+    $('top').querySelector('[data-t="title"]').textContent = t('vauConvoy.title');
+    $('top').querySelector('[data-t="subtitle"]').textContent = t('vauConvoy.subtitle');
+    $('goal').textContent = t('vauConvoy.goal');
+    $('help').querySelector('p').textContent += ` · ${t('vauConvoy.help')}`;
+  }
+  if (legacyConvoy) {
     $('top').querySelector('[data-t="title"]').textContent = t('convoy.title');
     $('goal').textContent = t('convoy.goal');
     $('help').querySelector('p').textContent += ` · ${t('help.convoy')}`;
@@ -101,7 +110,7 @@ function shownGroups() {
 }
 const groupsNow = () => ui.session ? (vau ? shownGroups() : ui.session.battle.groups)
   : [...ui.placement.map(p => ({ ...p, side: 'lusitanos', facing: vau ? Math.atan2(field.ford.y - p.y, field.ford.x - p.x) : p.y < 55 ? Math.PI / 2 : -Math.PI / 2, hidden: hiddenAt(p.x, p.y), state: 'ativo', left: null, order: { type: 'manter' } })),
-    ...(convoy ? convoyNow().groups.map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: c.x, y: c.y, facing: c.facing ?? 0, state: 'ativo', left: null, order: c.order })) : []),
+    ...(legacyConvoy ? convoyNow().groups.map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: c.x, y: c.y, facing: c.facing ?? 0, state: 'ativo', left: null, order: c.order })) : []),
     ...(convoy || vau ? [] : column ?? COLUMN).map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: column ? c.x - 60 : -20 - (22 - c.along), y: 58, facing: 0, state: 'ativo', left: null, order: { type: 'mover', pace: 'marcha', path: [] } }))];
 const lookup = id => groupsNow().find(g => g.id === id) || null;
 // seleção de vários grupos (só no Vau): `ui.selected` é o principal e `ui.also` os restantes; qualquer outra mudança de `ui.selected` desfaz a seleção múltipla
@@ -125,11 +134,13 @@ function setSelection(ids, primary = ids[0]) {
   ui.selected = primary ?? null; ui.also = new Set(ids.filter(i => i !== primary)); ui.alsoFor = ui.selected;
 }
 /** Os carros (vazio na patrulha): os da simulação, ou os do comboio desta semente na preparação. */
-const cartsNow = () => ui.session ? ui.session.carts() : convoy ? convoyNow().carts.map(c => ({ ...c, state: 'romano', moving: false, take: 0, burn: 0, tow: null })) : [];
-const cartName = id => t('cart.name', { n: String(id).replace(/\D+/g, '') });
+const cartsNow = () => ui.session ? ui.session.carts() : legacyConvoy ? convoyNow().carts.map(c => ({ ...c, state: 'romano', moving: false, take: 0, burn: 0, tow: null })) : [];
+const cartName = id => vauConvoy ? t(`vauConvoy.cart.${id}`) : t('cart.name', { n: String(id).replace(/\D+/g, '') });
+const convoyFrame = () => ui.session?.convoyFrame?.();
 const pct = (v, max) => Math.min(99, Math.floor(v / max * 100));
 /** Estado de um carro numa linha curta (com a percentagem enquanto se toma, retoma ou queima). */
 function cartState(c) {
+  if (vauConvoy && c.control === 'abandoned') return t('vauConvoy.abandoned');
   if (c.state === 'queimado') return t('cart.state.burnt');
   if (c.burn > 0) return t('cart.state.burning', { p: pct(c.burn, CARGO.burnTime) });
   if (c.state === 'nosso') {
@@ -222,9 +233,11 @@ function renderOrders() {
   }
   $('hold').hidden = $('retreat').hidden = $('fallback').hidden = ui.phase === 'prep';
   $('hold').disabled = $('retreat').disabled = $('fallback').disabled = !usable;
-  $('burn').hidden = $('withdraw-all').hidden = !convoy || ui.phase === 'prep';
+  $('burn').hidden = !legacyConvoy || ui.phase === 'prep';
+  $('withdraw-all').hidden = !convoy || ui.phase === 'prep';
   $('burn').disabled = !usable || !burnTarget(sel);
-  $('withdraw-all').disabled = !live || ui.session.stats.withdrewAt !== null;
+  $('withdraw-all').disabled = !live || (!vauConvoy && ui.session.stats.withdrewAt !== null);
+  if (vauConvoy) renderCargoOrders();
   const given = ui.session?.battle.signals.includes('lusitanos');
   const late = !!live && !given && ui.session.columnAlerted();   // a coluna já viu alguém: o sinal já não surpreende
   $('signal').hidden = ui.phase === 'prep';
@@ -403,6 +416,7 @@ function onEvents(events) {
 function startBattle() {
   sfx.unlock();
   ui.session = createSession({ seed: ui.seed, placement: ui.placement, column: column ?? undefined, op, field });
+  ui.cargoTarget = null;
   ui.everSeen = new Set();
   ui.phase = 'waiting'; ui.acc = 0; ui.endShown = false; ui.spottedShown = false; ui.closeShown = false; ui.slow = 0; ui.flankedAt = new Map(); ui.pops = new Map(); ui.protectShown = new Set();
   view.setPrep(false); view.reset();
@@ -412,6 +426,7 @@ function startBattle() {
 function backToPrep(nextSeed) {
   if (nextSeed) ui.seed++;
   ui.session = null; ui.phase = 'prep'; ui.selected = null; ui.paused = false;
+  ui.cargoTarget = null;
   view.reset(); view.setPrep(true);
   $('result').hidden = true; $('progress').querySelector('.sig').style.display = 'none';
   applyTexts(); renderOrders();
@@ -475,16 +490,71 @@ function spreadTargets(ids, p) {
   return new Map(out.map(o => [o.id, { x: o.x, y: o.y }]));
 }
 /** Tomar um carro com o grupo selecionado (ir lá e ficar encostado até ser nosso). */
-function takeCart(c) { if (order({ type: 'tomar', cart: c.id })) ping(c.x, c.y); }
+function takeCart(c) {
+  if (vauConvoy) { ui.cargoTarget = { kind: 'cart', id: c.id }; renderCargoOrders(); }
+  else if (order({ type: 'tomar', cart: c.id })) ping(c.x, c.y);
+}
+
+let cargoPanelKey = '';
+function renderCargoOrders() {
+  const frame = convoyFrame(), panel = $('vau-cargo'), ids = selectedIds().filter(id => lookup(id)?.state === 'ativo');
+  const dropping = frame?.carriedCargo.some(bundle => ids.includes(bundle.groupId));
+  $('drop-cargo').hidden = !dropping;
+  const target = ui.cargoTarget;
+  const cart = target?.kind === 'cart' && frame?.carts.find(c => c.id === target.id);
+  const loose = target?.kind === 'cargo' && frame?.looseCargo.find(c => c.id === target.id);
+  panel.hidden = !cart && !loose;
+  if (panel.hidden) { cargoPanelKey = ''; return; }
+  const bundles = cart ? cart.bundles : [loose];
+  const taking = frame.actions.find(a => ids.includes(a.actorId)
+    && (a.target.id === target.id || bundles.some(bundle => bundle.id === a.target.id)));
+  const canStop = cart && !cart.immobilised && cart.control === 'roman' && ids.some(id => lookup(id)?.role === 'guerreiro');
+  const canTake = ids.some(id => !frame.carriedCargo.some(b => b.groupId === id));
+  const pct = taking ? Math.floor(taking.ticks * 100 / taking.total) : null;
+  const key = JSON.stringify([i18n.locale, target, bundles.map(b => b.id), canStop, canTake, ids.length, pct]);
+  if (key === cargoPanelKey) return;
+  cargoPanelKey = key;
+  const button = (kind, type, id, label) => `<button data-cargo-action="${kind}" data-cargo-kind="${type}" data-cargo-id="${id}">${label}</button>`;
+  panel.innerHTML = [
+    `<b>${cart ? cartName(cart.id) : t(`vauConvoy.goods.${loose.type}`)}</b>`,
+    ...(canStop ? [button('immobilise', 'cart', cart.id, t('vauConvoy.stop'))] : []),
+    ...bundles.flatMap(bundle => [
+      ...(canTake ? [button('pickup', 'cargo', bundle.id, t('vauConvoy.take', { goods: t(`vauConvoy.goods.${bundle.type}`) }))] : []),
+      ...(ids.length ? [button('destroy', 'cargo', bundle.id, t('vauConvoy.destroy', { goods: t(`vauConvoy.goods.${bundle.type}`) }))] : []),
+    ]),
+    ...(pct === null ? [] : [`<progress max="100" value="${pct}" aria-label="${t('vauConvoy.work')}"></progress>`]),
+  ].join(' ');
+}
+
+function orderCargo(kind, target) {
+  const frame = convoyFrame();
+  if (!frame) return;
+  const cart = frame.carts.find(c => c.id === target.id || c.bundles.some(b => b.id === target.id));
+  const point = cart || frame.looseCargo.find(bundle => bundle.id === target.id);
+  if (!point) return;
+  const ids = selectedIds().sort((a, b) => {
+    const distance = id => Math.hypot(lookup(id).x - point.x, lookup(id).y - point.y);
+    return distance(a) - distance(b) || (a < b ? -1 : a > b ? 1 : 0);
+  });
+  if (ids.some(group => ui.session.order({ type: 'convoy', group, kind, target }).ok)) ping(point.x, point.y);
+}
 /** Queimar o carro mais perto do grupo selecionado. */
 function burnCart() {
+  if (vauConvoy) {
+    const frame = convoyFrame(), id = ui.cargoTarget?.id;
+    const bundle = frame?.carts.find(c => c.id === id)?.bundles[0] ?? frame?.looseCargo.find(b => b.id === id);
+    if (bundle) orderCargo('destroy', { kind: 'cargo', id: bundle.id });
+    return;
+  }
   const c = burnTarget(ui.selected && lookup(ui.selected));
   if (c && order({ type: 'queimar', cart: c.id })) ping(c.x, c.y);
 }
 /** Retirar o bando inteiro: todos os grupos capazes saem pela saída mais perto, com os carros que rebocam. */
 function withdrawAll() {
   if (!ui.session || ui.session.battle.over || !ui.session.order({ type: 'retirar-bando' }).ok) return;
-  sfx.play.order('retirar'); banner(t('banner.withdrawAll'), false, 1.8); feed(t('banner.withdrawAll'));
+  sfx.play.order('retirar');
+  if (!vauConvoy) banner(t('banner.withdrawAll'), false, 1.8);
+  feed(t('banner.withdrawAll'));
   renderOrders();
 }
 /** Recuar para o bosque mais perto do grupo selecionado (larga o combate e fica lá a manter). */
@@ -522,10 +592,26 @@ function showResult() {
       [t('raid.loot'), t('raid.lootValue', { food: r.raid.food, arms: r.raid.arms })],
       [t('raid.outcome'), t(`result.${r.outcome}`)]);
   }
+  if (r.convoy) {
+    const count = (state, type) => r.convoy.cargo.filter(b => b.state.kind === state && (!type || b.type === type))
+      .reduce((sum, b) => sum + b.quantity, 0);
+    $('r-title').textContent = t('vauConvoy.result');
+    $('r-text').textContent = t('vauConvoy.resultText');
+    rows.unshift(
+      [t('vauConvoy.goods.provisions'), count('secured', 'provisions')],
+      [t('vauConvoy.goods.equipment'), count('secured', 'equipment')],
+      [t('vauConvoy.destroyed'), count('destroyed')],
+      [t('vauConvoy.delivered'), count('delivered')],
+      [t('vauConvoy.recovered'), count('romanRecovered') + count('romanHeld')],
+      [t('vauConvoy.unclaimed'), count('unclaimed')],
+      [t('vauConvoy.withdrawn'), lus.withdrawn],
+      [t('vauConvoy.surviving'), rom.start - rom.dead],
+    );
+  }
   $('r-stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   const why = r.keyMoments.map(k => `<li><span class="at">${clockText(k.t)}</span>${t(`why.${whyKey(k)}`, { ...k, group: k.group ? nameOf(k.group) : '', ally: k.ally ? nameOf(k.ally) : '', cart: k.cart ? cartName(k.cart) : '' })}</li>`).join('');
   $('r-why').innerHTML = why ? `<b>${t('why.title')}</b><ul>${why}</ul>` : '';
-  $('r-ver').textContent = `${PROTO_VERSION} · seed ${r.seed}`;
+  $('r-ver').textContent = `${r.convoy ? r.version : PROTO_VERSION} · seed ${r.seed}`;
   $('result').hidden = false;
   $('banner').classList.remove('show'); ui.bannerT = 0;
   $(campaign ? 'campaign-return' : 'replay').focus();
@@ -560,7 +646,7 @@ const nearestGroup = (p, side) => {
 };
 /** O carro vivo debaixo do ponteiro (a menos de 3 m do centro), só durante a partida. */
 const cartUnder = p => !ui.session || ui.session.battle.over ? null : ui.session.carts()
-  .filter(c => cartLive(c) && Math.hypot(c.x - p.x, c.y - p.y) < 3)
+  .filter(c => (vauConvoy || cartLive(c)) && Math.hypot(c.x - p.x, c.y - p.y) < 3)
   .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] ?? null;
 function ping(x, y) {
   const p = view.project(x, y, 0.2); const el = document.createElement('div');
@@ -585,6 +671,10 @@ canvas.addEventListener('pointerdown', ev => {
   const p = view.pick(ev.clientX, ev.clientY); if (!p) return;
   const foe = ui.session && !ui.session.battle.over ? nearestGroup(p, 'romanos') : null;
   const cart = cartUnder(p);
+  if (vauConvoy && (ev.button === 0 || ev.button === 2) && !ev.shiftKey) {
+    const loose = convoyFrame()?.looseCargo.find(bundle => Math.hypot(bundle.x - p.x, bundle.y - p.y) < 1.8);
+    if (loose) { ui.cargoTarget = { kind: 'cargo', id: loose.id }; renderCargoOrders(); return; }
+  }
   if ((ev.button === 0 || ev.button === 2) && !ev.shiftKey && cart && ui.selected && !nearestGroup(p, 'lusitanos')) { takeCart(cart); return; }
   if (ev.button === 0 && foe && ui.selected && !nearestGroup(p, 'lusitanos')) { order({ type: 'atacar', target: foe.id }); ping(foe.x, foe.y); return; }
   if (ev.button === 0 && vau && ev.shiftKey && ui.session && !ui.session.battle.over) {   // vários grupos: Shift + clique alterna, Shift + arrastar faz uma caixa
@@ -697,6 +787,13 @@ $('retreat').addEventListener('click', () => order({ type: 'retirar' }));
 $('fallback').addEventListener('click', fallBack);
 $('signal').addEventListener('click', giveSignal);
 $('burn').addEventListener('click', burnCart);
+$('drop-cargo').addEventListener('click', () => {
+  for (const group of selectedIds()) ui.session?.order({ type: 'convoy', group, kind: 'drop' });
+});
+$('vau-cargo').addEventListener('click', event => {
+  const button = event.target.closest('button[data-cargo-action]');
+  if (button) orderCargo(button.dataset.cargoAction, { kind: button.dataset.cargoKind, id: button.dataset.cargoId });
+});
 $('withdraw-all').addEventListener('click', withdrawAll);
 $('pause').addEventListener('click', togglePause);
 for (const b of document.querySelectorAll('[data-speed]')) b.addEventListener('click', () => setSpeed(+b.dataset.speed));
@@ -721,6 +818,7 @@ leaders.id = 'leaders';
 $('labels').appendChild(leaders);
 function renderLabels() {
   const seen = new Set();
+  const carried = convoyFrame()?.carriedCargo ?? [];
   for (const g of groupsNow()) {
     if (g.left || g.men <= 0 || g.x < 0) continue;   // a coluna fora do campo, na preparação, não tem etiqueta
     seen.add(g.id);
@@ -731,7 +829,8 @@ function renderLabels() {
     const threat = threatOf(g);
     el.className = `lbl ${g.side === 'romanos' ? 'rom' : ''}${isSelected(g.id) ? ' sel' : ''}${threat ? ' danger' : ''}${g.engaged ? ' fight' : ''}`;
     el.dataset.ax = p.x; el.dataset.ay = p.y;
-    const s = stateOf(g);
+    const goods = carried.find(bundle => bundle.groupId === g.id);
+    const s = goods ? t('vauConvoy.carrying', { goods: t(`vauConvoy.goods.${goods.type}`) }) : stateOf(g);
     el.innerHTML = `<b>${t(`group.${g.id}`)}</b> <span class="p">${pips(g)}</span>${s ? `<div class="s">${s}</div>` : ''}`;
   }
   for (const c of cartsNow()) {
@@ -743,7 +842,8 @@ function renderLabels() {
     el.style.display = p.visible ? '' : 'none';
     el.className = `lbl cart${c.state === 'romano' ? ' rom' : c.state === 'nosso' ? ' ours' : ''}${c.take > 0 || c.burn > 0 ? ' danger' : ''}`;
     el.dataset.ax = p.x; el.dataset.ay = p.y;
-    el.innerHTML = `<b>${cartName(c.id)}</b> <span class="p">${t(`cart.kind.${c.kind}`)}</span><div class="s">${cartState(c)}</div>`;
+    const cargoText = vauConvoy ? c.bundles.map(bundle => t(`vauConvoy.goods.${bundle.type}`)).join(' · ') : t(`cart.kind.${c.kind}`);
+    el.innerHTML = `<b>${cartName(c.id)}</b> <span class="p">${cargoText}</span><div class="s">${cartState(c)}</div>`;
   }
   for (const [id, el] of labelEls) if (!seen.has(id)) { el.remove(); labelEls.delete(id); }
   declutter();
@@ -825,6 +925,7 @@ function frame(now) {
   const threats = new Set(groupsNow().filter(g => threatOf(g)).map(g => g.id));
   view.sync(groupsNow(), visDt, { selected: new Set(selectedIds()), showPlans: ui.phase === 'waiting', lookup, threats });
   view.syncCarts(cartsNow(), visDt);
+  if (vauConvoy) view.syncConvoy(convoyFrame(), visDt);
   view.setRanges(detectionRings());
   view.render();
   if (campaign && !campaignReady) { campaignReady = true; campaign.ready(releaseArena); }

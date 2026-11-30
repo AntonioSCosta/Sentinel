@@ -71,7 +71,7 @@ function columnProgress(battle) {
  * Os grupos colocados em mato ou rocha começam escondidos; os outros estão à vista e a coluna pode vê-los.
  */
 export function createSession({ seed, placement = defaultPlacement(), op = 'patrulha', column, field = null }) {
-  if (field) return createVauSession({ seed, placement, field });   // campo com mapa (G1.5a): outra sessão, mesma interface
+  if (field) return createVauSession({ seed, placement, field, convoy: op === 'vau-convoy' });
   for (const p of placement) if (!canPlace(p.x, p.y)) throw new Error(`colocação inválida: ${p.id}`);
   const convoy = op === 'comboio' ? convoyColumn(seed) : null;   // o comboio traz escolta e carros; a patrulha só a coluna
   column ??= convoy ? convoy.groups : marchingColumn(seed);
