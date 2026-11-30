@@ -9,6 +9,7 @@ import { resolvePlan } from './plan.js';
 
 export const PREPARED_REPLAY_VERSION = 1;
 const PREPARATION_ENGINE = 'g4-stage2-vau-1';
+const validInputId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value);
 
 export function createPreparedVauSession(planner, draft) {
   const resolved = resolvePlan(planner, draft);
@@ -20,8 +21,9 @@ export function createPreparedVauSession(planner, draft) {
   const { battle } = session;
   const pending = new Map(openings.filter(row => row.opening.kind !== 'hold').map(row => [row.id, row.opening]));
   const commands = [];
+  const receipts = new Map();
   const isOwn = group => group.side === 'lusitanos';
-  let release = false, horn = false, groupFrame, publicConvoy;
+  let release = false, horn = false, groupFrame, publicConvoy, nextInputId = 0;
   preparation.observe(battle);
 
   function observedGroups() {
@@ -40,7 +42,7 @@ export function createPreparedVauSession(planner, draft) {
     return publicConvoy;
   }
 
-  function order(input) {
+  function applyOrder(input, commandId) {
     if (!input || typeof input !== 'object' || battle.over) return { ok: false, code: 'unavailableOrder' };
     const command = structuredClone(input);
     if (command.type === 'atacar' && command.target !== undefined
@@ -52,8 +54,18 @@ export function createPreparedVauSession(planner, draft) {
     if (command.type === 'sinal') release = true;
     else if (command.type === 'retirar-bando') pending.clear();
     else if (command.group && command.type !== 'preparation') pending.delete(command.group);
-    const sequence = commands.length;
-    commands.push({ tick: battle.tick, sequence, commandId: 'input-' + sequence, command });
+    commands.push({ tick: battle.tick, sequence: commands.length, commandId, command });
+    return response;
+  }
+
+  function order(input, commandId) {
+    if (commandId !== undefined && !validInputId(commandId)) return { ok: false, code: 'invalidInputId' };
+    if (commandId !== undefined && receipts.has(commandId)) return receipts.get(commandId);
+    if (commandId === undefined) {
+      do { commandId = 'input-' + nextInputId++; } while (receipts.has(commandId));
+    }
+    const response = freezeData(applyOrder(input, commandId));
+    receipts.set(commandId, response);
     return response;
   }
 
@@ -105,10 +117,13 @@ export function replayPreparedVau(planner, record) {
     throw new Error('incompatibleReplay');
   }
   const input = structuredClone(record.commands);
+  const commandIds = new Set();
   for (const [sequence, entry] of input.entries()) {
-    if (entry?.sequence !== sequence || entry.commandId !== 'input-' + sequence || !Number.isSafeInteger(entry.tick) || entry.tick < 0
+    if (entry?.sequence !== sequence || !validInputId(entry.commandId) || commandIds.has(entry.commandId)
+      || !Number.isSafeInteger(entry.tick) || entry.tick < 0
       || entry.tick >= record.finishTick || (sequence && entry.tick < input[sequence - 1].tick)
       || !entry.command || typeof entry.command !== 'object') throw new Error('invalidReplay');
+    commandIds.add(entry.commandId);
   }
   const game = createPreparedVauSession(planner, record.plan);
   const finishTick = record.finishTick;
@@ -119,7 +134,8 @@ export function replayPreparedVau(planner, record) {
     tick() {
       if (game.battle.over) return [];
       while (input[next]?.tick === game.battle.tick) {
-        if (!game.order(input[next++].command).ok) throw new Error('invalidReplay');
+        const { command, commandId } = input[next++];
+        if (!game.order(command, commandId).ok) throw new Error('invalidReplay');
       }
       const events = game.tick();
       const finished = !!game.battle.over;

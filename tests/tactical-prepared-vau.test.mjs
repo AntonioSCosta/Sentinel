@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { dist } from '../src/tactical/combat.js';
 import { metres } from '../src/tactical/preparation/geometry.js';
@@ -35,13 +36,21 @@ test('the empty slice offers only two tools and preserves real G1.5b results on 
     const game = createPreparedVauSession(planner, plan);
     const legacy = createVauSession({ seed, placement: planner.map.field.defaultBand(), convoy: true });
     assert.deepEqual(plannerSnapshot(planner, plan).frame.tools.map(tool => tool.kind), ['obstruction', 'withdrawalMark']);
+    const fingerprints = [];
     for (const session of [game, legacy]) {
-      advance(session, () => session.battle.tick === 3200);
+      const state = createHash('sha256');
+      while (session.battle.tick < 3200 && !session.battle.over) {
+        session.tick();
+        state.update(JSON.stringify([session.battle.groups, session.battle.env.convoy.snapshot()]));
+      }
+      assert.equal(session.battle.tick, 3200);
+      fingerprints.push(state.digest('hex'));
       assert.equal(session.convoyResult(), null);
       assert.ok(session.order({ type: 'retirar-bando' }).ok);
       advance(session, () => !!session.convoyResult());
     }
     assert.deepEqual(game.convoyResult(), legacy.convoyResult());
+    assert.equal(fingerprints[0], fingerprints[1]);
     assert.deepEqual(game.battle.log, legacy.battle.log);
     assert.equal(game.convoyResult().cargo.filter(row => row.state.kind === 'delivered').length, 6);
   }
@@ -177,11 +186,18 @@ test('recorded orders replay to the same fixed-tick result and observable prepar
   const planner = context();
   const plan = makeDraft(planner, laneStart, lane, roadSite);
   const game = createPreparedVauSession(planner, plan);
-  assert.ok(game.order({ type: 'retirar', group: 'linces', exitId: 'band-1' }).ok);
+  const exit = { type: 'retirar', group: 'linces', exitId: 'band-1' };
+  const refused = game.order({ ...exit, exitId: 'roman-east' }, 'refused');
+  assert.equal(refused.ok, false);
+  assert.equal(game.order(exit, 'refused'), refused);
+  const accepted = game.order(exit, 'withdraw-selected');
+  assert.ok(accepted.ok);
+  assert.equal(game.order({ type: 'sinal' }, 'withdraw-selected'), accepted);
   advance(game, () => game.battle.tick === 200);
   assert.ok(game.order({ type: 'retirar-bando' }).ok);
   advance(game, () => !!game.convoyResult());
   const saved = JSON.parse(JSON.stringify(game.replayRecord()));
+  assert.equal(saved.commands.length, 2);
   const replay = replayPreparedVau(planner, saved);
   assert.equal(replay.order({ type: 'sinal' }).code, 'readOnlyReplay');
   advance(replay, () => !!replay.convoyResult());
