@@ -4,6 +4,10 @@ import { vauField } from './maps/vau-field.js';
 import { lineDist } from './terrain.js';
 
 export const CONVOY_RULESET = 'g1.5b-vau-convoy-1';
+const presentationAssets = Object.freeze({
+  commit: 'b44d7dbe391c1a96d33472330f58b9ad27e6dbd1',
+  manifestPath: 'assets/roman-logistics/manifest.json',
+});
 const footprint = Object.freeze({ rear: 1.45, front: 3.65, width: 2 });
 const slots = [
   ['forward', 2, ['provisions', 'provisions']],
@@ -82,6 +86,6 @@ export function createVauConvoySetup({ seed, encounterId, timings = {}, grades =
       delivery: { id: 'roman-east', ...field.EXITS.romanos[1] },
       withdrawal: field.EXITS.lusitanos.map((point, i) => ({ id: `band-${i + 1}`, ...point })),
     },
-    carts, manifest, tuning: { timing, thresholds, carryingSpeed: 0.75 },
+    carts, manifest, presentationAssets, tuning: { timing, thresholds, carryingSpeed: 0.75 },
   });
 }

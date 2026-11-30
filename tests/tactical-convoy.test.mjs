@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { convoyPresentationFrame } from '../src/tactical/convoy-presentation.js';
 import { createVauConvoySetup } from '../src/tactical/convoy-scenario.js';
 import { createConvoy } from '../src/tactical/convoy.js';
 
@@ -181,4 +182,58 @@ test('no denial produces withdrawal and a rout with abandoned cargo produces fai
   failed.step();
   assert.equal(failed.convoy.result().grade, 'failure');
   assert.ok(failed.convoy.result().cargo.every(c => c.state.kind === 'unclaimed'));
+});
+
+test('presentation is immutable JSON with pinned art and only explicitly visible carts', () => {
+  const { setup, convoy } = fixture();
+  const snapshot = convoy.snapshot();
+  const hidden = convoyPresentationFrame(setup, snapshot);
+  assert.deepEqual(hidden.carts, []);
+  assert.deepEqual(hidden.looseCargo, []);
+  assert.deepEqual(hidden.carriedCargo, []);
+
+  const frame = convoyPresentationFrame(setup, snapshot, { cartIds: ['centre', 'unknown'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(frame)), frame);
+  assert.equal(frame.version, 1);
+  assert.deepEqual(frame.assets, {
+    commit: 'b44d7dbe391c1a96d33472330f58b9ad27e6dbd1',
+    manifestPath: 'assets/roman-logistics/manifest.json',
+  });
+  const cart = setup.carts[1];
+  assert.deepEqual(cart.footprint, { rear: 1.45, front: 3.65, width: 2 });
+  assert.deepEqual(frame.carts, [{
+    id: cart.id, x: cart.x, y: cart.y, facing: cart.facing, control: 'roman', immobilised: false,
+    bundles: [
+      { id: 'centre-1', type: 'provisions', quantity: 1 },
+      { id: 'centre-2', type: 'equipment', quantity: 1 },
+    ],
+  }]);
+  assert.throws(() => { frame.carts[0].bundles[0].quantity = 99; }, TypeError);
+  assert.deepEqual(convoy.snapshot(), snapshot);
+});
+
+test('presentation reflects the ledger and filters carried, dropped and terminal bundles', () => {
+  const { setup, convoy, band, step } = fixture();
+  const visibility = { cartIds: ['forward'], groupIds: [band[0].id], looseCargoIds: ['forward-1', 'forward-2'] };
+  const first = action(band[0].id, 'pickup', cargo('forward-1'));
+  step([first]);
+  step();
+  const carried = convoyPresentationFrame(setup, convoy.snapshot(), visibility);
+  assert.deepEqual(carried.carts[0].bundles.map(b => b.id), ['forward-2']);
+  assert.deepEqual(carried.carriedCargo, [
+    { id: 'forward-1', type: 'provisions', quantity: 1, groupId: band[0].id },
+  ]);
+  assert.deepEqual(convoyPresentationFrame(setup, convoy.snapshot(), { cartIds: ['forward'] }).carriedCargo, []);
+  assert.deepEqual(carried.looseCargo, []);
+
+  step([action(band[0].id, 'drop'), action(band[1].id, 'destroy', cargo('forward-2'))],
+    { abandonedCartIds: ['forward'] });
+  const dropped = convoyPresentationFrame(setup, convoy.snapshot(), visibility);
+  assert.equal(dropped.carts[0].control, 'abandoned');
+  assert.deepEqual(dropped.carts[0].bundles, []);
+  assert.deepEqual(dropped.carriedCargo, []);
+  assert.deepEqual(dropped.looseCargo, [
+    { id: 'forward-1', type: 'provisions', quantity: 1, x: band[0].x, y: band[0].y },
+  ]);
+  assert.deepEqual(convoyPresentationFrame(setup, convoy.snapshot(), { cartIds: ['forward'] }).looseCargo, []);
 });
