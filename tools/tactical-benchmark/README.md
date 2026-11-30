@@ -53,9 +53,10 @@ those metrics are reported as **unavailable**, never as zero.
 stub (`proto/roman-stub.js`). The exposed variant only exists to exercise the
 detection/reaction metrics.
 
-**G1.5a O Vau is not implemented in any accessible branch or checkout.** The
-registry declares it as unavailable and `runOne` records a failed run instead
-of pretending it ran. No benchmark result claims G1.5a compatibility.
+The simulator on `main` includes O Vau patrol and G1.5b convoy gameplay. This
+laboratory release has no O Vau driver yet. The `o-vau` entry returns an
+unavailable result. The baseline report and older availability messages
+describe the original benchmark checkout.
 
 ## Strategies
 
@@ -113,13 +114,14 @@ field and reports zero differences when they match.
 
 ## Extending to G1.5b convoy objectives
 
-`g15b.mjs` defines the optional convoy metrics interface and validates it. It
-implements **no convoy mechanics** and makes no balance judgement. The current
-simulator has no cargo model, so `readConvoyMetrics()` returns
-`available: false` with a reason.
+`g15b.mjs` validates a provisional metrics interface. The released O Vau
+convoy already exposes a frozen `convoyResult()` through its session. The
+laboratory has yet to connect to it, so `readConvoyMetrics()` returns
+`available: false`. See `docs/tactical/g15b-vau-convoy.md` for the current
+session contract.
 
-When a convoy scenario exists, `convoyMetricsFromContract(contract)` maps the
-M3 battle → campaign contract:
+`convoyMetricsFromContract(contract)` maps the legacy M3 battle → campaign
+contract:
 
 - `cargo[].disposition`: `captured` → `cargoExtracted`, `escaped` →
   `cargoDelivered`, `destroyed` → `cargoDestroyed`, `unclaimed` →
@@ -131,9 +133,9 @@ M3 battle → campaign contract:
 - `outcome` → provisional `tacticalSuccessGrade`
   (`decisive`, `clear`, `marginal`, `failure`, `unknown`).
 
-The field names follow the existing M3 contract instead of inventing a parallel
-vocabulary, so the G1.5b implementation can fill the interface without changing
-the benchmark.
+The future O Vau adapter reads cargo dispositions and troop exits from the
+frozen result and should leave convoy delay unavailable until there is an
+explicit measure. G1.5b `finishTick` describes elapsed raid time.
 
 ## Isolation
 
