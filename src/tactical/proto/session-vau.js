@@ -29,17 +29,18 @@ export function vauMomentText(k) {
 }
 
 /** Cria a partida do Vau a partir da colocação feita na preparação. Os grupos em mato, urze ou rocha começam escondidos. */
-export function createVauSession({ seed, placement, field = vauField(), convoy = false }) {
+export function createVauSession({ seed, placement, field = vauField(), convoy = false, preparation }) {
   for (const p of placement) if (!field.canPlace(p.x, p.y)) throw new Error(`colocação inválida: ${p.id}`);
   const variant = vauVariant(seed), mist = field.mistOf(variant);
   const column = field.column(seed, convoy);
   const toRoad = p => Math.atan2(field.roadAt(field.fordAlong).y - p.y, field.roadAt(field.fordAlong).x - p.x);
   const band = placement.map(p => ({ id: p.id, role: p.role, men: p.men, x: p.x, y: p.y, facing: toRoad(p), hidden: field.startsHidden(p.x, p.y) }));
   const height = (a, b) => field.map.heightAt(a.x, a.y) - field.map.heightAt(b.x, b.y);
-  const raid = convoy ? createVauConvoy(createVauConvoySetup({ seed, placement, encounterId: `vau-convoy-${seed}` }), field) : null;
+  const raid = convoy ? createVauConvoy(createVauConvoySetup({ seed, placement, encounterId: `vau-convoy-${seed}` }), field, preparation) : null;
   const battle = createBattle({ seed, groups: [...column, ...band], exits: field.EXITS, coverAt: field.coverAt, los: field.los,
     terrain: { nav: field.nav, exitGates: field.exitGates, concealAt: field.concealAt, mist, signalRange: 110,
-      ...(raid && { convoy: raid }), rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
+      ...(raid && { convoy: raid }), ...(preparation && { preparation }),
+      rangeMul: (a, b) => Math.max(0.8, Math.min(1.35, 1 + 0.012 * height(a, b))) } });
   const brain = createRomanVau(field, seed);
   const stats = { orders: 0, refused: 0, signalAt: null, signalSurprised: 0, firstBloodAt: null, discovered: [], charges: 0, volleys: 0, flanks: { lusitanos: 0, romanos: 0 },
     fallBacks: 0, broke: [], seen: [], flankedOn: {}, horns: [], sneaks: [], exposed: [], responses: [] };

@@ -13,9 +13,9 @@ const byDistance = (origin, entries) => [...entries].sort(
   (a, b) => dist(origin, a) - dist(origin, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 );
 
-export function createVauConvoy(setup, field) {
+export function createVauConvoy(setup, field, preparation) {
   const convoy = createConvoy(setup, {
-    moveTraffic: (carts, groups, held) => moveConvoyTraffic(field, setup.exits.delivery, carts, groups, held),
+    moveTraffic: (carts, groups, held) => moveConvoyTraffic(field, setup.exits.delivery, carts, groups, held, preparation?.cartMove),
   });
   const pending = new Map(), immediate = [];
   let snapshot = convoy.snapshot(), frame = null;

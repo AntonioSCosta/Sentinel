@@ -8,7 +8,8 @@ export const VAU_PREPARATION_TUNING = freezeData({
   budget: 5,
   maxItems: 3,
   tools: {
-    obstruction: { cost: 3, effect: { armTicks: 120, slowTicks: 60, speedFactor: 0.60 } },
+    obstruction: { cost: 3, effect: { armTicks: 120, slowTicks: 60, speedFactor: 0.60,
+      scoutRange: 16, scoutReach: 3, clearTicks: 20, scoutLimitTicks: 160 } },
     screen: { cost: 1, effect: { sightFactor: 0.80 } },
     falseTrail: { cost: 2, effect: { cueTicks: 80 } },
     slingPosition: { cost: 2, effect: { volleyFactor: 1.15 } },
@@ -17,7 +18,7 @@ export const VAU_PREPARATION_TUNING = freezeData({
 });
 
 const anchors = freezeData([
-  { id: 'obstruction-west', kind: 'obstruction', at: { xDm: 853, yDm: 1085 }, radiusDm: 30,
+  { id: 'obstruction-west', kind: 'obstruction', at: { xDm: 760, yDm: 1180 }, radiusDm: 30,
     road: { fromDm: 1020, toDm: 1140 } },
   { id: 'obstruction-east', kind: 'obstruction', at: { xDm: 1748, yDm: 698 }, radiusDm: 30,
     road: { fromDm: 1950, toDm: 2080 } },
@@ -39,11 +40,19 @@ const briefing = freezeData([
   { confidence: 'unknown', code: 'vau.escortSpacingAndCartOrder' },
 ]);
 
+export const VAU_SLICE_TUNING = freezeData({
+  ...VAU_PREPARATION_TUNING,
+  tools: {
+    obstruction: VAU_PREPARATION_TUNING.tools.obstruction,
+    withdrawalMark: VAU_PREPARATION_TUNING.tools.withdrawalMark,
+  },
+});
+
 export function createVauPlanner(dispatch, preparation = VAU_PREPARATION_TUNING) {
   const field = vauField();
   return createPlanner({
     map: Object.freeze({
-      id: field.id, version: 'vau-preparation-1', field, anchors,
+      id: field.id, version: 'vau-preparation-2', field, anchors,
       route: cartRoute(field, CONVOY_CART_FOOTPRINT, {
         start: 75, end: field.roadLen - 30,
         restricted: [{ from: field.fordAlong - 9, to: field.fordAlong + 9 }],

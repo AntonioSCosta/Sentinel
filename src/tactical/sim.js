@@ -115,6 +115,10 @@ function parseOrder(battle, g, cmd) {
     }
     return { order };
   }
+  if (cmd.type === 'retirar' && battle.env.preparation && cmd.exitId !== undefined) {
+    if (g.side !== 'lusitanos' || cmd.x !== undefined || cmd.y !== undefined || !gateFor(battle, g, cmd.exitId)) return { why: 'saida' };
+    return { order: { type: 'retirar', exitId: cmd.exitId, quiet: true } };
+  }
   if (cmd.type === 'retirar' && (cmd.x !== undefined || cmd.y !== undefined)) {   // recuar para um ponto: larga o combate mas fica no campo
     if (!finite(cmd.x) || !finite(cmd.y)) return { why: 'alvo' };
     return { order: { type: 'retirar', x: cmd.x, y: cmd.y } };
@@ -281,7 +285,8 @@ function act(battle, g, events) {
     const speed = capSpeed(battle, g, role.speed);
     if (!inField && battle.env.exitGates) {
       const gate = gateFor(battle, g, order.exitId ??= nearestGate(battle, g).id);
-      if (moveThroughGate(battle, g, gate, speed)) leaveThroughGate(battle, g, 'retirou', gate, events);
+      const boost = battle.env.preparation?.withdrawalFactor(battle, g, gate.id) ?? 1;
+      if (moveThroughGate(battle, g, gate, speed * boost)) leaveThroughGate(battle, g, 'retirou', gate, events);
       return null;
     }
     const to = inField ? order : exitOf(battle, g);
