@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Three.js Vau benchmark</title>
-<style>html,body{margin:0;height:100%;background:#111;color:#eee;font:14px system-ui}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}#out{position:fixed;left:12px;top:12px;z-index:9;white-space:pre;background:rgba(0,0,0,.7);padding:10px;display:none}</style></head>
-<body><iframe id="game"></iframe><div id="out"></div>
-<script type="module" src="three-bench.js"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><title>Three.js Vau benchmark</title></head>
+<body>Loading the Three.js Vau…
+<script>
+// Loads the production page (tactical-proto.html, unchanged) into THIS window with its URLs resolved from the repository
+// root, then adds the benchmark runner. Open as /experiments/godot-vau/bench/three-bench.html?map=vau&seed=1&q=media&frames=600
+if (!new URLSearchParams(location.search).has('map')) location.replace(location.pathname + '?map=vau&seed=1&q=media' + (location.search ? '&' + location.search.slice(1) : ''));
+else fetch('../../../tactical-proto.html').then(r => r.text()).then(html => {
+  html = html.replace(/<head>/i, '<head><base href="../../../">')
+    .replace(/<\/body>/i, '<script type="module" src="experiments/godot-vau/bench/three-bench.js"><\/script></body>');
+  document.open(); document.write(html); document.close();
+});
+</script></body></html>

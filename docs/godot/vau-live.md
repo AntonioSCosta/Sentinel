@@ -99,14 +99,14 @@ Linux: `./run-benchmark.sh` (same, plus process RSS).
 
 Three.js: from a clone of the branch, `python -m http.server 8000` at the repo root, then start Chrome with
 `chrome --window-size=1920,1080 --disable-gpu-vsync --disable-frame-rate-limit --enable-precise-memory-info http://localhost:8000/experiments/godot-vau/bench/three-bench.html?frames=600`
-(or F11 on a 1080p screen; browser zoom 100 %). The page runs the same five cameras and downloads `three-bench.json`
+(or F11 on a 1080p screen; browser zoom 100 %). The page loads the unchanged production page into the same window, runs the same five cameras and downloads `three-bench.json`
 (average FPS, p50/p95/p99/max, draw calls, triangles, JS heap, GPU name).
 
 CPU/GPU utilisation and memory (not measurable from inside the page): Windows — PresentMon or CapFrameX for frame times and
 GPU busy %, Task Manager → Performance (GPU 3D engine %, dedicated GPU memory) and Details (working set of the Godot process, or all
 `chrome.exe` processes); Linux — MangoHud (`mangohud ./sentinel-godot-vau-live.x86_64 …`), `nvtop`/`radeontop`/`intel_gpu_top`, `top`.
 Run each engine **3 times**, report the median, note GPU, driver, CPU, RAM, OS and power mode, and send back the JSON files.
-Smoke runs here (software GL) only prove the tooling works [M].
+Headless alternative for CI: `node experiments/godot-vau/bench/run-three-bench.mjs 600 three-bench.json`. Smoke runs here (software GL) only prove the tooling works: both benchmark modes completed and wrote their JSON files [M].
 
 ## 7. Cost estimate [A]
 
