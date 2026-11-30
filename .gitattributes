@@ -31,3 +31,5 @@
 art/blender/**/*.blend filter=lfs diff=lfs merge=lfs -text
 art/blender/texturas/*.jpg filter=lfs diff=lfs merge=lfs -text
 art/blender/texturas/*.png filter=lfs diff=lfs merge=lfs -text
+art/blender/**/texturas/*.png filter=lfs diff=lfs merge=lfs -text
+art/blender/**/texturas/*.jpg filter=lfs diff=lfs merge=lfs -text

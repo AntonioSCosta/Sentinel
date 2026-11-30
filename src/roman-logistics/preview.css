@@ -1,0 +1,231 @@
+:root {
+  color-scheme: dark;
+  --ink: #e9e2d4;
+  --muted: #a49b8b;
+  --line: #3a3833;
+  --panel: #191816;
+  --accent: #c9a46a;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  min-width: 960px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 14px/1.45 "EB Garamond", Georgia, serif;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #12110f;
+}
+
+.brand {
+  font: 600 15px/1 "Cinzel", Georgia, serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.brand span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 400 10px/1 "Cinzel", Georgia, serif;
+  letter-spacing: .22em;
+}
+
+.views {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.views button {
+  padding: 7px 14px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+
+.views button:last-child { border-right: 0; }
+.views button:hover { color: var(--ink); }
+
+.views button[aria-pressed="true"] {
+  background: #2a2721;
+  color: var(--accent);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.control select {
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #1d1b18;
+  color: var(--ink);
+  font: inherit;
+}
+
+.control.check { cursor: pointer; }
+
+.bench {
+  position: relative;
+  height: calc(100% - 57px);
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 270px;
+}
+
+.pieces {
+  padding: 16px 12px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+
+.pieces-title {
+  margin: 0 0 8px 6px;
+  color: var(--muted);
+  font: 600 10px/1 "Cinzel", Georgia, serif;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+
+#piece-list { display: grid; gap: 4px; }
+
+#piece-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#piece-list button span { color: var(--muted); font-size: 11px; }
+#piece-list button:hover { background: #221f1b; }
+
+#piece-list button[aria-current="true"] {
+  border-color: #4b4437;
+  background: #2a2620;
+}
+
+.hint {
+  margin: 18px 6px 0;
+  color: #6f685c;
+  font-size: 11px;
+}
+
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  background: radial-gradient(120% 90% at 50% 20%, #3a3a36 0%, #23221f 55%, #171614 100%);
+}
+
+canvas:active { cursor: grabbing; }
+
+.info {
+  padding: 18px 16px;
+  border-left: 1px solid var(--line);
+  background: #14130f;
+  overflow: auto;
+}
+
+.info h1 {
+  margin: 0 0 14px;
+  font: 600 17px/1.25 "Cinzel", Georgia, serif;
+  letter-spacing: .02em;
+}
+
+.info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 12px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.info dt { color: var(--muted); letter-spacing: .05em; }
+.info dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.status {
+  margin: 16px 0 0;
+  color: #7d7466;
+  font-size: 11.5px;
+}
+
+.status.error { color: #d88a7c; }
+
+/* narrow windows: the piece rail moves above the stage and the facts stay on the right */
+@media (max-width: 1000px) {
+  html, body { min-width: 0; }
+
+  .bench {
+    grid-template-columns: minmax(0, 1fr) 208px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .pieces {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .pieces-title, .hint { display: none; }
+
+  #piece-list { display: flex; gap: 6px; }
+
+  #piece-list button {
+    width: auto;
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-color: #2f2c27;
+  }
+
+  .stage { grid-column: 1; grid-row: 2; }
+  .info { grid-column: 2; grid-row: 2; padding: 14px 12px; }
+  .info h1 { font-size: 15px; }
+  .info dl { font-size: 11.5px; gap: 6px 8px; grid-template-columns: 1fr auto; }
+  .info dd { text-align: right; }
+}
