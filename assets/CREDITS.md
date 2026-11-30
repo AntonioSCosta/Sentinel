@@ -39,7 +39,8 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 
 ## Logística romana (peças do Blender)
 
-- **Carro de abastecimento, roda, saco, ânfora, caixote e rolo de corda** (`assets/roman-logistics/models/*.glb`): modelados no Blender para o projeto. O atlas de cor e o normal map são gerados em numpy pelo próprio construtor (`art/blender/roman_logistics/src/logistics_build.py`); não há modelos, scans nem texturas de terceiros. Licença: CC0 (original). Base histórica e orçamentos em `art/blender/roman_logistics/README.md`.
+- **Carro de abastecimento, roda, saco, ânfora, caixote, rolo de corda e jugo** (`assets/roman-logistics/models/*.glb`): modelados no Blender para o projeto. O atlas de cor e o normal map são gerados em numpy pelo próprio construtor (`art/blender/roman_logistics/src/logistics_build.py`); não há modelos, scans nem texturas de terceiros. Licença: CC0 (original). Base histórica e orçamentos em `art/blender/roman_logistics/README.md`.
+- **Boi de tiro** (`assets/roman-logistics/models/ox.glb`): modelado, esqueletado e animado no Blender para o projeto (`art/blender/roman_logistics/src/draft_build.py`); pelo, chifre e casco gerados em numpy no próprio construtor. Licença: CC0 (original).
 
 ## Mapa 3D (peças do Blender)
 

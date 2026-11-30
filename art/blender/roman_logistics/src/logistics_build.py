@@ -699,21 +699,63 @@ def chassis(lod):
 
 
 def build_cart(lod):
-    parts = chassis(lod)
-    for sx in (-1, 1):
-        parts += wheel(lod, origin=(sx * TRACK / 2, 0, 0.462), tag=f'wheel{sx}')
-    parts += [sack(lod, loc=(-0.255, -0.32, BED_Z), tag='sackL', rot_z=0.0)]
-    parts += [sack(lod, loc=(0.255, -0.30, BED_Z), tag='sackR', rot_z=0.0)]
-    parts += [sack(lod, loc=(0.0, -0.34, BED_Z + 0.200), tag='sackT', rot_z=math.pi)]
+    """The cart body keeps its movable parts as child nodes, so a consumer can spin the wheels by distance
+    travelled and show the load in any state without shipping one model per state:
+
+      wheel_L / wheel_R   pivot at the hub centre (geometry centred on the node origin)
+      cargo_sack_1..3 / cargo_amphora_1..3 / cargo_crate / cargo_rope
+    """
+    body = join(chassis(lod), f'log_cart_LOD{lod}')
+    # wheels are built at their own origin and placed by the node transform, not baked into the body
+    for sx, side in ((-1, 'L'), (1, 'R')):
+        w = join(wheel(lod, origin=(0, 0, 0), tag=f'cw{lod}{side}'), f'cw{lod}{side}')
+        w.name = f'wheel_{side}_L{lod}'
+        w.location = (sx * TRACK / 2, 0, 0.462)
+        w.parent = body
+
+    cargo = [(sack(lod, loc=(-0.255, -0.32, BED_Z), tag='sackL', rot_z=0.0), 'cargo_sack_1'),
+             (sack(lod, loc=(0.255, -0.30, BED_Z), tag='sackR', rot_z=0.0), 'cargo_sack_2'),
+             (sack(lod, loc=(0.0, -0.34, BED_Z + 0.200), tag='sackT', rot_z=math.pi), 'cargo_sack_3')]
     # amphorae travel lying across the bed, nested in the load and held by the lashing
     for i, (y, z, flip) in enumerate(((0.66, BED_Z + 0.148, 0.0), (0.34, BED_Z + 0.148, math.pi),
                                      (0.50, BED_Z + 0.410, 0.0))):
-        parts.append(amphora(lod, loc=(0, y, z), tag=f'amph{i}', rot_z=flip, axis='x'))
-    parts += crate(lod, loc=(0, -0.76, BED_Z), tag='crate')
+        cargo.append((amphora(lod, loc=(0, y, z), tag=f'amph{i}', rot_z=flip, axis='x'),
+                      f'cargo_amphora_{i + 1}'))
+    cargo.append((join(crate(lod, loc=(0, -0.76, BED_Z), tag='crate'), f'crate{lod}'), 'cargo_crate'))
     if lod == 0:
-        parts.append(rope_coil(lod, loc=(-0.650, -0.55, 0.895), tag='rope'))
-    ob = join(parts, f'log_cart_LOD{lod}')
-    return ob
+        cargo.append((rope_coil(lod, loc=(-0.650, -0.55, 0.895), tag='rope'), 'cargo_rope'))
+    for ob, name in cargo:
+        ob.name = f'{name}_L{lod}'
+        ob.parent = body
+    return body
+
+
+def yoke(lod):
+    """Wooden neck yoke for a pair of oxen, with its pivot on the coupling ring where the cart's drawbar meets it.
+
+    The beam lies across X at 0.35 above the pivot; the two bows hang around the oxen's necks. Distances from the
+    pivot are documented in assets/roman-logistics/manifest.json so the hitch transforms stay in one place.
+    """
+    # the beam rides 0.45 above the coupling ring, which is where the oxen's necks sit (1.35 m with the cart's pole
+    # tip at 0.897 m)
+    parts = [box('yoke_beam', (1.78, 0.085, 0.115), loc=(0, 0, 0.508), grain='x', tex=2.0)]
+    for sx in (-1, 1):
+        parts.append(box(f'yoke_band{sx}', (0.055, 0.095, 0.125), loc=(sx * 0.80, 0, 0.508),
+                         tile=TILES['iron'], grain='x', tex=3.0))
+        parts.append(box(f'yoke_end{sx}', (0.09, 0.075, 0.10), loc=(sx * 0.89, 0, 0.505),
+                         grain='x', tex=2.4))
+    # the bows: an arc of ash over each neck, pinned into the beam
+    for sx in (-1, 1):
+        x = sx * 0.52
+        pts = [(x, -0.150, 0.470), (x, -0.215, 0.330), (x, -0.190, 0.150), (x, 0.0, 0.070),
+               (x, 0.190, 0.150), (x, 0.215, 0.330), (x, 0.150, 0.470)]
+        parts.append(tube(f'yoke_bow{sx}', pts, 0.023, 6 if lod == 0 else 4, TILES['wood'], tex=2.6))
+    # iron link down to the cart's drawbar and its coupling ring
+    parts.append(box('yoke_link', (0.05, 0.05, 0.40), loc=(0, 0, 0.25), tile=TILES['iron'], grain='z', tex=3.2))
+    parts.append(box('yoke_collar', (0.11, 0.11, 0.045), loc=(0, 0, 0.445), tile=TILES['iron'], grain='y', tex=3.2))
+    ring = ring_x('yoke_ring', 0.038, 0.055, 0.014, 12 if lod == 0 else 8, TILES['iron'], tex=3.4)
+    ring.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))
+    return join(parts + [ring], f'log_yoke_LOD{lod}')
 
 
 # ============================================================================================== bench + save
@@ -805,10 +847,11 @@ def main():
         r = rope_coil(lod, loc=(0, 0, 0), tag=f'r{lod}')
         r.name = f'log_rope_coil_LOD{lod}'
 
-    # --- the loaded cart ---
+    # --- the loaded cart and the draft yoke ---
     for lod in (0, 1):
         ob = build_cart(lod)
         ob.location = (0, 0, 0)
+        yoke(lod)
 
     # glTF maps Blender +Y to -Z, so the pieces are turned 180° to keep the project convention
     # (front +Z in glTF = -Y in Blender, as on the strategic map).

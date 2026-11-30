@@ -25,6 +25,21 @@
     </label>
     <label class="control check"><input type="checkbox" id="wire"> Wireframe</label>
   </header>
+  <div class="states">
+    <label class="control">Load
+      <select id="cargo">
+        <option value="loaded">Loaded</option>
+        <option value="partial">Partially loaded</option>
+        <option value="empty">Empty</option>
+        <option value="abandoned">Abandoned</option>
+      </select>
+    </label>
+    <button type="button" id="walk" class="walk" aria-pressed="false">Walk the team</button>
+    <label class="control">Speed
+      <input id="speed" type="range" min="0.2" max="1.4" step="0.1" value="0.9">
+    </label>
+    <span id="distance" class="distance">0.0 m travelled</span>
+  </div>
   <main class="bench">
     <nav class="pieces" aria-label="Asset pieces">
       <p class="pieces-title">Pieces</p>

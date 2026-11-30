@@ -5,17 +5,60 @@
   "conventions": {
     "up": "+Y (glTF)",
     "front": "+Z (glTF) = -Y in Blender",
-    "pivot": "centre of the footprint on the ground (y = 0); the wheel pivots at the hub centre",
+    "pivot": "ground footprint centre (y = 0); wheel at the hub; yoke at its coupling ring; rope at its centre",
     "lods": "both LOD nodes are in the same file: log_<id>_LOD0 and log_<id>_LOD1",
-    "maxTexture": "1024 (cart), 512 (props)",
+    "maxTexture": "1024 (cart, ox), 512 (props)",
     "maxMaterials": 1,
-    "extensions": "none (no meshopt / quantisation decoder needed)"
+    "extensions": "none (no meshopt / quantisation decoder needed)",
+    "engine": "engine-independent glTF 2.0; verified in Three.js, imports without extra steps in Godot 4 and Unity"
+  },
+  "hitch": {
+    "cart": {
+      "drawbarTip": [
+        0,
+        0.897,
+        2.975
+      ],
+      "wheelRadius": 0.462,
+      "wheelAxle": "X"
+    },
+    "yoke": {
+      "position": [
+        0,
+        0.897,
+        2.975
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "ox": {
+      "left": [
+        -0.52,
+        0,
+        2.325
+      ],
+      "right": [
+        0.52,
+        0,
+        2.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "facing": "+Z"
+    },
+    "note": "The yoke pivot is its coupling ring, which meets the cart drawbar tip. Each ox stands 0.65 m behind the yoke with its neck under the beam. Positions are the node translations used by roman-logistics.html."
   },
   "pieces": {
     "cart": {
       "label": "Two-wheeled plaustrum, loaded",
       "file": "cart.glb",
-      "bytes": 1019452,
+      "bytes": 1001048,
       "lods": {
         "LOD0": {
           "triangles": 2480,
@@ -38,6 +81,108 @@
             1.47,
             1.477,
             4.366
+          ],
+          "parts": [
+            {
+              "name": "cargo_amphora_1_L0",
+              "triangles": 230,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_amphora_2_L0",
+              "triangles": 230,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_amphora_3_L0",
+              "triangles": 230,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_crate_L0",
+              "triangles": 84,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_rope_L0",
+              "triangles": 126,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_1_L0",
+              "triangles": 128,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_2_L0",
+              "triangles": 128,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_3_L0",
+              "triangles": 128,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "wheel_L_L0",
+              "triangles": 416,
+              "translation": [
+                -0.63,
+                0.462,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "wheel_R_L0",
+              "triangles": 416,
+              "translation": [
+                0.63,
+                0.462,
+                0
+              ],
+              "children": []
+            }
           ]
         },
         "LOD1": {
@@ -61,6 +206,98 @@
             1.46,
             1.508,
             3.99
+          ],
+          "parts": [
+            {
+              "name": "cargo_amphora_1_L1",
+              "triangles": 80,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_amphora_2_L1",
+              "triangles": 80,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_amphora_3_L1",
+              "triangles": 80,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_crate_L1",
+              "triangles": 12,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_1_L1",
+              "triangles": 60,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_2_L1",
+              "triangles": 60,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "cargo_sack_3_L1",
+              "triangles": 60,
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "wheel_L_L1",
+              "triangles": 264,
+              "translation": [
+                -0.63,
+                0.462,
+                0
+              ],
+              "children": []
+            },
+            {
+              "name": "wheel_R_L1",
+              "triangles": 264,
+              "translation": [
+                0.63,
+                0.462,
+                0
+              ],
+              "children": []
+            }
           ]
         }
       },
@@ -76,6 +313,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -83,6 +324,82 @@
         "LOD1": 1200
       },
       "pivot": "ground"
+    },
+    "yoke": {
+      "label": "Draft yoke for a pair of oxen",
+      "file": "yoke.glb",
+      "bytes": 191284,
+      "lods": {
+        "LOD0": {
+          "triangles": 340,
+          "materials": [
+            "M_logistica_atlas"
+          ],
+          "bounds": {
+            "min": [
+              -0.935,
+              -0.055,
+              -0.178
+            ],
+            "max": [
+              0.935,
+              0.571,
+              0.178
+            ]
+          },
+          "size": [
+            1.87,
+            0.626,
+            0.356
+          ]
+        },
+        "LOD1": {
+          "triangles": 252,
+          "materials": [
+            "M_logistica_atlas"
+          ],
+          "bounds": {
+            "min": [
+              -0.935,
+              -0.055,
+              -0.178
+            ],
+            "max": [
+              0.935,
+              0.571,
+              0.178
+            ]
+          },
+          "size": [
+            1.87,
+            0.626,
+            0.356
+          ]
+        }
+      },
+      "textures": [
+        {
+          "name": "atlas_normal",
+          "size": "512x512",
+          "mime": "image/jpeg"
+        },
+        {
+          "name": "atlas_color",
+          "size": "512x512",
+          "mime": "image/jpeg"
+        }
+      ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
+      "extensions": [],
+      "problems": [],
+      "maxTris": {
+        "LOD0": 600,
+        "LOD1": 300
+      },
+      "pivot": "ring"
     },
     "wheel": {
       "label": "Spoked, iron-tyred wheel (modular)",
@@ -148,6 +465,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -220,6 +541,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -292,6 +617,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -364,6 +693,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -436,6 +769,10 @@
           "mime": "image/jpeg"
         }
       ],
+      "rig": {
+        "skins": 0,
+        "animations": []
+      },
       "extensions": [],
       "problems": [],
       "maxTris": {
@@ -443,6 +780,86 @@
         "LOD1": 120
       },
       "pivot": "centre"
+    },
+    "ox": {
+      "label": "Draft ox (rigged, Idle/Walk)",
+      "file": "ox.glb",
+      "bytes": 380744,
+      "lods": {
+        "LOD0": {
+          "triangles": 1550,
+          "materials": [
+            "M_logistica_atlas"
+          ],
+          "bounds": {
+            "min": [
+              -0.357,
+              0,
+              -0.977
+            ],
+            "max": [
+              0.357,
+              1.497,
+              1.25
+            ]
+          },
+          "size": [
+            0.713,
+            1.497,
+            2.227
+          ]
+        },
+        "LOD1": {
+          "triangles": 861,
+          "materials": [
+            "M_logistica_atlas"
+          ],
+          "bounds": {
+            "min": [
+              -0.357,
+              0,
+              -0.977
+            ],
+            "max": [
+              0.357,
+              1.497,
+              1.25
+            ]
+          },
+          "size": [
+            0.713,
+            1.497,
+            2.227
+          ]
+        }
+      },
+      "textures": [
+        {
+          "name": "draft_atlas_normal",
+          "size": "1024x1024",
+          "mime": "image/jpeg"
+        },
+        {
+          "name": "draft_atlas_color",
+          "size": "1024x1024",
+          "mime": "image/jpeg"
+        }
+      ],
+      "rig": {
+        "skins": 1,
+        "animations": [
+          "Idle",
+          "Walk"
+        ],
+        "joints": 20
+      },
+      "extensions": [],
+      "problems": [],
+      "maxTris": {
+        "LOD0": 2500,
+        "LOD1": 1200
+      },
+      "pivot": "ground"
     }
   }
 }

@@ -15,13 +15,15 @@ ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 OUT_DIR = ARGS[0]
 os.makedirs(OUT_DIR, exist_ok=True)
 
-PIECES = ('cart', 'wheel', 'sack_grain', 'amphora_dressel1', 'crate', 'rope_coil')
+PIECES = ('cart', 'wheel', 'sack_grain', 'amphora_dressel1', 'crate', 'rope_coil', 'yoke')
 
 for piece in PIECES:
     names = [f'log_{piece}_LOD0', f'log_{piece}_LOD1']
-    objs = [bpy.data.objects[n] for n in names if n in bpy.data.objects]
-    if not objs:
+    roots = [bpy.data.objects[n] for n in names if n in bpy.data.objects]
+    if not roots:
         sys.exit(f'export_logistics: missing {names}')
+    # the cart keeps its wheels and cargo as child nodes; they must travel with it
+    objs = roots + [c for r in roots for c in r.children_recursive]
     for ob in bpy.context.view_layer.objects:
         ob.select_set(False)
     for ob in objs:
