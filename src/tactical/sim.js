@@ -198,6 +198,30 @@ export function alert(battle, id) {
 /** Saída mais próxima do lado do grupo. */
 const exitOf = (battle, g) => nearest(g, battle.exits[g.side]);
 
+/**
+ * Autoritativo: o grupo já cruzou a saída (está do lado de fora), independentemente
+ * de `nav.move` ter reportado chegada. Evita deadlocks em que o grupo ultrapassa a
+ * saída mas nunca dispara `leave`. Não usa distância global: exige estar do lado de
+ * fora do ponto de saída no eixo dominante.
+ */
+function hasCrossedExit(battle, g) {
+  if (g.left !== null) return false;
+  const exits = battle.exits[g.side];
+  if (!exits || !exits.length) return false;
+  // Interior of the field, estimated from the exits (min/max along each axis).
+  const cx = (Math.min(...exits.map(e => e.x)) + Math.max(...exits.map(e => e.x))) / 2;
+  const cy = (Math.min(...exits.map(e => e.y)) + Math.max(...exits.map(e => e.y))) / 2;
+  const hx = Math.cos(g.facing), hy = Math.sin(g.facing);
+  // Only groups moving away from the interior can be exiting (not entering).
+  const awayFromInterior = (g.x - cx) * hx + (g.y - cy) * hy > 0;
+  if (!awayFromInterior) return false;
+  const exit = exits.reduce((best, e) =>
+    Math.hypot(g.x - e.x, g.y - e.y) < Math.hypot(g.x - best.x, g.y - best.y) ? e : best, exits[0]);
+  // Crossed: on the outside (past the exit) along the heading.
+  const dot = (g.x - exit.x) * hx + (g.y - exit.y) * hy;
+  return dot >= 0;
+}
+
 /** Avança o grupo para `to` à velocidade `speed`; devolve true se chegou. Atualiza a frente e o caminho corrido (`charging`: conta para a carga). */
 function moveTo(g, to, speed, charging = true, battle = null) {
   if (battle?.env.nav) return battle.env.nav.move(battle, g, to, speed, charging);   // com mapa: caminhos, terreno e separação
@@ -240,7 +264,11 @@ function act(battle, g, events) {
   if (g.order.type === 'retirar') {   // retirada: larga o combate (vira as costas) e sai pela saída mais próxima, ou recua até um ponto
     g.engaged = false;
     const to = g.order.x !== undefined ? { x: g.order.x, y: g.order.y } : exitOf(battle, g);
-    if (moveTo(g, to, capSpeed(battle, g, role.speed), false, battle)) {
+    // Retirada para um ponto: completa quando chega (moveTo) OU quando está suficientemente perto
+    // (tolerância local 2×arrive) e parado — evita stalling permanente por limiar de chegada.
+    const arrived = moveTo(g, to, capSpeed(battle, g, role.speed), false, battle)
+      || (g.order.x !== undefined && battle.env.nav && dist(g, to) <= TUNING.arrive * 2);
+    if (arrived) {
       if (g.order.x !== undefined) { g.order = { type: 'manter' }; events.push({ type: 'recuou', group: g.id }); }
       else leave(g, 'retirou', events);
     }
@@ -285,6 +313,10 @@ function act(battle, g, events) {
       if (path.length > 1 && o.type === 'mover') path.shift();
       else if (o.type === 'mover' && o.leave) leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
       else g.order = { type: 'manter' };
+    } else if (o.type === 'mover' && o.leave && battle.env.nav && hasCrossedExit(battle, g)) {
+      // Authoritative exit-crossing: a group that has passed its exit leaves even
+      // if nav.move never reports arrival (terrain/separation). Guarded by g.left.
+      leave(g, g.side === 'romanos' ? 'escapou' : 'retirou', events);
     }
     return null;
   }

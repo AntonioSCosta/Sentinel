@@ -226,7 +226,15 @@ void KINDS;
 
 // Impressões digitais do Vau (G1.5a): terreno pré-calculado e sessões completas (relatório, acontecimentos, grupos e visão).
 // Se mudarem sem querer, a simulação ou o terreno mudaram de comportamento; se mudaram de propósito, atualizam-se aqui e diz-se porquê.
-const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: 'd418e4734fcc31b9', 2: '01c73ba8970e0e13', 3: '822b99e6626bb04f', 7: '90f50482f96e288e' };
+// AFTER_G15 updated for fix/vau-movement (2026-11-30): the retirar-to-point arrival tolerance
+// now uses 2*TUNING.arrive (4 m) when nav is present, so Roman velites complete tactical
+// withdrawals instead of stalling. First divergence on seed 1 occurs at the first retirar
+// completion that previously never fired. See docs/tactical/vau-movement-diagnostics.md.
+// AFTER_G15 updated for fix/vau-movement: retirar-to-point arrival tolerance now uses
+// 2*TUNING.arrive (4 m) when nav is present, so Roman velites complete tactical
+// withdrawals instead of stalling. First divergence on each seed is the first retirar
+// completion that previously never fired. See docs/tactical/vau-movement-diagnostics.md.
+const AFTER_G15 = { terrain: '9fddfcae23d7beb2', 1: 'b8720acc559c3f04', 2: '2b3e9e96ce483bc8', 3: '8088d32cb1bb3b22', 7: 'ab736366b3512afa' };
 test('impressões digitais: o terreno do Vau e as sessões das sementes 1, 2, 3 e 7 não mudaram', () => {
   assert.equal(hash64(F.map.grid), AFTER_G15.terrain);
   for (const seed of [1, 2, 3, 7]) {
