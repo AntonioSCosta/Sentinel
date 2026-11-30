@@ -318,7 +318,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 2500,
         "LOD1": 1200
@@ -394,7 +393,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 600,
         "LOD1": 300
@@ -470,7 +468,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 600,
         "LOD1": 350
@@ -546,7 +543,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 250,
         "LOD1": 120
@@ -622,7 +618,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 300,
         "LOD1": 140
@@ -698,7 +693,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 150,
         "LOD1": 40
@@ -774,7 +768,6 @@
         "animations": []
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 220,
         "LOD1": 120
@@ -854,12 +847,86 @@
         "joints": 20
       },
       "extensions": [],
-      "problems": [],
       "maxTris": {
         "LOD0": 2500,
         "LOD1": 1200
       },
       "pivot": "ground"
     }
+  },
+  "convoy": {
+    "carts": 3,
+    "oxenPerCart": 2,
+    "spacing": 9,
+    "escort": {
+      "count": 8,
+      "files": 2,
+      "ranks": 4,
+      "gapBehindCart": 3.2,
+      "fileGap": 1.15,
+      "rankGap": 1.15,
+      "firstRankBack": 1.2
+    },
+    "unit": {
+      "LOD0": {
+        "bounds": {
+          "min": [
+            -0.935,
+            0,
+            -1.386
+          ],
+          "max": [
+            0.935,
+            1.497,
+            3.575
+          ]
+        },
+        "size": [
+          1.87,
+          1.497,
+          4.961
+        ]
+      },
+      "LOD1": {
+        "bounds": {
+          "min": [
+            -0.935,
+            0,
+            -1.01
+          ],
+          "max": [
+            0.935,
+            1.508,
+            3.575
+          ]
+        },
+        "size": [
+          1.87,
+          1.508,
+          4.585
+        ]
+      }
+    },
+    "line": {
+      "LOD0": {
+        "size": [
+          1.87,
+          1.497,
+          22.961
+        ]
+      },
+      "LOD1": {
+        "size": [
+          1.87,
+          1.508,
+          22.585
+        ]
+      }
+    },
+    "triangles": {
+      "LOD0": 17760,
+      "LOD1": 9162
+    },
+    "note": "unit = one cart (drawbar tip included) + yoke at hitch.yoke + both oxen at hitch.ox, facing +Z. line = three such units on one tangent, ground pivots spacing apart. The escort follows the last cart on the same heading."
   }
 }

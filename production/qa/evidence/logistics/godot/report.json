@@ -1,0 +1,615 @@
+{
+  "amphora_dressel1": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_amphora_dressel1_LOD0",
+        "skinned": true,
+        "tris": 230
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_amphora_dressel1_LOD1",
+        "skinned": true,
+        "tris": 80
+      }
+    ],
+    "nodes": [
+      "log_amphora_dressel1_LOD0",
+      "log_amphora_dressel1_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 310
+  },
+  "cart": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "log_cart_LOD0",
+        "skinned": true,
+        "tris": 364
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_1_L0",
+        "skinned": true,
+        "tris": 230
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_2_L0",
+        "skinned": true,
+        "tris": 230
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_3_L0",
+        "skinned": true,
+        "tris": 230
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_crate_L0",
+        "skinned": true,
+        "tris": 84
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_rope_L0",
+        "skinned": true,
+        "tris": 126
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_1_L0",
+        "skinned": true,
+        "tris": 128
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_2_L0",
+        "skinned": true,
+        "tris": 128
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_3_L0",
+        "skinned": true,
+        "tris": 128
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "wheel_L_L0",
+        "skinned": true,
+        "tris": 416
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "wheel_R_L0",
+        "skinned": true,
+        "tris": 416
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "log_cart_LOD1",
+        "skinned": true,
+        "tris": 120
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_1_L1",
+        "skinned": true,
+        "tris": 80
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_2_L1",
+        "skinned": true,
+        "tris": 80
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_amphora_3_L1",
+        "skinned": true,
+        "tris": 80
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_crate_L1",
+        "skinned": true,
+        "tris": 12
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_1_L1",
+        "skinned": true,
+        "tris": 60
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_2_L1",
+        "skinned": true,
+        "tris": 60
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "cargo_sack_3_L1",
+        "skinned": true,
+        "tris": 60
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "wheel_L_L1",
+        "skinned": true,
+        "tris": 264
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "wheel_R_L1",
+        "skinned": true,
+        "tris": 264
+      }
+    ],
+    "nodes": [
+      "log_cart_LOD0",
+      "cargo_amphora_1_L0",
+      "cargo_amphora_2_L0",
+      "cargo_amphora_3_L0",
+      "cargo_crate_L0",
+      "cargo_rope_L0",
+      "cargo_sack_1_L0",
+      "cargo_sack_2_L0",
+      "cargo_sack_3_L0",
+      "wheel_L_L0",
+      "wheel_R_L0",
+      "log_cart_LOD1",
+      "cargo_amphora_1_L1",
+      "cargo_amphora_2_L1",
+      "cargo_amphora_3_L1",
+      "cargo_crate_L1",
+      "cargo_sack_1_L1",
+      "cargo_sack_2_L1",
+      "cargo_sack_3_L1",
+      "wheel_L_L1",
+      "wheel_R_L1"
+    ],
+    "skeletons": [],
+    "tris_total": 3560
+  },
+  "crate": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_crate_LOD0",
+        "skinned": true,
+        "tris": 84
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_crate_LOD1",
+        "skinned": true,
+        "tris": 12
+      }
+    ],
+    "nodes": [
+      "log_crate_LOD0",
+      "log_crate_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 96
+  },
+  "ox": {
+    "animations": [
+      "Idle",
+      "Walk"
+    ],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "log_ox_LOD0",
+        "skinned": true,
+        "tris": 1550
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "1024x1024",
+            "surface": 0,
+            "texture": "1024x1024"
+          }
+        ],
+        "name": "log_ox_LOD1",
+        "skinned": true,
+        "tris": 861
+      }
+    ],
+    "nodes": [
+      "log_ox_LOD0",
+      "log_ox_LOD1"
+    ],
+    "skeletons": [
+      {
+        "bones": 20,
+        "name": "Skeleton3D"
+      }
+    ],
+    "tris_total": 2411
+  },
+  "rope_coil": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_rope_coil_LOD0",
+        "skinned": true,
+        "tris": 126
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_rope_coil_LOD1",
+        "skinned": true,
+        "tris": 50
+      }
+    ],
+    "nodes": [
+      "log_rope_coil_LOD0",
+      "log_rope_coil_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 176
+  },
+  "sack_grain": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_sack_grain_LOD0",
+        "skinned": true,
+        "tris": 128
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_sack_grain_LOD1",
+        "skinned": true,
+        "tris": 60
+      }
+    ],
+    "nodes": [
+      "log_sack_grain_LOD0",
+      "log_sack_grain_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 188
+  },
+  "wheel": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_wheel_LOD0",
+        "skinned": true,
+        "tris": 416
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_wheel_LOD1",
+        "skinned": true,
+        "tris": 264
+      }
+    ],
+    "nodes": [
+      "log_wheel_LOD0",
+      "log_wheel_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 680
+  },
+  "yoke": {
+    "animations": [],
+    "exists": true,
+    "meshes": [
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_yoke_LOD0",
+        "skinned": true,
+        "tris": 340
+      },
+      {
+        "materials": [
+          {
+            "albedo": "ffffffff",
+            "material": "M_logistica_atlas",
+            "normal": "512x512",
+            "surface": 0,
+            "texture": "512x512"
+          }
+        ],
+        "name": "log_yoke_LOD1",
+        "skinned": true,
+        "tris": 252
+      }
+    ],
+    "nodes": [
+      "log_yoke_LOD0",
+      "log_yoke_LOD1"
+    ],
+    "skeletons": [],
+    "tris_total": 592
+  }
+}

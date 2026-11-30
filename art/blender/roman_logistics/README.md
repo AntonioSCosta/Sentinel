@@ -160,8 +160,16 @@ blender -b art/blender/roman_logistics/draft_team.blend \
 # 5. compressão de texturas, medição e manifesto
 node tools/logistics-assets.mjs /tmp/logistics-raw
 
-# 6. verificação dos GLB já commitados (orçamentos, pivots, materiais, texturas, extensões, esqueleto)
+# 6. verificação dos GLB já commitados (orçamentos, pivots, materiais, texturas, extensões, esqueleto, coluna)
 node tools/logistics-assets.mjs --check
+
+# 7. (opcional) remedir só os factos do manifesto a partir dos GLB commitados, sem voltar ao Blender
+node tools/logistics-assets.mjs --manifest
+
+# 8. importação no Godot 4 (headless), com cópia dos GLB para o projeto de teste
+mkdir -p tools/godot-glb-check/models && cp assets/roman-logistics/models/*.glb tools/godot-glb-check/models/
+godot --headless --path tools/godot-glb-check --import        # com um binário Godot 4.7.x no PATH
+godot --headless --path tools/godot-glb-check --script check.gd   # relatório em tools/godot-glb-check/report.json
 ```
 
 O passo 6 falha se uma peça passar o orçamento, se um pivot sair do sítio, se aparecer um segundo material ou uma
@@ -176,10 +184,58 @@ python3 -m http.server 3000
 # http://localhost:3000/roman-logistics.html
 ```
 
-Tem vistas **Distant / Medium / Close**, seletor de peça (incluindo a **junta completa**: carro + jugo + dois bois),
-alternância LOD0/LOD1, wireframe, órbita com o rato, estados de carga (carregado / parcial / vazio / abandonado),
-botão **Walk the team** com velocidade ajustável e contador de metros, e um painel com triângulos, dimensões, material,
-textura, esqueleto e animações vindos do manifesto.
+Tem vistas **Distant / Medium / Close**, seletor de peça (incluindo a **junta completa**: carro + jugo + dois bois e a
+**cena de apresentação** da coluna), alternância LOD0/LOD1, wireframe, órbita com o rato, estados de carga (carregado /
+parcial / vazio / abandonado), botão **Walk the team** com velocidade ajustável e contador de metros, e um painel com
+triângulos, dimensões, material, textura, esqueleto e animações vindos do manifesto. Na cena de apresentação o painel
+mostra ainda a caixa montada medida nos GLB e a diferença para o manifesto (hoje 0 mm).
+
+## Cena de apresentação (convoy)
+
+O primeiro item da lista de peças, **Presentation scene**, monta a coluna completa: três carros carregados, dois bois
+por carro (seis no total) e uma escolta de oito legionários Sentinel atrás do último carro, em cima do campo O Vau.
+
+- O chão, a estrada, o ribeiro, os bosques e as rochas vêm de `src/tactical/proto/field.js` e da função `heightAt` de
+  `src/tactical/proto/view.js`, importados **só para leitura**: o protótipo tático não é alterado e o jogo não importa
+  esta página. `src/roman-logistics/convoy.js` redesenha o campo com a mesma receita (mesmas cores, mesma vegetação).
+- As equipas andam com os clips `Idle`/`Walk` do `ox.glb` e as rodas rodam `distância / 0.462` rad; a coluna segue o
+  eixo da estrada por comprimento de arco, e cada carro assenta na altura do terreno.
+- Vistas táticas: **Distant** 110 m / 54° / fov 38° (a câmara do O Vau), **Medium** 45 m / 36°, **Close** 15 m / 17°
+  (enquadra o carro da retaguarda e a escolta, para leitura da escala).
+- Estados de carga da coluna: **Loaded** (três cheios), **Partially loaded** (cheio / parcial / vazio), **Empty** e
+  **Abandoned** (cheio / parcial / abandonado). O carro abandonado inclina-se 0,30 rad sobre o timão, perde o jugo e a
+  junta, e a coluna pára. Só se escondem nós `cargo_*`: não há modelos duplicados.
+- Os legionários usam a arte de personagem do próprio jogo (corpo Quaternius CC0, clips UAL, textura `body_roman_mail`)
+  montada por `src/roman-logistics/legionary.js` com o `makeRig` do jogo, mais o kit republicano médio (Montefortino,
+  scutum, gladius embainhado, pugio, ocrea, túnica).
+
+### Dimensões montadas (medidas e publicadas no manifesto)
+
+| LOD | Unidade: carro + timão + jugo + 2 bois | Coluna de 3 carros | Triângulos das equipas |
+| --- | --- | --- | --- |
+| LOD0 | 1.870 × 1.497 × 4.961 m | 1.870 × 1.497 × 22.961 m | 17 760 |
+| LOD1 | 1.870 × 1.508 × 4.585 m | 1.870 × 1.508 × 22.585 m | 9 162 |
+
+A unidade inclui o timão até à ponta (`z = 2.975`), o jugo no anel de engate e os dois bois com o focinho em
+`z = 3.575`; a largura é a do jugo (1.870 m). A coluna é três unidades alinhadas com 9,0 m entre pivôs no chão; a
+escolta segue 3,2 m atrás do último carro, em duas filas de quatro com 1,15 m entre homens.
+
+### Transforms de engate (para o Codex)
+
+Publicados em `assets/roman-logistics/manifest.json`; a página e qualquer motor que leia o manifesto usam os mesmos
+números, com o carro na origem e virado para **+Z** (glTF):
+
+| Chave | Valor | Significado |
+| --- | --- | --- |
+| `hitch.cart.drawbarTip` | `[0, 0.897, 2.975]` | ponta do timão, ponto de engate |
+| `hitch.yoke.position` / `.rotation` | `[0, 0.897, 2.975]` / `[0, 0, 0]` | anel do jugo sobre a ponta do timão |
+| `hitch.ox.left` / `.right` | `[-0.52, 0, 2.325]` / `[0.52, 0, 2.325]` | pivô no chão de cada boi (`facing: "+Z"`) |
+| `hitch.cart.wheelRadius` / `wheelAxle` | `0.462` / `"X"` | rotação da roda = distância / raio, eixo local X |
+| `convoy.spacing` | `9.0` | distância entre pivôs de carros na coluna |
+| `convoy.escort` | `{count 8, files 2, ranks 4, gapBehindCart 3.2, fileGap 1.15, rankGap 1.15, firstRankBack 1.2}` | colocação da escolta |
+
+`convoy.unit.LOD0/LOD1` repete a caixa montada (`bounds` e `size`) e `convoy.triangles` o total das três equipas; o
+`node tools/logistics-assets.mjs --check` compara estes números com os GLB commitados.
 
 ## Validação (2026-11-30)
 
@@ -192,9 +248,21 @@ Verificado na página de pré-visualização servida por HTTP, em navegador com 
 - **Walk** corre nos dois bois e as rodas rodam `distância / 0.462` rad;
 - capturas: `production/qa/evidence/logistics/team/` (junta em três distâncias táticas, escala com o soldado,
   proporções O Vau, estados de carga e a página) e `production/qa/evidence/logistics/draft/` (boi).
+- a cena de apresentação monta três carros, seis bois e oito legionários sobre o campo O Vau, com as equipas a andar e
+  as rodas a rodar; a caixa montada medida nos GLB dá 1.870 × 1.497 × 4.961 m e coincide com o manifesto (Δ 0 mm);
+  capturas em `production/qa/evidence/logistics/convoy/` (três distâncias táticas, escolta, LOD1 e os quatro estados).
 
-Não testado: importação no Godot (só glTF 2.0 simples, sem extensões, mas o importador não foi corrido nesta sessão);
-desempenho em jogo com dezenas de juntas.
+### Godot 4
+
+Importação verificada com Godot 4.7.2 headless (`tools/godot-glb-check/`, relatório em
+`production/qa/evidence/logistics/godot/report.json`): os oito GLB importam como `PackedScene`; o carro mantém os nós
+`wheel_L_L0`/`wheel_R_L0` e `cargo_*` (por LOD), o boi traz `Skeleton3D` com 20 ossos e as animações `Idle` e `Walk`, e
+cada peça carrega um único material `M_logistica_atlas` com atlas de cor e normal (1024² no carro e no boi, 512² nos
+restantes). As contagens de triângulos lidas pelo Godot batem com o manifesto (carro 3 560, jugo 592, boi 2 411,
+roda 680, saco 188, ânfora 310, caixa 96, corda 176 — ambos os LOD).
+
+Ainda não testado: aparência renderizada dentro do Godot (a sessão é headless, sem GPU), desempenho em jogo com
+dezenas de juntas e a integração no simulador.
 
 ## Licença
 

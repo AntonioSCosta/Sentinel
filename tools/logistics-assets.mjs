@@ -43,6 +43,55 @@ const HITCH = {
     'yoke with its neck under the beam. Positions are the node translations used by roman-logistics.html.',
 };
 
+// The presentation convoy assembled from the same pieces: three hitched carts, each with two oxen under one yoke, and an
+// escort of eight legionaries behind the last cart. Published so gameplay code can lay the convoy out without guessing.
+const CONVOY = {
+  carts: 3,
+  oxenPerCart: 2,
+  spacing: 9.0,
+  escort: { count: 8, files: 2, ranks: 4, gapBehindCart: 3.2, fileGap: 1.15, rankGap: 1.15, firstRankBack: 1.2 },
+};
+
+const round3 = (v) => +v.toFixed(3);
+const boxShift = (b, t) => ({
+  min: b.min.map((v, i) => round3(v + t[i])),
+  max: b.max.map((v, i) => round3(v + t[i])),
+});
+const boxUnion = (list) => ({
+  min: [0, 1, 2].map((k) => round3(Math.min(...list.map((b) => b.min[k])))),
+  max: [0, 1, 2].map((k) => round3(Math.max(...list.map((b) => b.max[k])))),
+});
+const boxSize = (b) => b.max.map((v, k) => round3(v - b.min[k]));
+
+/** Assembled dimensions of one hitched unit and of the three-cart convoy, from the measured piece bounds. */
+function convoyFacts(pieces) {
+  const facts = {
+    carts: CONVOY.carts,
+    oxenPerCart: CONVOY.oxenPerCart,
+    spacing: CONVOY.spacing,
+    escort: { ...CONVOY.escort },
+    unit: {},
+    line: {},
+    triangles: {},
+    note: 'unit = one cart (drawbar tip included) + yoke at hitch.yoke + both oxen at hitch.ox, facing +Z. line = three ' +
+      'such units on one tangent, ground pivots spacing apart. The escort follows the last cart on the same heading.',
+  };
+  for (const lod of ['LOD0', 'LOD1']) {
+    const ox = pieces.ox.lods[lod].bounds;
+    const unit = boxUnion([
+      pieces.cart.lods[lod].bounds,
+      boxShift(pieces.yoke.lods[lod].bounds, HITCH.yoke.position),
+      boxShift(ox, HITCH.ox.left),
+      boxShift(ox, HITCH.ox.right),
+    ]);
+    const size = boxSize(unit);
+    facts.unit[lod] = { bounds: unit, size };
+    facts.line[lod] = { size: [size[0], size[1], round3(size[2] + (CONVOY.carts - 1) * CONVOY.spacing)] };
+    facts.triangles[lod] = CONVOY.carts * (pieces.cart.lods[lod].triangles + pieces.yoke.lods[lod].triangles + 2 * pieces.ox.lods[lod].triangles);
+  }
+  return facts;
+}
+
 const io = () => new NodeIO();
 
 function nodeMatrix(node) {
@@ -182,6 +231,7 @@ async function build(rawDir) {
       engine: 'engine-independent glTF 2.0; verified in Three.js, imports without extra steps in Godot 4 and Unity',
     },
     hitch: HITCH,
+    convoy: null,
     pieces: {},
   };
   let failed = 0;
@@ -203,7 +253,36 @@ async function build(rawDir) {
     for (const p of facts.problems) console.log('     - ' + p);
     failed += facts.problems.length ? 1 : 0;
   }
+  manifest.convoy = convoyFacts(manifest.pieces);
+  for (const lod of ['LOD0', 'LOD1']) {
+    const c = manifest.convoy;
+    console.log(`     convoy ${lod}: unit ${c.unit[lod].size.map((v) => v.toFixed(2)).join(' × ')} m, ` +
+      `line ${c.line[lod].size.map((v) => v.toFixed(2)).join(' × ')} m, ${c.triangles[lod]} tri`);
+  }
   fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
+  console.log('manifest:', path.relative(ROOT, MANIFEST));
+  process.exit(failed ? 1 : 0);
+}
+
+/** Re-measure the committed GLBs and rewrite only the measured facts, hitch and convoy blocks of the manifest. */
+async function refreshManifest() {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+  let failed = 0;
+  for (const [id, spec] of Object.entries(PIECES)) {
+    const facts = await measure(path.join(MODELS, `${id}.glb`), id, spec);
+    manifest.pieces[id] = { ...manifest.pieces[id], ...facts };
+    delete manifest.pieces[id].problems;
+    for (const p of facts.problems) console.log(`FAIL ${id}: ${p}`);
+    failed += facts.problems.length ? 1 : 0;
+  }
+  manifest.hitch = HITCH;
+  manifest.convoy = convoyFacts(manifest.pieces);
+  fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
+  for (const lod of ['LOD0', 'LOD1']) {
+    const c = manifest.convoy;
+    console.log(`     convoy ${lod}: unit ${c.unit[lod].size.map((v) => v.toFixed(2)).join(' × ')} m, ` +
+      `line ${c.line[lod].size.map((v) => v.toFixed(2)).join(' × ')} m, ${c.triangles[lod]} tri`);
+  }
   console.log('manifest:', path.relative(ROOT, MANIFEST));
   process.exit(failed ? 1 : 0);
 }
@@ -212,10 +291,12 @@ async function check() {
   if (!fs.existsSync(MANIFEST)) { console.error('no manifest; run the build first'); process.exit(1); }
   const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
   let failed = 0;
+  const pieces = {};
   for (const [id, spec] of Object.entries(PIECES)) {
     const file = path.join(MODELS, `${id}.glb`);
     if (!fs.existsSync(file)) { console.log(`FAIL ${id}: missing ${path.relative(ROOT, file)}`); failed++; continue; }
     const facts = await measure(file, id, spec);
+    pieces[id] = facts;
     const manifestPiece = manifest.pieces[id];
     const drift = Object.keys(facts.lods).some((lod) => manifestPiece?.lods?.[lod]?.triangles !== facts.lods[lod].triangles);
     if (drift) facts.problems.push('triangle count differs from the manifest (re-run the build)');
@@ -224,10 +305,25 @@ async function check() {
     for (const p of facts.problems) console.log('     - ' + p);
     failed += facts.problems.length ? 1 : 0;
   }
+  // convoy: recompute from the files just measured and hold the manifest to it
+  const expected = Object.keys(pieces).length === Object.keys(PIECES).length ? convoyFacts(pieces) : null;
+  const got = manifest.convoy;
+  if (!expected) { console.log('FAIL convoy: pieces missing, cannot assemble'); failed++; }
+  else if (!got) { console.log('FAIL convoy: manifest has no convoy block (run --manifest)'); failed++; }
+  else {
+    for (const lod of ['LOD0', 'LOD1']) {
+      const drift = Math.max(...expected.unit[lod].size.map((v, i) => Math.abs(v - got.unit?.[lod]?.size?.[i])));
+      if (drift > 0.002) { console.log(`FAIL convoy ${lod}: unit size differs from the manifest by ${drift.toFixed(3)} m`); failed++; }
+      if (got.triangles?.[lod] !== expected.triangles[lod]) { console.log(`FAIL convoy ${lod}: triangle total differs from the manifest`); failed++; }
+    }
+    console.log(`ok   ${'convoy'.padEnd(18)} unit ${got.unit.LOD0.size.join(' × ')} m, line ${got.line.LOD0.size.join(' × ')} m, ` +
+      `${got.triangles.LOD0} tri (${got.carts} carts, ${got.oxenPerCart * got.carts} oxen, ${got.escort.count} escort)`);
+  }
   process.exit(failed ? 1 : 0);
 }
 
 const args = process.argv.slice(2);
 if (args[0] === '--check') await check();
+else if (args[0] === '--manifest') await refreshManifest();
 else if (args[0]) await build(args[0]);
-else { console.error('usage: node tools/logistics-assets.mjs <rawGlbDir> | --check'); process.exit(2); }
+else { console.error('usage: node tools/logistics-assets.mjs <rawGlbDir> | --manifest | --check'); process.exit(2); }

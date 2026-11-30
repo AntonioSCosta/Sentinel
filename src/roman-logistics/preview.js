@@ -1,8 +1,11 @@
 // Standalone bench for the Roman logistics assets. Loads the GLBs and the manifest written by
 // tools/logistics-assets.mjs; no game modules are imported, so the pack stays independent until it is approved.
+// The last entry, the presentation scene, additionally draws the O Vau field through the tactical prototype's own
+// field data and height function (imported read-only by src/roman-logistics/convoy.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { buildConvoy, SKY as OVAU_SKY, FOG as OVAU_FOG } from './convoy.js';
 
 const MANIFEST_URL = './assets/roman-logistics/manifest.json';
 const MODEL_DIR = './assets/roman-logistics/models/';
@@ -13,6 +16,20 @@ const CARGO_STATES = {
   empty: 'all',
   abandoned: 'all',
 };
+// The load control applied to the whole convoy: three carts, four documented states.
+const CONVOY_STATES = {
+  loaded: ['loaded', 'loaded', 'loaded'],
+  partial: ['loaded', 'partial', 'empty'],
+  empty: ['empty', 'empty', 'empty'],
+  abandoned: ['loaded', 'partial', 'abandoned'],
+};
+// Tactical views: the O Vau camera (38° fov, pitch 0.95 rad, 110 m) and two closer framings of the same convoy.
+const CONVOY_VIEWS = {
+  distant: { dist: 110, elev: 0.95 },
+  medium: { dist: 45, elev: 0.62 },
+  close: { dist: 15, elev: 0.30 },
+};
+const BENCH_SKY = new THREE.Color(0x232220);
 
 const canvas = document.getElementById('view');
 const listEl = document.getElementById('piece-list');
@@ -34,12 +51,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.3;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x232220);
-scene.fog = new THREE.Fog(0x232220, 30, 90);
+scene.background = BENCH_SKY;
+scene.fog = new THREE.Fog(BENCH_SKY, 30, 90);
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 400);
 
-scene.add(new THREE.HemisphereLight(0xc3cdd8, 0x5a4c3d, 2.1));
+const benchLights = new THREE.Group();
+benchLights.add(new THREE.HemisphereLight(0xc3cdd8, 0x5a4c3d, 2.1));
 const key = new THREE.DirectionalLight(0xfff1dc, 4.2);
 key.position.set(-4.2, 7.4, 5.6);
 key.castShadow = true;
@@ -51,24 +69,26 @@ key.shadow.camera.bottom = -9;
 key.shadow.camera.near = 0.5;
 key.shadow.camera.far = 40;
 key.shadow.bias = -0.0004;
-scene.add(key);
+benchLights.add(key);
 const fill = new THREE.DirectionalLight(0x93a9c4, 0.9);
 fill.position.set(5.2, 3.0, -3.2);
-scene.add(fill);
+benchLights.add(fill);
+scene.add(benchLights);
 
+const benchFloor = new THREE.Group();
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(60, 64),
   new THREE.MeshStandardMaterial({ color: 0x413c33, roughness: 0.96, metalness: 0 }),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
-scene.add(floor);
-
+benchFloor.add(floor);
 const grid = new THREE.GridHelper(40, 40, 0x474338, 0x322f29);
 grid.position.y = 0.002;
 grid.material.transparent = true;
 grid.material.opacity = 0.5;
-scene.add(grid);
+benchFloor.add(grid);
+scene.add(benchFloor);
 
 const view = { distant: { dist: 1.5, elev: 18 }, medium: { dist: 1.0, elev: 13 }, close: { dist: 0.6, elev: 8 } };
 const state = {
@@ -80,6 +100,7 @@ const cache = new Map();
 const loader = new GLTFLoader();
 let manifest = null;
 let group = null;
+let convoy = null;
 let mixers = [];
 let clips = [];
 let wheels = [];
@@ -94,7 +115,33 @@ const hitch = () => manifest?.hitch ?? {
   cart: { wheelRadius: 0.462 },
 };
 
+/** Bench (studio) or O Vau (field) lighting, fog and field of view. */
+function setEnvironment(field) {
+  scene.background = field ? OVAU_SKY : BENCH_SKY;
+  scene.fog = new THREE.Fog(field ? OVAU_SKY : BENCH_SKY, field ? OVAU_FOG.near : 30, field ? OVAU_FOG.far : 90);
+  benchLights.visible = !field;
+  benchFloor.visible = !field;
+  camera.fov = field ? 38 : 40;
+  camera.updateProjectionMatrix();
+  requestRender();
+}
+
 function frameCamera() {
+  if (state.scene === 'convoy') {
+    // absolute distance and pitch, as the tactical camera works: the convoy is framed, not fitted
+    camera.position.set(
+      Math.sin(state.az) * Math.cos(state.elev),
+      Math.sin(state.elev),
+      Math.cos(state.az) * Math.cos(state.elev),
+    ).multiplyScalar(state.dist).add(state.target);
+    camera.lookAt(state.target);
+    camera.near = 0.5;
+    camera.far = 900;
+    camera.fov = 38;
+    camera.updateProjectionMatrix();
+    requestRender();
+    return;
+  }
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.25));
   const span = Math.max(state.size.x, state.size.z);
@@ -114,10 +161,22 @@ function frameCamera() {
 }
 
 function applyView(name) {
-  const preset = view[name];
   state.view = name;
-  state.dist = preset.dist;
-  state.elev = THREE.MathUtils.degToRad(preset.elev);
+  if (state.scene === 'convoy') {
+    const preset = CONVOY_VIEWS[name];
+    state.dist = preset.dist;
+    state.elev = preset.elev;
+    // close range frames the rear cart, where the legionary escort stands beside the teams
+    if (convoy) {
+      convoy.focusIndex = name === 'close' ? 2 : 1;
+      state.target.copy(convoy.focus());
+      renderFacts();
+    }
+  } else {
+    const preset = view[name];
+    state.dist = preset.dist;
+    state.elev = THREE.MathUtils.degToRad(preset.elev);
+  }
   frameCamera();
   for (const b of document.querySelectorAll('[data-view]')) {
     b.setAttribute('aria-pressed', String(b.dataset.view === name));
@@ -133,6 +192,11 @@ function lodRoot() {
 
 function showLod() {
   if (!group) return;
+  if (state.scene === 'convoy') {
+    convoy?.setLod(state.lod);
+    requestRender();
+    return;
+  }
   group.traverse((o) => {
     if (/^log_.*_LOD[01]$/.test(o.name)) o.visible = o.name.endsWith(`_${state.lod}`);
   });
@@ -141,6 +205,18 @@ function showLod() {
 }
 
 function applyCargo() {
+  if (!group) return;
+  if (state.scene === 'convoy') {
+    convoy.setStates(CONVOY_STATES[state.cargo]);
+    if (state.cargo === 'abandoned') {
+      // an abandoned cart has lost its team: the convoy is halted
+      state.walking = false;
+      walkButton.setAttribute('aria-pressed', 'false');
+    }
+    convoy.setWalking(state.walking);
+    requestRender();
+    return;
+  }
   const root = lodRoot();
   if (!root) return;
   const rule = CARGO_STATES[state.cargo];
@@ -171,20 +247,33 @@ function applyCargo() {
   requestRender();
 }
 
+/** Measured assembled dimensions of one hitched unit vs the numbers published in the manifest. */
+function verifyConvoy() {
+  if (!convoy) return null;
+  const measured = convoy.unitBox.getSize(new THREE.Vector3());
+  const dims = [measured.x, measured.y, measured.z];
+  const expected = manifest.convoy?.unit?.[state.lod]?.size ?? null;
+  const delta = expected ? Math.max(...dims.map((v, i) => Math.abs(v - expected[i]))) : null;
+  return { dims, expected, delta };
+}
+
 function facts() {
   const piece = manifest?.pieces?.[state.id];
   const rows = [];
-  if (state.scene === 'team') {
-    const cart = manifest.pieces.cart.lods[state.lod].triangles;
-    const ox = manifest.pieces.ox.lods[state.lod].triangles;
-    const yoke = manifest.pieces.yoke.lods[state.lod].triangles;
-    const size = [state.size.x, state.size.y, state.size.z].map((v) => v.toFixed(1)).join(' × ');
-    rows.push(['Triangles', `${(cart + ox * 2 + yoke).toLocaleString('en-GB')} (${state.lod})`],
-      ['Cart / ox / yoke', `${cart} / ${ox} / ${yoke}`],
-      ['Team length', `${size} m`],
-      ['Hitch', 'pole tip → yoke ring → two oxen'],
-      ['Load', state.cargo],
-      ['Clips', `${clips.length}: ${clips.map((c) => c.name).join(', ')}`]);
+  if (state.scene === 'convoy' && convoy) {
+    const s = convoy.stats();
+    const v = verifyConvoy();
+    rows.push(
+      ['Carts / oxen', `${s.carts} / ${s.oxen}`],
+      ['Escort', `${s.legionaries} legionaries`],
+      ['Triangles', `${s.teamTriangles.toLocaleString('en-GB')} teams + ${s.escortTriangles.toLocaleString('en-GB')} escort (${state.lod})`],
+      ['Unit cart+team', `${v.dims.map((d) => d.toFixed(2)).join(' × ')} m`],
+      ['Manifest', v.delta === null ? 'not published' : v.delta <= 0.02 ? `matches, Δ ${(v.delta * 1000).toFixed(0)} mm` : `MISMATCH Δ ${v.delta.toFixed(3)} m`],
+      ['Convoy line', `${convoy.length().toFixed(2)} m + ${manifest.convoy?.escort?.gapBehindCart ?? 3.2} m escort gap`],
+      ['Load', `${state.cargo} · ${CONVOY_STATES[state.cargo].join(' / ')}`],
+      ['Ground', 'O Vau field (tactical prototype data)'],
+      ['Camera', `${state.dist.toFixed(0)} m, ${(state.elev * 180 / Math.PI).toFixed(0)}° down, fov 38°`],
+    );
     return rows;
   }
   if (!piece) return rows;
@@ -202,7 +291,8 @@ function facts() {
 
 function renderFacts() {
   const piece = manifest?.pieces?.[state.id];
-  nameEl.textContent = state.scene === 'team' ? 'Draft team — cart, yoke and two oxen' : (piece?.label ?? state.id);
+  nameEl.textContent = state.scene === 'convoy' ? 'Presentation scene — three-cart convoy with escort'
+    : state.scene === 'team' ? 'Draft team — cart, yoke and two oxen' : (piece?.label ?? state.id);
   factsEl.innerHTML = '';
   for (const [k, v] of facts()) {
     const dt = document.createElement('dt');
@@ -242,6 +332,11 @@ function setBounds(object) {
 }
 
 function disposeCurrent() {
+  if (convoy) {
+    convoy.dispose();
+    convoy = null;
+    setEnvironment(false);
+  }
   if (!group) return;
   scene.remove(group);
   group = null;
@@ -327,22 +422,61 @@ async function loadTeam() {
   }
 }
 
+async function loadConvoy() {
+  state.scene = 'convoy';
+  state.id = 'convoy';
+  statusEl.classList.remove('error');
+  statusEl.textContent = 'Building the convoy…';
+  for (const b of listEl.querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id === 'convoy'));
+  try {
+    disposeCurrent();
+    setEnvironment(true);
+    convoy = await buildConvoy({ manifest, loader, modelDir: MODEL_DIR });
+    group = convoy.group;
+    scene.add(group);
+    convoy.setLod(state.lod);
+    convoy.speed = state.speed;
+    // the presentation scene is a working convoy: the teams walk and the wheels turn as soon as it opens
+    state.walking = true;
+    walkButton.setAttribute('aria-pressed', 'true');
+    convoy.setWalking(true);
+    convoy.setStates(CONVOY_STATES[state.cargo]);
+    state.target.copy(convoy.focus());
+    applyView(state.view);
+    const v = verifyConvoy();
+    renderFacts();
+    const drift = v.delta !== null && v.delta > 0.02;
+    statusEl.classList.toggle('error', drift);
+    statusEl.textContent = drift
+      ? `Measured unit differs from the manifest by ${v.delta.toFixed(3)} m.`
+      : 'Presentation scene — three carts, six oxen, eight legionaries on the O Vau field.';
+  } catch (err) {
+    fail('the convoy', err);
+  }
+}
+
 function fail(what, err) {
   statusEl.classList.add('error');
-  statusEl.textContent = `Could not load ${what}: ${err.message}`;
-  console.error(err);
+  const frame = (err.stack || '').split('\n').find((l) => l.includes('/src/') || l.includes('/assets/'))?.trim();
+  statusEl.textContent = `Could not load ${what}: ${err.message}${frame ? ` — ${frame}` : ''}`;
+  console.error(err.stack || err);
 }
 
 function buildList() {
   listEl.innerHTML = '';
-  const entries = [...Object.entries(manifest.pieces).map(([id, p]) => ({ id, label: p.label, tris: p.lods.LOD0.triangles })),
-    { id: 'team', label: 'Draft team (cart + 2 oxen)', tris: manifest.pieces.cart.lods.LOD0.triangles + manifest.pieces.ox.lods.LOD0.triangles * 2 + manifest.pieces.yoke.lods.LOD0.triangles }];
+  const convoyTris = 3 * (manifest.pieces.cart.lods.LOD0.triangles + manifest.pieces.yoke.lods.LOD0.triangles
+    + 2 * manifest.pieces.ox.lods.LOD0.triangles);
+  const entries = [
+    { id: 'convoy', label: 'Presentation scene', tris: convoyTris },
+    ...[...Object.entries(manifest.pieces).map(([id, p]) => ({ id, label: p.label, tris: p.lods.LOD0.triangles }))],
+    { id: 'team', label: 'Draft team (cart + 2 oxen)', tris: manifest.pieces.cart.lods.LOD0.triangles + manifest.pieces.ox.lods.LOD0.triangles * 2 + manifest.pieces.yoke.lods.LOD0.triangles },
+  ];
   for (const e of entries) {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.id = e.id;
     b.innerHTML = `<span>${e.label}</span><span>${e.tris.toLocaleString('en-GB')}</span>`;
-    b.addEventListener('click', () => (e.id === 'team' ? loadTeam() : load(e.id)));
+    b.addEventListener('click', () => (e.id === 'convoy' ? loadConvoy() : e.id === 'team' ? loadTeam() : load(e.id)));
     listEl.append(b);
   }
 }
@@ -377,7 +511,9 @@ canvas.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('pointercancel', () => { dragging = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  state.dist = THREE.MathUtils.clamp(state.dist * Math.exp(e.deltaY * 0.0012), 0.3, 3);
+  state.dist = state.scene === 'convoy'
+    ? THREE.MathUtils.clamp(state.dist * Math.exp(e.deltaY * 0.0012), 6, 220)
+    : THREE.MathUtils.clamp(state.dist * Math.exp(e.deltaY * 0.0012), 0.3, 3);
   frameCamera();
 }, { passive: false });
 
@@ -402,10 +538,21 @@ cargoSelect.addEventListener('change', () => {
   renderFacts();
 });
 walkButton.addEventListener('click', () => {
+  if (state.scene === 'convoy') {
+    state.walking = !state.walking;
+    convoy?.setWalking(state.walking);
+    walkButton.setAttribute('aria-pressed', String(state.walking));
+    renderFacts();
+    return;
+  }
   if (state.scene !== 'team') return;
   setPlayback(state.walking ? 'Idle' : 'Walk');
 });
-speedInput.addEventListener('input', () => { state.speed = Number(speedInput.value); });
+speedInput.addEventListener('input', () => {
+  state.speed = Number(speedInput.value);
+  if (convoy) convoy.speed = state.speed;
+  renderFacts();
+});
 
 function resize() {
   const w = canvas.clientWidth;
@@ -424,6 +571,16 @@ let previous = performance.now();
 function tick(now) {
   const dt = Math.min(0.05, (now - previous) / 1000);
   previous = now;
+  if (state.scene === 'convoy' && convoy) {
+    convoy.update(dt);
+    state.target.copy(convoy.focus());
+    frameCamera();
+    if (distEl) distEl.textContent = `${convoy.travelled.toFixed(1)} m travelled`;
+    renderer.render(scene, camera);
+    needsRender = false;
+    requestAnimationFrame(tick);
+    return;
+  }
   if (state.walking && mixers.length) {
     for (const m of mixers) m.update(dt);
     const travel = state.speed * dt;
@@ -445,6 +602,8 @@ function tick(now) {
   requestAnimationFrame(tick);
   try {
     manifest = await (await fetch(MANIFEST_URL)).json();
+    // small, read-only hook so QA can measure the scene from the console without editing the page
+    window.__logistics = { scene, state, camera, renderer, get convoy() { return convoy; }, manifest };
     buildList();
     await load('cart');
   } catch (err) {
