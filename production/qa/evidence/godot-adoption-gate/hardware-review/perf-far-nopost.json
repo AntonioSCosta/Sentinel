@@ -1,0 +1,227 @@
+{
+  "ablation": "post",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "driver_version": "4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5",
+  "headless": false,
+  "label": "far-nopost",
+  "os": "Linux",
+  "quality": "medium",
+  "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "rendering_driver": "opengl3",
+  "rendering_method": "gl_compatibility",
+  "resolution": "(1280.0, 720.0)",
+  "seg_s": 3.0,
+  "segments": {
+    "melee-170m": {
+      "bridge": {
+        "bytes_per_msg": 672.928571428571,
+        "bytes_s": 7506.77290836653,
+        "parse_ms_s": 0.309163346613546,
+        "rtt_frame_ms": {
+          "max": 650.7,
+          "mean": 636.6,
+          "n": 2,
+          "p50": 650.7,
+          "p95": 650.7
+        },
+        "rtt_pipe_ms": {
+          "max": 0.32,
+          "mean": 0.29,
+          "n": 2,
+          "p50": 0.32,
+          "p95": 0.32
+        },
+        "snaps_s": 9.56175298804781
+      },
+      "counters": {
+        "men_animated": 7,
+        "men_visible": 55,
+        "troop_shadows": 0
+      },
+      "draw_calls": 245,
+      "fps": 1.6,
+      "frame_ms": {
+        "max": 652.02,
+        "mean": 630.72,
+        "p50": 633.79,
+        "p95": 652.02,
+        "p99": 652.02
+      },
+      "frames": 5,
+      "gdscript_ms": {
+        "bridge": 0.486,
+        "camera": 0.05,
+        "marks": 0.012,
+        "states": 0.098,
+        "troops": 2.109,
+        "ui": 0.134
+      },
+      "node": {
+        "bytes": 7678.0,
+        "cpu_pct": 0.9,
+        "json_ms": 0.199,
+        "msgs": 10.0,
+        "rss_mb": 58.8,
+        "seconds": 1.001,
+        "snapshots": 10.0,
+        "tick_ms_avg": 0.244,
+        "tick_ms_max": 0.399,
+        "ticks": 10.0,
+        "type": "perf",
+        "v": 1.0
+      },
+      "primitives": 413217,
+      "render_cpu_ms": 614.557,
+      "render_delay_ms": 200.0,
+      "render_gpu_ms": 615.339,
+      "sim": {
+        "speed": 1.0,
+        "tick_end": 529,
+        "tick_start": 497,
+        "ticks_per_s": 10.15
+      },
+      "spikes_over_33ms": 5,
+      "start_tick": 330,
+      "state_hash": "b803fcc00befac76",
+      "worst_spikes": [
+        {
+          "at_s": 0.65,
+          "men_visible": 55,
+          "ms": 652.0,
+          "tick": 504
+        },
+        {
+          "at_s": 3.15,
+          "men_visible": 55,
+          "ms": 642.4,
+          "tick": 529
+        },
+        {
+          "at_s": 2.51,
+          "men_visible": 55,
+          "ms": 633.8,
+          "tick": 522
+        },
+        {
+          "at_s": 1.88,
+          "men_visible": 55,
+          "ms": 620.7,
+          "tick": 516
+        },
+        {
+          "at_s": 1.26,
+          "men_visible": 55,
+          "ms": 604.7,
+          "tick": 510
+        }
+      ]
+    },
+    "overview-240m": {
+      "bridge": {
+        "bytes_per_msg": 639.588235294118,
+        "bytes_s": 7351.58891142664,
+        "parse_ms_s": 0.205544286680189,
+        "rtt_frame_ms": {
+          "max": 775.64,
+          "mean": 754.54,
+          "n": 3,
+          "p50": 744.65,
+          "p95": 775.64
+        },
+        "rtt_pipe_ms": {
+          "max": 0.28,
+          "mean": 0.27,
+          "n": 3,
+          "p50": 0.27,
+          "p95": 0.28
+        },
+        "snaps_s": 10.1419878296146
+      },
+      "counters": {
+        "men_animated": 0,
+        "men_visible": 58,
+        "troop_shadows": 0
+      },
+      "draw_calls": 269,
+      "fps": 1.4,
+      "frame_ms": {
+        "max": 746.06,
+        "mean": 730.03,
+        "p50": 740.5,
+        "p95": 746.06,
+        "p99": 746.06
+      },
+      "frames": 5,
+      "gdscript_ms": {
+        "bridge": 0.397,
+        "camera": 0.043,
+        "marks": 0.011,
+        "states": 0.082,
+        "troops": 1.582,
+        "ui": 0.585
+      },
+      "node": {
+        "bytes": 6918.0,
+        "cpu_pct": 3.2,
+        "json_ms": 0.196,
+        "msgs": 11.0,
+        "rss_mb": 55.4,
+        "seconds": 1.0,
+        "snapshots": 10.0,
+        "tick_ms_avg": 0.204,
+        "tick_ms_max": 0.454,
+        "ticks": 10.0,
+        "type": "perf",
+        "v": 1.0
+      },
+      "primitives": 471149,
+      "render_cpu_ms": 766.554,
+      "render_delay_ms": 200.0,
+      "render_gpu_ms": 770.153,
+      "sim": {
+        "speed": 1.0,
+        "tick_end": 581,
+        "tick_start": 544,
+        "ticks_per_s": 10.14
+      },
+      "spikes_over_33ms": 5,
+      "start_tick": 330,
+      "state_hash": "b803fcc00befac76",
+      "worst_spikes": [
+        {
+          "at_s": 0.75,
+          "men_visible": 60,
+          "ms": 746.1,
+          "tick": 551
+        },
+        {
+          "at_s": 2.97,
+          "men_visible": 57,
+          "ms": 745.4,
+          "tick": 574
+        },
+        {
+          "at_s": 1.49,
+          "men_visible": 60,
+          "ms": 740.5,
+          "tick": 559
+        },
+        {
+          "at_s": 2.22,
+          "men_visible": 57,
+          "ms": 737.7,
+          "tick": 566
+        },
+        {
+          "at_s": 3.65,
+          "men_visible": 56,
+          "ms": 680.5,
+          "tick": 581
+        }
+      ]
+    }
+  },
+  "threads": 4,
+  "vsync": false,
+  "window_mode": 0
+}

@@ -89,6 +89,16 @@ func _build_scatters(base_mat: StandardMaterial3D) -> void:
 				add_child(mmi); stats["multimesh_nodes"] += 1; stats["instances"] += ids.size() if lod == 0 else 0
 		stats["tiles"] += tiles.size()
 
+var _ground_lite: Shader
+## Quality preset: the ground shader variant. lite = GROUND_LITE (one tiling, no normal maps), compiled from the same source.
+func set_ground_lite(lite: bool) -> void:
+	var g := get_node_or_null("chao") as MeshInstance3D
+	if g == null or not (g.material_override is ShaderMaterial): return
+	var full: Shader = load("res://shaders/ground.gdshader")
+	if lite and _ground_lite == null:
+		_ground_lite = Shader.new(); _ground_lite.code = full.code.replace("shader_type spatial;", "shader_type spatial;\n#define GROUND_LITE")
+	(g.material_override as ShaderMaterial).shader = _ground_lite if lite else full
+
 ## Quality preset: near/far vegetation switch distance, cull distance scale and grass distance (0 = no grass).
 func set_detail(p_lod_near: float, p_cull_scale: float, grass_m: float) -> void:
 	lod_near = p_lod_near; cull_scale = p_cull_scale

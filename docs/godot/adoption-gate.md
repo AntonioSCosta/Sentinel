@@ -274,3 +274,97 @@ the F3 timers and RenderDoc before reconsidering the engine. The CPU, bridge and
 * Melee is still built from generic clips.
 * UI only in English.
 * No preparation or deployment UI (out of scope).
+
+## 12. Hardware review (i7-6700, GTX 1060 6 GB, 1920 × 1061) and benchmark corrections
+
+**Reported:**
+
+| Preset | Average FPS | Worst p95 | Max |
+|---|---|---|---|
+| Low | 56.3 | 22.39 ms | 246.17 ms |
+| Medium | 53.3 | 23.39 ms | 30.03 ms |
+| High | 53.5 | 21.27 ms | 27.49 ms |
+
+The three JSON files and the recording **were not received in this environment**, so items marked [A] could not be checked against
+them.
+
+**Flaws found in the benchmark I shipped in §8, all fixed [M]:**
+
+1. **vsync was on during `perfrun`.**
+   * The engine comparison (`bench=1`) disabled it; the live-battle run did not.
+   * On a 60 Hz screen this caps capacity. Average FPS that is almost identical across presets (53–56) while the presets change MSAA,
+     shadows and grass is the signature of a frame-rate cap, not of a GPU limit [A].
+   * Now vsync is off by default (capacity). One extra run with `vsync=1` measures what a player sees.
+   * The window also ran at 1920 × 1061 (title bar); the benchmark now runs fullscreen at 1920 × 1080.
+2. **Battle states were not equivalent between runs.**
+   * Commands were issued from the frame loop, and the battle ran in real time while the client waited for events.
+   * My own runs started the "melee" segments at t = 23 s, 30.8 s and 92.6 s.
+   * Now every segment starts from a fresh simulator process. It replays a fixed command plan with `step` (paused) up to a fixed tick:
+     40 for the approach, and 20 ticks after the first tick with two bands engaged for the melee segments, which is tick 330 on this
+     branch.
+   * It records the authoritative state hash and settles the camera while still paused, then measures at ×1.
+   * Verified: identical hashes and start ticks across presets, renderers and runs (`hardware-review/perf-*.json`). The screenshots of
+     the start state are pixel-for-pixel the same battle (`medium-vs-low-*.jpg`).
+   * Each segment reports `sim.tick_start`, `tick_end` and `ticks_per_s`.
+3. **The RTT statistics were wrong.**
+   * `rtt_ms` was the last sample.
+   * `rtt_max_ms` was halved every second, so it could fall below the "mean".
+   * Now there are two series of all samples in the segment, each with n, mean, p50, p95 and max:
+     * `rtt_pipe_ms`: send → reply read by the reader thread. Measured 0.2–0.6 ms.
+     * `rtt_frame_ms`: send → reply handled on the main thread, which includes the wait for the next frame.
+4. **41 ticks/s and 36.56 snapshots/s in the Medium approach.** That is exactly the signature of the simulation running at ×4: the
+   server's 16 ms loop sends one snapshot per batch, so at ×4 about 40 batches a second carry 1–2 ticks each. The old script only
+   asked for ×1 and ×8. Key 3 sets ×4, and `perfrun` still accepted keyboard input. The likely cause is therefore a key press during
+   the run [A]. Input is now ignored during `perfrun`, and `ticks_per_s` is recorded per segment.
+5. **The 246 ms spike in Low.** Low was the first of the three runs, so the driver's shader cache was cold. The old script's first
+   order drew the ground mark, whose material was not pre-warmed, inside the measured approach segment. Medium and High, which ran
+   later, peak at 27–30 ms. Most likely a first-use shader compile [A].
+   * The order-mark and ping materials are now pre-warmed during loading.
+   * Every run first plays all segments for 3 s unrecorded. That pass is kept as `first_pass`, so cold-cache hitches stay visible but
+     separate.
+   * Every segment lists its five worst spikes with time, tick and visible men.
+
+**Far views [M, software renderer: per-pixel costs are exaggerated, call and primitive counts are not].** Ablations at 170 m and 240 m
+(`hardware-review/perf-far-*.json`), frame time as a share of the full scene:
+
+| Ablation | 170 m | 240 m | Also |
+|---|---|---|---|
+| Ground shader replaced by a flat material | 51 % | 42 % | — |
+| No vegetation | 89 % | 88 % | −90 to −110 draw calls, −95k to −150k primitives |
+| No shadows | 88 % | 84 % | — |
+| No troops | — | — | −180k primitives: full-resolution skinned men even at 240 m |
+| No grass, no post-processing | about 100 % | about 100 % | — |
+
+The ground shader samples 28 textures per pixel: 4 layers × 2 tilings, plus 4 normal maps × 2 tilings. On a GTX 1060 that is a few
+tenths of a millisecond at 1080p [A], so it is not expected to limit that card. It matters for integrated graphics.
+
+**Change made:** the **Low** preset now uses a variant of the same shader source (`#define GROUND_LITE`: one tiling, no normal maps,
+8 samples). Medium and High are unchanged. Software frame time at the far views with Low: 160 ms against 581 ms with Medium (this
+comparison also includes MSAA, which Low turns off). Visual comparison at the same battle tick: at 240 m Low is practically
+indistinguishable from Medium; at 75 m it loses the grass and some ground relief.
+
+**Not done, to decide with the hardware numbers:**
+* a reduced-poly troop LOD or impostors beyond about 150 m (−180k primitives);
+* larger vegetation tiles (fewer draw calls).
+
+**Forward+ trial [M here, timing needs the GTX 1060].** The same project and shaders run on Forward+ (Vulkan; Mesa lavapipe here)
+with no code change, and reach the same state hash as Compatibility. The look differs (`compat-vs-forwardplus-lavapipe.jpg`): darker
+ground and brighter foliage, from the linear HDR pipeline (vertex colours, glow, tonemapping). If Forward+ is adopted, that needs a
+calibration pass of about 1–2 days [A]. The package has a Forward+ play launcher and three Forward+ benchmark runs.
+
+**New package** (`sentinel-godot-battle-review-win64.zip`, simulator from this branch):
+* `JOGAR - Play the battle.bat`: manual play.
+* `JOGAR - Play (Forward+ renderer).bat`: the same, on Forward+.
+* `BENCHMARK - Desempenho (12 min).bat`: 7 runs of the same deterministic battle, fullscreen 1920 × 1080:
+  * Compatibility low, medium and high, with vsync off;
+  * Compatibility medium with vsync on;
+  * Forward+ low, medium and high.
+
+  Each run measures five segments: approach at 118 m, melee at 24, 75 and 170 m, overview at 240 m. Results go to `benchmark\perf-*.json`.
+
+**Decision rule [A]:**
+* **Adopt Godot for the battles** if Compatibility or Forward+ **medium** with vsync off reaches **p95 ≤ 16.7 ms** in every segment,
+  and the vsync-on run shows no spikes over 33 ms after the first pass.
+* **Choose the renderer** by those numbers and by the look.
+* **If neither renderer meets it on the GTX 1060:** the remaining levers are the troop LOD and fewer vegetation draw calls, both
+  bounded work. They do not reopen the engine question unless the GPU timers show a cost Godot cannot reduce.

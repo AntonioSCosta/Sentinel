@@ -27,8 +27,12 @@ void vertex() {
 }
 
 vec3 tri(sampler2D t, vec2 p, float s1, float s2) {   // two tilings with an offset rotation: no visible repetition
+#ifdef GROUND_LITE
+	return texture(t, p / s2).rgb;   // low preset: one tiling (the macro noise already breaks repetition at distance)
+#else
 	vec2 q = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
 	return mix(texture(t, p / s1).rgb, texture(t, q / s2 + 0.37).rgb, 0.5);
+#endif
 }
 
 void fragment() {
@@ -54,9 +58,11 @@ void fragment() {
 	alb = mix(alb, alb * vec3(0.55, 0.52, 0.42), sp2.g * 0.55);        // leaf litter under woods
 	alb = mix(alb, alb * vec3(0.5, 0.55, 0.5), sp2.r * 0.6);           // wet banks: darker, cooler
 	ALBEDO = alb;
+#ifndef GROUND_LITE   // low preset: no normal maps (8 texture samples per pixel instead of 28)
 	vec3 nm = mix(mix(tri(n_grass, wpos.xz, 3.2, 7.1), tri(n_dry, wpos.xz, 2.6, 6.3), w_d / max(w_g + w_d, 0.001)), mix(tri(n_road, wpos.xz, 1.8, 4.3), tri(n_rock, wpos.xz, 2.2, 5.0), w_r), clamp(w_r + w_p, 0.0, 1.0));
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = normal_strength;
+#endif
 	ROUGHNESS = mix(0.95, 0.45, sp2.r) * (0.9 + 0.1 * meso);
 	SPECULAR = 0.25 + 0.4 * sp2.r;
 }

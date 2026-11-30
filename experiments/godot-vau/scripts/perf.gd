@@ -46,7 +46,7 @@ func _ready() -> void:
 
 func open_log(path: String) -> void:
 	_log = FileAccess.open(path, FileAccess.WRITE)
-	if _log: _log.store_line("t,fps,frame_ms_p50,frame_ms_p95,frame_ms_max,gpu_ms,cpu_render_ms,process_ms,draw_calls,primitives,men_visible,men_animated,troops_ms,states_ms,ui_ms,bridge_ms,snap_bytes_s,rtt_ms,render_delay_ms,node_cpu_pct,node_tick_ms,node_json_ms")
+	if _log: _log.store_line("t,fps,frame_ms_p50,frame_ms_p95,frame_ms_max,gpu_ms,cpu_render_ms,process_ms,draw_calls,primitives,men_visible,men_animated,troops_ms,states_ms,ui_ms,bridge_ms,snap_bytes_s,rtt_frame_ms_p50,render_delay_ms,node_cpu_pct,node_tick_ms,node_json_ms")
 
 func toggle() -> void:
 	panel.visible = not panel.visible
@@ -99,7 +99,7 @@ func _text() -> String:
 	t += "GDScript  troops %.2f  states %.2f  ui %.2f  camera %.2f  marks %.2f  bridge-io %.2f ms\n" % [section_ms("troops"), section_ms("states"), section_ms("ui"), section_ms("camera"), section_ms("marks"), section_ms("bridge")]
 	t += "men visible %d  animated %d  troop shadows %d   mem %.0f MB  vram %.0f MB\n" % [counters.get("men_visible", 0), counters.get("men_animated", 0), counters.get("troop_shadows", 0), s["static_mb"], s["vram_mb"]]
 	if not b.is_empty():
-		t += "bridge  %.1f snap/s  %.1f KB/s  %.0f B/snap  parse %.2f ms/s  RTT %.1f ms (max %.1f)  render delay %.0f ms\n" % [b.get("snaps_s", 0.0), b.get("bytes_s", 0.0) / 1024.0, b.get("bytes_per_snap", 0.0), b.get("parse_ms_s", 0.0), b.get("rtt_ms", 0.0), b.get("rtt_max_ms", 0.0), e.get("render_delay_ms", 0.0)]
+		t += "bridge  %.1f snap/s  %.1f KB/s  %.0f B/msg  parse %.2f ms/s  RTT pipe %.1f / frame %.1f ms (max %.1f)  render delay %.0f ms\n" % [b.get("snaps_s", 0.0), b.get("bytes_s", 0.0) / 1024.0, b.get("bytes_per_snap", 0.0), b.get("parse_ms_s", 0.0), b["rtt_io"].get("p50", 0.0), b["rtt_frame"].get("p50", 0.0), b["rtt_frame"].get("max", 0.0), e.get("render_delay_ms", 0.0)]
 		t += "command -> visible effect %.0f ms (max %.0f)   order marks drawn the same frame\n" % [e.get("cmd_effect_ms", 0.0), e.get("cmd_effect_max_ms", 0.0)]
 		t += "node  CPU %.1f %%  tick %.3f ms (max %.2f)  JSON %.2f ms/s  RSS %.0f MB\n" % [n.get("cpu_pct", 0.0), n.get("tick_ms_avg", 0.0), n.get("tick_ms_max", 0.0), n.get("json_ms", 0.0), n.get("rss_mb", 0.0)]
 	t += "quality %s   [F2 cycle quality · F3 hide]" % e.get("quality", "?")
@@ -109,7 +109,7 @@ func _csv() -> String:
 	var s := snapshot(); var b: Dictionary = s["bridge"]; var n: Dictionary = b.get("node", {}); var e: Dictionary = s["extra"]
 	return ",".join([str(Time.get_ticks_msec() / 1000.0), str(s["fps"]), "%.2f" % s["p50"], "%.2f" % s["p95"], "%.2f" % s["max"], "%.3f" % s["gpu"], "%.3f" % s["cpu_render"], "%.3f" % s["process"], str(s["calls"]), str(s["prims"]),
 		str(counters.get("men_visible", 0)), str(counters.get("men_animated", 0)), "%.3f" % section_ms("troops"), "%.3f" % section_ms("states"), "%.3f" % section_ms("ui"), "%.3f" % section_ms("bridge"),
-		"%.0f" % b.get("bytes_s", 0.0), "%.2f" % b.get("rtt_ms", 0.0), "%.1f" % e.get("render_delay_ms", 0.0), str(n.get("cpu_pct", "")), str(n.get("tick_ms_avg", "")), str(n.get("json_ms", ""))])
+		"%.0f" % b.get("bytes_s", 0.0), "%.2f" % float((b.get("rtt_frame", {}) as Dictionary).get("p50", 0.0)), "%.1f" % e.get("render_delay_ms", 0.0), str(n.get("cpu_pct", "")), str(n.get("tick_ms_avg", "")), str(n.get("json_ms", ""))])
 
 func _draw_graph() -> void:
 	var w := graph.size.x; var h := graph.size.y

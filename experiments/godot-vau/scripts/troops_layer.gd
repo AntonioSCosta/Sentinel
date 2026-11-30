@@ -90,6 +90,14 @@ func add_group(g: Dictionary) -> void:
 	var gd := {"id": g["id"], "side": g["side"], "role": g["role"], "men": men, "x": 0.0, "y": 0.0, "facing": 0.0, "face": 0.0, "vel": 0.0, "march": false, "alive": men.size(), "shown": false, "init": false, "corpses": [], "sel": false, "name": g.get("name", g["id"]), "men0": men.size()}
 	groups.append(gd); by_id[g["id"]] = gd
 
+## A new battle (restart): every man stands again, nothing is shown until the simulator reveals it.
+func reset() -> void:
+	for g in groups:
+		g["init"] = false; g["shown"] = false; g["alive"] = (g["men"] as Array).size(); g["sel"] = false
+		for m in g["men"]:
+			m["alive"] = true; m["lying"] = false; m["clip"] = ""; m["dead_t"] = 0.0; m["act"] = ""; m["act_t"] = 0.0; (m["node"] as Node3D).visible = false
+			(m["body"] as MeshInstance3D).material_override = _side_mat(g["side"], false) if variant == "presentation" else _troop_material()
+
 func _annulus(r0: float, r1: float, n: int) -> ArrayMesh:
 	var v := PackedVector3Array(); var idx := PackedInt32Array()
 	for i in n + 1:

@@ -53,21 +53,31 @@ fs.writeFileSync(path.join(out, 'sim', 'package.json'), JSON.stringify({ type: '
 let rev = 'unknown'; try { rev = execFileSync('git', ['-C', simRoot, 'rev-parse', '--short', 'HEAD']).toString().trim(); } catch {}
 fs.writeFileSync(path.join(out, 'sim', 'VERSION.txt'), `simulator ${rev} from ${path.basename(simRoot)}; node ${NODE_VERSION}; ${seen.size} modules\n`);
 // 4. launchers and readme
+// The benchmark runs: [label, engine flags, user args]. Same deterministic battle and segments each time (docs/godot/adoption-gate.md
+// §12); vsync off measures capacity, the one vsync-on run measures what a player sees on a 60 Hz screen.
+const PERF_RUNS = [
+  ['compat-low', '', 'q=low'], ['compat-medium', '', 'q=medium'], ['compat-high', '', 'q=high'], ['compat-medium-vsync', '', 'q=medium vsync=1'],
+  ['fplus-low', '--rendering-method forward_plus', 'q=low'], ['fplus-medium', '--rendering-method forward_plus', 'q=medium'], ['fplus-high', '--rendering-method forward_plus', 'q=high'],
+];
 if (platform === 'win') {
-  fs.writeFileSync(path.join(out, 'play.bat'), `@echo off\r\nstart "" "%~dp0${exe}"\r\n`);
+  fs.writeFileSync(path.join(out, 'JOGAR - Play the battle.bat'), `@echo off\r\nstart "" "%~dp0${exe}" --maximized\r\n`);
+  fs.writeFileSync(path.join(out, 'JOGAR - Play (Forward+ renderer).bat'), `@echo off\r\nstart "" "%~dp0${exe}" --maximized --rendering-method forward_plus\r\n`);
   fs.writeFileSync(path.join(out, 'run-benchmark.bat'), ['@echo off', 'cd /d "%~dp0"', ...['faithful', 'presentation'].map(v => `"${exe}" --resolution 1920x1080 -- bench=1 shots=benchmark variant=${v} quit=1`), 'echo Results: %~dp0benchmark', 'pause', ''].join('\r\n'));
   // the live battle, scripted, once per graphics preset (adoption gate): frame times, GDScript and bridge costs per segment
-  fs.writeFileSync(path.join(out, 'run-perf.bat'), ['@echo off', 'cd /d "%~dp0"', ...['low', 'medium', 'high'].map(q => `"${exe}" --resolution 1920x1080 -- perfrun=benchmark label=${q} q=${q} seg=10`), 'echo Results: %~dp0benchmark\\perf-*.json', 'pause', ''].join('\r\n'));
+  fs.writeFileSync(path.join(out, 'BENCHMARK - Desempenho (12 min).bat'), ['@echo off', 'cd /d "%~dp0"', 'echo Sentinel benchmark: 7 runs of the same scripted battle, about 12 minutes. Do not touch the mouse or keyboard.',
+    ...PERF_RUNS.map(([label, flags, user]) => `"${exe}" --fullscreen --resolution 1920x1080 ${flags} -- perfrun=benchmark label=${label} ${user}`),
+    'echo.', 'echo Done. Send the files in %~dp0benchmark (perf-*.json).', 'pause', ''].join('\r\n'));
 } else {
-  fs.writeFileSync(path.join(out, 'play.sh'), `#!/bin/sh\ncd "$(dirname "$0")" && exec ./${exe}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(out, 'play.sh'), `#!/bin/sh\ncd "$(dirname "$0")" && exec ./${exe} --maximized "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(out, 'run-benchmark.sh'), `#!/bin/sh\ncd "$(dirname "$0")"\nfor v in faithful presentation; do ./${exe} --resolution 1920x1080 -- bench=1 shots=benchmark variant=$v quit=1; done\necho "Results: $(pwd)/benchmark"\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(out, 'run-perf.sh'), `#!/bin/sh\ncd "$(dirname "$0")"\nfor q in low medium high; do ./${exe} --resolution 1920x1080 -- perfrun=benchmark label=$q q=$q seg=10; done\necho "Results: $(pwd)/benchmark/perf-*.json"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(out, 'run-perf.sh'), ['#!/bin/sh', 'cd "$(dirname "$0")"', ...PERF_RUNS.map(([label, flags, user]) => `./${exe} --fullscreen --resolution 1920x1080 ${flags} -- perfrun=benchmark label=${label} ${user}`), 'echo "Results: $(pwd)/benchmark/perf-*.json"', ''].join('\n'), { mode: 0o755 });
 }
 fs.writeFileSync(path.join(out, 'README.txt'), [
   'Sentinel - Godot interactive feasibility gate "O Vau" (experiment/godot-vau-live). Test build, not the game.',
   'The battle is simulated by the existing JavaScript simulator (sim/, run with the bundled Node.js); Godot only renders it.',
-  '', `Play: ${platform === 'win' ? 'play.bat' : './play.sh'}`,
-  `Live battle performance (scripted battle, low/medium/high, ~2 min): ${platform === 'win' ? 'run-perf.bat' : './run-perf.sh'} -> benchmark/perf-*.json (docs/godot/adoption-gate.md)`,
+  '', `PLAY: ${platform === 'win' ? '"JOGAR - Play the battle.bat" (or "JOGAR - Play (Forward+ renderer).bat" to try the Vulkan/D3D12 renderer)' : './play.sh  (./play.sh --rendering-method forward_plus for the Forward+ renderer)'}`,
+  `BENCHMARK: ${platform === 'win' ? '"BENCHMARK - Desempenho (12 min).bat"' : './run-perf.sh'} -> benchmark/perf-*.json. Same scripted battle 7 times: Compatibility low/medium/high and medium with vsync,`,
+  '  Forward+ low/medium/high; 1920x1080 fullscreen; do not touch mouse or keyboard while it runs. (docs/godot/adoption-gate.md section 12)',
   `Engine comparison with Three.js (replay, 5 cameras): ${platform === 'win' ? 'run-benchmark.bat' : './run-benchmark.sh'} (docs/godot/vau-live.md section 6)`,
   '', 'Enter start | Space ambush signal | left click / Shift / drag box: select bands | right click: move (hidden bands sneak) or attack a visible Roman',
   'Shift+right click: fall back to a point | H hold | R leave the field | P pause | 1/2/3 speed | right drag pan | middle drag rotate | wheel zoom | F5 restart | F1 help',

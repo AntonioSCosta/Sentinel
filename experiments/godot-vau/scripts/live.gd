@@ -83,7 +83,8 @@ func _perf_extra() -> Dictionary:
 	return {"quality": quality, "render_delay_ms": lag, "cmd_effect_ms": Perf._mean(_effect_ms), "cmd_effect_max_ms": Perf._pct(_effect_ms, 1.0)}
 
 func _connect() -> void:
-	phase = "connecting"; snaps.clear(); result = {}; _feed_lines.clear(); sel.clear()
+	phase = "connecting"; snaps.clear(); result = {}; _feed_lines.clear(); sel.clear(); marks.clear(); acks.clear()
+	if troops != null: troops.reset()   # the previous battle's dead must not stay dead
 	ui["result"].visible = false; ui["error"].visible = false
 	rt = BridgeClient.resolve_runtime(args)
 	bridge.start(rt)
@@ -96,6 +97,7 @@ func _on_message(m: Dictionary) -> void:
 		"started":
 			phase = "ready"
 			var c := rig.target(); troops.prewarm(c)   # compile troop shaders now, not at the first Roman sighting
+			_prewarm_marks(c)
 		"snapshot":
 			for r in m.get("roster", []):
 				names[r["id"]] = r.get("name", r["id"]); sides[r["id"]] = r["side"]
@@ -232,6 +234,15 @@ func _draw_marks() -> void:
 	for i in _mv.size():
 		_marks_mesh.surface_set_color(_mc[i]); _marks_mesh.surface_add_vertex(_mv[i])
 	_marks_mesh.surface_end()
+
+## Draws one order-mark triangle and one ping at `c` while the field loads, so their materials are compiled before the
+## first order (a cold driver cache otherwise stalls that frame).
+func _prewarm_marks(c: Vector3) -> void:
+	_draw_marks()
+	_marks_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [c, c + Vector3(0.01, 0, 0), c + Vector3(0, 0, 0.01)]: _marks_mesh.surface_set_color(Color(1, 1, 1, 0.01)); _marks_mesh.surface_add_vertex(v)
+	_marks_mesh.surface_end()
+	_ping(Vector2(c.x, c.z))
 
 func _ribbon(a: Vector2, b: Vector2, w: float, col: Color, dashed: bool) -> void:
 	var len := a.distance_to(b)
@@ -647,63 +658,126 @@ func _apply_ablation(list: String) -> void:
 			"ui":
 				for c in get_children(): if c is CanvasLayer and c != perf: (c as CanvasLayer).visible = false
 
-## perfrun=DIR [label=NAME] [seg=SECONDS]: a reproducible scripted battle (same orders as the demo) with fixed cameras;
-## writes DIR/perf-NAME.json with frame-time statistics, per-subsystem GDScript time, render CPU/GPU time, counters, bridge
-## traffic/latency and the Node process report for each segment.
+## The scripted battle of the performance run: fixed commands at fixed simulator ticks (the plan of the bridge tests), so
+## every run, preset and renderer reaches the same authoritative states.
+var _perf_dir := ""
+const PERF_PLAN := [
+	[150, {"type": "order", "group": "ursos", "cmd": {"type": "mover", "path": [{"x": 70, "y": 112}], "pace": "furtivo"}}],
+	[194, {"type": "signal"}],
+	[200, {"type": "order", "group": "lobos", "cmd": {"type": "atacar", "target": "exploradores"}}],
+	[200, {"type": "order", "group": "javalis", "cmd": {"type": "atacar", "target": "exploradores"}}],
+	[205, {"type": "order", "group": "corvos", "cmd": {"type": "atacar", "target": "batedores"}}],
+]
+## Segments: [name, start ("approach" = tick 40, "melee" = 20 ticks after the first tick with two bands engaged), camera
+## focus ("ford" or the engaged groups), distance, yaw, pitch].
+const PERF_SEGMENTS := [
+	["approach-118m", "approach", "ford", 118.0, 0.4, 0.82],
+	["melee-24m", "melee", "engaged", 24.0, 0.8, 0.5],
+	["melee-75m", "melee", "engaged", 75.0, 0.5, 0.75],
+	["melee-170m", "melee", "engaged", 170.0, 0.5, 0.9],
+	["overview-240m", "melee", "ford", 240.0, 0.4, 1.0],
+]
+
+## perfrun=DIR [label=NAME] [seg=SECONDS] [vsync=0|1] [warm=1|0]: every segment starts from a fresh simulator process,
+## replays PERF_PLAN with `step` (paused) up to its start tick, checks the authoritative state hash, then runs at x1 for
+## `seg` seconds while measuring. vsync is off unless vsync=1 (vsync on measures the playing experience, off the capacity).
+## warm=1 (default) first plays every segment for 3 s unrecorded so the measured pass is steady state; that warm-up pass is
+## kept as "first_pass" in the file (cold shader and driver caches show there). Writes DIR/perf-NAME.json.
 func _run_perf() -> void:
+	set_process_input(false)   # a key press (e.g. 3 = speed x4) must not change a measured run
 	var dir: String = args["perfrun"]
 	if dir.is_relative_path() and not dir.begins_with("user://"): dir = OS.get_executable_path().get_base_dir().path_join(dir) if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join(dir)
-	DirAccess.make_dir_recursive_absolute(dir)
-	var seg_s := float(args.get("seg", "6"))
-	var out := {"label": args.get("label", "run"), "quality": quality, "ablation": args.get("abl", ""), "renderer": RenderingServer.get_video_adapter_name(), "cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "resolution": str(get_viewport().get_visible_rect().size), "headless": DisplayServer.get_name() == "headless", "segments": {}}
-	while phase != "ready": await get_tree().process_frame
-	for i in 10: await get_tree().process_frame
-	sel = ["ursos", "linces"]
-	_toggle_pause(); _set_speed(1)
-	_order("ursos", {"type": "mover", "path": [{"x": 72.0, "y": 108.0}], "pace": "furtivo"})
-	rig.focus(float(data.m["def"]["ford"][0]) - 26.0, float(data.m["def"]["ford"][1]) - 10.0, 118.0); rig.yaw = 0.4; rig.pitch = 0.82
-	out["segments"]["approach-118m"] = await _measure(seg_s)
-	_set_speed(8)
-	var w0 := Time.get_ticks_msec(); var foes := []
-	while foes.is_empty() and phase == "running" and Time.get_ticks_msec() - w0 < 180000:
-		await get_tree().process_frame
-		foes = []
-		for g in _latest().get("groups", []):
-			if sides.get(g[0]) == "romanos" and (int(g[6]) & 4) == 0: foes.append(g[0])
-	bridge.send({"type": "signal"})
-	sel = _own_states().keys(); _command_all({"type": "atacar", "target": foes[0]})
-	var w1 := Time.get_ticks_msec(); var engaged := []
-	while engaged.size() < 2 and phase == "running" and Time.get_ticks_msec() - w1 < 120000:
-		await get_tree().process_frame
-		engaged = []
-		for id in _states():
-			if (int(_states()[id][5]) & 2) != 0: engaged.append(id)
-	_set_speed(1)
-	_focus_on(engaged, 24.0, 0.8, 0.5); out["segments"]["melee-24m"] = await _measure(seg_s)
-	_focus_on(engaged, 75.0, 0.5, 0.75); out["segments"]["melee-75m"] = await _measure(seg_s)
-	_focus_on(engaged, 170.0, 0.5, 0.9); out["segments"]["melee-170m"] = await _measure(seg_s)
-	out["result_phase"] = phase
+	DirAccess.make_dir_recursive_absolute(dir); _perf_dir = dir
+	var seg_s := float(args.get("seg", "10"))
+	var vs: bool = args.get("vsync", "0") == "1"
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vs else DisplayServer.VSYNC_DISABLED)
+	var out := {"label": args.get("label", "run"), "quality": quality, "ablation": args.get("abl", ""), "vsync": vs, "seg_s": seg_s,
+		"renderer": RenderingServer.get_video_adapter_name(), "rendering_method": RenderingServer.get_current_rendering_method(), "rendering_driver": RenderingServer.get_current_rendering_driver_name(),
+		"driver_version": RenderingServer.get_video_adapter_api_version(), "cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "os": OS.get_name(),
+		"resolution": str(get_viewport().get_visible_rect().size), "window_mode": DisplayServer.window_get_mode(), "headless": DisplayServer.get_name() == "headless", "segments": {}}
+	var segs := PERF_SEGMENTS.filter(func(sd): return not args.has("only") or (args["only"] as String).split(",").has(sd[0]))   # only=name,name (diagnostics)
+	if args.get("warm", "1") == "1":
+		out["first_pass"] = {}
+		for sd in segs: out["first_pass"][sd[0]] = await _perf_segment(sd, 3.0)
+	for sd in segs: out["segments"][sd[0]] = await _perf_segment(sd, seg_s)
 	var f := FileAccess.open("%s/perf-%s.json" % [dir, out["label"]], FileAccess.WRITE); f.store_string(JSON.stringify(out, "  ")); f.close()
 	print("perfrun ", out["label"], " written")
 	bridge.stop()
 	get_tree().quit()
 
+func _await_tick(t: int) -> void:
+	var w := Time.get_ticks_msec()
+	while (snaps.is_empty() or int(_latest()["tick"]) < t) and Time.get_ticks_msec() - w < 20000: await get_tree().process_frame
+
+func _step_to(t: int) -> void:
+	var now := int(_latest().get("tick", 0))
+	if t > now: bridge.send({"type": "step", "ticks": t - now}); await _await_tick(t)
+
+func _engaged_count() -> int:
+	var n := 0
+	for g in _latest().get("groups", []):
+		if (int(g[6]) & 2) != 0: n += 1
+	return n
+
+## One measured segment from a fresh battle (see _run_perf).
+func _perf_segment(sd: Array, seconds: float) -> Dictionary:
+	_connect()
+	while phase != "ready": await get_tree().process_frame
+	await _await_tick(0)
+	var start := 40
+	if sd[1] == "melee":
+		for c in PERF_PLAN:
+			await _step_to(int(c[0])); var m: Dictionary = (c[1] as Dictionary).duplicate(true); bridge.send(m)
+		await _step_to(210)
+		while _engaged_count() < 2 and int(_latest()["tick"]) < 3000: await _step_to(int(_latest()["tick"]) + 10)
+		start = int(_latest()["tick"]) + 20
+	await _step_to(start)
+	var hid := bridge.send({"type": "hash"})
+	var w := Time.get_ticks_msec()
+	while not acks.has(hid) and Time.get_ticks_msec() - w < 5000: await get_tree().process_frame
+	render_tick = float(_latest()["tick"]); _st_frame = -1
+	sel = _own_states().keys()
+	if sd[2] == "ford": rig.focus(float(data.m["def"]["ford"][0]) - 26.0, float(data.m["def"]["ford"][1]) - 10.0, sd[3])
+	else:
+		var ids := []
+		for id in _states():
+			if (int(_states()[id][5]) & 2) != 0: ids.append(id)
+		_focus_on(ids, sd[3])
+	rig.yaw = sd[4]; rig.pitch = sd[5]
+	phase = "running"; sim_paused = true
+	for i in 30: await get_tree().process_frame   # settle the camera while paused: the measured window starts at the start tick at any frame rate
+	if args.has("perfshots") and seconds > 3.0:   # perfshots=1: a screenshot of the start state (still paused), next to the JSON
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%s-%s.jpg" % [_perf_dir, args.get("label", "run"), sd[0]], 0.85)
+	phase = "running"; _set_speed(1); bridge.send({"type": "resume"}); sim_paused = false
+	var r := await _measure(seconds)
+	r["start_tick"] = start; r["state_hash"] = acks.get(hid, {}).get("hash", "")
+	bridge.send({"type": "pause"})
+	return r
+
 func _measure(seconds: float) -> Dictionary:
-	for i in 20: await get_tree().process_frame   # settle the camera
+	for i in 3: await get_tree().process_frame   # the resume reaches the simulator
 	var frames: Array[float] = []; var secs := {}; var cnt := {"men_visible": 0, "men_animated": 0, "troop_shadows": 0}
 	var calls := 0.0; var prims := 0.0; var gpu := 0.0; var cpur := 0.0; var n := 0
 	var t0 := Time.get_ticks_usec(); var last := t0
-	Perf.hist.clear()
+	var tick0 := int(_latest()["tick"])
+	Perf.hist.clear(); bridge.reset_samples(); _effect_ms.clear()
+	var spikes := []
 	while Time.get_ticks_usec() - t0 < int(seconds * 1e6):
 		await get_tree().process_frame
-		var now := Time.get_ticks_usec(); frames.append((now - last) / 1000.0); last = now; n += 1
+		var now := Time.get_ticks_usec(); var ms := (now - last) / 1000.0; frames.append(ms); last = now; n += 1
+		if ms > 33.4: spikes.append({"at_s": snappedf((now - t0) / 1e6, 0.01), "ms": snappedf(ms, 0.1), "tick": int(_latest()["tick"]), "men_visible": int(Perf.counters.get("men_visible", 0))})
 		calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME); prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()); cpur += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
 		for k in cnt: cnt[k] += int(Perf.counters.get(k, 0))
+	var wall := (Time.get_ticks_usec() - t0) / 1e6; var tick1 := int(_latest()["tick"])
 	for k in Perf.hist: secs[k] = snappedf(Perf._mean(Perf.hist[k]) / 1000.0, 0.001)
 	for k in cnt: cnt[k] = cnt[k] / maxi(n, 1)
 	var b := bridge.stats()
-	return {"frames": n, "fps": snappedf(n / seconds, 0.1), "frame_ms": {"mean": snappedf(Perf._mean(frames), 0.01), "p50": snappedf(Perf._pct(frames, 0.5), 0.01), "p95": snappedf(Perf._pct(frames, 0.95), 0.01), "p99": snappedf(Perf._pct(frames, 0.99), 0.01), "max": snappedf(Perf._pct(frames, 1.0), 0.01)},
+	spikes.sort_custom(func(x, y): return x["ms"] > y["ms"])
+	return {"frames": n, "fps": snappedf(n / wall, 0.1), "frame_ms": {"mean": snappedf(Perf._mean(frames), 0.01), "p50": snappedf(Perf._pct(frames, 0.5), 0.01), "p95": snappedf(Perf._pct(frames, 0.95), 0.01), "p99": snappedf(Perf._pct(frames, 0.99), 0.01), "max": snappedf(Perf._pct(frames, 1.0), 0.01)},
+		"spikes_over_33ms": spikes.size(), "worst_spikes": spikes.slice(0, 5),
 		"gdscript_ms": secs, "render_cpu_ms": snappedf(cpur / maxi(n, 1), 0.001), "render_gpu_ms": snappedf(gpu / maxi(n, 1), 0.001), "draw_calls": int(calls / maxi(n, 1)), "primitives": int(prims / maxi(n, 1)), "counters": cnt,
-		"bridge": {"snaps_s": b.get("snaps_s"), "bytes_s": b.get("bytes_s"), "bytes_per_msg": b.get("bytes_per_snap"), "parse_ms_s": b.get("parse_ms_s"), "rtt_ms": b.get("rtt_ms"), "rtt_max_ms": b.get("rtt_max_ms")}, "node": b.get("node", {}),
-		"render_delay_ms": snappedf(float(_perf_extra()["render_delay_ms"]), 0.1), "cmd_effect_ms": snappedf(Perf._mean(_effect_ms), 0.1), "cmd_effect_max_ms": snappedf(Perf._pct(_effect_ms, 1.0), 0.1), "sim_t": _latest().get("t")}
+		"sim": {"tick_start": tick0, "tick_end": tick1, "ticks_per_s": snappedf((tick1 - tick0) / wall, 0.01), "speed": sim_speed},
+		"bridge": {"snaps_s": b.get("snaps_s"), "bytes_s": b.get("bytes_s"), "bytes_per_msg": b.get("bytes_per_snap"), "parse_ms_s": b.get("parse_ms_s"), "rtt_pipe_ms": b.get("rtt_io"), "rtt_frame_ms": b.get("rtt_frame")}, "node": b.get("node", {}),
+		"render_delay_ms": snappedf(float(_perf_extra()["render_delay_ms"]), 0.1)}
