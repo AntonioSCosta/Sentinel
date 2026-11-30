@@ -71,15 +71,19 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 844, height: 390 }]) {
   check(`${tag}: 4 · ação indisponível com o motivo real`, await rb.isDisabled() && /receosa: não dá homens/.test(why), why);
   await page.keyboard.press('Escape');
 
-  // 5: um tributo pendente na coluna; abrir o assunto leva ao lugar; pagar usa rome.payTribute e vai ao Diário
+  // 5: um tributo abre no centro; adiar deixa o assunto disponível; pagar usa rome.payTribute e vai ao Diário
   await page.evaluate(() => { const c = window.__game.campaign, s = c.flow.state, v = s.communities.vau; v.situation = 'tributada'; v.due = { food: 6, day: s.day + 5 }; v.food = 30; c.render(); });
+  const decision = page.locator('#mtribute');
+  await decision.waitFor();
+  const ct = await decision.textContent();
+  check(`${tag}: 5 · a decisão diz origem, prazo e consequência`, /Roma exige tributo a Aldeia do Vau/.test(ct) && /prazo: 5 dias/.test(ct) && /castigada/.test(ct), ct.slice(0, 140));
+  await page.keyboard.press('Escape');
   if (narrow && !(await page.locator('#mside').isVisible())) await page.click('#m-side-toggle');
   const card = page.locator('#missues-list .issue.t-tributo');
-  const ct = await card.textContent();
-  check(`${tag}: 5 · o assunto diz origem, prazo e consequência`, /Roma exige tributo a Aldeia do Vau/.test(ct) && /prazo: 5 dias/.test(ct) && /castigada/.test(ct), ct.slice(0, 120));
   await card.locator('.head').click();
   check(`${tag}: 5 · abrir o assunto seleciona o lugar`, (await page.locator('#mctx h3').textContent()) === 'Aldeia do Vau');
-  await page.click('#mctx [data-act="pagar"]');
+  await page.click('#mctx [data-act="ver-decisao"]');
+  await decision.locator('[data-act="pagar"]').click();
   const paid = await page.evaluate(() => { const f = window.__game.campaign.flow, v = f.state.communities.vau; return { sit: v.situation, food: v.food, j: f.journal.some(e => e.type === 'tributo-pago' && e.auto === false), day: f.state.day }; });
   check(`${tag}: 5 · pagar tira a comida devida, a aldeia fica livre, não gasta o dia, fica no Diário`, paid.sit === 'livre' && paid.food === 24 && paid.j && paid.day === after.day, JSON.stringify(paid));
   const mv = await page.locator('#mctx .motives').textContent().catch(() => '');
@@ -87,13 +91,16 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 844, height: 390 }]) {
   await page.keyboard.press('Escape');
   if (narrow && await page.locator('#mside').isVisible()) await page.keyboard.press('Escape');
 
-  // 6: pausa, 4×, retomar com Espaço; a velocidade fica guardada
-  check(`${tag}: 6 · o tempo começa em pausa`, await page.evaluate(() => !window.__game.campaign.running));
+  // 6: parado o tempo não passa (nem a 4×); Acampar faz passar; pausa e retoma com Espaço; a velocidade fica guardada
+  check(`${tag}: 6 · o tempo começa parado`, await page.evaluate(() => !window.__game.campaign.running));
   const d0 = await page.evaluate(() => window.__game.campaign.flow.state.day);
   await page.click('[data-speed="4"]');
   await page.waitForTimeout(1300);
+  check(`${tag}: 6 · parado, escolher 4× não faz passar dias`, await page.evaluate(d => window.__game.campaign.flow.state.day === d && !window.__game.campaign.running, d0));
+  await page.click('#m-camp');
+  await page.waitForTimeout(1300);
   const d1 = await page.evaluate(() => window.__game.campaign.flow.state.day);
-  check(`${tag}: 6 · a 4× passam dias sozinhos`, d1 >= d0 + 2, `${d0}→${d1}`);
+  check(`${tag}: 6 · a acampar, a 4× passam dias`, d1 >= d0 + 2, `${d0}→${d1}`);
   await page.click('#m-pause');
   const d2 = await page.evaluate(() => window.__game.campaign.flow.state.day);
   await page.waitForTimeout(800);
@@ -103,6 +110,8 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 844, height: 390 }]) {
   check(`${tag}: 6 · Espaço retoma à velocidade escolhida`, await page.evaluate(() => window.__game.campaign.running && window.__game.campaign.speed === 4));
   await page.keyboard.press('Space');
   check(`${tag}: 6 · Espaço volta a pausar; a velocidade está guardada à parte do save`, await page.evaluate(() => !window.__game.campaign.running && localStorage.getItem('viriato.campaign.speed') === '4' && JSON.parse(localStorage.getItem('viriato.campaign')).v === 1));
+  await page.click('#m-camp');
+  check(`${tag}: 6 · desligar Acampar deixa o bando parado`, await page.evaluate(() => window.__game.campaign.stance === null && !window.__game.campaign.running));
 
   // 7: o Diário
   await page.click('#m-diary');

@@ -466,4 +466,3 @@ These are diagnostic signals from six scripted plans on a fixed seed range. They
 - Benchmark tests: `node --test tests/tactical-benchmark.test.mjs`.
 - Full regression: `node --test tests/*.test.mjs` (the `map-assets` test needs the optional `meshoptimizer` package, which is absent in this environment).
 - Smoke: `node tools/smoke.mjs`.
-

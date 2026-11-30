@@ -44,3 +44,47 @@ export const TUNING = {
   jitter: 0.15,          // ± variação de cada golpe e de cada salva (com semente)
   maxTime: 600,          // segundos: rede de segurança, a batalha nunca fica presa
 };
+
+/**
+ * Carros de um comboio (Guerrilha V1, G1). O primeiro «objeto com estado» do campo: carga, dono e o que lhe acontece.
+ * `cartSpeed` igual à marcha da escolta, para a coluna não se separar dos carros sem razão.
+ */
+export const CARGO = {
+  cartSpeed: 1.4,     // m/s: um carro romano na estrada, com escolta por perto
+  towSpeed: 1.2,      // m/s: quem reboca um carro não anda mais depressa do que isto
+  guard: 14,          // m: escolta romana capaz a esta distância faz o condutor seguir e impede que o carro seja tomado
+  reach: 2.5,         // m entre a orla do grupo e o carro para lhe tocar
+  takeTime: 3,        // s em contacto, sem escolta por perto, para tomar (ou retomar) um carro
+  burnTime: 5,        // s em contacto para o queimar
+  follow: 1.5,        // m de folga atrás de quem reboca
+  load: { food: 10, arms: 2 },   // carga de um carro, salvo indicação do cenário
+  loads: { comida: { food: 12, arms: 1 }, armas: { food: 2, arms: 6 } },   // carros de mantimentos e carros de armas: qual levar é uma escolha
+};
+
+/**
+ * Campos com mapa e terreno (G1.5a): navegação, visão e corneta. Só entram em campos que tragam terreno (`maps/`):
+ * o campo M1.2 e as batalhas da campanha não os usam.
+ */
+export const NAV = {
+  cell: 2,               // m: célula da grelha de navegação
+  pad: 24,               // m: margem da grelha além do campo (saídas e fim da estrada ficam lá fora)
+  gap: 0.5,              // m de folga entre os círculos de dois grupos do mesmo lado
+  sneak: 0.55,           // fração da marcha a que um grupo escondido se desloca sem se mostrar
+  stuckTicks: 40,        // passos sem andar (4 s) antes de refazer o caminho
+  passTicks: 25,         // … e de deixar de contar com os aliados no caminho, só para desatar o nó
+  replan: 5,             // intervalo mínimo (passos) entre dois caminhos para o mesmo grupo
+  goalMove: 3,           // m que o destino pode mexer sem refazer o caminho
+  squeezeMin: 0.5,       // a marcha nunca desce de metade por passar num sítio estreito
+  slope: { from: 0.25, k: 0.6, min: 0.45 },   // declive a partir do qual se sobe mais devagar, quanto, e o mínimo
+};
+/** Visão (G1.5a): quem vê quem depende da distância, da ocultação de quem é visto e da linha de vista. */
+export const VISION = {
+  range: 90,             // m: vê-se um grupo à vista a esta distância (em dia limpo)
+  conceal: 0.88,         // o mato fechado (ocultação 1) corta a visão a 12 % deste alcance
+  floor: 7,              // m: nunca se deixa de ver o que está encostado
+  scout: 1.35,           // batedores veem mais longe
+  grace: 1.5,            // s que um grupo visto continua visível depois de perdido de vista
+  every: 2,              // a visão refaz-se de 2 em 2 passos
+};
+/** A corneta romana: quem a ouve fica alerta depois de um atraso que cresce com a distância. */
+export const HORN = { range: 150, delay: 1, speed: 70, repeat: 20 };

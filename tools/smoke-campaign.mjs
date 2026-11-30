@@ -11,7 +11,7 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
   const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { if (k === 'fillRect' || k === 'fillText') fills++; }), set: (t, k, v) => { t[k] = v; return true; } });
   win.HTMLCanvasElement.prototype.getContext = function (kind) { return kind === '2d' ? ctx : null; };
 
-  check('menu has the campaign entry', !!$('camp-new') && $('camp-new').textContent.includes('CAMPANHA'));
+  check('menu has the campaign entry selected', $('tab-campaign')?.getAttribute('aria-selected') === 'true' && !$('sec-campaign').hidden && shown('camp-new'));
   check('no «continuar» without a save', !shown('camp-cont'));
   G.campaignStorage.clear();
   // Uma campanha nova abre com o prólogo (o massacre de Galba, 150 a.C.), não directamente no mapa.
@@ -36,7 +36,7 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
   check('the «ENTER para saltar» hint is hidden once the map shows', G.state === 'map' && skipHint().every(e => e.style.display === 'none'));
   check('no end screen or next-chapter after the campaign prologue', G.nextChapter === null && !shown('end'));
   const f = G.campaign.flow, s = f.state;
-  // 3D is not drawn under the map, and is drawn again after leaving
+  // The map and the static menu do not need arena rendering.
   { const rd = renderer, c0 = rd.calls || 0; G.step(1 / 60); G.render(); G.render();
     check('no 3D render while on the map', (rd.calls || 0) === c0); }
   // the status log is not rebuilt by resizes or clicks without news
@@ -44,19 +44,21 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
     check('resize leaves the log DOM untouched', first && $('mlog').firstChild === first); }
   check('the map canvas has a size and was drawn', $('mapcv').width > 0 && $('mapcv').height > 0 && fills > 0);
   const num = id => +$(id).textContent.replace(/\D/g, '');
-  check('HUD shows men, food as days of autonomy, arms; fame left the bar (PR 5)', num('m-men') === s.men && /\d+ dias/.test($('m-food').textContent) && $('m-food-raw').textContent.includes(String(s.food)) && num('m-arms') === s.arms && !$('m-fame'));
+  check('HUD shows men, food autonomy, arms and fame toward the year-end goal', num('m-men') === s.men && /\d+ dias/.test($('m-food').textContent) && $('m-food-raw').textContent.includes(String(s.food)) && num('m-arms') === s.arms && $('m-fame').textContent === `${s.fame} / ${WIN_FAME}`);
   check('HUD shows date and season', $('m-date').textContent.length > 3 && $('m-season').textContent.length > 2);
   check('log is a live status region', $('mlog').getAttribute('role') === 'status');
-  check('the bottom bar has only Ir, Emboscar, Esconder, Reconhecer and Diário (no Acampar)', ['m-go', 'm-ambush', 'm-hide', 'm-recon', 'm-diary'].every(id => $(id)?.tagName === 'BUTTON' && $(id).textContent.trim())
-    && $('mbot').querySelectorAll('button').length === 5 && !$('m-acampar'));
+  check('the bottom bar has Acampar, Emboscar, Esconder, Reconhecer, Diário and Companheiros (no Ir)', ['m-camp', 'm-ambush', 'm-hide', 'm-recon', 'm-diary', 'm-comp'].every(id => $(id)?.tagName === 'BUTTON' && $(id).textContent.trim())
+    && $('mbot').querySelectorAll(':scope > button').length === 6 && !$('m-go'));   // os selos dos capitães vivem em #m-captains
+  check('the top bar has no language selector and the map has no title card', !$('map-language') && !$('mtop').querySelector('select'));
   check('the time starts paused, with pause, 1×, 2× and 4×', !G.campaign.running && $('m-pause').getAttribute('aria-pressed') === 'true' && [...$('m-time').querySelectorAll('[data-speed]')].map(b => b.dataset.speed).join() === '1,2,4');
   // um dia sem ordem: o bando acampa (parar é não dar ordem)
   const d0 = s.day, date0 = $('m-date').textContent; G.campaign.step();
   check('a day with no order camps and the date moves on', s.day === d0 + 1 && $('m-date').textContent !== date0);
+  check('stopped on the map, the time does not run', !G.campaign.running && G.campaign.activity === null);
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
-  check('Space resumes the time', G.campaign.running && $('m-pause').getAttribute('aria-pressed') === 'false');
-  win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
-  check('Space pauses it again', !G.campaign.running);
+  check('holding Space while stopped runs the time (wait in the open)', G.campaign.running && G.campaign.holding && $('m-pause').getAttribute('aria-pressed') === 'false');
+  win.dispatchEvent(new win.KeyboardEvent('keyup', { code: 'Space', key: ' ' }));
+  check('releasing Space stops it again', !G.campaign.running && !G.campaign.holding);
   // clicar numa aldeia mostra o painel contextual
   const vill = s.world.settlements.find(x => x.kind === 'aldeia'), view = G.campaign.view();
   const cv = $('mapcv'); cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: view.width, height: view.height });
@@ -77,7 +79,7 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
     s.patrols = [{ id: 'oculta', kind: 'legio', x: vill.x + 6, y: vill.y, men: 6, i: 1 }]; G.campaign.render();
     const hidden = panelText();
     check('the village panel is identical with and without an undiscovered patrol next to it', clean === hidden && !/castiga|combate|romanos/i.test(hidden));
-    check('the panel always says there are risks not yet known (same words, whatever is hidden)', clean.includes('Há riscos que ainda não conheces.') && hidden.includes('Há riscos que ainda não conheces.'));
+    check('the panel has no fixed «unknown risks» filler line', !/riscos que ainda não conheces/.test(clean + hidden));
     const co = s.communities.souto, so = s.world.settlements.find(x => x.id === co.settlement), kept = { t: co.trust, f: co.fear, p: co.posture };
     co.trust = 50; co.fear = 30; co.posture = 'amiga'; s.party = { x: so.x, y: so.y };
     s.patrols = [{ id: 'oculta', kind: 'legio', x: so.x + 6, y: so.y, men: 6, i: 1 }]; s.intel.known = {}; G.campaign.render();
@@ -131,6 +133,181 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
     win.setTimeout = real.st; win.clearTimeout = real.ct; q = [];
     $('m-hide').getAttribute('aria-pressed') === 'true' && $('m-hide').click();
   }
+  // O relógio ao estilo de M&B (tempo virtual): parado não passa tempo; um destino, Acampar, Emboscar, Esconder ou o Espaço
+  // premido fazem-no passar; chegar, cancelar, largar a tecla ou perder o foco param-no. Uma só autoridade (pace.clockRuns).
+  { const real = { st: win.setTimeout, ct: win.clearTimeout };
+    let now = 0, q = [], seq = 0;
+    win.setTimeout = (fn, ms) => { const id = ++seq; q.push({ id, at: now + ms, fn }); return id; };
+    win.clearTimeout = id => { q = q.filter(t => t.id !== id); };
+    const advance = ms => { const end = now + ms; for (;;) { q.sort((a, b) => a.at - b.at); const t = q[0]; if (!t || t.at > end) break; q.shift(); now = t.at; t.fn(); } now = end; };
+    const DAY = 1400, C = G.campaign;
+    const calm = () => { s.food = 1e6; s.men = 40; s.praetor = null; s.patrols = []; if (!s.done.includes('cativos')) s.done.push('cativos'); };
+    const space = (type, init = {}, target = win) => target.dispatchEvent(new win.KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, ...init }));
+    const tap = () => { space('keydown'); space('keyup'); };
+    const clickBand = () => { const v = C.view(); cv.dispatchEvent(new win.MouseEvent('click', { clientX: v.ox + s.party.x * v.scale, clientY: v.oy + s.party.y * v.scale, bubbles: true })); };
+    const stand = () => { if (C.stance) $({ acampar: 'm-camp', esperar: 'm-ambush', esconder: 'm-hide' }[C.stance]).click(); if (C.dest) clickBand(); };
+    const march = () => {   // um dia de marcha para o lado com mais espaço (a seta põe o destino a um dia)
+      const code = s.party.x > s.world.w / 2 ? 'ArrowLeft' : 'ArrowRight';
+      win.dispatchEvent(new win.KeyboardEvent('keydown', { code, key: code }));
+    };
+    const idle = (days = 4) => { const d = s.day; advance(DAY * days); return s.day === d; };
+    calm(); C.pause(); stand(); C.play(1);
+
+    check('stationary: no order, no activity, the time does not pass', !C.running && C.activity === null && idle() && $('m-status').textContent === 'Parado.');
+    $('m-time').querySelector('[data-speed="4"]').click();
+    check('changing the speed while stopped does not resume the time (4× is shown chosen)', C.speed === 4 && !C.running && idle()
+      && $('m-time').querySelector('[data-speed="4"]').getAttribute('aria-pressed') === 'true');
+    $('m-time').querySelector('[data-speed="1"]').click();
+
+    // destino → marcha; chegada → parado
+    march(); const dm = s.day;
+    check('a destination starts the march and the clock', !!C.dest && C.running && C.activity === 'marchar');
+    advance(DAY);
+    check('arriving stops the band and suspends the time', s.day === dm + 1 && !C.dest && !C.running && idle() && /Chegaste|Chegada/.test($('mlog').textContent));
+    march(); clickBand();
+    check('cancelling the march (click on the band) suspends the time', !C.dest && !C.running && idle());
+
+    // Acampar: ação explícita
+    $('m-camp').click(); const dc = s.day;
+    check('Acampar runs the time with the band still', C.stance === 'acampar' && C.running && $('m-camp').getAttribute('aria-pressed') === 'true' && $('m-status').textContent === 'Acampado.');
+    advance(DAY * 2);
+    check('two days of camp pass in two days of clock', s.day === dc + 2);
+    $('m-camp').click();
+    check('Acampar again stops it', C.stance === null && !C.running && idle());
+
+    // Espaço premido: esperar ao relento
+    space('keydown'); const dh = s.day;
+    check('holding Space while stopped waits in the open', C.holding && C.running && C.activity === 'aguardar' && $('m-status').textContent === 'À espera ao relento.');
+    advance(DAY);
+    space('keydown', { repeat: true }); space('keydown', { repeat: true });
+    check('keyboard auto-repeat changes nothing while holding', C.holding && C.running && s.day === dh + 1);
+    space('keyup');
+    check('releasing Space ends the wait', !C.holding && !C.running && idle());
+    space('keydown'); win.dispatchEvent(new win.Event('blur'));
+    check('losing the window focus ends the wait', !C.holding && !C.running && idle());
+    space('keyup');
+    check('…and the late keyup does nothing', !C.holding && !C.running);
+
+    // Espaço com uma ordem em curso: pausa e retoma, nunca começa a esperar
+    march(); tap();
+    check('a Space tap during the march pauses it and keeps the destination', !!C.dest && C.paused && !C.running && !C.holding && / · em pausa$/.test($('m-status').textContent) && idle(2));
+    space('keydown');   // a mesma pressão retoma e fica premida até à chegada
+    check('Space resumes the march', C.running && !C.paused && !C.holding);
+    advance(DAY);
+    check('Space held through the arrival: the band stops and the held key never turns into a wait', !C.dest && !C.running && !C.holding && idle());
+    space('keyup');
+    check('…releasing it afterwards still changes nothing', !C.running && !C.holding);
+    march(); $('m-pause').click();
+    check('❚❚ pauses the march (and keeps it)', C.paused && !C.running && !!C.dest);
+    $('m-pause').click();
+    check('❚❚ again resumes it', C.running && !C.paused);
+    stand();
+
+    // Espaço em campos e menus
+    space('keydown', {}, $('m-community'));
+    check('Space in a select does not wait or pause', !C.holding && !C.running);
+    space('keyup', {}, $('m-community'));
+    C.openDiary(); space('keydown');
+    check('Space with the Diário open does nothing', !C.holding && !C.running);
+    space('keyup'); C.closeDiary();
+
+    // Diário e Crónica suspendem; ao fechar o relógio volta ao que era
+    march(); C.openDiary(); const dd = s.day;
+    check('opening the Diário during the march suspends the time and keeps the order', !C.running && !!C.dest && !C.paused && idle());
+    C.closeDiary();
+    check('closing it lets the march go on', C.running && !!C.dest && s.day === dd);
+    tap(); C.openChronicle(); C.closeChronicle();
+    check('a manual pause survives the Crónica', C.paused && !C.running && !!C.dest && idle());
+    stand(); C.openDiary(); C.closeDiary();
+    check('stationary before the Diário, stationary after it', !C.running && C.activity === null && idle());
+    space('keydown'); C.openDiary();
+    check('opening the Diário ends a wait in the open', !C.holding && !C.running);
+    C.closeDiary(); space('keyup');
+    check('…and closing it does not bring the wait back', !C.holding && !C.running && idle());
+
+    // uma decisão aberta e fechada sem ser resolvida não faz passar tempo
+    const vau = s.communities.vau, keepVau = JSON.stringify(vau);
+    Object.assign(vau, { situation: 'tributada', due: { day: s.day + 4, food: 6 } }); C.render();
+    check('a pending tribute opens its decision while stopped', shown('mtribute') && !C.running);
+    const dt = s.day; $('mtribute-later').click();
+    check('«Decidir depois» closes it without advancing time', !shown('mtribute') && !C.running && s.day === dt && idle());
+    Object.assign(vau, JSON.parse(keepVau)); C.render();
+
+    // uma interrupção obrigatória (a crise de um capitão, decisão com prazo) com o Espaço premido: pára e não retoma sozinha
+    const cap = s.captains[0], keepCap = { loyalty: cap.loyalty };
+    cap.loyalty = 10; delete cap.crisis;
+    space('keydown'); const di = s.day; advance(DAY);
+    check('a mandatory interruption while holding Space stops the time and ends the wait', s.day === di + 1 && C.interrupt.some(x => x.type === 'capitao')
+      && !C.running && !C.holding && C.paused);
+    space('keyup');
+    check('…releasing the key afterwards does not resume it', !C.running && idle());
+    cap.loyalty = keepCap.loyalty; delete cap.crisis; C.render();
+    calm(); C.pause(); stand(); C.play(1);
+    win.setTimeout = real.st; win.clearTimeout = real.ct; q = [];
+  }
+  // Companheiros: painel ascendente da barra inferior (lista + ficha com as cartas). Os assuntos e as decisões ficam nos Assuntos.
+  { const C = G.campaign, cap = s.captains[0], keep = { traits: [...cap.traits], level: cap.level, active: cap.active, offer: cap.offer, lastCard: cap.lastCard, crisis: cap.crisis };
+    const tray = () => $('m-tray'), row = id => tray().querySelector(`.rrow[data-cap="${id}"]`), bust = () => { G.i18n.setLocale('en'); G.i18n.setLocale('pt-PT'); };
+    const sheet = patch => {   // abre o painel no companheiro `cap` com este estado
+      Object.assign(cap, { traits: [], active: true, level: 1 }, patch); delete cap.offer; delete cap.crisis;
+      if (C.trayOpen) $('m-comp').click();
+      C.render(); $('m-comp').click(); row(cap.id).click(); return tray();
+    };
+    check('companions: one button at the far right of the bottom bar after Diário; no permanent seals, no sheet in the Issues column',
+      $('mbot').lastElementChild === $('m-comp') && $('m-comp').textContent === 'Companheiros' && $('m-diary').nextElementSibling === $('m-comp') && !$('m-captains') && !$('mcap') && !$('mside').querySelector('.ccard') && !shown('m-tray'));
+    // o painel não mexe no relógio: marcha, velocidade, pausa e dia ficam como estavam
+    $('m-camp').click();
+    const clock = () => JSON.stringify([C.running, C.paused, C.holding, C.speed, !!C.dest, C.stance, s.day]), before = clock();
+    $('m-comp').click(); const opened = shown('m-tray') && $('m-comp').getAttribute('aria-expanded') === 'true';
+    const other = s.captains[1]; row(other.id).click(); $('m-comp').click();
+    check('companions: opening, consulting and closing the panel does not touch the clock (running, pause, speed, march, day)', opened && !shown('m-tray') && C.running && clock() === before);
+    $('m-camp').click(); check('companions: …and the camp can still be turned off', !C.running && C.stance === null);
+    $('m-comp').click();
+    check('companions: it opens on the last companion consulted', shown('m-tray') && row(other.id).getAttribute('aria-pressed') === 'true' && tray().querySelector('h3').textContent === other.name);
+    check('companions: no capacity counter anywhere in the panel', !/\b\d\s*\/\s*[34]\b/.test(tray().textContent) && !/\d+ de [34] (companheiros|capit)/.test(tray().textContent));
+    // o consultado deixa o bando: abre outro
+    const gone = s.captains.splice(s.captains.indexOf(other), 1)[0]; C.render();
+    check('companions: if the one consulted leaves the band, another is selected and the panel stays open', shown('m-tray') && !row(other.id) && tray().querySelector('.rrow[aria-pressed="true"]')?.dataset.cap === s.captains[0].id);
+    s.captains.splice(1, 0, gone); $('m-comp').click();
+    // Esc fecha o painel (e fica no mapa); a povoação e o painel não ficam abertos ao mesmo tempo
+    $('m-comp').click(); win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    check('companions: Esc closes the panel and stays on the map', !shown('m-tray') && C.active && shown('map'));
+    const vill2 = s.world.settlements.find(x => x.kind === 'aldeia'); C.select(vill2.id); $('m-comp').click();
+    check('companions: opening the panel closes the settlement panel, and picking a settlement closes the panel', shown('m-tray') && !shown('mctx') && (C.select(vill2.id), !shown('m-tray') && shown('mctx')));
+    C.select(null);
+    // as decisões passam à frente: a crise e a escolha de carta continuam nos Assuntos, com o painel aberto
+    Object.assign(cap, { crisis: { due: s.day + 3 }, offer: { options: ['conhecedor-dos-trilhos', 'ladrao-de-galinhas', 'olhos-de-coruja'], why: 'nivel' }, lastCard: s.day, active: true, level: 2, traits: [] }); bust(); C.render();
+    $('m-comp').click();
+    const issues = $('missues-list');
+    check('companions: with the panel open, the crisis and the card choice are still listed in Issues', shown('m-tray') && issues.querySelectorAll('li.t-capitao-crise').length === 1 && issues.querySelectorAll('li.t-capitao-evolucao').length === 1);
+    check('companions: the roster marks them with a dot (and a screen-reader label)', !!row(cap.id).querySelector('.seal .dot.red') && !!row(cap.id).querySelector('.sr'));
+    issues.querySelector('li.t-capitao-evolucao .acts button').click();
+    const choices = [...$('mcapdlg').querySelectorAll('.decision-choice.ccard')];
+    check('card choice: opens from Issues, the panel gives way, three cards in the same design, no language selector', shown('mcapdlg') && !shown('m-tray') && choices.length === 3 && !$('mcapdlg').querySelector('select')
+      && choices.every(c => !!c.querySelector('.med svg') && c.querySelectorAll('.fx.gain li').length >= 1 && c.querySelectorAll('.fx.cost li').length >= 1));
+    choices[0].click();
+    check('card choice: choosing still gives the card and closes the offer', cap.traits.join() === 'conhecedor-dos-trilhos' && !cap.offer && !shown('mcapdlg'));
+    delete cap.crisis;
+    // uma exigência de tributo (decisão obrigatória) fecha o painel
+    const vau = s.communities.vau, keepVau = JSON.stringify(vau); C.render(); $('m-comp').click();
+    Object.assign(vau, { situation: 'tributada', due: { day: s.day + 4, food: 6 } }); C.render();
+    check('companions: a mandatory tribute decision takes priority over the panel', shown('mtribute') && !shown('m-tray'));
+    $('mtribute-later').click(); Object.assign(vau, JSON.parse(keepVau)); C.render();
+    // a ficha: 0, 1 e 3 cartas e um companheiro com cicatrizes
+    const SCARRED = ['duro-de-roer', 'olhos-de-coruja', 'conhecedor-dos-trilhos', 'rancor-a-roma', 'mao-ferida'];
+    for (const [name, traits, cards, slots, scars] of [['no cards', [], 0, 3, 0], ['one card', ['duro-de-roer'], 1, 2, 0], ['three cards and two scars', SCARRED, 3, 0, 2]]) {
+      const m = sheet({ traits }), lists = [...m.querySelectorAll('ul.cards:not(.scars)')], hs = [...m.querySelectorAll('h4')].map(h => h.textContent).join('|');
+      check(`companion sheet, ${name}: the innate nature in its own plaque (gain and cost lines)`, shown('m-tray') && !!m.querySelector('.nature .fx.gain li') && !!m.querySelector('.nature .fx.cost li') && !lists[0].querySelector('.nature'));
+      check(`companion sheet, ${name}: «${cards} de 3» cards (scars not counted) and ${slots} empty slot(s)`, lists[0].querySelectorAll('.ccard:not(.slot)').length === cards
+        && lists[0].querySelectorAll('.ccard.slot').length === slots && new RegExp(`Cartas${cards} de 3`).test(hs) && !lists[0].querySelector('.cicatriz'));
+      check(`companion sheet, ${name}: ${scars} scar(s) in their own section`, m.querySelectorAll('.ccard.cicatriz').length === scars && /Cicatrizes/.test(hs) === (scars > 0));
+      check(`companion sheet, ${name}: every card has a symbol, a title, a rarity and short «+» and «−» lines`, [...m.querySelectorAll('.ccard:not(.slot)')].every(c => !!c.querySelector('.med svg path,.med svg circle')
+        && c.querySelector('.t b').textContent.length > 2 && c.querySelector('.t small').textContent.length > 2 && c.querySelectorAll('.fx.gain li').length >= 1 && c.querySelectorAll('.fx.cost li').length >= 1));
+      check(`companion sheet, ${name}: no tactical-skill section or «not yet in play» message`, !/Nas emboscadas|ainda não está em jogo|Fumaça e Fogo/.test(m.textContent));
+    }
+    $('m-comp').click();
+    Object.assign(cap, keep); for (const k of ['offer', 'lastCard', 'crisis']) if (keep[k] === undefined) delete cap[k]; C.select(null); C.render();
+  }
   // acampar até haver batalha (máx. 300)
   let n = 0; while (f.phase === 'mapa' && n < 300) { G.campaign.order({ kind: 'acampar' }); n++; }
   check(`camping leads to a battle or the end (${n} orders)`, f.phase !== 'mapa');
@@ -155,7 +332,7 @@ export default async function ({ G, win, doc, check, renderer, st, setGod }) {
   check('«Continuar» goes straight to the map, no prologue replay', G.state === 'map' && G.campIntro === false && G.state !== 'intro' && G.state !== 'play');
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Escape' }));
   check('ESC on the map returns to the menu', G.state === 'menu' && !shown('map'));
-  { const rd = renderer, c0 = rd.calls || 0; G.render(); check('3D renders again after leaving the map', (rd.calls || 0) > c0); }
+  { const rd = renderer, c0 = rd.calls || 0; G.step(1 / 60); G.render(); check('the static menu does not draw 3D after leaving the map', (rd.calls || 0) === c0); }
   // the save vanishes behind the menu: «Continuar» must not strand the player
   G.campaignStorage.clear(); $('camp-cont').classList.remove('hidden'); $('camp-cont').click();
   check('failed continue stays on the menu', G.state === 'menu' && shown('menu') && !shown('map') && !shown('camp-cont'));
@@ -501,7 +678,7 @@ function decisive({ G, doc, win, check, st, setGod, $, shown }) {
     check(`year end (${verdict}): the end screen with the flow's result (${$('mend-result').textContent})`, f.phase === 'fim' && shown('mend') && $('mend-title').textContent === 'Fim do ano de 147 a.C.'
       && $('mend-result').textContent === (f.state.over === 'vitoria' ? 'Vitória' : 'Derrota') && $('mend-result').textContent === verdict && sum('days') === f.state.day);
     check(`year end (${verdict}): closing line, no citation without the decisive battle (${$('mend-chron').textContent})`, !/Periochae|Vetílio/.test($('mend-chron').textContent)
-      && (verdict === 'Vitória' ? $('mend-text').textContent === 'Viriato chegou ao fim do ano. Roma não o venceu.' : $('mend-chron').textContent === 'Os montes ficaram em silêncio.'));
+      && (verdict === 'Vitória' ? $('mend-text').textContent === 'Viriato chegou ao fim do ano. Roma não o venceu.' : $('mend-chron').textContent === ''));
   }
   { // the «bando inteiro» line only with at least the men he started with
     G.campaignStorage.clear(); G.startCampaign(5); G.showCampaignMap(); const f = G.campaign.flow;
@@ -540,28 +717,28 @@ function chronicle({ G, doc, win, check, $, shown }) {
     && !!$(dlg.getAttribute('aria-labelledby')) && $(dlg.getAttribute('aria-labelledby')).textContent.trim() === 'Crónica');
   check('focus moves into the dialog', dlg.contains(doc.activeElement));
   const card = id => dlg.querySelector(`[data-entry="${id}"]`);
-  const ids = Object.keys(CHRONICLE);
-  check(`the dialog lists every entry (${dlg.querySelectorAll('[data-entry]').length}/${ids.length})`, ids.every(id => card(id)) && dlg.querySelectorAll('[data-entry]').length === ids.length);
-  const LABEL = { fontes: 'Fontes antigas', 'invenção': 'Invenção do jogo', inspirado: 'Cena inspirada' };
-  const unlockedNow = ['galba', 'vetilio', 'traicao', 'aldeia', 'castro', 'serra', 'posto'];
+  const rows = () => [...$('mcron-list').children];
+  const unlockedNow = ['galba', 'vetilio', 'traicao'];
+  const invented = Object.keys(CHRONICLE).filter(id => CHRONICLE[id].source === 'invenção');
+  check('only historical entries and one locked row are shown', rows().length === 4 && unlockedNow.every(id => card(id)) && invented.every(id => !card(id)));
   check('unlocked entries show title, label chip and text', unlockedNow.every(id => {
     const c = card(id), e = CHRONICLE[id];
-    return c.querySelector('h3')?.textContent === e.title && c.querySelector('.chip')?.textContent === LABEL[e.source] && c.querySelector('.txt')?.textContent === e.text;
+    return c.querySelector('h3')?.textContent === e.title && c.querySelector('.chip')?.textContent === 'Fontes antigas' && c.querySelector('.txt')?.textContent === e.text;
   }));
   check('«fontes» entries show their citation under the text', ['galba', 'vetilio', 'traicao'].every(id => {
     const c = card(id), cit = c.querySelector('.cit'), txt = c.querySelector('.txt');
     return cit?.textContent === CHRONICLE[id].citation && !!(txt.compareDocumentPosition(cit) & 4);
   }));
-  check('invented entries carry no citation', !card('castro').querySelector('.cit'));
   { const desc = c => (c.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
     check('unlocked entries are described by their chip, text and citation', unlockedNow.every(id => {
       const c = card(id), ids = desc(c), want = [...c.querySelectorAll('.chip, .txt, .cit')];
       return ids.length === want.length && ids.every(x => doc.getElementById(x) && c.contains(doc.getElementById(x))) && want.every(n => ids.includes(n.id));
-    }));
-    check('locked entries are described by «Ainda não vivido»', desc(card('seca')).length === 1 && /Ainda não vivido/.test(doc.getElementById(desc(card('seca'))[0])?.textContent || '')); }
-  const locked = id => /Ainda não vivido/.test(card(id).textContent) && card(id).querySelector('h3')?.textContent === CHRONICLE[id].title && !card(id).querySelector('.txt') && !card(id).querySelector('.chip');
-  check('the captives and the deck are locked at the start', ['cativos', 'seca', 'pastores', 'enviado', 'traidor'].every(locked));
-  check('entries are keyboard reachable', [...dlg.querySelectorAll('[data-entry]')].every(c => c.tabIndex === 0));
+    })); }
+  const locked = $('mcron-list').querySelector('.locked');
+  check('the locked row has a generic accessible name', $(locked?.getAttribute('aria-labelledby'))?.textContent === 'Ainda não vivido');
+  check('the locked row contains no identifier, title, source or text', !card('cativos') && locked?.textContent === 'Ainda não vivido'
+    && !locked.hasAttribute('data-entry') && !locked.querySelector('h3, .chip, .txt, .cit'));
+  check('entries are keyboard reachable', rows().every(c => c.tabIndex === 0));
   { const first = dlg.querySelector('[data-entry]'); first.focus();
     first.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     check('ArrowDown moves to the next entry', doc.activeElement === first.nextElementSibling); }
@@ -570,14 +747,14 @@ function chronicle({ G, doc, win, check, $, shown }) {
   check('Escape closes the Crónica, stays on the map, focus back on the button', !shown('mcron') && G.state === 'map' && shown('map') && doc.activeElement === $('m-cronica'));
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
   check('a second Escape closes the Diário', !shown('mdiary') && G.state === 'map');
-  // um acontecimento do baralho acontece: a entrada desbloqueia
+  // A seca continua a ocorrer e a ser gravada, mesmo fora da vista da Crónica.
   const ev = rollEvent(s, { chance: () => true, pick: a => a.find(e => e.id === 'seca') || a[0] });
   check('rollEvent produced the drought and recorded it', ev?.id === 'seca' && s.seen.includes('seca'));
   s.done.push('cativos');
   $('m-cronica').click();
-  check('the drought is now unlocked with its label', !locked('seca') && card('seca').querySelector('.chip').textContent === 'Invenção do jogo' && card('seca').querySelector('.txt').textContent === CHRONICLE.seca.text);
+  check('the recorded drought does not appear in the Chronicle', !card('seca') && !dlg.textContent.includes(CHRONICLE.seca.title));
   check('the captives entry unlocks once played, «Cena inspirada»', card('cativos').querySelector('.chip')?.textContent === 'Cena inspirada');
-  check('other deck entries stay locked', locked('traidor') && locked('pastores'));
+  check('no invented entries appear and all four rows are unlocked', invented.every(id => !card(id)) && rows().length === 4 && rows().every(c => !c.classList.contains('locked')));
   dlg.querySelector('#mcron-close').click();
   check('«Fechar» closes it and focus returns', !shown('mcron') && doc.activeElement === $('m-cronica'));
   G.campaign.close();
@@ -687,7 +864,7 @@ function fixWave({ G, doc, win, check, st, setGod, $, shown }) {
   $('m-recon').click();
   check('«Reconhecer» arms the scouting mode, pauses and says what the click will do', $('m-recon').getAttribute('aria-pressed') === 'true' && /batedores/.test($('m-status').textContent) && !G.campaign.running);
   $('m-recon').click();
-  check('pressing it again gives up without spending the day', $('m-recon').getAttribute('aria-pressed') === 'false' && f.state.day === 0 && /Acampado/.test($('m-status').textContent));
+  check('pressing it again gives up without spending the day', $('m-recon').getAttribute('aria-pressed') === 'false' && f.state.day === 0 && /Parado/.test($('m-status').textContent));
   G.campaign.order({ kind: 'reconhecer', to: { x: f.state.party.x + 60, y: f.state.party.y } });
   check(`scouting spends one day and the scouts report back (${[...$('mlog').children].at(-1)?.textContent})`, f.state.day === 1 && /Os batedores voltam/.test($('mlog').textContent) && /Batedores:/.test(diaryTab('relatos').textContent));
   $('mdiary-close').click();
@@ -738,7 +915,27 @@ function fixWave({ G, doc, win, check, st, setGod, $, shown }) {
     check('on the map an arrow key sets a destination one day north', !!G.campaign.dest && Math.round(G.campaign.dest.y) === Math.round(y1 - 45));
     G.campaign.pause();
     win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'ArrowUp', key: 'ArrowUp' }));
-    $('m-go').click();   // com destino, «Ir» cancela-o
+    const warband = { x: rv.ox + f.state.party.x * rv.scale, y: rv.oy + f.state.party.y * rv.scale };
+    const clickWarband = () => cv.dispatchEvent(new win.MouseEvent('click', { clientX: warband.x, clientY: warband.y, bubbles: true }));
+    const marching = !!G.campaign.dest;
+    clickWarband();   // com destino, clicar no bando cancela a marcha (era o «Ir»)
+    check('clicking the warband cancels a standing march', marching && !G.campaign.dest);
+    $('m-recon').click();
+    check('scouting mode is armed', $('m-recon').getAttribute('aria-pressed') === 'true' && /ESC/.test($('m-status').textContent));
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    check('Esc drops an armed scouting mode and the map goes back to marching', $('m-recon').getAttribute('aria-pressed') === 'false' && G.campaign.active);
+    $('m-recon').click(); $('m-recon').click();
+    check('clicking Reconhecer again drops the scouting mode too', $('m-recon').getAttribute('aria-pressed') === 'false');
+    $('m-ambush').click();
+    check('after Emboscar the status line states the ambush, without instructions', G.campaign.stance === 'esperar' && /Emboscada montada|longe da estrada/.test($('m-status').textContent) && !/clica/.test($('m-status').textContent));
+    const west = { x: rv.ox + (f.state.party.x - 60) * rv.scale, y: rv.oy + f.state.party.y * rv.scale };   // longe do último clique de reconhecimento
+    cv.dispatchEvent(new win.MouseEvent('click', { clientX: west.x, clientY: west.y, bubbles: true }));
+    check('a click on the map after Emboscar goes back to marching', !!G.campaign.dest && G.campaign.stance === null);
+    G.campaign.pause(); clickWarband();
+    $('m-hide').click();
+    check('after Esconder the status line states the band is hiding, without instructions', G.campaign.stance === 'esconder' && $('m-status').textContent === 'O bando está escondido');
+    $('m-hide').click();
+    check('Esconder toggles off with a second click', G.campaign.stance === null);
     $('m-recon').click();
     const d2 = f.state.day;
     G.campaign.order({ kind: 'acampar' });
@@ -760,9 +957,9 @@ function fixWave({ G, doc, win, check, st, setGod, $, shown }) {
   check('Escape closes the panel first, stays on the map, back to the issues', !shown('mctx') && shown('missues') && G.state === 'map');
   // --- objetivo: regras reais, no separador «Campanha» do Diário ---
   const gt = diaryTab('campanha').textContent;
-  check(`«Campanha» states the real win/lose numbers (${WIN_MEN} homens, ${WIN_FAME} fama, ${YEAR_DAYS} dias), the fame and the first steps`,
+  check(`«Campanha» states the real win/lose numbers (${WIN_MEN} homens, ${WIN_FAME} fama, ${YEAR_DAYS} dias) and the fame, without tutorial advice`,
     gt.includes(`${WIN_MEN}+ homens`) && gt.includes(`${WIN_FAME}+ de fama`) && gt.includes(String(YEAR_DAYS)) && /Vitória/.test(gt) && /Derrota/.test(gt)
-    && /Homens/.test(gt) && /Comida/.test(gt) && /Armas/.test(gt) && /Fama: \d+/.test(gt) && /Primeiros dias/.test(gt) && /Agora: \d+ homens/.test(gt));
+    && /Homens/.test(gt) && /Comida/.test(gt) && /Armas/.test(gt) && /Fama: \d+/.test(gt) && !/Primeiros dias|clica/i.test(gt) && /Agora: \d+ homens/.test(gt));
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
   check('Escape closes the Diário, stays on the map', !shown('mdiary') && G.state === 'map');
   check('map copy uses post-1990 spelling', !/acç|direcç|selecç/.test($('map').innerHTML));
@@ -772,10 +969,10 @@ function fixWave({ G, doc, win, check, st, setGod, $, shown }) {
   check('menu: a campaign in progress is offered as «Continuar campanha»', shown('camp-cont') && $('camp-cont').textContent === 'Continuar campanha');
   const day0 = JSON.parse(G.campaignStorage.getItem('viriato.campaign')).state.seed;
   $('camp-new').click();
-  check('«CAMPANHA» with a save asks first, focus on «Voltar»', G.state === 'menu' && shown('camp-confirm') && $('camp-confirm').getAttribute('role') === 'alertdialog'
-    && /Há uma campanha a meio\. Começar de novo apaga-a\./.test($('camp-confirm').textContent) && doc.activeElement === $('camp-confirm-no') && $('camp-confirm-yes').textContent === 'Começar de novo' && $('camp-confirm-no').textContent === 'Voltar');
+  check('«CAMPANHA» with a save asks inline, focus on «Cancelar»', G.state === 'menu' && shown('camp-confirm') && $('camp-confirm').getAttribute('role') === 'group'
+    && /Há uma campanha a meio\. Começar de novo apaga-a\./.test($('camp-confirm').textContent) && doc.activeElement === $('camp-confirm-no') && $('camp-confirm-yes').textContent === 'Começar de novo' && $('camp-confirm-no').textContent === 'Cancelar');
   $('camp-confirm-no').click();
-  check('«Voltar» keeps the save and goes back to the menu', !shown('camp-confirm') && G.state === 'menu' && JSON.parse(G.campaignStorage.getItem('viriato.campaign')).state.seed === day0 && doc.activeElement === $('camp-new'));
+  check('«Cancelar» keeps the save and returns focus to «Nova campanha»', !shown('camp-confirm') && G.state === 'menu' && JSON.parse(G.campaignStorage.getItem('viriato.campaign')).state.seed === day0 && doc.activeElement === $('camp-new'));
   $('camp-new').click(); $('camp-confirm-yes').click();
   check('«Começar de novo» starts a new campaign', !shown('camp-confirm') && G.chapter === 'prologo' && G.campIntro === true && G.campaign.flow.state.day === 0);
   G.showCampaignMap(); G.campaign.close();

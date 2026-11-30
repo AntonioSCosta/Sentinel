@@ -21,7 +21,7 @@ The benchmark must answer:
 
 - No production gameplay changes.
 - No new trap mechanics in the simulator.
-- No convoy mechanics (G1.5b owns those; coordinate, do not implement).
+- Reuse the released G1.5b simulation and the canonical benchmark lab.
 - Preparation is modelled as an **abstract, configurable layer** on top of the
   existing battle, not as new simulation rules.
 - All new interfaces are optional and return `available: false` until implemented.
@@ -81,14 +81,33 @@ A preparation is a declarative object applied to a battle before `tick()`:
 - Success: column does not escape (`vitoria`) or escapes with losses.
 
 ### 4.2 Convoy objectives (G1.5b)
-- Roman convoy with cargo (G1 cargo rules).
-- Success grades from `raidOf()` (`triunfo`, `saque`, `negado`, `fracasso`).
-- Benchmark reuses the G1.5b interface (`g15b.mjs`) for cargo metrics.
+
+The baseline is the released [O Vau convoy](./g15b-vau-convoy.md), with 66
+Romans, 35 Lusitanians, three carts and six bundles. The benchmark adapter
+uses `createVauSession({ seed, placement, convoy: true })` and issues orders
+through `session.order()`. Strategies see their own groups and the
+visibility-filtered convoy frame. Capture final outcomes from the frozen
+`session.convoyResult()`, which is null until the raid finishes. Record
+`contractVersion`, `rulesetVersion`, seed, placement and simulator commit.
+Keep the native result grade (`major`, `success`, `limited`, `withdrawal`, or
+`failure`) and the tuning used. The current thresholds are playtest values.
 
 ### 4.3 Cargo capture and withdrawal
-- Band may capture (`tomar`), destroy (`queimar`) or let escape (`escapou`).
-- Withdrawal (`retirar`) with or without cargo.
-- Metrics: `cargoExtracted`, `cargoDestroyed`, `cargoDelivered`, `orderlyWithdrawals`.
+
+- Send `{ type: 'convoy', group, kind, target: { kind, id } }` through the
+  session for `immobilise`, `pickup` or `destroy`. Target kinds are `cart` and
+  `cargo`. A `drop` order names the carrier group and omits the target. Use
+  `retirar` or `retirar-bando` to withdraw. Only an orderly, physical exit
+  secures a carried bundle.
+- Sum cargo row `quantity` by `state.kind`. Report `secured` as extracted and
+  report `destroyed`, `delivered`, `romanHeld`, `romanRecovered` and
+  `unclaimed` separately. The final ledger provides one row per bundle.
+- For orderly withdrawals count Lusitanian rows with `exitId` and sum their
+  `survivors`. Keep each side's casualty and survivor totals separate from
+  the grade. A run without a frozen result remains incomplete.
+- `finishTick` measures elapsed raid time. Leave convoy delay unavailable
+  until the simulator provides a separate measure. Any benchmark tick limit
+  is diagnostic. The playable raid has no global countdown.
 
 ## 5. Benchmark interface extensions
 
@@ -134,7 +153,7 @@ Add to `scenarios.mjs`:
 
 ### 6.3 Objective success
 - `victoryRate`, `casualtyRatio`, `withdrawalRate`, `cargoExtracted`.
-- `tacticalSuccessGrade` (G1.5b).
+- Native G1.5b `grade` and terminal cargo totals from the frozen result.
 
 ### 6.4 Preparation cost
 - `budgetUsed`, `budgetRemaining`, `costPerVictory`, `costPerCasualtyAvoided`.
@@ -149,6 +168,8 @@ Add to `scenarios.mjs`:
 - Flag a strategy as dominant if it wins >80% of seeds on ≥2 maps.
 - Flag as exploitable if a counter-strategy exists that beats it >70%.
 - Report `dominanceMatrix`: strategy × strategy win rate.
+- Compare lead-, centre- and rear-cart openings over matched seeds, placements
+  and withdrawal plans. Report cargo and friendly losses alongside success.
 
 ## 8. Replayability across seeds
 
@@ -167,10 +188,10 @@ Add to `scenarios.mjs`:
 
 ## 10. Coordination
 
-- G1.5b (Codex) owns convoy mechanics; this design only defines the benchmark
-  interface for measuring them.
-- Preparation mechanics are future work; this document is the contract.
-- Any simulator change required must be approved before implementation.
+- Build on the canonical laboratory in [PR #52](https://github.com/AntonioSCosta/Sentinel/pull/52)
+  and OpenCode's O Vau benchmark work. The preparation capability remains
+  unavailable until the simulator exposes it.
+- Preparation mechanics and planner implementation require separate approval.
 
 ## 11. Deliverable
 

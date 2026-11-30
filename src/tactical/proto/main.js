@@ -1,25 +1,48 @@
 // Protótipo M1 — a página: preparação, ordens, sinal, pausa e velocidades, feedback, resultados e cópia para o playtest.
 import { createI18n } from '../../i18n/index.js';
-import { DT } from '../data.js';
+import { DT, CARGO, VISION } from '../data.js';
+import { vauVariant } from '../maps/vau-field.js';
 import { groupOf } from '../sim.js';
 import { createView } from './view.js';
 import { createSfx } from './sfx.js';
-import { createSession, defaultPlacement, placeGroup, toggleRole, startsHidden, clockText, PROTO_VERSION } from './session.js';
+import { createSession, defaultPlacement, placeGroup, toggleRole, startsHidden, clockText, opOf, seedOf, PROTO_VERSION } from './session.js';
+import { convoyColumn } from './setup.js';
+import { towedBy, cartLive } from '../cargo.js';
 import { spotRange, STUB } from './roman-stub.js';
 import { radius } from '../combat.js';
 import { COLUMN, WOODS } from './field.js';
+import { patrolColumn, patrolPlacement, patrolResult } from '../../campaign/tactical-patrol.js';
+import { CONVOY_RULESET } from '../convoy-scenario.js';
 
 const $ = id => document.getElementById(id);
+const campaign = window.frameElement?.sentinelCampaignArena;
 let storage; try { storage = window.localStorage; } catch { /* sem armazenamento */ }
-const i18n = createI18n({ storage, languages: ['en'] });   // inglês por omissão; a escolha do jogador fica guardada
+// O idioma escolhe-se só no menu principal do jogo (mesma chave); sem escolha gravada, o do browser, como no jogo.
+const i18n = campaign?.i18n ?? createI18n({ storage, languages: navigator.languages?.length ? navigator.languages : [navigator.language] });
 const t = (k, p) => i18n.t(`tactical.${k}`, p);
 
-const view = createView($('view'));
+// O campo: o M1.2 (por omissão, e sempre na campanha) ou o Vau (?map=vau, ou <html data-map="vau"> numa página publicada).
+const params = new URLSearchParams(location.search);
+const vau = !campaign && (params.get('map') ?? document.documentElement.dataset.map ?? 'm12') === 'vau';
+const vauConvoy = vau && params.get('op') === 'comboio';
+const field = vau ? (await import('../maps/vau-field.js')).vauField() : null;
+let view;
+try { view = vau ? (await import('./view-vau.js')).createVauView($('view'), field, { quality: params.get('q') ?? 'media', convoy: vauConvoy }) : createView($('view')); } catch (error) { campaign?.fail(); throw error; }
+if (view.ready) await view.ready;   // o Vau espera pelo modelo das tropas
+const hiddenAt = vau ? field.startsHidden : startsHidden;
+const spotNow = vau ? Math.round(VISION.range * VISION.scout) : STUB.spotOpen;   // alcance a que um batedor romano vê quem está à vista
 const sfx = createSfx();
+const column = campaign ? patrolColumn(campaign.request) : null;
+// A operação escolhe-se pela URL (?op=comboio); sem parâmetro, e sempre na campanha, é a patrulha M1.2. ?seed=N fixa a batalha.
+// Uma página publicada sem parâmetros pode fixar a operação por omissão em <html data-op>; a URL manda sempre.
+const op = vau ? (vauConvoy ? 'vau-convoy' : 'vau') : campaign ? 'patrulha' : opOf(/[?&]op=/.test(location.search) ? location.search : `?op=${document.documentElement.dataset.op ?? ''}`);
+const legacyConvoy = op === 'comboio';
+const convoy = legacyConvoy || vauConvoy;
+const initialPlacement = () => vau ? field.defaultBand() : campaign ? patrolPlacement(campaign.request) : defaultPlacement();
 
 const ui = {
-  phase: 'prep', seed: 1, placement: defaultPlacement(), session: null, selected: null,
-  speed: 1, paused: false, slow: 0, acc: 0, drag: null, endShown: false, bannerT: 0, spottedShown: false, flankedAt: new Map(), pops: new Map(),
+  phase: 'prep', seed: campaign?.request.seed ?? seedOf(location.search) ?? 1, placement: initialPlacement(), session: null, selected: null,
+  speed: 1, paused: false, slow: 0, acc: 0, drag: null, endShown: false, bannerT: 0, spottedShown: false, flankedAt: new Map(), pops: new Map(), protectShown: new Set(), everSeen: new Set(),
 };
 const BAND_IDS = ui.placement.map(p => p.id);
 
@@ -27,20 +50,110 @@ const BAND_IDS = ui.placement.map(p => p.id);
 function applyTexts() {
   document.documentElement.lang = i18n.locale;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
-  $('lang').value = i18n.locale;
   $('seed').textContent = t('battleNo', { seed: ui.seed });
+  if (document.activeElement !== $('seed-in')) $('seed-in').value = ui.seed;
+  $('restart').title = t('restartTip');
   $('fallback').title = t('cmd.fallBackTip'); $('retreat').title = t('cmd.retreatTip');
-  $('ver').textContent = PROTO_VERSION;   // discreto, para não misturar resultados de versões diferentes no playtest
+  $('ver').textContent = vauConvoy ? CONVOY_RULESET : PROTO_VERSION;
   $('pause').setAttribute('aria-label', ui.paused ? t('time.play') : t('time.pause'));
+  if (campaign) {
+    $('top').querySelector('[data-t="subtitle"]').textContent = t('campaign.subtitle');
+    for (const id of ['campaign-prep-error', 'campaign-result-error']) $(id).textContent = t('campaign.saveFailed');
+  }
+  if (vau) {
+    $('top').querySelector('[data-t="title"]').textContent = t('vau.title');
+    $('goal').textContent = t('vau.goal');
+    $('help').querySelector('p').textContent += ` · ${t('help.vau')}`;
+    $('progress').hidden = true;   // a posição da coluna só se conhece vendo-a
+  }
+  if (vauConvoy) {
+    $('top').querySelector('[data-t="title"]').textContent = t('vauConvoy.title');
+    $('top').querySelector('[data-t="subtitle"]').textContent = t('vauConvoy.subtitle');
+    $('goal').textContent = t('vauConvoy.goal');
+    $('help').querySelector('p').textContent += ` · ${t('vauConvoy.help')}`;
+  }
+  if (legacyConvoy) {
+    $('top').querySelector('[data-t="title"]').textContent = t('convoy.title');
+    $('goal').textContent = t('convoy.goal');
+    $('help').querySelector('p').textContent += ` · ${t('help.convoy')}`;
+    $('burn').title = t('cmd.burnTip'); $('withdraw-all').title = t('cmd.withdrawAllTip');
+    const col = convoyNow();
+    $('convoy').hidden = false;
+    $('convoy').textContent = [t('convoy.escort', { groups: col.groups.map(g => `${nameOf(g.id)} (${g.men})`).join(', ') }),
+      t('convoy.carts', { carts: col.carts.map(c => `${cartName(c.id)} — ${t(`cart.kind.${c.kind}`)}`).join(', ') })].join(' ');
+  }
   if (!$('result').hidden) showResult();
 }
-i18n.subscribe(applyTexts);
+const unsubscribeTexts = i18n.subscribe(applyTexts);
+function loseArena() { campaign.fail(); }
+function releaseArena() {
+  unsubscribeTexts();
+  $('view').removeEventListener('webglcontextlost', loseArena);
+  view.dispose();
+}
+if (convoy || vau) { $('same').hidden = false; $('seed-row').hidden = false; document.body.classList.add('convoy'); }
+if (campaign) {
+  $('view').addEventListener('webglcontextlost', loseArena);
+  $('campaign-cancel').hidden = $('campaign-return').hidden = false;
+  $('replay').hidden = $('plan').hidden = true;
+}
 
 // --- estado de cada grupo para o ecrã ---
-const groupsNow = () => ui.session ? ui.session.battle.groups
-  : [...ui.placement.map(p => ({ ...p, side: 'lusitanos', facing: p.y < 55 ? Math.PI / 2 : -Math.PI / 2, hidden: startsHidden(p.x, p.y), state: 'ativo', left: null, order: { type: 'manter' } })),
-    ...COLUMN.map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: -20 - (22 - c.along), y: 58, facing: 0, state: 'ativo', left: null, order: { type: 'mover', pace: 'marcha', path: [] } }))];
+let preview = null;
+/** O comboio desta semente, antes da partida (a mesma composição que a partida vai ter). */
+const convoyNow = () => (preview?.seed === ui.seed ? preview : (preview = { seed: ui.seed, ...convoyColumn(ui.seed) }));
+/** Com mapa, só os romanos que o bando vê agora (e os corpos dos que já viu cair): a simulação decide, a câmara não revela nada. */
+function shownGroups() {
+  const b = ui.session.battle, seen = ui.session.visibleIds();
+  for (const id of seen) ui.everSeen.add(id);
+  return b.groups.filter(g => g.side === 'lusitanos' || seen.includes(g.id) || (g.left === 'morto' && ui.everSeen.has(g.id)));
+}
+const groupsNow = () => ui.session ? (vau ? shownGroups() : ui.session.battle.groups)
+  : [...ui.placement.map(p => ({ ...p, side: 'lusitanos', facing: vau ? Math.atan2(field.ford.y - p.y, field.ford.x - p.x) : p.y < 55 ? Math.PI / 2 : -Math.PI / 2, hidden: hiddenAt(p.x, p.y), state: 'ativo', left: null, order: { type: 'manter' } })),
+    ...(legacyConvoy ? convoyNow().groups.map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: c.x, y: c.y, facing: c.facing ?? 0, state: 'ativo', left: null, order: c.order })) : []),
+    ...(convoy || vau ? [] : column ?? COLUMN).map(c => ({ id: c.id, role: c.role, men: c.men, side: 'romanos', x: column ? c.x - 60 : -20 - (22 - c.along), y: 58, facing: 0, state: 'ativo', left: null, order: { type: 'mover', pace: 'marcha', path: [] } }))];
 const lookup = id => groupsNow().find(g => g.id === id) || null;
+// seleção de vários grupos (só no Vau): `ui.selected` é o principal e `ui.also` os restantes; qualquer outra mudança de `ui.selected` desfaz a seleção múltipla
+ui.also = new Set(); ui.alsoFor = null;
+/** Ids dos grupos selecionados (o principal primeiro), só os que ainda existem e estão em campo. */
+function selectedIds() {
+  if (ui.alsoFor !== ui.selected) ui.also.clear();
+  if (!ui.selected) return [];
+  return [ui.selected, ...ui.also].filter(id => { const g = lookup(id); return g && !g.left; });
+}
+const isSelected = id => selectedIds().includes(id);
+/** Acrescenta ou tira um grupo da seleção (Shift + clique). */
+function toggleSelect(id) {
+  const ids = selectedIds();
+  if (!ids.includes(id)) ids.push(id);
+  else if (ids.length > 1) ids.splice(ids.indexOf(id), 1);
+  else return;
+  setSelection(ids, ids.includes(id) ? id : ids[0]);
+}
+function setSelection(ids, primary = ids[0]) {
+  ui.selected = primary ?? null; ui.also = new Set(ids.filter(i => i !== primary)); ui.alsoFor = ui.selected;
+}
+/** Os carros (vazio na patrulha): os da simulação, ou os do comboio desta semente na preparação. */
+const cartsNow = () => ui.session ? ui.session.carts() : legacyConvoy ? convoyNow().carts.map(c => ({ ...c, state: 'romano', moving: false, take: 0, burn: 0, tow: null })) : [];
+const cartName = id => vauConvoy ? t(`vauConvoy.cart.${id}`) : t('cart.name', { n: String(id).replace(/\D+/g, '') });
+const convoyFrame = () => ui.session?.convoyFrame?.();
+const pct = (v, max) => Math.min(99, Math.floor(v / max * 100));
+/** Estado de um carro numa linha curta (com a percentagem enquanto se toma, retoma ou queima). */
+function cartState(c) {
+  if (vauConvoy && c.control === 'abandoned') return t('vauConvoy.abandoned');
+  if (c.state === 'queimado') return t('cart.state.burnt');
+  if (c.burn > 0) return t('cart.state.burning', { p: pct(c.burn, CARGO.burnTime) });
+  if (c.state === 'nosso') {
+    if (c.take > 0) return t('cart.state.retaking', { p: pct(c.take, CARGO.takeTime) });
+    return c.tow ? t('cart.state.towed', { group: nameOf(c.tow) }) : t('cart.state.dropped');
+  }
+  if (c.take > 0) return t('cart.state.taking', { p: pct(c.take, CARGO.takeTime) });
+  return ui.phase === 'prep' || c.moving ? t('cart.state.moving') : t('cart.state.stopped');
+}
+/** O carro que o grupo `g` pode queimar mais perto dele: romano, ou nosso e sem outro grupo a rebocá-lo. */
+const burnTarget = g => !g || !ui.session ? null : ui.session.carts()
+  .filter(c => c.state === 'romano' || (c.state === 'nosso' && (!c.tow || c.tow === g.id)))
+  .reduce((b, c) => (!b || Math.hypot(c.x - g.x, c.y - g.y) < Math.hypot(b.x - g.x, b.y - g.y) ? c : b), null);
 
 /**
  * Perigo de um grupo lusitano, do mais grave para o menos: 'breaking' (em combate e mais uma baixa quebra-o),
@@ -53,7 +166,7 @@ function threatOf(g) {
   if (g.engaged && danger?.nearBreak) return 'breaking';
   if (danger && danger.foes.length >= 2) return 'outnumbered';
   if (b.t - (ui.flankedAt.get(g.id) ?? -99) < 3) return 'flanked';
-  const foes = b.groups.filter(r => r.side === 'romanos' && r.left === null && r.state === 'ativo');
+  const foes = (vau ? groupsNow() : b.groups).filter(r => r.side === 'romanos' && r.left === null && r.state === 'ativo');   // com mapa, só os que se veem
   if (foes.some(r => r.order.type === 'atacar' && r.order.target === g.id && !r.engaged && Math.hypot(r.x - g.x, r.y - g.y) < 30)) return 'threatened';
   return null;
 }
@@ -66,7 +179,7 @@ function vsOf(g) {
   return foes.length > 1 ? t('vsMany', { group: nameOf(foes[0]), more: foes.length - 1 }) : t('vs', { group: nameOf(foes[0]) });
 }
 /** Exposição de um grupo lusitano: 'hidden' | 'exposed' | 'seen' (na preparação, pela posição). */
-const exposureOf = g => ui.session ? ui.session.exposureOf(g.id) : startsHidden(g.x, g.y) ? 'hidden' : 'exposed';
+const exposureOf = g => ui.session ? ui.session.exposureOf(g.id) : hiddenAt(g.x, g.y) ? 'hidden' : 'exposed';
 function stateOf(g) {
   if (g.left === 'morto' || g.left === 'fugiu' || g.left === 'retirou' || g.left === 'escapou') return t(`state.${g.left}`);
   if (ui.phase === 'prep') return g.side === 'lusitanos' ? t(g.hidden ? 'state.hidden' : 'state.exposed') : t('state.marching');
@@ -74,16 +187,23 @@ function stateOf(g) {
   if (g.state === 'debandada') return t('state.routing');
   const threat = threatOf(g), vs = vsOf(g);
   if (threat) return [t(`state.${threat}`), vs].filter(Boolean).join(' · ');
+  if (g.side === 'lusitanos' && g.order?.pace === 'furtivo') return t('state.sneaking');
+  if (g.side === 'lusitanos' && ui.session?.battle.cargo) {
+    const tow = towedBy(ui.session.battle, g);
+    if (tow) return t('state.towing', { cart: cartName(tow.id) });
+    if (!g.hidden && g.order?.type === 'tomar') return t('state.taking', { cart: cartName(g.order.cart) });
+    if (!g.hidden && g.order?.type === 'queimar') return t('state.burning', { cart: cartName(g.order.cart) });
+  }
   if (g.side === 'lusitanos' && g.order?.type === 'retirar') return g.order.x !== undefined ? t('cmd.fallBack') : t('state.retreating');
   if (g.side === 'romanos' && g.rough && g.role === 'legionario') return [t('state.noFormation'), vs].filter(Boolean).join(' · ');
   if (vs) return vs;
   if (g.engaged) return t('state.fighting');
   if (g.disorderT > 0) return t('state.surprised');
-  if (g.hidden) return g.order?.type === 'atacar' || g.order?.type === 'mover' ? t('state.planned') : t('state.hidden');
+  if (g.hidden) return ['atacar', 'mover', 'tomar', 'queimar'].includes(g.order?.type) ? t('state.planned') : t('state.hidden');
   if (g.side === 'lusitanos') return t(`state.${exposureOf(g)}`);
   if (g.side === 'romanos') {
     const intent = ui.session?.intentOf(g.id);
-    const label = { support: 'state.supporting', pursue: 'state.pursuing', hold: 'state.holdingRoad', shelter: 'state.sheltering', skirmish: 'state.skirmishing' }[intent];
+    const label = { support: 'state.supporting', pursue: 'state.pursuing', hold: 'state.holdingRoad', shelter: 'state.sheltering', skirmish: 'state.skirmishing', protect: 'state.protecting', engage: 'state.pursuing', investigate: 'state.investigating', flee: 'state.reporting' }[intent];
     if (!g.alerted) return t('state.marching');
     const temper = ui.session?.temperOf(g.id);
     return [label && g.order.type !== 'mover' ? t(label) : t('state.alert'), temper ? t(`temper.${temper}`) : ''].filter(Boolean).join(' · ');
@@ -98,7 +218,7 @@ const pips = g => {
 // --- cartões dos grupos e botões ---
 function renderCards() {
   const gs = groupsNow().filter(g => g.side === 'lusitanos');
-  $('cards').innerHTML = gs.map((g, i) => `<button class="card${ui.selected === g.id ? ' sel' : ''}${g.left ? ' gone' : ''}${threatOf(g) ? ' threat' : ''}${!g.left && ui.phase !== 'over' && exposureOf(g) === 'exposed' ? ' exposed' : ''}" data-id="${g.id}">
+  $('cards').innerHTML = gs.map((g, i) => `<button class="card${isSelected(g.id) ? ' sel' : ''}${g.left ? ' gone' : ''}${threatOf(g) ? ' threat' : ''}${!g.left && ui.phase !== 'over' && exposureOf(g) === 'exposed' ? ' exposed' : ''}" data-id="${g.id}">
     <span class="n">${t(`group.${g.id}`)} <span class="role">${t(`role.${g.role}`)}</span></span>
     <span class="pips">${pips(g)}</span><span class="state">${stateOf(g)}</span><kbd style="justify-self:end;margin:0">${i + 1}</kbd></button>`).join('');
 }
@@ -113,6 +233,11 @@ function renderOrders() {
   }
   $('hold').hidden = $('retreat').hidden = $('fallback').hidden = ui.phase === 'prep';
   $('hold').disabled = $('retreat').disabled = $('fallback').disabled = !usable;
+  $('burn').hidden = !legacyConvoy || ui.phase === 'prep';
+  $('withdraw-all').hidden = !convoy || ui.phase === 'prep';
+  $('burn').disabled = !usable || !burnTarget(sel);
+  $('withdraw-all').disabled = !live || (!vauConvoy && ui.session.stats.withdrewAt !== null);
+  if (vauConvoy) renderCargoOrders();
   const given = ui.session?.battle.signals.includes('lusitanos');
   const late = !!live && !given && ui.session.columnAlerted();   // a coluna já viu alguém: o sinal já não surpreende
   $('signal').hidden = ui.phase === 'prep';
@@ -121,12 +246,13 @@ function renderOrders() {
   $('signal').classList.toggle('late', late);
   $('signal').title = late ? t('signal.lateTitle') : '';
   $('prep').hidden = ui.phase !== 'prep';
+  $('restart').hidden = !(convoy || vau) || ui.phase === 'prep';
   const open = exposedNames();
-  if (ui.phase === 'prep') $('prep-warn').textContent = open ? t('prep.exposed', { groups: open, range: STUB.spotOpen }) : t('prep.allHidden');
+  if (ui.phase === 'prep') $('prep-warn').textContent = open ? t('prep.exposed', { groups: open, range: spotNow }) : t(vau ? 'vau.allHidden' : 'prep.allHidden');
   $('prep-warn').classList.toggle('bad', !!open);
-  const hint = ui.phase === 'waiting' ? (late ? t('wait.seen') : open ? t('wait.exposed', { groups: open, range: STUB.spotOpen }) : t('wait.hint'))
-    : ui.phase === 'battle' ? t('battle.hint') : '';
-  $('hint').classList.toggle('bad', ui.phase === 'waiting' && (late || !!open));
+  // Só avisos de estado na espera (a coluna já viu alguém, ou há grupos à vista); os controlos estão em «Controlos».
+  const hint = ui.phase !== 'waiting' ? '' : late ? t('wait.seen') : open ? t('wait.exposed', { groups: open, range: spotNow }) : '';
+  $('hint').classList.toggle('bad', !!hint);
   $('hint').hidden = !hint; $('hint').textContent = hint;
   $('phase').textContent = t(`phase.${ui.phase === 'over' ? 'over' : ui.phase}`);
   renderMarch();
@@ -177,6 +303,7 @@ function onEvents(events) {
   const b = ui.session.battle;
   for (const e of events) {
     const g = e.group ? groupOf(b, e.group) : null;
+    if (vau && g?.side === 'romanos' && !ui.session.visibleIds().includes(g.id) && !(g.left === 'morto' && ui.everSeen.has(g.id))) continue;   // o que o bando não vê não se mostra
     switch (e.type) {
       case 'salva': {
         const to = groupOf(b, e.target);
@@ -225,10 +352,53 @@ function onEvents(events) {
         feed(t('banner.broken', { group: nameOf(e.group) }));
         break;
       case 'revelado': case 'descoberto': case 'avistado':
-        if (!e.cause) break;   // a sessão só marca a causa na primeira vez que um grupo é visto (o sinal revela sem causa)
+        if (vau || !e.cause) break;   // no Vau quem avisa é a corneta; a sessão só marca a causa na primeira vez que um grupo é visto (o sinal revela sem causa)
         pop(e.group, t('pop.seen'), 'bad', 3); sfx.play.alarm();
         feed(t(`cause.${e.cause}`, { group: nameOf(e.group), d: e.d }));   // quem foi visto e porquê
         if (!ui.spottedShown) { ui.spottedShown = true; banner(t('banner.seenGroup', { group: nameOf(e.group) }), true, 2.4); }
+        break;
+      case 'corneta':   // ouve-se de longe: é como o bando sabe que a coluna está avisada
+        sfx.play.alarm(); banner(t('banner.horn'), true, 2.2); feed(t('feed.horn'));
+        break;
+      case 'exposto':
+        pop(e.group, t('pop.exposed'), 'bad'); feed(t('feed.exposed', { group: nameOf(e.group) }));
+        break;
+      case 'investiga':
+        feed(t('feed.investigate', { group: nameOf(e.group) }));
+        break;
+      case 'foge':
+        feed(t('feed.flee', { group: nameOf(e.group) }));
+        break;
+      case 'carro-tomado':
+        pop(e.group, t('pop.cartTaken'), 'good', 3); sfx.play.charge();
+        feed(t('feed.cartTaken', { group: nameOf(e.group), cart: cartName(e.cart) }));
+        break;
+      case 'carro-retomado':
+        sfx.play.alarm(); banner(t('banner.cartRetaken', { group: nameOf(e.group), cart: cartName(e.cart) }), true, 1.8);
+        feed(t('banner.cartRetaken', { group: nameOf(e.group), cart: cartName(e.cart) }));
+        break;
+      case 'carro-largado':
+        feed(t('feed.cartDropped', { group: nameOf(e.group), cart: cartName(e.cart) }));
+        break;
+      case 'carro-queimado': {
+        const c = ui.session.cartOf(e.cart);
+        if (c) view.flare(c.x, c.y);
+        sfx.play.flank(); banner(t('banner.cartBurned', { cart: cartName(e.cart) }), false, 1.6);
+        feed(t('banner.cartBurned', { cart: cartName(e.cart) }));
+        break;
+      }
+      case 'carro-levado':
+        sfx.play.broken(false); banner(t('banner.cartCarried', { group: nameOf(e.group), cart: cartName(e.cart) }), false, 2);
+        feed(t('banner.cartCarried', { group: nameOf(e.group), cart: cartName(e.cart) }));
+        break;
+      case 'carro-escapou':
+        sfx.play.alarm(); banner(t('banner.cartEscaped', { cart: cartName(e.cart) }), true, 1.8);
+        feed(t('banner.cartEscaped', { cart: cartName(e.cart) }));
+        break;
+      case 'protege':   // a escolta corre para um carro (uma vez por grupo, para não encher o registo)
+        if (ui.protectShown.has(e.group)) break;
+        ui.protectShown.add(e.group); pop(e.group, t('pop.protect'), 'bad');
+        feed(t('feed.protect', { group: nameOf(e.group), cart: cartName(e.cart) }));
         break;
       case 'saiu':
         feed(`${nameOf(e.group)} — ${t(`state.${e.how}`)}`);
@@ -245,8 +415,10 @@ function onEvents(events) {
 // --- partidas ---
 function startBattle() {
   sfx.unlock();
-  ui.session = createSession({ seed: ui.seed, placement: ui.placement });
-  ui.phase = 'waiting'; ui.acc = 0; ui.endShown = false; ui.spottedShown = false; ui.closeShown = false; ui.slow = 0; ui.flankedAt = new Map(); ui.pops = new Map();
+  ui.session = createSession({ seed: ui.seed, placement: ui.placement, column: column ?? undefined, op, field });
+  ui.cargoTarget = null;
+  ui.everSeen = new Set();
+  ui.phase = 'waiting'; ui.acc = 0; ui.endShown = false; ui.spottedShown = false; ui.closeShown = false; ui.slow = 0; ui.flankedAt = new Map(); ui.pops = new Map(); ui.protectShown = new Set();
   view.setPrep(false); view.reset();
   $('result').hidden = true; $('progress').querySelector('.sig').style.display = 'none';
   renderOrders();
@@ -254,6 +426,7 @@ function startBattle() {
 function backToPrep(nextSeed) {
   if (nextSeed) ui.seed++;
   ui.session = null; ui.phase = 'prep'; ui.selected = null; ui.paused = false;
+  ui.cargoTarget = null;
   view.reset(); view.setPrep(true);
   $('result').hidden = true; $('progress').querySelector('.sig').style.display = 'none';
   applyTexts(); renderOrders();
@@ -278,19 +451,121 @@ function giveSignal() {
   renderOrders();
 }
 function order(cmd) {
-  if (!ui.session || !ui.selected) return false;
-  const r = ui.session.order({ group: ui.selected, ...cmd });
-  if (r.ok) {
-    const kind = cmd.type === 'retirar' && cmd.x !== undefined ? 'recuar' : cmd.type;
-    pop(ui.selected, t(`ack.${kind}`), 'ack'); sfx.play.order(kind);
+  if (!ui.session) return false;
+  const ids = selectedIds(); if (!ids.length) return false;
+  let first = null;
+  for (const id of ids) {
+    const c = typeof cmd === 'function' ? cmd(lookup(id), id, ids) : cmd;   // `cmd` pode ser uma função: um comando por grupo
+    if (!c) continue;
+    const r = ui.session.order({ group: id, ...c });
+    if (r.ok) { first ??= c; pop(id, t(`ack.${c.pace === 'furtivo' ? 'furtivo' : c.type === 'retirar' && c.x !== undefined ? 'recuar' : c.type}`), 'ack'); }
   }
-  return r.ok;
+  if (first) sfx.play.order(first.pace === 'furtivo' ? 'furtivo' : first.type === 'retirar' && first.x !== undefined ? 'recuar' : first.type);
+  return !!first;
+}
+/**
+ * Destino de cada grupo ao mover vários: o ponto clicado mais a posição relativa que cada um tinha (a disposição mantém-se,
+ * apertada até 30 m do centro), levado para o chão livre mais perto e afastado dos outros destinos.
+ */
+function snapToGround(x, y) {   // o ponto transitável mais perto (os destinos de grupo podem ficar na estrada ou no vau, mas não em rocha ou água funda)
+  const W = field.FIELD.w, H = field.FIELD.h, cx = Math.min(W - 1, Math.max(1, x)), cy = Math.min(H - 1, Math.max(1, y));
+  if (field.nav.passable(cx, cy)) return { x: cx, y: cy };
+  for (let r = 2; r <= 40; r += 2) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * 6.283185307179586, px = Math.min(W - 1, Math.max(1, cx + r * Math.cos(a))), py = Math.min(H - 1, Math.max(1, cy + r * Math.sin(a)));
+    if (field.nav.passable(px, py)) return { x: px, y: py };
+  }
+  return { x: cx, y: cy };
+}
+function spreadTargets(ids, p) {
+  const gs = ids.map(lookup).filter(Boolean);
+  if (gs.length < 2 || !vau) return new Map(gs.map(g => [g.id, { x: p.x, y: p.y }]));
+  const cx = gs.reduce((a, g) => a + g.x, 0) / gs.length, cy = gs.reduce((a, g) => a + g.y, 0) / gs.length;
+  const far = Math.max(...gs.map(g => Math.hypot(g.x - cx, g.y - cy))), k = far > 30 ? 30 / far : 1;
+  const out = gs.map(g => ({ id: g.id, men: g.men, ...snapToGround(p.x + (g.x - cx) * k, p.y + (g.y - cy) * k) }));
+  for (let it = 0; it < 6; it++) for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {   // nenhum par de destinos mais perto do que os seus raios
+    const a = out[i], b = out[j], need = radius(a.men) + radius(b.men) + 1.5, d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < need) { const ux = d > 1e-6 ? (b.x - a.x) / d : 1, uy = d > 1e-6 ? (b.y - a.y) / d : 0, push = (need - d) / 2;
+      Object.assign(a, snapToGround(a.x - ux * push, a.y - uy * push)); Object.assign(b, snapToGround(b.x + ux * push, b.y + uy * push)); }
+  }
+  return new Map(out.map(o => [o.id, { x: o.x, y: o.y }]));
+}
+/** Tomar um carro com o grupo selecionado (ir lá e ficar encostado até ser nosso). */
+function takeCart(c) {
+  if (vauConvoy) { ui.cargoTarget = { kind: 'cart', id: c.id }; renderCargoOrders(); }
+  else if (order({ type: 'tomar', cart: c.id })) ping(c.x, c.y);
+}
+
+let cargoPanelKey = '';
+function renderCargoOrders() {
+  const frame = convoyFrame(), panel = $('vau-cargo'), ids = selectedIds().filter(id => lookup(id)?.state === 'ativo');
+  const dropping = frame?.carriedCargo.some(bundle => ids.includes(bundle.groupId));
+  $('drop-cargo').hidden = !dropping;
+  const target = ui.cargoTarget;
+  const cart = target?.kind === 'cart' && frame?.carts.find(c => c.id === target.id);
+  const loose = target?.kind === 'cargo' && frame?.looseCargo.find(c => c.id === target.id);
+  panel.hidden = !cart && !loose;
+  if (panel.hidden) { cargoPanelKey = ''; return; }
+  const bundles = cart ? cart.bundles : [loose];
+  const taking = frame.actions.find(a => ids.includes(a.actorId)
+    && (a.target.id === target.id || bundles.some(bundle => bundle.id === a.target.id)));
+  const canStop = cart && !cart.immobilised && cart.control === 'roman' && ids.some(id => lookup(id)?.role === 'guerreiro');
+  const canTake = ids.some(id => !frame.carriedCargo.some(b => b.groupId === id));
+  const pct = taking ? Math.floor(taking.ticks * 100 / taking.total) : null;
+  const key = JSON.stringify([i18n.locale, target, bundles.map(b => b.id), canStop, canTake, ids.length, pct]);
+  if (key === cargoPanelKey) return;
+  cargoPanelKey = key;
+  const button = (kind, type, id, label) => `<button data-cargo-action="${kind}" data-cargo-kind="${type}" data-cargo-id="${id}">${label}</button>`;
+  panel.innerHTML = [
+    `<b>${cart ? cartName(cart.id) : t(`vauConvoy.goods.${loose.type}`)}</b>`,
+    ...(canStop ? [button('immobilise', 'cart', cart.id, t('vauConvoy.stop'))] : []),
+    ...bundles.flatMap(bundle => [
+      ...(canTake ? [button('pickup', 'cargo', bundle.id, t('vauConvoy.take', { goods: t(`vauConvoy.goods.${bundle.type}`) }))] : []),
+      ...(ids.length ? [button('destroy', 'cargo', bundle.id, t('vauConvoy.destroy', { goods: t(`vauConvoy.goods.${bundle.type}`) }))] : []),
+    ]),
+    ...(pct === null ? [] : [`<progress max="100" value="${pct}" aria-label="${t('vauConvoy.work')}"></progress>`]),
+  ].join(' ');
+}
+
+function orderCargo(kind, target) {
+  const frame = convoyFrame();
+  if (!frame) return;
+  const cart = frame.carts.find(c => c.id === target.id || c.bundles.some(b => b.id === target.id));
+  const point = cart || frame.looseCargo.find(bundle => bundle.id === target.id);
+  if (!point) return;
+  const ids = selectedIds().sort((a, b) => {
+    const distance = id => Math.hypot(lookup(id).x - point.x, lookup(id).y - point.y);
+    return distance(a) - distance(b) || (a < b ? -1 : a > b ? 1 : 0);
+  });
+  if (ids.some(group => ui.session.order({ type: 'convoy', group, kind, target }).ok)) ping(point.x, point.y);
+}
+/** Queimar o carro mais perto do grupo selecionado. */
+function burnCart() {
+  if (vauConvoy) {
+    const frame = convoyFrame(), id = ui.cargoTarget?.id;
+    const bundle = frame?.carts.find(c => c.id === id)?.bundles[0] ?? frame?.looseCargo.find(b => b.id === id);
+    if (bundle) orderCargo('destroy', { kind: 'cargo', id: bundle.id });
+    return;
+  }
+  const c = burnTarget(ui.selected && lookup(ui.selected));
+  if (c && order({ type: 'queimar', cart: c.id })) ping(c.x, c.y);
+}
+/** Retirar o bando inteiro: todos os grupos capazes saem pela saída mais perto, com os carros que rebocam. */
+function withdrawAll() {
+  if (!ui.session || ui.session.battle.over || !ui.session.order({ type: 'retirar-bando' }).ok) return;
+  sfx.play.order('retirar');
+  if (!vauConvoy) banner(t('banner.withdrawAll'), false, 1.8);
+  feed(t('banner.withdrawAll'));
+  renderOrders();
 }
 /** Recuar para o bosque mais perto do grupo selecionado (larga o combate e fica lá a manter). */
 function fallBack() {
-  const g = ui.selected && lookup(ui.selected); if (!g) return;
-  const w = WOODS.reduce((b, o) => (!b || Math.hypot(o.x - g.x, o.y - g.y) < Math.hypot(b.x - g.x, b.y - g.y) ? o : b), null);
-  if (order({ type: 'retirar', x: w.x, y: w.y })) ping(w.x, w.y);
+  const spots = [];
+  order(g => {
+    if (!g) return null;
+    const w = vau ? field.coverSpot(g.x, g.y, 0.9) : WOODS.reduce((b, o) => (!b || Math.hypot(o.x - g.x, o.y - g.y) < Math.hypot(b.x - g.x, b.y - g.y) ? o : b), null);
+    spots.push(w); return { type: 'retirar', x: w.x, y: w.y };
+  });
+  for (const w of spots) ping(w.x, w.y);
 }
 
 // --- resultados ---
@@ -305,16 +580,41 @@ function showResult() {
     [t('result.killed'), `${rom.dead} / ${rom.start}`],
     [t('result.fled'), rom.fled], [t('result.escaped'), rom.escaped],
     [t('result.length'), t('seconds', { count: Math.round(r.combatSeconds) })],
-    [t('result.signal'), r.signalAt === null ? t('result.noSignal') : t('result.signalAt', { time: Math.round(r.signalAt), percent: Math.round(r.signalColumnProgress * 100) })],
+    [t('result.signal'), r.signalAt === null ? t('result.noSignal') : vau ? t('seconds', { count: Math.round(r.signalAt) }) : t('result.signalAt', { time: Math.round(r.signalAt), percent: Math.round(r.signalColumnProgress * 100) })],
     [t('result.flanks'), t('result.flanksValue', { ours: r.flanks.lusitanos, rome: r.flanks.romanos })],
   ];
+  if (r.raid) {   // comboio: o grau do raide é o título; o desfecho da batalha fica numa linha
+    const g = r.raid.grade;
+    $('r-title').textContent = t(`raid.grade.${g}`);
+    $('r-text').textContent = t(`raid.text.${g}`);
+    rows.unshift(
+      [t('raid.carts'), t('raid.cartsValue', { kept: r.raid.levados + r.raid.tomados, burnt: r.raid.queimados, lost: r.raid.escaparam + r.raid.perdidos, total: r.raid.carts })],
+      [t('raid.loot'), t('raid.lootValue', { food: r.raid.food, arms: r.raid.arms })],
+      [t('raid.outcome'), t(`result.${r.outcome}`)]);
+  }
+  if (r.convoy) {
+    const count = (state, type) => r.convoy.cargo.filter(b => b.state.kind === state && (!type || b.type === type))
+      .reduce((sum, b) => sum + b.quantity, 0);
+    $('r-title').textContent = t('vauConvoy.result');
+    $('r-text').textContent = t('vauConvoy.resultText');
+    rows.unshift(
+      [t('vauConvoy.goods.provisions'), count('secured', 'provisions')],
+      [t('vauConvoy.goods.equipment'), count('secured', 'equipment')],
+      [t('vauConvoy.destroyed'), count('destroyed')],
+      [t('vauConvoy.delivered'), count('delivered')],
+      [t('vauConvoy.recovered'), count('romanRecovered') + count('romanHeld')],
+      [t('vauConvoy.unclaimed'), count('unclaimed')],
+      [t('vauConvoy.withdrawn'), lus.withdrawn],
+      [t('vauConvoy.surviving'), rom.start - rom.dead],
+    );
+  }
   $('r-stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  const why = r.keyMoments.map(k => `<li><span class="at">${clockText(k.t)}</span>${t(`why.${whyKey(k)}`, { ...k, group: k.group ? nameOf(k.group) : '', ally: k.ally ? nameOf(k.ally) : '' })}</li>`).join('');
+  const why = r.keyMoments.map(k => `<li><span class="at">${clockText(k.t)}</span>${t(`why.${whyKey(k)}`, { ...k, group: k.group ? nameOf(k.group) : '', ally: k.ally ? nameOf(k.ally) : '', cart: k.cart ? cartName(k.cart) : '' })}</li>`).join('');
   $('r-why').innerHTML = why ? `<b>${t('why.title')}</b><ul>${why}</ul>` : '';
-  $('r-ver').textContent = `${PROTO_VERSION} · seed ${r.seed}`;
+  $('r-ver').textContent = `${r.convoy ? r.version : PROTO_VERSION} · seed ${r.seed}`;
   $('result').hidden = false;
   $('banner').classList.remove('show'); ui.bannerT = 0;
-  $('replay').focus();
+  $(campaign ? 'campaign-return' : 'replay').focus();
 }
 /** Chave do catálogo de um momento do relatório (a variante diz porquê: causa, quantos inimigos, flanco). */
 function whyKey(k) {
@@ -344,33 +644,71 @@ const nearestGroup = (p, side) => {
   }
   return best;
 };
+/** O carro vivo debaixo do ponteiro (a menos de 3 m do centro), só durante a partida. */
+const cartUnder = p => !ui.session || ui.session.battle.over ? null : ui.session.carts()
+  .filter(c => (vauConvoy || cartLive(c)) && Math.hypot(c.x - p.x, c.y - p.y) < 3)
+  .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] ?? null;
 function ping(x, y) {
   const p = view.project(x, y, 0.2); const el = document.createElement('div');
   el.className = 'ping'; el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; $('labels').appendChild(el); setTimeout(() => el.remove(), 650);
 }
-let panDrag = null;
+let panDrag = null, box = null;
+const boxEl = document.createElement('div');   // o retângulo da seleção por arrasto (Shift + arrastar)
+boxEl.style.cssText = 'position:fixed;display:none;pointer-events:none;border:1px dashed #f4e7c0;background:rgba(244,231,192,0.12);z-index:30';
+document.body.appendChild(boxEl);
+/** Seleciona (ou acrescenta à seleção) os grupos lusitanos cujo centro cai dentro do retângulo, em píxeis do ecrã. */
+function selectInBox(x0, y0, x1, y1) {
+  const r = canvas.getBoundingClientRect(), lo = { x: Math.min(x0, x1) - r.left, y: Math.min(y0, y1) - r.top }, hi = { x: Math.max(x0, x1) - r.left, y: Math.max(y0, y1) - r.top };
+  const ids = groupsNow().filter(g => g.side === 'lusitanos' && !g.left && g.state === 'ativo' && g.men > 0).filter(g => {
+    const q = view.project(g.x, g.y, 1); return q.visible && q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y;
+  }).map(g => g.id);
+  if (!ids.length) return;
+  const all = [...new Set([...selectedIds(), ...ids])];
+  setSelection(all, ui.selected && all.includes(ui.selected) ? ui.selected : all[0]);
+}
 canvas.addEventListener('pointerdown', ev => {
   sfx.unlock();
   const p = view.pick(ev.clientX, ev.clientY); if (!p) return;
   const foe = ui.session && !ui.session.battle.over ? nearestGroup(p, 'romanos') : null;
+  const cart = cartUnder(p);
+  if (vauConvoy && (ev.button === 0 || ev.button === 2) && !ev.shiftKey) {
+    const loose = convoyFrame()?.looseCargo.find(bundle => Math.hypot(bundle.x - p.x, bundle.y - p.y) < 1.8);
+    if (loose) { ui.cargoTarget = { kind: 'cargo', id: loose.id }; renderCargoOrders(); return; }
+  }
+  if ((ev.button === 0 || ev.button === 2) && !ev.shiftKey && cart && ui.selected && !nearestGroup(p, 'lusitanos')) { takeCart(cart); return; }
   if (ev.button === 0 && foe && ui.selected && !nearestGroup(p, 'lusitanos')) { order({ type: 'atacar', target: foe.id }); ping(foe.x, foe.y); return; }
+  if (ev.button === 0 && vau && ev.shiftKey && ui.session && !ui.session.battle.over) {   // vários grupos: Shift + clique alterna, Shift + arrastar faz uma caixa
+    const g = nearestGroup(p, 'lusitanos');
+    box = { x0: ev.clientX, y0: ev.clientY, x1: ev.clientX, y1: ev.clientY, hit: g ? g.id : null };   // um clique num grupo alterna-o; um arrasto, mesmo a partir de um grupo, é uma caixa
+    canvas.setPointerCapture(ev.pointerId);
+    return;
+  }
   if (ev.button === 0) {
     const g = nearestGroup(p, 'lusitanos');
     ui.selected = g ? g.id : null;
     if (g && ui.phase === 'prep') { ui.drag = g.id; canvas.setPointerCapture(ev.pointerId); }
-    else if (!g) { panDrag = { x: ev.clientX, y: ev.clientY }; canvas.setPointerCapture(ev.pointerId); }
+    else if (!g) { panDrag = { x: ev.clientX, y: ev.clientY, grab: !!view.grabStart }; view.grabStart?.(ev.clientX, ev.clientY); canvas.setPointerCapture(ev.pointerId); }
   } else if (ev.button === 1) { panDrag = { x: ev.clientX, y: ev.clientY, rotate: true }; canvas.setPointerCapture(ev.pointerId); }
   else if (ev.button === 2 && ui.session && ui.selected && !ui.session.battle.over) {
-    if (ev.shiftKey) { if (order({ type: 'retirar', x: p.x, y: p.y })) ping(p.x, p.y); }
+    if (ev.shiftKey) { const tg = spreadTargets(selectedIds(), p); if (order(g => g && tg.has(g.id) ? { type: 'retirar', ...tg.get(g.id) } : null)) ping(p.x, p.y); }
     else if (foe) { order({ type: 'atacar', target: foe.id }); ping(foe.x, foe.y); }
-    else { order({ type: 'atacar', x: p.x, y: p.y }); ping(p.x, p.y); }
+    else if (vau && !ui.session.battle.signals.includes('lusitanos')) {   // antes do sinal: mover (em silêncio, se está escondido)
+      const tg = spreadTargets(selectedIds(), p);   // vários grupos: cada um para o seu lugar, com a disposição que tinham
+      if (order(g => g && tg.has(g.id) ? { type: 'mover', path: [tg.get(g.id)], pace: g.hidden ? 'furtivo' : 'marcha' } : null)) { for (const q of tg.values()) ping(q.x, q.y); }
+    } else { order({ type: 'atacar', x: p.x, y: p.y }); ping(p.x, p.y); }
   }
 });
 canvas.addEventListener('pointermove', ev => {
-  if (ui.drag) { const p = view.pick(ev.clientX, ev.clientY); if (p) placeGroup(ui.placement, ui.drag, p.x, p.y); return; }
+  if (box) {
+    box.x1 = ev.clientX; box.y1 = ev.clientY;
+    Object.assign(boxEl.style, { display: 'block', left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` });
+    return;
+  }
+  if (ui.drag) { const p = view.pick(ev.clientX, ev.clientY); if (p) placeGroup(ui.placement, ui.drag, p.x, p.y, field); return; }
   if (panDrag) {
     const dx = ev.clientX - panDrag.x, dy = ev.clientY - panDrag.y; panDrag.x = ev.clientX; panDrag.y = ev.clientY;
-    if (panDrag.rotate) view.rotate(-dx * 0.006);
+    if (panDrag.rotate) { view.rotate(-dx * 0.006); view.tilt?.(dy * 0.004); }
+    else if (panDrag.grab) view.grabMove(ev.clientX, ev.clientY);   // o chão acompanha o cursor
     else { const k = view.camera.dist / 900; view.pan(-dx * k, -dy * k); }
     canvas.style.cursor = 'grabbing';
     return;
@@ -378,24 +716,34 @@ canvas.addEventListener('pointermove', ev => {
   const p = view.pick(ev.clientX, ev.clientY);
   if (!p) return;
   const own = nearestGroup(p, 'lusitanos'), foe = ui.session && ui.selected ? nearestGroup(p, 'romanos') : null;
-  canvas.style.cursor = own ? (ui.phase === 'prep' ? 'grab' : 'pointer') : foe ? 'crosshair' : 'default';
+  canvas.style.cursor = own ? (ui.phase === 'prep' ? 'grab' : 'pointer') : ui.selected && cartUnder(p) ? 'pointer' : foe ? 'crosshair' : 'default';
 });
-const endDrag = () => { ui.drag = null; panDrag = null; canvas.style.cursor = 'default'; };
+const endDrag = () => {
+  if (box) {
+    if (Math.abs(box.x1 - box.x0) > 4 || Math.abs(box.y1 - box.y0) > 4) selectInBox(box.x0, box.y0, box.x1, box.y1); else if (box.hit) toggleSelect(box.hit);
+    box = null; boxEl.style.display = 'none';
+  }
+  ui.drag = null; panDrag = null; view.grabEnd?.(); canvas.style.cursor = 'default'; };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
-canvas.addEventListener('wheel', ev => { ev.preventDefault(); view.zoom(ev.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
+canvas.addEventListener('wheel', ev => { ev.preventDefault(); if (view.zoomAt) view.zoomAt(ev.deltaY, ev.clientX, ev.clientY, ev.deltaMode); else view.zoom(ev.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
 
 const keys = new Set();
 window.addEventListener('keydown', ev => {
-  if (ev.target.tagName === 'SELECT' || ev.target.tagName === 'TEXTAREA') return;
+  if (ev.target.tagName === 'SELECT' || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'INPUT') return;
   keys.add(ev.code);
   if (ev.code === 'Space') { ev.preventDefault(); giveSignal(); }
   else if (ev.code === 'KeyH') order({ type: 'manter' });
+  else if (ev.code === 'KeyR' && ev.shiftKey && convoy) withdrawAll();
   else if (ev.code === 'KeyR') order({ type: 'retirar' });
+  else if (ev.code === 'KeyX' && convoy) burnCart();
   else if (ev.code === 'KeyB') fallBack();
   else if (ev.code === 'KeyP') togglePause();
   else if (ev.code === 'KeyF') setSpeed(ui.speed === 1 ? 2 : ui.speed === 2 ? 4 : 1);
-  else if (/^Digit[1-4]$/.test(ev.code)) ui.selected = BAND_IDS[+ev.code.slice(5) - 1];
+  else if (/^Digit[1-9]$/.test(ev.code)) ui.selected = BAND_IDS[+ev.code.slice(5) - 1] ?? ui.selected;
+  else if (ev.code === 'Tab') { ev.preventDefault(); const i = BAND_IDS.indexOf(ui.selected); ui.selected = BAND_IDS[(i + (ev.shiftKey ? -1 : 1) + BAND_IDS.length) % BAND_IDS.length]; }
+  else if (ev.code === 'KeyC' && vau) { const g = ui.selected && lookup(ui.selected); if (g) view.focus(g.x, g.y); }
+  else if (ev.code === 'Home' && vau) view.focus(field.ford.x - 26, field.ford.y - 10, 118);
   else if (ev.code === 'Escape') ui.selected = null;
 });
 window.addEventListener('keyup', ev => keys.delete(ev.code));
@@ -406,20 +754,59 @@ function setSpeed(s) { ui.speed = s; for (const b of document.querySelectorAll('
 
 // A barra de baixo muda de altura (duas linhas em ecrãs estreitos): a dica e o registo ficam sempre por cima dela.
 new ResizeObserver(() => { const b = `${$('bar').offsetHeight + 22}px`; $('hint').style.bottom = $('feed').style.bottom = b; }).observe($('bar'));
-$('cards').addEventListener('click', ev => { const c = ev.target.closest('.card'); if (c) ui.selected = c.dataset.id; });
-$('start').addEventListener('click', startBattle);
-$('reset').addEventListener('click', () => { ui.placement = defaultPlacement(); });
+$('cards').addEventListener('click', ev => { const c = ev.target.closest('.card'); if (!c) return; if (vau && ev.shiftKey && ui.session) toggleSelect(c.dataset.id); else ui.selected = c.dataset.id; });
+$('start').addEventListener('click', async () => {
+  if (!campaign) { startBattle(); return; }
+  sfx.unlock();
+  const start = $('start');
+  start.disabled = true;
+  $('campaign-prep-error').hidden = true;
+  const placement = structuredClone(ui.placement);
+  try {
+    if (!await campaign.prepare(placement)) { $('campaign-prep-error').hidden = false; return; }
+    ui.placement = placement;
+    startBattle();
+  } catch { campaign.fail(); }
+  finally { start.disabled = false; }
+});
+$('reset').addEventListener('click', () => { ui.placement = initialPlacement(); });
+$('campaign-cancel').addEventListener('click', () => campaign?.cancel());
+$('campaign-return').addEventListener('click', async () => {
+  if (!campaign || !ui.session?.battle.over) return;
+  const button = $('campaign-return');
+  button.disabled = true;
+  $('campaign-result-error').hidden = true;
+  try {
+    if (!await campaign.finish(patrolResult(campaign.request, ui.session.battle))) $('campaign-result-error').hidden = false;
+  } catch { $('campaign-result-error').hidden = false; }
+  finally { button.disabled = false; }
+});
 $('role').addEventListener('click', () => { if (ui.selected) toggleRole(ui.placement, ui.selected); });
 $('hold').addEventListener('click', () => order({ type: 'manter' }));
 $('retreat').addEventListener('click', () => order({ type: 'retirar' }));
 $('fallback').addEventListener('click', fallBack);
 $('signal').addEventListener('click', giveSignal);
+$('burn').addEventListener('click', burnCart);
+$('drop-cargo').addEventListener('click', () => {
+  for (const group of selectedIds()) ui.session?.order({ type: 'convoy', group, kind: 'drop' });
+});
+$('vau-cargo').addEventListener('click', event => {
+  const button = event.target.closest('button[data-cargo-action]');
+  if (button) orderCargo(button.dataset.cargoAction, { kind: button.dataset.cargoKind, id: button.dataset.cargoId });
+});
+$('withdraw-all').addEventListener('click', withdrawAll);
 $('pause').addEventListener('click', togglePause);
 for (const b of document.querySelectorAll('[data-speed]')) b.addEventListener('click', () => setSpeed(+b.dataset.speed));
 $('replay').addEventListener('click', () => { ui.seed++; applyTexts(); startBattle(); });
 $('plan').addEventListener('click', () => backToPrep(true));
+$('same').addEventListener('click', () => backToPrep(false));
+// Recomeçar a meio: volta à preparação com a mesma semente e a mesma colocação, para tentar outro plano já.
+$('restart').addEventListener('click', () => { $('restart').blur(); backToPrep(false); });
+/** Escolher a batalha (semente) na preparação: um número inteiro positivo; «Nova batalha» passa à seguinte. */
+function setSeed(n) { if (ui.phase !== 'prep' || !Number.isInteger(n) || n < 1) { applyTexts(); return; } ui.seed = n; applyTexts(); }
+$('seed-in').addEventListener('change', () => setSeed(Number($('seed-in').value)));
+$('seed-new').addEventListener('click', () => setSeed(ui.seed + 1));
 $('copy').addEventListener('click', copyResults);
-$('lang').addEventListener('change', () => i18n.setLocale($('lang').value));
 $('sound').addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.muted); $('sound').classList.toggle('on', !sfx.muted); });
 $('help-btn').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
 
@@ -431,6 +818,7 @@ leaders.id = 'leaders';
 $('labels').appendChild(leaders);
 function renderLabels() {
   const seen = new Set();
+  const carried = convoyFrame()?.carriedCargo ?? [];
   for (const g of groupsNow()) {
     if (g.left || g.men <= 0 || g.x < 0) continue;   // a coluna fora do campo, na preparação, não tem etiqueta
     seen.add(g.id);
@@ -439,10 +827,23 @@ function renderLabels() {
     const w = view.where(g.id) || g, p = view.project(w.x, w.y, 3.6);
     el.style.display = p.visible ? '' : 'none';
     const threat = threatOf(g);
-    el.className = `lbl ${g.side === 'romanos' ? 'rom' : ''}${ui.selected === g.id ? ' sel' : ''}${threat ? ' danger' : ''}${g.engaged ? ' fight' : ''}`;
+    el.className = `lbl ${g.side === 'romanos' ? 'rom' : ''}${isSelected(g.id) ? ' sel' : ''}${threat ? ' danger' : ''}${g.engaged ? ' fight' : ''}`;
     el.dataset.ax = p.x; el.dataset.ay = p.y;
-    const s = stateOf(g);
+    const goods = carried.find(bundle => bundle.groupId === g.id);
+    const s = goods ? t('vauConvoy.carrying', { goods: t(`vauConvoy.goods.${goods.type}`) }) : stateOf(g);
     el.innerHTML = `<b>${t(`group.${g.id}`)}</b> <span class="p">${pips(g)}</span>${s ? `<div class="s">${s}</div>` : ''}`;
+  }
+  for (const c of cartsNow()) {
+    if (c.state === 'levado' || c.state === 'escapou' || c.x < 0) continue;
+    const key = `cart:${c.id}`; seen.add(key);
+    let el = labelEls.get(key);
+    if (!el) { el = document.createElement('div'); $('labels').appendChild(el); labelEls.set(key, el); }
+    const p = view.project(c.x, c.y, 3.2);
+    el.style.display = p.visible ? '' : 'none';
+    el.className = `lbl cart${c.state === 'romano' ? ' rom' : c.state === 'nosso' ? ' ours' : ''}${c.take > 0 || c.burn > 0 ? ' danger' : ''}`;
+    el.dataset.ax = p.x; el.dataset.ay = p.y;
+    const cargoText = vauConvoy ? c.bundles.map(bundle => t(`vauConvoy.goods.${bundle.type}`)).join(' · ') : t(`cart.kind.${c.kind}`);
+    el.innerHTML = `<b>${cartName(c.id)}</b> <span class="p">${cargoText}</span><div class="s">${cartState(c)}</div>`;
   }
   for (const [id, el] of labelEls) if (!seen.has(id)) { el.remove(); labelEls.delete(id); }
   declutter();
@@ -485,26 +886,31 @@ function declutter() {
  * curtos e claros no mato); depois, só enquanto a coluna não viu ninguém — os grupos à vista e o selecionado.
  */
 function detectionRings() {
-  if (ui.phase === 'prep') return ui.placement.map(p => { const hidden = startsHidden(p.x, p.y); return { x: p.x, y: p.y, r: spotRange(p.x, p.y, hidden), kind: hidden ? 'hidden' : 'exposed' }; });
+  if (vau && ui.phase === 'prep') {   // o que um batedor romano veria de cada grupo (a névoa da semente incluída)
+    const mist = field.mistOf(vauVariant(ui.seed));
+    return ui.placement.map(p => ({ x: p.x, y: p.y, r: Math.max(VISION.floor, VISION.range * VISION.scout * mist * (1 - VISION.conceal * field.concealAt(p.x, p.y))), kind: hiddenAt(p.x, p.y) ? 'hidden' : 'exposed' }));
+  }
+  if (ui.phase === 'prep') return ui.placement.map(p => { const hidden = hiddenAt(p.x, p.y); return { x: p.x, y: p.y, r: spotRange(p.x, p.y, hidden), kind: hidden ? 'hidden' : 'exposed' }; });
   if (!ui.session || ui.session.battle.over || ui.session.columnAlerted()) return [];
   return ui.session.battle.groups.filter(g => g.side === 'lusitanos' && g.left === null).flatMap(g => {
     const kind = ui.session.exposureOf(g.id), r = ui.session.detectionRange(g.id);
-    return r !== null && (kind === 'exposed' || g.id === ui.selected) ? [{ x: g.x, y: g.y, r, kind }] : [];
+    return r !== null && (kind === 'exposed' || isSelected(g.id)) ? [{ x: g.x, y: g.y, r, kind }] : [];
   });
 }
 
 // --- ciclo ---
-let last = performance.now(), uiT = 0, clashT = 0;
+let last = performance.now(), uiT = 0, clashT = 0, campaignReady = false;
 function frame(now) {
-  const real = Math.min(0.1, (now - last) / 1000); last = now;
-  // câmara pelo teclado
-  const k = view.camera.dist / 60 * real * 40;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) view.pan(0, -k);
-  if (keys.has('KeyS') || keys.has('ArrowDown')) view.pan(0, k);
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) view.pan(-k, 0);
-  if (keys.has('KeyD') || keys.has('ArrowRight')) view.pan(k, 0);
-  if (keys.has('KeyQ')) view.rotate(real * 1.2);
-  if (keys.has('KeyE')) view.rotate(-real * 1.2);
+  const real = ui.fixedDt ?? Math.min(0.1, (now - last) / 1000); last = now;   // `ui.fixedDt`: só para testes e capturas (passo de imagem fixo)
+  // câmara pelo teclado, em tempo real (não depende da simulação nem da pausa)
+  const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  const ky = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const kr = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0), fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  if (view.cameraKeys) { view.cameraKeys({ x: kx, y: ky, rot: kr, fast }); view.cameraUpdate(real); }
+  else {
+    const k = view.camera.dist / 60 * real * 40;
+    view.pan(kx * k, -ky * k); view.rotate(kr * real * 1.2);
+  }
 
   let simDt = 0;
   if (ui.session && !ui.session.battle.over && !ui.paused) {
@@ -517,17 +923,20 @@ function frame(now) {
   }
   const visDt = ui.paused ? 0 : (ui.session ? Math.max(simDt, real * 0.3) : real);
   const threats = new Set(groupsNow().filter(g => threatOf(g)).map(g => g.id));
-  view.sync(groupsNow(), visDt, { selected: ui.selected, showPlans: ui.phase === 'waiting', lookup, threats });
+  view.sync(groupsNow(), visDt, { selected: new Set(selectedIds()), showPlans: ui.phase === 'waiting', lookup, threats });
+  view.syncCarts(cartsNow(), visDt);
+  if (vauConvoy) view.syncConvoy(convoyFrame(), visDt);
   view.setRanges(detectionRings());
   view.render();
+  if (campaign && !campaignReady) { campaignReady = true; campaign.ready(releaseArena); }
 
   // som de combate e tambor de marcha
   if (ui.session && !ui.paused) {
     const b = ui.session.battle;
-    const fights = b.groups.filter(g => g.engaged && g.left === null).length;
+    const fights = (vau ? groupsNow() : b.groups).filter(g => g.engaged && g.left === null).length;
     clashT -= real * ui.speed;
     if (fights && clashT <= 0) { sfx.play.clash(); clashT = 0.35 / fights + Math.random() * 0.2; }
-    const marching = b.groups.some(g => g.side === 'romanos' && g.left === null && !g.alerted);
+    const marching = (vau ? groupsNow() : b.groups).some(g => g.side === 'romanos' && g.left === null && !g.alerted);
     sfx.play.march(real * ui.speed, marching && !b.over, Math.min(1, ui.session.progress() * 1.6));
   }
   // barra da coluna e relógio
@@ -550,8 +959,9 @@ requestAnimationFrame(frame);
 window.__proto = {
   get ui() { return ui; }, view, i18n,
   seed(n) { ui.seed = n; applyTexts(); },
-  start: startBattle, signal: giveSignal, order: (id, cmd) => { ui.selected = id; order(cmd); },
-  place: (id, x, y) => placeGroup(ui.placement, id, x, y), role: id => toggleRole(ui.placement, id),
+  start: startBattle, signal: giveSignal, order: (id, cmd) => { ui.selected = id; order(cmd); }, selectedIds,
+  place: (id, x, y) => placeGroup(ui.placement, id, x, y, field), role: id => toggleRole(ui.placement, id),
   run(seconds) { const end = ui.session.battle.t + seconds; while (!ui.session.battle.over && ui.session.battle.t < end) onEvents(ui.session.tick()); },
-  info: () => view.info(),
+  info: () => view.info(), view, field, vau, visible: () => (ui.session ? ui.session.visibleIds() : []),
+  op, withdrawAll, burn: burnCart, carts: () => cartsNow(),
 };

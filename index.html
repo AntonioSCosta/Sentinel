@@ -47,8 +47,15 @@
   .issue .acts button{min-height:36px;padding:4px 10px;font-family:'EB Garamond',serif;font-size:15px;letter-spacing:0}
   .issue .acts .dismiss{position:absolute;top:4px;right:4px;min-width:32px;min-height:32px;padding:0;border-color:transparent;background:none;color:var(--dim);font-size:18px}
   .issue .acts:has(> .dismiss:only-child){margin:0;height:0}.issue:has(.dismiss) .head{padding-right:30px}
-  #m-int{margin:10px;padding:10px 12px;border:1px solid var(--gold);background:#2a1e12}
-  #m-int h2{margin:0 0 6px;color:var(--gold)}#m-int ul{margin:0 0 10px;padding-left:18px;font-size:16px;line-height:1.3}
+  #m-int{position:absolute;z-index:3;left:10px;top:calc(var(--map-compact-header, 48px) + 8px);width:min(540px,calc(100% - 20px));max-height:calc(100% - var(--map-compact-header, 48px) - 76px);overflow:auto;box-sizing:border-box;padding:9px 12px;border:1px solid #6a5238;border-left:3px solid var(--gold);background:rgba(21,17,13,.98)}
+  #m-int h2{margin:0 0 4px;color:var(--gold);font-size:16px}#m-int ul{margin:0 0 4px;padding-left:18px;font-size:16px;line-height:1.25}
+  #m-int p{margin:0 0 5px;font-size:15px}#m-int .row{margin:0;gap:8px}
+  #m-int button:not(.link){min-height:32px;padding:3px 10px;font-size:13px}
+  #map:has(#mside:not(.closed)) #m-int{max-width:calc(100% - 340px)}
+  @media (max-width:1100px){#map:has(#mside:not(.closed)) #m-int{max-width:calc(100% - 310px)}}
+  @media (min-width:620px) and (max-width:900px){#map:has(#mside:not(.closed)) #m-int{max-width:calc(100% - 360px)}}
+  @media (max-width:619px){#map:has(#mside:not(.closed)) #m-int{max-width:calc(100% - 20px)}}
+  @media (max-height:480px) and (min-width:851px){#m-int{top:50px}}
   #m-int .link,#mctx .link,#mdiary .link{min-height:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;letter-spacing:0;text-align:left;text-decoration:underline;text-decoration-color:#6b5438}
   #mctx{padding:10px 16px 16px}
   #mctx .back{min-height:32px;padding:2px 10px;font-family:'EB Garamond',serif;font-size:15px;letter-spacing:0}
@@ -67,6 +74,131 @@
   #mctx .motives{list-style:none;margin:0;padding:0;font-size:15px;line-height:1.3}
   #mctx .motives li{margin:2px 0}#mctx .motives .sign{display:inline-block;width:16px}#mctx .motives .up .sign{color:#a9d08a}#mctx .motives .down .sign{color:#ff9a7a}
   #mctx .motives small,#mctx .dim{color:var(--dim)}
+  /* A ficha e as cartas (a mesma moldura na ficha e na escolha ao subir de nível). A cor da moldura acompanha a raridade; o rótulo está sempre em texto. */
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ccard{--edge:#a07c4e;--glyph:#e9d29c;position:relative;display:flex;gap:10px;padding:10px 10px 9px 12px;margin:0 0 8px;border:1px solid var(--edge);border-radius:6px;
+    background:radial-gradient(120% 90% at 0% 0%,rgba(224,166,74,.10),transparent 60%),linear-gradient(180deg,#2a2016,#1b150e)}
+  .ccard::before,.ccard::after{content:'';position:absolute;width:7px;height:7px;border:1px solid var(--edge);transform:rotate(45deg);background:#16110b}
+  .ccard::before{top:-4px;left:14px}.ccard::after{bottom:-4px;right:14px}
+  .ccard.incomum{--edge:#b9b3a6}.ccard.rara{--edge:#e0a64a;--glyph:#f3d58e}
+  .ccard.cicatriz{--edge:#a3483a;--glyph:#e3a08c;background:radial-gradient(120% 90% at 0% 0%,rgba(200,56,42,.12),transparent 60%),linear-gradient(180deg,#26160f,#1a110c)}
+  .ccard .med{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;color:var(--glyph);
+    background:radial-gradient(circle at 35% 30%,#3d2e1e,#140f0a 72%);box-shadow:inset 0 0 0 3px #140f0a,inset 0 0 0 4px rgba(224,166,74,.25)}
+  .ccard .med svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .ccard .cbody{flex:1;min-width:0}
+  .ccard .t{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+  .ccard .t b{font:400 15px 'Cinzel',serif;letter-spacing:.04em;color:var(--ink)}
+  .ccard .t small{font:10px 'Cinzel',serif;letter-spacing:.14em;text-transform:uppercase;color:var(--edge)}
+  .ccard.slot{min-height:46px;align-items:center;border-style:dashed;background:none;color:#6a5238;font:12px 'Cinzel',serif;letter-spacing:.14em}
+  .ccard.slot::before,.ccard.slot::after{display:none}
+  /* Companheiros: botão no extremo direito da barra e painel ascendente (lista + ficha). As cartas são o elemento principal. */
+  #m-comp[aria-pressed="true"]{border-color:var(--gold);background:#2a2016;color:var(--gold)}
+  #m-break{display:none}
+  #m-tray{position:absolute;right:0;bottom:var(--map-compact-footer,56px);z-index:2;box-sizing:border-box;width:min(900px,100%);
+    height:min(440px,calc(100% - var(--map-compact-header,48px) - var(--map-compact-footer,56px) - 12px));display:grid;grid-template-columns:244px minmax(0,1fr);
+    background:rgba(16,13,10,.985);border:1px solid #4a3a2a;border-top:2px solid var(--gold);border-bottom:0;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
+  #m-tray.hidden{display:none}
+  #m-tray *{box-sizing:border-box}
+  #m-tray svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  #m-tray .roster{overflow-y:auto;border-right:1px solid #3a2e22;padding:8px 8px 10px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:#4a3a2a transparent}
+  #m-tray .rrow{flex:none;display:flex;align-items:center;gap:10px;width:100%;min-height:0;padding:6px 8px 6px 7px;background:none;border:1px solid transparent;border-left:3px solid transparent;border-radius:0;color:var(--ink);text-align:left;font:inherit;letter-spacing:0;cursor:pointer}
+  #m-tray .rrow:hover{background:#1c150f}
+  #m-tray .rrow[aria-pressed="true"]{background:#241b12;border-left-color:var(--gold)}
+  #m-tray .rrow:focus-visible,#m-tray .foot button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+  #m-tray .rrow .who{min-width:0}
+  #m-tray .rrow b{display:block;font:400 15px 'Cinzel',serif;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #m-tray .rrow small{display:block;color:var(--dim);font-size:13.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #m-tray .rrow.reserve{opacity:.6}
+  #m-tray .roster hr{flex:none;width:calc(100% - 16px);margin:6px 8px;border:0;border-top:1px solid #33281d}
+  #m-tray .seal{position:relative;flex:none;width:40px;height:40px;padding:3px;border-radius:50%;background:conic-gradient(var(--ring,#d8b25e) calc(var(--l,60) * 1%),#3a2e22 0)}
+  #m-tray .seal .face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3d2e1e,#16110b 70%);color:#e9d29c}
+  #m-tray .seal svg{width:19px;height:19px}
+  #m-tray .seal .lvl{position:absolute;right:-4px;bottom:-3px;min-width:14px;padding:0 3px;border:1px solid #6a5238;border-radius:7px;background:#16110b;color:var(--gold);font:9px/12px 'Cinzel',serif;text-align:center}
+  #m-tray .seal .dot{position:absolute;top:-1px;right:-1px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px #100d0a}
+  #m-tray .seal .dot.red{background:var(--red)}
+  #m-tray .seal.big{width:60px;height:60px;padding:4px}#m-tray .seal.big svg{width:28px;height:28px}#m-tray .seal.big .lvl{font-size:11px;line-height:15px;min-width:16px}
+  #m-tray .detail{overflow-y:auto;padding:12px 20px 14px;scrollbar-width:thin;scrollbar-color:#4a3a2a transparent}
+  #m-tray .dhead{display:flex;align-items:center;gap:14px;margin-bottom:2px}
+  #m-tray h3{margin:0;font:400 21px 'Cinzel',serif;color:var(--gold)}
+  #m-tray .sub{margin:1px 0 0;color:var(--dim);font-size:15px}
+  #m-tray .meters{margin-left:auto;display:grid;gap:5px;width:min(230px,42%)}
+  #m-tray .meter{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+  #m-tray .meter b{font-weight:400;color:var(--ink)}
+  #m-tray .bar{display:block;height:5px;background:#2a2119;border:1px solid #4a3a2a}#m-tray .bar i{display:block;height:100%}
+  #m-tray h4{display:flex;justify-content:space-between;margin:12px 0 6px;font:400 12px 'Cinzel',serif;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+  #m-tray h4 span{letter-spacing:.06em}
+  #m-tray .fx{list-style:none;margin:0;padding:0}
+  #m-tray .fx li{display:flex;gap:6px;margin:2px 0;font-size:14.5px;line-height:1.28}
+  #m-tray .fx i{flex:none;width:12px;font-style:normal;text-align:center}
+  #m-tray .fx.gain li{color:#d9e3bf}#m-tray .fx.gain i{color:#a9d08a}
+  #m-tray .fx.cost li{color:#e6c9a8}#m-tray .fx.cost i{color:#ff9a7a}
+  #m-tray .nature{position:relative;display:flex;gap:12px;margin-top:10px;padding:7px 12px 6px;border:1px solid #4a3a2a;border-radius:3px;background:linear-gradient(180deg,#1f1810,#17120c)}
+  #m-tray .nature>div{flex:1;min-width:0}
+  #m-tray .nature .med{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid #6a5238;display:flex;align-items:center;justify-content:center;color:#e9d29c}
+  #m-tray .nature .med svg{width:17px;height:17px}
+  #m-tray .nature b{display:block;margin-bottom:1px;font:400 13px 'Cinzel',serif;letter-spacing:.08em}
+  #m-tray .nature em{position:absolute;top:7px;right:12px;font:normal 10px 'Cinzel',serif;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  #m-tray .nature .two{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+  #m-tray .nature .fx li{margin:1px 0;font-size:13.5px;line-height:1.22}
+  #m-tray .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+  #m-tray .ccard{flex-direction:column;gap:6px;min-height:0;margin:0;padding:12px 10px 10px;background:radial-gradient(120% 80% at 50% 0%,rgba(224,166,74,.13),transparent 62%),linear-gradient(180deg,#2a2016,#1b150e)}
+  #m-tray .ccard::before,#m-tray .ccard::after{left:50%;margin-left:-4px}
+  #m-tray .ccard.cicatriz{background:radial-gradient(120% 80% at 50% 0%,rgba(200,56,42,.14),transparent 62%),linear-gradient(180deg,#26160f,#1a110c)}
+  #m-tray .ccard .med{align-self:center;width:46px;height:46px}
+  #m-tray .ccard .med svg{width:25px;height:25px}
+  #m-tray .ccard .cbody{flex:none;min-width:0}
+  #m-tray .ccard .t{display:block;text-align:center;margin-bottom:3px}
+  #m-tray .ccard .t b{display:block;font:400 15px/1.2 'Cinzel',serif;letter-spacing:.04em;color:var(--ink)}
+  #m-tray .ccard .t small{display:block;margin-top:2px}
+  #m-tray .ccard.slot{min-height:150px;border-style:dashed;background:none;align-items:center;justify-content:center;color:#6a5238;font:13px 'Cinzel',serif;letter-spacing:.16em}
+  #m-tray .cards.scars{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #m-tray .cards.scars .ccard{flex-direction:row;align-items:flex-start;padding:10px 12px}
+  #m-tray .cards.scars .ccard .med{align-self:flex-start;width:38px;height:38px}#m-tray .cards.scars .ccard .med svg{width:21px;height:21px}
+  #m-tray .cards.scars .ccard .t{text-align:left}
+  #m-tray .cards.scars .ccard::before,#m-tray .cards.scars .ccard::after{left:14px;margin:0}
+  #m-tray .foot{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-top:14px}
+  #m-tray .notes{list-style:none;margin:0;padding:0;font-size:14px}
+  #m-tray .notes li{margin:2px 0}#m-tray .notes b{display:inline-block;min-width:28px;font-weight:400}
+  #m-tray .notes .up b{color:#a9d08a}#m-tray .notes .down b{color:#ff9a7a}#m-tray .notes .dim{color:var(--dim)}
+  #m-tray .foot button{flex:none;min-height:36px;padding:5px 14px;background:none;border:1px solid #6a5238;color:var(--ink);font:16px 'EB Garamond',serif;letter-spacing:0}
+  #m-tray .foot button:disabled{opacity:.55;cursor:not-allowed}
+  @media (max-width:900px) and (min-height:481px){   /* estreito: a lista em linha por cima da ficha */
+    #m-tray{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+    #m-tray .roster{flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid #3a2e22;padding:8px;gap:4px}
+    #m-tray .rrow{flex-direction:column;gap:3px;width:78px;padding:6px 4px;border-left-width:1px;border-bottom:3px solid transparent;text-align:center}
+    #m-tray .rrow[aria-pressed="true"]{border-left-color:transparent;border-bottom-color:var(--gold)}
+    #m-tray .rrow small{display:none}#m-tray .rrow b{font-size:12px;max-width:100%}
+    #m-tray .roster hr{display:none}
+    #m-tray .meters{width:180px}
+  }
+  @media (max-width:640px){   /* telemóvel: cartas logo a seguir ao cabeçalho, a natureza inata por baixo */
+    #m-tray .cards{grid-template-columns:1fr}
+    #m-tray .ccard{flex-direction:row;align-items:flex-start}
+    #m-tray .ccard .med{align-self:flex-start}#m-tray .ccard .t{text-align:left}
+    #m-tray .ccard::before,#m-tray .ccard::after{left:14px;margin:0}
+    #m-tray .cards.scars{grid-template-columns:1fr}
+    #m-tray .nature .two{grid-template-columns:1fr}
+    #m-tray .dhead{flex-wrap:wrap}#m-tray .meters{width:100%;margin-left:0}
+    #m-tray .detail{padding:12px 14px 14px;display:flex;flex-direction:column}
+    #m-tray .detail>*{flex:none}
+    #m-tray .nature{order:3;margin-top:14px}#m-tray .foot{order:4}
+  }
+  @media (max-height:480px){   /* paisagem baixa: lista à esquerda, cartas logo a seguir ao cabeçalho */
+    #m-tray{grid-template-columns:196px minmax(0,1fr)}
+    #m-tray .rrow small{display:none}
+    #m-tray .detail{display:flex;flex-direction:column;padding:10px 16px 12px}
+    #m-tray .detail>*{flex:none}
+    #m-tray .nature{order:3;margin-top:12px}#m-tray .foot{order:4}
+    #m-tray .seal.big{width:48px;height:48px}#m-tray .seal.big svg{width:23px;height:23px}
+    #m-tray h3{font-size:19px}
+  }
+  #mcapdlg .decision-choice.ccard{display:flex;gap:10px;width:100%;margin:0 0 10px;padding:10px 10px 9px 12px;border-color:var(--edge);background:radial-gradient(120% 90% at 0% 0%,rgba(224,166,74,.10),transparent 60%),linear-gradient(180deg,#2a2016,#1b150e);text-align:left}
+  #mcapdlg .decision-choice.ccard.cicatriz{background:radial-gradient(120% 90% at 0% 0%,rgba(200,56,42,.12),transparent 60%),linear-gradient(180deg,#26160f,#1a110c)}
+  #mcapdlg .decision-choice.ccard:hover,#mcapdlg .decision-choice.ccard:focus-visible{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  #mcapdlg .fx{list-style:none;margin:0;padding:0}#mcapdlg .fx li{display:flex;gap:6px;margin:2px 0;font-size:14.5px;line-height:1.28}#mcapdlg .fx i{flex:none;width:12px;font-style:normal;text-align:center}
+  #mcapdlg .fx.gain li{color:#d9e3bf}#mcapdlg .fx.gain i{color:#a9d08a}#mcapdlg .fx.cost li{color:#e6c9a8}#mcapdlg .fx.cost i{color:#ff9a7a}
+  #mcapdlg .decision-choice .t small{display:inline;margin:0;font:10px 'Cinzel',serif;color:var(--edge)}
+  #mcapdlg .decision-choice:disabled{opacity:.6;cursor:not-allowed}
   #mctx .act{margin:0 0 8px}#mctx .act button{display:block;width:100%;min-height:40px;padding:6px 12px;font-family:'EB Garamond',serif;font-size:17px;letter-spacing:0;text-align:left}
   #mctx .act small{display:block;color:var(--dim);font-size:14px;line-height:1.25;margin-top:2px}
   #mctx .act.off button{opacity:.55;cursor:not-allowed}#mctx .act.off small{color:#d9b48a}
@@ -75,7 +207,7 @@
   #mtip{position:absolute;max-width:260px;padding:6px 10px;background:rgba(16,13,10,.95);border:1px solid #6b5438;pointer-events:none;font-size:15px;line-height:1.3}
   #mtip b{display:block;font-family:'Cinzel',serif;font-weight:400;color:var(--gold)}#mtip span{display:block}#mtip em{display:block;color:var(--dim)}#mtip small{display:block;color:var(--gold);font-size:13px;margin-top:2px}
   #mlog{position:absolute;left:12px;bottom:68px;max-width:min(460px,calc(100% - 360px));margin:0;padding:4px 10px;list-style:none;background:rgba(16,13,10,.78);border:1px solid #4a3a2a;font-size:15px;line-height:1.3;pointer-events:none}
-  #mlog:empty{display:none}#mlog{transition:opacity .8s}#mlog.faded{opacity:0}
+  #mlog:empty{display:none}#mlog{transition:opacity .8s}#mlog.faded{opacity:0}#mlog li.warn{color:var(--red)}
   #mbot button{white-space:nowrap;padding:8px 16px;min-height:42px}
   #mbot .hint{flex:1;min-width:0;max-height:48px;overflow:hidden;color:var(--dim);font-size:15px;line-height:1.2;padding:0 8px}
   #m-diary{margin-left:auto}
@@ -113,36 +245,96 @@
   }
   @media (max-width:700px){#mbot .hint{display:none}}
   @media (max-height:480px){#mtop{height:42px}:is(#mapcv,#campaign-map-3d),#mside{top:42px}#mbot{height:48px}:is(#mapcv,#campaign-map-3d),#mside{bottom:48px}:is(#mapcv,#campaign-map-3d){height:calc(100% - 90px)}#mlog{bottom:54px}#mbot button{min-height:38px}}
-  #mbattle,#mend{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,4,3,.8)}
+  #mtribute,#mcapdlg,#mbattle,#mend{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,4,3,.8)}
+  #mtribute,#mcapdlg{z-index:4}
+  #mtribute .card,#mcapdlg .card,#mbattle .card{box-sizing:border-box;width:min(580px,calc(100% - 24px));max-height:calc(100% - 24px);padding:clamp(12px,2vw,24px)}
+  :is(#mtribute,#mcapdlg,#mbattle) .decision-head{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-bottom:8px}
+  :is(#mtribute,#mcapdlg,#mbattle) .decision-time{color:var(--gold);font-size:14px}
+  #mtribute h2,#mcapdlg h2,#mbattle h2{margin:0 0 6px;font-size:clamp(18px,2vw,24px)}
+  #mtribute p,#mcapdlg p,#mbattle .brief{margin:0 0 8px;font-size:16px;line-height:1.25}
+  :is(#mtribute,#mcapdlg) .decision-choice{display:block;width:100%;min-height:40px;margin:0 0 6px;padding:6px 10px;color:var(--ink);background:#231b13;font:16px 'EB Garamond',Georgia,serif;text-align:left;letter-spacing:0}
+  :is(#mtribute,#mcapdlg) .decision-choice:hover,:is(#mtribute,#mcapdlg) .decision-choice:focus-visible{border-color:var(--gold)}
+  :is(#mtribute,#mcapdlg) .decision-choice small{display:block;margin-top:2px;color:var(--dim);font-size:14px;line-height:1.2}
+  :is(#mtribute,#mcapdlg,#mbattle) .decision-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-top:8px;padding-top:8px;border-top:1px solid #4a3a2a}
+  :is(#mtribute,#mcapdlg,#mbattle) .decision-foot button{min-height:34px;padding:4px 10px;font-size:13px}
   #mend{background:radial-gradient(ellipse at 50% 40%,#1e140c,#050403 75%)}
   #mend h1{font-size:40px;line-height:1.1}#mend-result{font-family:'Cinzel',serif;font-size:22px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:10px 0 14px}
   #mend .card{padding:28px 40px}#mend .brief{margin-bottom:12px}
   #mend .stats{font-size:17px;gap:3px 30px;border-top:1px solid #4a3a2a;border-bottom:1px solid #4a3a2a;padding:10px 0;margin:4px 0 14px}
   #mend-chron{font-size:16px;color:var(--dim)}#mend-chron:empty{display:none}#mend-chron cite{display:block;font-size:14px;font-style:normal;margin-top:4px}
   #mcron{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,4,3,.86)}
-  #mcron .card{width:min(760px,94vw);max-height:90vh;display:flex;flex-direction:column;padding:22px 30px}
-  #mcron h2{margin:2px 0 6px;font-size:30px;font-weight:700;letter-spacing:.05em;color:var(--ink)}#mcron .brief{margin:0 0 10px;color:var(--dim);font-size:16px}
+  #mcron .card{box-sizing:border-box;width:min(822px,calc(100% - 20px));max-height:90vh;display:flex;flex-direction:column;padding:22px clamp(16px,4vw,30px)}
+  #mcron h2{margin:2px 0 6px;font-size:30px;font-weight:700;letter-spacing:.05em;color:var(--ink)}
   #mcron-list{list-style:none;margin:0;padding:0 6px 0 0;overflow:auto;flex:1;min-height:0;border-top:1px solid #4a3a2a}
   #mcron-list li{padding:12px 4px 12px;border-bottom:1px solid #3a2e22}#mcron-list li:focus{outline:2px solid var(--gold);outline-offset:-2px}
   #mcron-list h3{display:inline;margin:0 10px 0 0;font-family:'Cinzel',serif;font-weight:400;font-size:17px;color:var(--gold)}
   #mcron-list .chip{display:inline-block;padding:1px 8px;border:1px solid #6a5238;font-size:13px;letter-spacing:.06em;color:var(--dim);vertical-align:2px}
   #mcron-list .txt{margin:6px 0 0;font-size:16px;line-height:1.4}#mcron-list .cit{margin:4px 0 0;font-size:14px;color:var(--dim)}
-  #mcron-list li.locked h3{color:#8d7f6c}#mcron-list li.locked .lk{margin:4px 0 0;font-size:15px;font-style:italic;color:#8d7f6c}
+  #mcron-list .locked p{margin:0;font-size:15px;font-style:italic;color:var(--dim)}
   #mcron .row{margin-top:12px}
-  #camp-confirm{margin-top:12px;padding:12px 16px;border:1px solid #6a5238;background:rgba(16,13,10,.9)}#camp-confirm p{margin:0 0 8px}
-  /* menu: os dois botões principais ficam sempre à vista (rodapé fixo do cartão); as opções e os controlos rolam por cima */
-  #menu .card{padding-bottom:0}
-  .menu-foot{position:sticky;bottom:0;margin:0 -40px;padding:12px 40px 16px;background:#100d0a;border-top:1px solid #4a3a2a}
-  .menu-foot .row{margin:10px 0 0}
-  .menu-foot #camp-confirm{position:absolute;left:40px;right:40px;bottom:calc(100% + 8px);margin:0;background:#17120d;box-shadow:0 8px 24px rgba(0,0,0,.6)}
-  @media (max-height:820px){.menu-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:10px;padding-bottom:12px}.menu-foot .row{margin:0}}
+  /* One surface for the title, navigation and selected section. */
+  #menu{--menu-shade:linear-gradient(90deg,var(--bg),rgba(13,11,9,.94) 20%,rgba(13,11,9,.81) 47%,rgba(13,11,9,.53) 100%);
+    display:grid;grid-template-columns:minmax(0,880px);align-items:start;justify-content:start;box-sizing:border-box;overflow:hidden;
+    padding:clamp(28px,12vh,128px) clamp(24px,9vw,172px) clamp(20px,6vh,64px);
+    background:var(--menu-shade),
+      linear-gradient(0deg,rgba(13,11,9,.6),transparent 60%),var(--bg) url("./assets/menu/forest.webp") 60% center/cover no-repeat}
+  .menu-surface{min-width:0;min-height:0;height:min(100%,630px);display:flex;flex-direction:column}
+  .menu-head{padding-bottom:clamp(20px,3.8vh,40px)}
+  .menu-head h1{margin:0;font-size:clamp(52px,7.1vw,96px);letter-spacing:.055em;color:var(--ink);line-height:1}
+  .menu-year{margin:12px 0 0 3px;font:13px 'Cinzel',serif;letter-spacing:.26em;color:var(--dim)}
+  .menu-workspace{display:grid;flex:1;min-height:0;grid-template-columns:clamp(160px,17vw,218px) minmax(0,1fr);border-top:1px solid #4a3a2a}
+  .menu-nav{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:20px 16px 0 0;min-width:0}
+  .menu-nav button{min-height:48px;padding:8px 16px;background:none;border:0;border-left:2px solid transparent;text-align:left;color:var(--dim);font-size:16px;letter-spacing:.095em}
+  .menu-nav button:hover{color:var(--ink);background:rgba(74,58,42,.26)}
+  .menu-nav button[aria-selected="true"]{color:var(--gold);border-left-color:var(--gold);background:rgba(74,58,42,.34)}
+  #menu button:focus-visible,#menu select:focus-visible,#menu input:focus-visible,#menu summary:focus-visible,.menu-section:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  #menu-content{min-height:0;min-width:0;border-left:1px solid #4a3a2a}
+  .menu-section{height:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;padding:22px 0 0 clamp(20px,3.25vw,52px)}
+  .menu-section[hidden]{display:none}
+  .menu-section-body{min-height:0;max-width:560px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 4px 10px}
+  .menu-section-foot{flex:none;padding:8px 4px}
+  .menu-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .chapters{display:grid;gap:0;margin:0 0 12px}
+  .chapters button{min-width:0;min-height:46px;text-align:left;background:none;border-width:0 0 1px;border-color:#4a3a2a;padding:9px 12px;letter-spacing:.08em}
+  .chapters button[aria-pressed="true"]{background:rgba(74,58,42,.46);color:var(--gold);border-color:#6b5438}
+  .menu-fold summary{width:fit-content;max-width:100%;cursor:pointer;color:var(--dim);padding:6px 4px}
+  .menu-fold[open] summary,.menu-fold summary:hover{color:var(--ink)}
+  .menu-fold .kicker{margin:8px 4px 3px}
+  .menu-fold .brief{margin:0 4px 8px}
+  #sec-controls .row:first-child{margin-top:0}
+  #sec-controls .keys{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding-inline:4px}
+  .pause-keys{text-align:left;margin:4px 0}.pause-keys .keys{font-size:14px;margin:6px 0 10px}
+  @media (max-width:520px){.pause-keys .keys{grid-template-columns:auto minmax(0,1fr)}}
+  #camp-confirm{margin-top:18px;padding:14px 0 0;border-top:1px solid #6b5438}
+  #camp-confirm p{margin:0 0 8px}
+  #camp-confirm .row{margin:0}
+  #menu-chron{list-style:none;margin:0;padding:0}
+  #menu-chron li{border-bottom:1px solid #4a3a2a;padding:8px 0}
+  #menu-chron summary{cursor:pointer;padding:5px 4px;font-family:'Cinzel',serif;font-size:16px;color:var(--ink)}
+  #menu-chron details[open] summary,#menu-chron summary:hover{color:var(--gold)}
+  #menu-chron .chip{display:inline-block;margin-left:10px;font-family:'EB Garamond',serif;font-size:14px;color:var(--dim)}
+  #menu-chron p{margin:6px 4px 0;font-size:16px;line-height:1.4}#menu-chron .cit{margin-bottom:8px;font-size:14px;color:var(--dim)}
+  #menu #physnote,#menu #loaderr{margin:8px 0 0;font-size:15px}
   @media (max-height:560px){
-    #menu .card{width:min(780px,94vw);padding:14px 28px 0}
-    #menu h1{font-size:40px;margin-top:2px}#menu h2{font-size:16px;margin:4px 0 8px}#menu .brief{font-size:15px;line-height:1.35;margin:0 0 6px}
-    .menu-foot{margin:0 -28px;padding:8px 28px 10px}
-    .menu-foot button.go{padding:10px 24px}
-    .menu-foot #camp-confirm{left:28px;right:28px}
+    #menu{padding-top:18px;padding-bottom:10px}
+    .menu-head{padding-bottom:12px}
+    .menu-head h1{font-size:clamp(36px,7.1vw,62px)}
+    .menu-year{margin-top:4px}
+    .menu-nav{padding-top:9px}
+    .menu-nav button{min-height:39px}
+    .menu-section{padding-top:10px}
+    .chapters button{min-height:38px}
   }
+  @media (max-width:700px){
+    #menu{--menu-shade:linear-gradient(90deg,rgba(13,11,9,.97),rgba(13,11,9,.81));padding-inline:16px;background-position:center,center,63% center}
+    .menu-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+    .menu-nav{flex-flow:row wrap;gap:0;padding:0;border-bottom:1px solid #4a3a2a}
+    .menu-nav button{flex:1 0 auto;min-height:42px;padding:6px 7px;border-left:0;border-bottom:2px solid transparent;text-align:center;font-size:12px;letter-spacing:.035em}
+    .menu-nav button[aria-selected="true"]{border-bottom-color:var(--gold)}
+    #menu-content{border-left:0}
+    .menu-section{padding-left:0}
+  }
+  @media (max-width:520px){#sec-controls .keys{grid-template-columns:auto minmax(0,1fr)}}
   /* ---------- HUD ---------- */
   #hud{position:fixed;inset:0;pointer-events:none;user-select:none}
   #obj{position:absolute;top:18px;left:22px;max-width:380px;text-shadow:0 1px 3px #000}
@@ -248,56 +440,101 @@
 </div>
 
 <div id="menu" class="screen">
-  <div class="card">
-    <p class="kicker" id="kicker">LUSITÂNIA · 147 A.C.</p>
-    <h1>Sentinel</h1>
-    <p class="brief" id="brief">Três anos depois da traição de Galba, Roma volta a marchar pelos vales. Uma patrulha desce a estrada do vale. Viriato e os seus esperam-na escondidos no mato.</p>
-    <div class="row"><span class="lbl" data-i18n="interface.chapter">CAPÍTULO</span>
-      <button type="button" data-ch="prologo" aria-pressed="true" data-i18n="interface.prologue">Prólogo · A traição de Galba</button>
-      <button type="button" data-ch="cativos" aria-pressed="false" data-i18n="interface.captives">I · Os Cativos</button>
-      <button type="button" data-ch="emboscada" aria-pressed="false" data-i18n="interface.ambush">II · A Emboscada</button>
-      <button type="button" data-ch="acampamento" aria-pressed="false" data-i18n="interface.camp">III · O Acampamento</button>
-    </div>
-    <div class="row"><span class="lbl" data-i18n="interface.difficulty">DIFICULDADE</span>
-      <button type="button" data-diff="0" aria-pressed="false" data-i18n="interface.easy">Fácil</button>
-      <button type="button" data-diff="1" aria-pressed="true" data-i18n="interface.normal">Normal</button>
-      <button type="button" data-diff="2" aria-pressed="false" data-i18n="interface.hard">Difícil</button>
-    </div>
-    <div class="row"><span class="lbl" data-i18n="interface.graphics">GRÁFICOS</span>
-      <button type="button" data-q="low" aria-pressed="false" data-i18n="interface.low">Baixa</button>
-      <button type="button" data-q="medium" aria-pressed="true" data-i18n="interface.medium">Média</button>
-      <button type="button" data-q="high" aria-pressed="false" data-i18n="interface.high">Alta</button>
-    </div>
-    <div class="row"><label class="lbl" for="sens" data-i18n="interface.mouse">RATO</label><input id="sens" type="range" min="1" max="10" value="5"></div>
-    <div class="row"><label class="language-option" for="menu-language"><span data-i18n="interface.language">Idioma</span> <select id="menu-language" data-language><option value="en" lang="en">English</option><option value="pt-PT" lang="pt-PT">Português (Portugal)</option></select></label></div>
-    <div class="keys">
-      <b>W A S D</b><span data-i18n="interface.move">mover</span><b data-i18n="interface.mouse">RATO</b><span data-i18n="interface.look">olhar</span>
-      <b data-i18n="interface.click">CLIQUE</b><span data-i18n="interface.attack">atacar ou lançar — segura para mais força</span><b data-i18n="interface.rightClick">CLIQUE DIR.</b><span data-i18n="interface.shield">escudo</span>
-      <b>Q</b><span data-i18n="interface.parry">aparar com a falcata</span><b>Z</b><span data-i18n="interface.follow">companheiros: sigam-me</span><b>X</b><span data-i18n="interface.flag">companheiros: bandeira (aponta e clica)</span><b>T</b><span data-i18n="interface.charge">companheiros: ao ataque</span>
-      <b>R</b><span data-i18n="interface.clearShield">arrancar dardos do escudo</span><b>G</b><span data-i18n="interface.retreatHint">campanha: retirada, se houver serra perto</span>
-      <b data-i18n="interface.weaponKeys">1 2 3 / RODA</b><span data-i18n="interface.weapons">armas</span><b>SHIFT</b><span data-i18n="interface.sprint">correr</span>
-      <b data-i18n="interface.space">ESPAÇO</b><span data-i18n="interface.jump">saltar</span><b>C</b><span data-i18n="interface.crouch">agachar</span>
-      <b>E</b><span data-i18n="interface.use">usar</span><b>ESC</b><span data-i18n="interface.pauseKey">pausa</span>
-      <b>V</b><span data-i18n="interface.perspective">1.ª / 3.ª pessoa</span><span></span><span></span>
-    </div>
-    <p id="physnote" class="hidden" style="font-size:15px;color:var(--dim)" data-i18n="interface.physics">Física simplificada: o motor de física não carregou, o jogo continua jogável.</p>
-    <p id="loaderr" class="hidden" data-i18n="interface.loadError">Não foi possível iniciar o motor 3D. Verifica se o navegador suporta WebGL, ativa a aceleração gráfica e recarrega a página.</p>
-    <div class="menu-foot">
-      <button type="button" class="go" id="start" disabled data-i18n="interface.loading">A CARREGAR…</button>
-      <div class="row"><button type="button" id="camp-new" data-i18n="interface.campaign">CAMPANHA — Um Ano de Guerra</button>
-        <button type="button" id="camp-cont" class="hidden" data-i18n="interface.continueCampaign">Continuar campanha</button></div>
-      <div id="camp-confirm" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="camp-confirm-t">
-        <p id="camp-confirm-t" data-i18n="interface.confirmReset">Há uma campanha a meio. Começar de novo apaga-a.</p>
-        <div class="row"><button type="button" id="camp-confirm-yes" data-i18n="interface.startOver">Começar de novo</button><button type="button" id="camp-confirm-no" data-i18n="interface.back">Voltar</button></div>
+  <div class="menu-surface">
+    <header class="menu-head">
+      <h1>Sentinel</h1>
+      <p class="menu-year" data-i18n="interface.menuYear">147 A.C.</p>
+    </header>
+    <div class="menu-workspace">
+      <div class="menu-nav" role="tablist" aria-label="Menu" aria-orientation="vertical" data-i18n-aria="interface.menuNav">
+        <button type="button" role="tab" id="tab-campaign" data-sec="campaign" aria-controls="sec-campaign" aria-selected="true" data-i18n="interface.secCampaign"></button>
+        <button type="button" role="tab" id="tab-missions" data-sec="missions" aria-controls="sec-missions" aria-selected="false" tabindex="-1" data-i18n="interface.secMissions"></button>
+        <button type="button" role="tab" id="tab-controls" data-sec="controls" aria-controls="sec-controls" aria-selected="false" tabindex="-1" data-i18n="interface.secControls"></button>
+        <button type="button" role="tab" id="tab-chronicle" data-sec="chronicle" aria-controls="sec-chronicle" aria-selected="false" tabindex="-1" data-i18n="interface.menuChronicle"></button>
+        <button type="button" role="tab" id="tab-language" data-sec="language" aria-controls="sec-language" aria-selected="false" tabindex="-1" lang="en">Language</button>
+      </div>
+      <div id="menu-content">
+        <section id="sec-campaign" class="menu-section" role="tabpanel" aria-labelledby="tab-campaign">
+          <div class="menu-section-body">
+            <div class="menu-actions">
+              <button type="button" id="camp-cont" class="go hidden" data-i18n="interface.continueCampaign">Continuar campanha</button>
+              <button type="button" id="camp-new" class="go" data-i18n="interface.campaign">Nova campanha</button>
+            </div>
+            <div id="camp-confirm" class="hidden" role="group" aria-labelledby="camp-confirm-t">
+              <p id="camp-confirm-t" data-i18n="interface.confirmReset">Há uma campanha a meio. Começar de novo apaga-a.</p>
+              <div class="row">
+                <button type="button" id="camp-confirm-yes" data-i18n="interface.startOver">Começar de novo</button>
+                <button type="button" id="camp-confirm-no" data-i18n="interface.cancel">Cancelar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="sec-missions" class="menu-section" role="tabpanel" aria-labelledby="tab-missions" hidden>
+          <div class="menu-section-body">
+            <div class="chapters">
+              <button type="button" data-ch="prologo" aria-pressed="true" data-i18n="interface.prologue">Prólogo · A traição de Galba</button>
+              <button type="button" data-ch="cativos" aria-pressed="false" data-i18n="interface.captives">I · Os Cativos</button>
+              <button type="button" data-ch="emboscada" aria-pressed="false" data-i18n="interface.ambush">II · A Emboscada</button>
+              <button type="button" data-ch="acampamento" aria-pressed="false" data-i18n="interface.camp">III · O Acampamento</button>
+            </div>
+            <details class="menu-fold">
+              <summary data-i18n="interface.missionBrief">Resumo da missão</summary>
+              <p class="kicker" id="kicker"></p>
+              <p class="brief" id="brief"></p>
+            </details>
+          </div>
+          <div class="menu-section-foot"><button type="button" class="go" id="start" disabled data-i18n="interface.loading">A carregar…</button></div>
+        </section>
+        <section id="sec-controls" class="menu-section" role="tabpanel" aria-labelledby="tab-controls" hidden>
+          <div class="menu-section-body">
+            <div class="row"><span class="lbl" data-i18n="interface.difficulty">DIFICULDADE</span>
+              <button type="button" data-diff="0" aria-pressed="false" data-i18n="interface.easy">Fácil</button>
+              <button type="button" data-diff="1" aria-pressed="true" data-i18n="interface.normal">Normal</button>
+              <button type="button" data-diff="2" aria-pressed="false" data-i18n="interface.hard">Difícil</button>
+            </div>
+            <div class="row"><span class="lbl" data-i18n="interface.graphics">GRÁFICOS</span>
+              <button type="button" data-q="low" aria-pressed="false" data-i18n="interface.low">Baixa</button>
+              <button type="button" data-q="medium" aria-pressed="true" data-i18n="interface.medium">Média</button>
+              <button type="button" data-q="high" aria-pressed="false" data-i18n="interface.high">Alta</button>
+            </div>
+            <div class="row"><label class="lbl" for="sens" data-i18n="interface.mouse">RATO</label><input id="sens" type="range" min="1" max="10" value="5"></div>
+            <details class="menu-fold">
+              <summary data-i18n="interface.menuBindings">Controlos</summary>
+              <div class="keys">
+                <b>W A S D</b><span data-i18n="interface.move">mover</span><b data-i18n="interface.mouse">RATO</b><span data-i18n="interface.look">olhar</span>
+                  <b data-i18n="interface.click">CLIQUE</b><span data-i18n="interface.attack">atacar ou lançar — segura para mais força</span><b data-i18n="interface.rightClick">CLIQUE DIR.</b><span data-i18n="interface.shield">escudo</span>
+                <b>Q</b><span data-i18n="interface.parry">aparar com a falcata</span><b>Z</b><span data-i18n="interface.follow">companheiros: sigam-me</span><b>X</b><span data-i18n="interface.flag">companheiros: bandeira (aponta e clica)</span><b>T</b><span data-i18n="interface.charge">companheiros: ao ataque</span>
+                <b>R</b><span data-i18n="interface.clearShield">arrancar dardos do escudo</span><b>G</b><span data-i18n="interface.retreatHint">campanha: retirada, se houver serra perto</span>
+                  <b data-i18n="interface.weaponKeys">1 2 3 / RODA</b><span data-i18n="interface.weapons">armas</span><b>SHIFT</b><span data-i18n="interface.sprint">correr</span>
+                  <b data-i18n="interface.space">ESPAÇO</b><span data-i18n="interface.jump">saltar</span><b>C</b><span data-i18n="interface.crouch">agachar</span>
+                <b>E</b><span data-i18n="interface.use">usar</span><b>ESC</b><span data-i18n="interface.pauseKey">pausa</span>
+                <b>V</b><span data-i18n="interface.perspective">1.ª / 3.ª pessoa</span><span></span><span></span>
+              </div>
+            </details>
+          </div>
+        </section>
+        <section id="sec-chronicle" class="menu-section" role="tabpanel" aria-labelledby="tab-chronicle" hidden>
+          <div class="menu-section-body">
+            <ul id="menu-chron" aria-label="Entradas da Crónica" data-i18n-aria="interface.chronicleList"></ul>
+          </div>
+        </section>
+        <section id="sec-language" class="menu-section" role="tabpanel" aria-labelledby="tab-language" hidden>
+          <div id="menu-language" class="menu-section-body menu-actions" role="group" aria-labelledby="tab-language">
+            <button type="button" data-menu-language="pt-PT" lang="pt-PT" aria-label="Português (Portugal)" aria-pressed="true">PT-PT</button>
+            <button type="button" data-menu-language="en" lang="en" aria-label="English" aria-pressed="false">EN</button>
+          </div>
+        </section>
       </div>
     </div>
+    <p id="physnote" class="hidden" data-i18n="interface.physics">Física simplificada: o motor de física não carregou, o jogo continua jogável.</p>
+    <p id="loaderr" class="hidden" data-i18n="interface.loadError">Não foi possível iniciar o motor 3D. Verifica se o navegador suporta WebGL, ativa a aceleração gráfica e recarrega a página.</p>
   </div>
 </div>
 
 <div id="map" class="hidden">
   <header id="mtop">
     <div class="when"><b id="m-date"></b><span id="m-season"></span><span id="m-left"></span></div>
-    <div id="m-time" role="group" aria-label="Tempo (Espaço: pausa e retoma)" data-i18n-aria="map.a11y.time" data-state="pause">
+    <div id="m-time" role="group" aria-label="Tempo (Espaço: pausa ou retoma a ordem em curso; com o bando parado, mantém o Espaço premido para esperar)" data-i18n-aria="map.a11y.time" data-state="pause">
       <button type="button" id="m-pause" aria-pressed="true" aria-label="Pausa" data-i18n-aria="map.a11y.pause"><span aria-hidden="true">❚❚</span></button>
       <button type="button" data-speed="1" aria-pressed="false" aria-label="Velocidade 1×" data-i18n-aria="map.a11y.speed1">1×</button>
       <button type="button" data-speed="2" aria-pressed="false" aria-label="Velocidade 2×" data-i18n-aria="map.a11y.speed2">2×</button>
@@ -307,46 +544,56 @@
       <span class="r"><b data-i18n="map.men">Homens</b><span id="m-men"></span></span>
       <span class="r" id="m-food-box"><b data-i18n="map.food">Comida</b><span id="m-food"></span><small id="m-food-raw"></small></span>
       <span class="r"><b data-i18n="map.arms">Armas</b><span id="m-arms"></span></span>
+      <span class="r" id="m-fame-box"><b data-i18n="map.fame">Fama</b><span id="m-fame"></span></span>
     </div>
     <button type="button" id="m-side-toggle" aria-controls="mside" aria-expanded="true" data-i18n="map.issues">Assuntos</button>
-    <label class="language-option map-language" for="map-language"><span data-i18n="interface.language">Idioma</span> <select id="map-language" data-language><option value="en" lang="en">English</option><option value="pt-PT" lang="pt-PT">Português (Portugal)</option></select></label>
   </header>
   <canvas id="mapcv" class="hidden" tabindex="0" aria-label="Mapa do vale. Clica numa povoação para a ver, ou num ponto vazio para lá ir. O Diário tem a lista dos lugares para o teclado."></canvas>
   <div id="campaign-map-3d">
     <canvas id="m-scene" tabindex="0" aria-label="Mapa do vale em 3D. Seleciona uma povoação ou clica no terreno para marchar. O Diário lista os lugares." data-i18n-aria="map.a11y.canvas"></canvas>
     <div class="map-labels" aria-label="Locais e forças conhecidas" data-i18n-aria="map.a11y.labels"></div>
-    <div class="map-controls" role="group" aria-label="Câmara do mapa" data-i18n-aria="map.a11y.camera" data-reserve-labels>
-      <button type="button" data-camera="left" aria-label="Rodar para a esquerda" data-i18n-aria="map.a11y.left">↶</button>
-      <button type="button" data-camera="right" aria-label="Rodar para a direita" data-i18n-aria="map.a11y.right">↷</button>
-      <button type="button" data-camera="out" aria-label="Afastar" data-i18n-aria="map.a11y.out">−</button>
-      <button type="button" data-camera="in" aria-label="Aproximar" data-i18n-aria="map.a11y.in">+</button>
-      <button type="button" data-camera="reset" data-i18n="map.center">Centrar</button>
+    <div class="map-dock" data-reserve-labels>
+      <div class="map-access">
+        <button type="button" id="m-map-details" data-i18n="map.mapDetails" aria-pressed="false">Detalhes do mapa</button>
+        <span id="m-community-count" aria-live="polite"></span>
+        <select id="m-community" aria-label="Selecionar comunidade" data-i18n-aria="map.selectCommunity"></select>
+      </div>
+      <div class="map-controls" role="group" aria-label="Câmara do mapa" data-i18n-aria="map.a11y.camera">
+        <button type="button" data-camera="left" aria-label="Rodar para a esquerda" data-i18n-aria="map.a11y.left">↶</button>
+        <button type="button" data-camera="right" aria-label="Rodar para a direita" data-i18n-aria="map.a11y.right">↷</button>
+        <button type="button" data-camera="out" aria-label="Afastar" data-i18n-aria="map.a11y.out">−</button>
+        <button type="button" data-camera="in" aria-label="Aproximar" data-i18n-aria="map.a11y.in">+</button>
+        <button type="button" data-camera="reset" data-i18n="map.center">Centrar</button>
+      </div>
     </div>
     <p class="map-preview" data-reserve-labels></p>
     <p class="map-error" role="alert" hidden></p>
   </div>
   <div id="mtip" class="hidden" role="tooltip"></div>
   <ul id="mlog" role="status" aria-live="polite" aria-label="Últimos acontecimentos" data-i18n-aria="map.a11y.recent" data-reserve-labels></ul>
+  <section id="m-int" class="hidden" aria-labelledby="m-int-title" data-reserve-labels>
+    <div role="status" aria-live="polite"><h2 id="m-int-title"></h2><ul id="m-int-list"></ul></div>
+    <div class="row"><button type="button" id="m-review" class="hidden" aria-haspopup="dialog" data-i18n="map.issuesCopy.review">Ver decisão</button>
+      <button type="button" id="m-int-go" class="go hidden" data-i18n="map.resumeTime">Continuar</button></div>
+  </section>
   <aside id="mside" aria-label="Assuntos e povoação" data-i18n-aria="map.a11y.sidebar" data-reserve-labels>
     <section id="missues" aria-labelledby="missues-h">
-      <div id="m-int" class="hidden" role="alert">
-        <h2 data-i18n="map.timeStopped">O tempo parou</h2>
-        <ul id="m-int-list"></ul>
-        <button type="button" id="m-int-go" class="go" data-i18n="map.resumeTime">Continuar</button>
-      </div>
       <h2 id="missues-h" data-i18n="map.issues">Assuntos</h2>
       <ol id="missues-list"></ol>
     </section>
     <section id="mctx" class="hidden" role="region" aria-label="Povoação" data-i18n-aria="map.a11y.settlement"></section>
   </aside>
   <footer id="mbot">
-    <button type="button" data-act="ir" id="m-go" aria-pressed="false" data-i18n="map.go">Ir</button>
+    <button type="button" data-act="acampar" id="m-camp" aria-pressed="false" data-i18n="map.camp">Acampar</button>
     <button type="button" data-act="esperar" id="m-ambush" aria-pressed="false" data-i18n="map.ambush">Emboscar</button>
     <button type="button" data-act="esconder" id="m-hide" aria-pressed="false" data-i18n="map.hide">Esconder</button>
     <button type="button" data-act="reconhecer" id="m-recon" aria-pressed="false" data-i18n="map.scout">Reconhecer</button>
     <span id="m-status" class="hint" role="status"></span>
+    <span id="m-break" aria-hidden="true"></span>
     <button type="button" id="m-diary" aria-haspopup="dialog" data-i18n="map.diary">Diário</button>
+    <button type="button" id="m-comp" aria-expanded="false" aria-pressed="false" aria-controls="m-tray" data-i18n="map.captains.title">Companheiros</button>
   </footer>
+  <section id="m-tray" class="hidden" data-panel="companions" role="region" aria-label="Companheiros" data-i18n-aria="map.captains.title"></section>
   <div id="mdiary" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mdiary-title"><div class="card">
     <p class="kicker">A CAMPANHA DE 147 A.C.</p><h2 id="mdiary-title">Diário</h2>
     <div id="mdiary-tabs" role="tablist" aria-label="Secções do Diário">
@@ -357,10 +604,23 @@
       <button type="button" role="tab" id="mdiary-tab-lugares" data-tab="lugares" aria-controls="mdiary-body">Lugares</button>
     </div>
     <div id="mdiary-body" role="tabpanel" tabindex="0"></div>
-    <div class="row"><button type="button" id="m-cronica" aria-haspopup="dialog">Crónica</button><button type="button" id="mdiary-close">Fechar</button></div>
+    <div class="row"><button type="button" id="m-cronica" aria-haspopup="dialog" data-i18n="interface.secChronicle">Crónica</button><button type="button" id="mdiary-close">Fechar</button></div>
   </div></div>
-  <div id="mbattle" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mb-type"><div class="card">
-    <p class="kicker">BATALHA</p><h2 id="mb-type"></h2><p class="brief" id="mb-info"></p>
+  <div id="mtribute" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mtribute-title" aria-describedby="mtribute-detail mtribute-consequence"><div class="card">
+    <div class="decision-head"><span class="kicker" id="mtribute-deadline"></span><span class="decision-time" id="mtribute-time"></span></div>
+    <h2 id="mtribute-title"></h2><p id="mtribute-detail"></p>
+    <div id="mtribute-options"></div><p id="mtribute-consequence"></p>
+    <div class="decision-foot"><button type="button" id="mtribute-later" data-i18n="map.issuesCopy.later">Decidir depois</button></div>
+  </div></div>
+  <div id="mcapdlg" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mcapdlg-title" aria-describedby="mcapdlg-detail mcapdlg-consequence"><div class="card">
+    <div class="decision-head"><span class="kicker" id="mcapdlg-kicker"></span><span class="decision-time" id="mcapdlg-time"></span></div>
+    <h2 id="mcapdlg-title"></h2><p id="mcapdlg-detail"></p>
+    <div id="mcapdlg-options"></div><p id="mcapdlg-consequence"></p>
+    <div class="decision-foot"><button type="button" id="mcapdlg-later" data-i18n="map.captains.later">Decidir depois</button></div>
+  </div></div>
+  <div id="mbattle" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mb-type" aria-describedby="mb-info"><div class="card">
+    <div class="decision-head"><span class="kicker">BATALHA</span></div>
+    <h2 id="mb-type"></h2><p class="brief" id="mb-info" aria-live="polite"></p>
     <div class="row"><button type="button" class="go" id="mb-fight">Lutar</button><button type="button" id="mb-withdraw" class="hidden">Recusar e recuar</button></div>
   </div></div>
   <div id="mend" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mend-title" aria-describedby="mend-text"><div class="card">
@@ -372,13 +632,12 @@
       <span>Batalhas travadas</span><span data-k="battles"></span>
     </div>
     <p id="mend-chron"></p>
-    <div class="row"><button type="button" class="go" id="mend-new">Nova campanha</button><button type="button" id="mend-cronica" aria-haspopup="dialog">Crónica</button><button type="button" id="mend-menu">Voltar ao menu</button></div>
+    <div class="row"><button type="button" class="go" id="mend-new">Nova campanha</button><button type="button" id="mend-cronica" aria-haspopup="dialog" data-i18n="interface.secChronicle">Crónica</button><button type="button" id="mend-menu">Voltar ao menu</button></div>
   </div></div>
   <div id="mcron" class="hidden" role="dialog" aria-modal="true" aria-labelledby="mcron-title"><div class="card">
-    <p class="kicker">A GUERRA DE 147 A.C.</p><h2 id="mcron-title">Crónica</h2>
-    <p class="brief">O que dizem as fontes antigas, o que o jogo inventa e o que nelas se inspira. Os episódios abrem-se à medida que acontecem.</p>
-    <ul id="mcron-list" aria-label="Entradas da Crónica"></ul>
-    <div class="row"><button type="button" id="mcron-close">Fechar</button></div>
+    <p class="kicker" data-i18n="interface.menuYear">147 A.C.</p><h2 id="mcron-title" data-i18n="interface.secChronicle">Crónica</h2>
+    <ul id="mcron-list" aria-label="Entradas da Crónica" data-i18n-aria="interface.chronicleList"></ul>
+    <div class="row"><button type="button" id="mcron-close" data-i18n="interface.close">Fechar</button></div>
   </div></div>
 </div>
 
@@ -392,7 +651,19 @@
       <button type="button" data-q="high" aria-pressed="false" data-i18n="interface.high">Alta</button>
     </div>
     <div class="row"><label class="lbl" for="sens2" data-i18n="interface.mouse">RATO</label><input id="sens2" type="range" min="1" max="10" value="5"></div>
-    <div class="row"><label class="language-option" for="pause-language"><span data-i18n="interface.language">Idioma</span> <select id="pause-language" data-language><option value="en" lang="en">English</option><option value="pt-PT" lang="pt-PT">Português (Portugal)</option></select></label></div>
+    <details class="menu-fold pause-keys">
+      <summary data-i18n="interface.menuBindings">Controlos</summary>
+      <div class="keys">
+        <b>W A S D</b><span data-i18n="interface.move">mover</span><b data-i18n="interface.mouse">RATO</b><span data-i18n="interface.look">olhar</span>
+          <b data-i18n="interface.click">CLIQUE</b><span data-i18n="interface.attack">atacar ou lançar — segura para mais força</span><b data-i18n="interface.rightClick">CLIQUE DIR.</b><span data-i18n="interface.shield">escudo</span>
+        <b>Q</b><span data-i18n="interface.parry">aparar com a falcata</span><b>Z</b><span data-i18n="interface.follow">companheiros: sigam-me</span><b>X</b><span data-i18n="interface.flag">companheiros: bandeira (aponta e clica)</span><b>T</b><span data-i18n="interface.charge">companheiros: ao ataque</span>
+        <b>R</b><span data-i18n="interface.clearShield">arrancar dardos do escudo</span><b>G</b><span data-i18n="interface.retreatHint">campanha: retirada, se houver serra perto</span>
+          <b data-i18n="interface.weaponKeys">1 2 3 / RODA</b><span data-i18n="interface.weapons">armas</span><b>SHIFT</b><span data-i18n="interface.sprint">correr</span>
+          <b data-i18n="interface.space">ESPAÇO</b><span data-i18n="interface.jump">saltar</span><b>C</b><span data-i18n="interface.crouch">agachar</span>
+        <b>E</b><span data-i18n="interface.use">usar</span><b>ESC</b><span data-i18n="interface.pauseKey">pausa</span>
+        <b>V</b><span data-i18n="interface.perspective">1.ª / 3.ª pessoa</span><span></span><span></span>
+      </div>
+    </details>
     <p id="fps" role="status" style="font-size:15px;opacity:.7;margin-top:6px"></p>
     <p id="pausehint" role="status" style="font-size:16px;color:var(--gold)"></p>
     <div class="row"><button type="button" class="go" id="resume" data-i18n="interface.resume">CONTINUAR</button><button type="button" id="restart" data-i18n="interface.restart">RECOMEÇAR</button><button type="button" id="pretreat" class="hidden" data-i18n="interface.retreat">RETIRAR</button><button type="button" id="abandon" class="hidden" data-i18n="interface.abandon">ABANDONAR (DERROTA)</button></div>
