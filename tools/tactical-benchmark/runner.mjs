@@ -179,6 +179,14 @@ function collect(adapter, driver, scenario, seed, strategy, elapsedMs) {
     retreatOrders: retreats.length,
     signalAt: signalOrder ? signalOrder.t : null,
     attackTargets: [...new Set(attacks.map(order => order.target).filter(Boolean))],
+    convoyCommands: orders.filter(order => order.type === 'convoy').reduce((acc, order) => {
+      const kind = order.kind || 'unknown';
+      if (!acc[kind]) acc[kind] = { issued: 0, accepted: 0, refused: 0, reasons: {} };
+      acc[kind].issued++;
+      if (order.ok) acc[kind].accepted++;
+      else { acc[kind].refused++; const why = order.why || 'unknown'; acc[kind].reasons[why] = (acc[kind].reasons[why] || 0) + 1; }
+      return acc;
+    }, {}),
     refusals: refused.slice(0, 20).map(order => ({ t: order.t, type: order.type, group: order.group ?? null, target: order.target ?? null, why: order.why })),
 
     ms: elapsedMs,

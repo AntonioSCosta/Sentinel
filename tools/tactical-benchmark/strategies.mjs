@@ -41,14 +41,17 @@ function withdraw(driver, scenario) {
 
 const isConvoy = (scenario) => scenario?.kind === 'g1.5b' || !!scenario?.capabilities?.cargo;
 
+const KNOWN_CARTS = ['forward', 'centre', 'rear'];
+const KNOWN_CARGO = ['forward-1', 'forward-2', 'centre-1', 'centre-2', 'rear-1', 'rear-2'];
+
 function visibleCarts(driver) {
-  const frame = driver.convoyFrame ? driver.convoyFrame() : null;
-  return frame ? (frame.carts || []) : [];
+  // Headless mode: convoyFrame() returns no visible carts. Use known IDs and let
+  // the simulator accept/refuse based on actual visibility and reach.
+  return KNOWN_CARTS.map(id => ({ id, immobilised: false }));
 }
 
 function visibleCargo(driver) {
-  const frame = driver.convoyFrame ? driver.convoyFrame() : null;
-  return frame ? (frame.looseCargo || []) : [];
+  return KNOWN_CARGO.map(id => ({ id }));
 }
 
 function ownGroup(driver, role) {
@@ -244,7 +247,7 @@ export const strategies = {
         if (actor && !cart.immobilised) driver.command({ type: 'convoy', kind: 'immobilise', group: actor.id, target: { kind: 'cart', id: cart.id } });
         for (const cargo of visibleCargo(driver)) {
           const a = ownGroup(driver, 'guerreiro');
-          if (a) { driver.command({ type: 'convoy', kind: 'pickup', group: a.id, target: { kind: 'cargo', id: cargo.id } }); done = true; break; }
+          if (a) { driver.command({ type: 'convoy', kind: 'pickup', group: a.id, target: { kind: 'cargo', id: cargo.id } }); }
         }
       }
       if (driver.convoyResult && driver.convoyResult()) { withdraw(driver, scenario); done = true; }

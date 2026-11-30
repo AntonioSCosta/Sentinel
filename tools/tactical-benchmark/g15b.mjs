@@ -118,9 +118,11 @@ export function convoyMetricsFromContract(contract, { dt = 0.1 } = {}) {
 
   const stateToDisposition = state => {
     const kind = typeof state === 'string' ? state : state?.kind;
-    if (kind === 'carried' || kind === 'secured') return 'captured';
-    if (kind === 'destroyed') return 'destroyed';
-    if (kind === 'delivered' || kind === 'romanHeld' || kind === 'romanRecovered') return 'escaped';
+    // Authoritative G1.5b contract: disposition reflects terminal outcome, not transient state.
+    if (kind === 'secured') return 'captured';          // band secured the cargo (extracted)
+    if (kind === 'destroyed') return 'destroyed';       // destroyed in the fighting
+    if (kind === 'delivered') return 'escaped';        // reached the Roman destination
+    // carried, romanHeld, romanRecovered, onCart, dropped, unclaimed: not yet terminal
     return 'unclaimed';
   };
 

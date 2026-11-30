@@ -264,8 +264,8 @@ function limitations(result) {
   return [
     '### Baseline scope',
     '',
-    '- The accessible baseline is the legacy patrol (`src/tactical/scenarios.js`, 160 × 110 m, 14 Lusitanians vs 8 Romans) and the M1.2 prototype (`src/tactical/proto/session.js`, 160 × 110 m, 15 vs 13).',
-    '- **G1.5a O Vau (240 × 180 m, 35 Lusitanians vs 66 Romans) is not implemented in any accessible checkout.** No result in this report is a G1.5a result and no compatibility is claimed.',
+    '- The accessible baseline includes the legacy patrol (`src/tactical/scenarios.js`, 160 × 110 m, 14 Lusitanians vs 8 Romans), the M1.2 prototype (`src/tactical/proto/session.js`, 160 × 110 m, 15 vs 13) and G1.5a O Vau (240 × 180 m, 35 Lusitanians vs 66 Romans).',
+    '- G1.5b convoy is implemented on the Vau field: 3 carts, 6 bundles.',
     '- The legacy patrol has no Roman detection, reaction or AI. Detection and reaction metrics are reported as `unavailable`, never as zero.',
     '- The M1.2 prototype uses the provisional Roman stub (`proto/roman-stub.js`), not the final tactical AI.',
     '',
