@@ -8,7 +8,8 @@ export const PREPARATION_ORDER_VERSION = 1;
 export const PLANNER_SNAPSHOT_VERSION = 1;
 
 const tools = {
-  obstruction: { role: 'guerreiro', manual: true, effects: { armTicks: 'ticks', slowTicks: 'ticks', speedFactor: 'reduction' } },
+  obstruction: { role: 'guerreiro', manual: true, effects: { armTicks: 'ticks', slowTicks: 'ticks', speedFactor: 'reduction',
+    scoutRange: 'distance', scoutReach: 'distance', clearTicks: 'ticks', scoutLimitTicks: 'ticks' } },
   screen: { concealed: true, startsAtAnchor: true, effects: { sightFactor: 'reduction' } },
   falseTrail: { manual: true, effects: { cueTicks: 'ticks' } },
   slingPosition: { role: 'fundeiro', startsAtAnchor: true, effects: { volleyFactor: 'boost' } },
@@ -31,6 +32,7 @@ const copyFrozen = value => freezeData(structuredClone(value));
 function validEffect(value, type) {
   if (!Number.isFinite(value) || value <= 0) return false;
   if (type === 'ticks') return nat(value);
+  if (type === 'distance') return true;
   return type === 'reduction' ? value <= 1 : value >= 1;
 }
 

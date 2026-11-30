@@ -52,7 +52,7 @@ export function convoyFootprintTraversable(field, cart) {
  * Advance cart poses in march order. The convoy reducer owns the returned
  * poses and delivery transitions. Neither road geometry nor occupancy depend on a client.
  */
-export function moveConvoyTraffic(field, gate, carts, groups, held) {
+export function moveConvoyTraffic(field, gate, carts, groups, held, adjustMove) {
   const next = [];
   let leader = null;
   const living = groups.filter(activeGroup).map(group => ({ group, extent: radius(group.men) }));
@@ -61,14 +61,17 @@ export function moveConvoyTraffic(field, gate, carts, groups, held) {
     const stopped = cart.control !== 'roman' || cart.immobilised || held.has(cart.id);
     const stride = CARGO.cartSpeed * field.nav.speedAt(cart.x, cart.y) * DT;
     const limit = leader ? leader.station - leader.footprint.rear - cart.footprint.front - 1 : field.roadLen + 24;
-    const station = Math.max(cart.station, Math.min(cart.station + stride, limit));
+    const permitted = Math.max(cart.station, Math.min(cart.station + stride, limit));
     let pose = { ...cart, moving: false };
-    if (!stopped && station > cart.station) {
+    if (!stopped && permitted > cart.station) {
+      const adjustment = adjustMove?.(cart, permitted);
+      const station = adjustment?.station ?? permitted;
       const candidate = { ...cart, ...field.roadAt(station), station, moving: true };
-      if (convoyFootprintTraversable(field, candidate) && !living.some(({ group, extent }) => cartDistance(candidate, group) < extent
+      if (station > cart.station && convoyFootprintTraversable(field, candidate) && !living.some(({ group, extent }) => cartDistance(candidate, group) < extent
         && cartDistance(candidate, group) <= cartDistance(cart, group))) {
         pose = { ...candidate, distanceTravelled: (cart.distanceTravelled ?? 0) + station - cart.station,
           delivered: crossedDeliveryGate(cart, candidate, gate) };
+        adjustment?.moved();
       }
     }
     if (!pose.delivered) leader = pose;

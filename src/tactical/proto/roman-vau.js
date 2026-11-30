@@ -115,7 +115,11 @@ export function createRomanVau(field, seed = 1) {
         if (seen.length) {
           const back = field.roadAt(Math.max(0, field.map.def.fordAlong - 30));
           if (give(battle, g, { type: 'retirar', x: back.x, y: back.y, intent: 'flee' })) events.push({ type: 'foge', group: g.id });
-        } else if (g.order.type !== 'retirar' && !g.alerted) resume(battle, g);
+        } else if (g.order.type !== 'retirar' && !g.alerted) {
+          const inspection = battle.env.preparation?.scoutOrder(battle, g, BRAIN.every);
+          if (inspection) give(battle, g, inspection);
+          else resume(battle, g);
+        }
         continue;
       }
       if (role.ranged) {   // vélites: param a atirar em quem veem; com um legionário em cima, recuam

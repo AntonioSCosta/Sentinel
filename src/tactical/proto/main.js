@@ -25,6 +25,7 @@ const t = (k, p) => i18n.t(`tactical.${k}`, p);
 const params = new URLSearchParams(location.search);
 const vau = !campaign && (params.get('map') ?? document.documentElement.dataset.map ?? 'm12') === 'vau';
 const vauConvoy = vau && params.get('op') === 'comboio';
+const g4 = vauConvoy && params.get('planner') === 'g4';
 const field = vau ? (await import('../maps/vau-field.js')).vauField() : null;
 let view;
 try { view = vau ? (await import('./view-vau.js')).createVauView($('view'), field, { quality: params.get('q') ?? 'media', convoy: vauConvoy }) : createView($('view')); } catch (error) { campaign?.fail(); throw error; }
@@ -45,13 +46,19 @@ const ui = {
   speed: 1, paused: false, slow: 0, acc: 0, drag: null, endShown: false, bannerT: 0, spottedShown: false, flankedAt: new Map(), pops: new Map(), protectShown: new Set(), everSeen: new Set(),
 };
 const BAND_IDS = ui.placement.map(p => p.id);
+const plannerUI = g4 ? (await import('./g4-planner-ui.js')).createPlannerUI({
+  get: $, t, storage, seed: ui.seed,
+  onDraft: placement => { ui.placement = placement; },
+  onGroup: group => { ui.selected = group || null; },
+  onOrder: cmd => order(cmd),
+}) : null;
 
 // --- textos ---
 function applyTexts() {
   document.documentElement.lang = i18n.locale;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
-  $('seed').textContent = t('battleNo', { seed: ui.seed });
-  if (document.activeElement !== $('seed-in')) $('seed-in').value = ui.seed;
+  $('seed').textContent = g4 ? t('g4.title') : t('battleNo', { seed: ui.seed });
+  if (!g4 && document.activeElement !== $('seed-in')) $('seed-in').value = ui.seed;
   $('restart').title = t('restartTip');
   $('fallback').title = t('cmd.fallBackTip'); $('retreat').title = t('cmd.retreatTip');
   $('ver').textContent = vauConvoy ? CONVOY_RULESET : PROTO_VERSION;
@@ -82,6 +89,11 @@ function applyTexts() {
     $('convoy').textContent = [t('convoy.escort', { groups: col.groups.map(g => `${nameOf(g.id)} (${g.men})`).join(', ') }),
       t('convoy.carts', { carts: col.carts.map(c => `${cartName(c.id)} — ${t(`cart.kind.${c.kind}`)}`).join(', ') })].join(' ');
   }
+  if (plannerUI) {
+    $('replay').textContent = t('g4.replayPlan');
+    $('plan').textContent = t('g4.editPlan');
+    plannerUI.render();
+  }
   if (!$('result').hidden) showResult();
 }
 const unsubscribeTexts = i18n.subscribe(applyTexts);
@@ -92,6 +104,16 @@ function releaseArena() {
   view.dispose();
 }
 if (convoy || vau) { $('same').hidden = false; $('seed-row').hidden = false; document.body.classList.add('convoy'); }
+if (vauConvoy && !g4) {
+  const link = new URL(location.href);
+  link.searchParams.set('planner', 'g4');
+  $('g4-link').href = link;
+  $('g4-link').hidden = false;
+}
+if (g4) {
+  $('g4-panel').hidden = false;
+  $('same').hidden = $('seed-row').hidden = true;
+}
 if (campaign) {
   $('view').addEventListener('webglcontextlost', loseArena);
   $('campaign-cancel').hidden = $('campaign-return').hidden = false;
@@ -104,6 +126,7 @@ let preview = null;
 const convoyNow = () => (preview?.seed === ui.seed ? preview : (preview = { seed: ui.seed, ...convoyColumn(ui.seed) }));
 /** Com mapa, só os romanos que o bando vê agora (e os corpos dos que já viu cair): a simulação decide, a câmara não revela nada. */
 function shownGroups() {
+  if (g4) return ui.session.observedGroups();
   const b = ui.session.battle, seen = ui.session.visibleIds();
   for (const id of seen) ui.everSeen.add(id);
   return b.groups.filter(g => g.side === 'lusitanos' || seen.includes(g.id) || (g.left === 'morto' && ui.everSeen.has(g.id)));
@@ -174,12 +197,14 @@ function threatOf(g) {
 function vsOf(g) {
   if (!ui.session || !g.engaged) return '';
   // o alvo do próprio grupo primeiro, depois quem mais está em corpo a corpo com ele
-  const foes = [...new Set([g.target, ...(ui.session.dangerOf(g.id)?.foes ?? [])].filter(Boolean))];
+  const foes = [...new Set([g.target, ...(ui.session.dangerOf(g.id)?.foes ?? [])].filter(id => id && (!g4 || lookup(id))))];
   if (!foes.length) return '';
   return foes.length > 1 ? t('vsMany', { group: nameOf(foes[0]), more: foes.length - 1 }) : t('vs', { group: nameOf(foes[0]) });
 }
 /** Exposição de um grupo lusitano: 'hidden' | 'exposed' | 'seen' (na preparação, pela posição). */
-const exposureOf = g => ui.session ? ui.session.exposureOf(g.id) : hiddenAt(g.x, g.y) ? 'hidden' : 'exposed';
+const exposureOf = g => ui.session
+  ? (g4 ? (g.hidden ? 'hidden' : 'exposed') : ui.session.exposureOf(g.id))
+  : hiddenAt(g.x, g.y) ? 'hidden' : 'exposed';
 function stateOf(g) {
   if (g.left === 'morto' || g.left === 'fugiu' || g.left === 'retirou' || g.left === 'escapou') return t(`state.${g.left}`);
   if (ui.phase === 'prep') return g.side === 'lusitanos' ? t(g.hidden ? 'state.hidden' : 'state.exposed') : t('state.marching');
@@ -205,7 +230,7 @@ function stateOf(g) {
     const intent = ui.session?.intentOf(g.id);
     const label = { support: 'state.supporting', pursue: 'state.pursuing', hold: 'state.holdingRoad', shelter: 'state.sheltering', skirmish: 'state.skirmishing', protect: 'state.protecting', engage: 'state.pursuing', investigate: 'state.investigating', flee: 'state.reporting' }[intent];
     if (!g.alerted) return t('state.marching');
-    const temper = ui.session?.temperOf(g.id);
+    const temper = g4 ? null : ui.session?.temperOf(g.id);
     return [label && g.order.type !== 'mover' ? t(label) : t('state.alert'), temper ? t(`temper.${temper}`) : ''].filter(Boolean).join(' · ');
   }
   return '';
@@ -224,9 +249,9 @@ function renderCards() {
 }
 function renderOrders() {
   const sel = ui.selected && lookup(ui.selected);
-  const live = ui.session && !ui.session.battle.over;
+  const live = ui.session && !ui.session.battle.over && !ui.session.replaying;
   const usable = sel && live && sel.left === null && sel.state === 'ativo';
-  $('role').hidden = ui.phase !== 'prep';
+  $('role').hidden = g4 || ui.phase !== 'prep';
   if (ui.phase === 'prep') {
     $('role').disabled = !sel;
     $('role').textContent = sel && sel.role === 'fundeiro' ? t('prep.toWarriors') : t('prep.toSlingers');
@@ -255,6 +280,10 @@ function renderOrders() {
   $('hint').classList.toggle('bad', !!hint);
   $('hint').hidden = !hint; $('hint').textContent = hint;
   $('phase').textContent = t(`phase.${ui.phase === 'over' ? 'over' : ui.phase}`);
+  if (g4) {
+    if (ui.phase === 'prep') plannerUI.chooseGroup(ui.selected);
+    plannerUI.showLive(ui.session, ui.selected, usable);
+  }
   renderMarch();
 }
 /** Nomes dos grupos ainda à vista e por descobrir (a coluna vê-os a `spotOpen` metros), separados por vírgulas. */
@@ -301,9 +330,10 @@ const nameOf = id => t(`group.${id}`);
 // --- acontecimentos da simulação → som e imagem ---
 function onEvents(events) {
   const b = ui.session.battle;
+  if (ui.session.replaying && ui.phase === 'waiting' && b.signals.includes('lusitanos')) ui.phase = 'battle';
   for (const e of events) {
     const g = e.group ? groupOf(b, e.group) : null;
-    if (vau && g?.side === 'romanos' && !ui.session.visibleIds().includes(g.id) && !(g.left === 'morto' && ui.everSeen.has(g.id))) continue;   // o que o bando não vê não se mostra
+    if (!g4 && vau && g?.side === 'romanos' && !ui.session.visibleIds().includes(g.id) && !(g.left === 'morto' && ui.everSeen.has(g.id))) continue;   // o que o bando não vê não se mostra
     switch (e.type) {
       case 'salva': {
         const to = groupOf(b, e.target);
@@ -406,16 +436,19 @@ function onEvents(events) {
       case 'fim':
         ui.phase = 'over';
         sfx.play.end(e.outcome === 'vitoria');
-        setTimeout(() => { ui.endShown = true; showResult(); }, 1400);
+        {
+          const ended = ui.session;
+          setTimeout(() => { if (ui.session === ended) { ui.endShown = true; showResult(); } }, 1400);
+        }
         break;
     }
   }
 }
 
 // --- partidas ---
-function startBattle() {
+function startBattle(watching = false) {
   sfx.unlock();
-  ui.session = createSession({ seed: ui.seed, placement: ui.placement, column: column ?? undefined, op, field });
+  ui.session = g4 ? plannerUI.start(watching) : createSession({ seed: ui.seed, placement: ui.placement, column: column ?? undefined, op, field });
   ui.cargoTarget = null;
   ui.everSeen = new Set();
   ui.phase = 'waiting'; ui.acc = 0; ui.endShown = false; ui.spottedShown = false; ui.closeShown = false; ui.slow = 0; ui.flankedAt = new Map(); ui.pops = new Map(); ui.protectShown = new Set();
@@ -434,6 +467,12 @@ function backToPrep(nextSeed) {
 function giveSignal() {
   if (!ui.session || ui.session.battle.over) return;
   if (!ui.session.order({ type: 'sinal' }).ok) return;
+  if (g4) {
+    sfx.play.signal();
+    ui.phase = 'battle';
+    renderOrders();
+    return;
+  }
   const surprised = ui.session.stats.signalSurprised;
   if (surprised) {   // emboscada a sério: corneta, grito, clarão, câmara lenta
     sfx.play.signal(); view.shake(0.9); ui.slow = 0.9;
@@ -609,9 +648,18 @@ function showResult() {
     );
   }
   $('r-stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  const why = r.keyMoments.map(k => `<li><span class="at">${clockText(k.t)}</span>${t(`why.${whyKey(k)}`, { ...k, group: k.group ? nameOf(k.group) : '', ally: k.ally ? nameOf(k.ally) : '', cart: k.cart ? cartName(k.cart) : '' })}</li>`).join('');
-  $('r-why').innerHTML = why ? `<b>${t('why.title')}</b><ul>${why}</ul>` : '';
-  $('r-ver').textContent = `${r.convoy ? r.version : PROTO_VERSION} · seed ${r.seed}`;
+  if (g4) {
+    const notes = plannerUI.debrief(ui.session);
+    const items = notes.map(note => { const li = document.createElement('li'); li.textContent = note; return li; });
+    const list = document.createElement('ul');
+    list.append(...items);
+    $('r-why').replaceChildren(...(items.length ? [list] : []));
+    $('g4-recording').hidden = false;
+  } else {
+    const why = r.keyMoments.map(k => `<li><span class="at">${clockText(k.t)}</span>${t(`why.${whyKey(k)}`, { ...k, group: k.group ? nameOf(k.group) : '', ally: k.ally ? nameOf(k.ally) : '', cart: k.cart ? cartName(k.cart) : '' })}</li>`).join('');
+    $('r-why').innerHTML = why ? `<b>${t('why.title')}</b><ul>${why}</ul>` : '';
+  }
+  $('r-ver').textContent = g4 ? t('g4.title') : `${r.convoy ? r.version : PROTO_VERSION} · seed ${r.seed}`;
   $('result').hidden = false;
   $('banner').classList.remove('show'); ui.bannerT = 0;
   $(campaign ? 'campaign-return' : 'replay').focus();
@@ -624,7 +672,8 @@ function whyKey(k) {
   return k.code;
 }
 async function copyResults() {
-  const text = ui.session.report({ language: i18n.locale }).text;
+  const text = g4 ? ['r-title', 'r-text', 'r-stats', 'r-why'].map(id => $(id).innerText).join('\n')
+    : ui.session.report({ language: i18n.locale }).text;
   try { await navigator.clipboard.writeText(text); $('copy-status').textContent = t('result.copied'); $('copy-text').hidden = true; }
   catch {
     const ta = $('copy-text'); ta.hidden = false; ta.value = text; ta.select();
@@ -669,6 +718,7 @@ function selectInBox(x0, y0, x1, y1) {
 canvas.addEventListener('pointerdown', ev => {
   sfx.unlock();
   const p = view.pick(ev.clientX, ev.clientY); if (!p) return;
+  if (g4 && ui.phase === 'prep' && ev.button === 0 && plannerUI.useOpeningPoint(p)) return;
   const foe = ui.session && !ui.session.battle.over ? nearestGroup(p, 'romanos') : null;
   const cart = cartUnder(p);
   if (vauConvoy && (ev.button === 0 || ev.button === 2) && !ev.shiftKey) {
@@ -704,7 +754,12 @@ canvas.addEventListener('pointermove', ev => {
     Object.assign(boxEl.style, { display: 'block', left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` });
     return;
   }
-  if (ui.drag) { const p = view.pick(ev.clientX, ev.clientY); if (p) placeGroup(ui.placement, ui.drag, p.x, p.y, field); return; }
+  if (ui.drag) {
+    const p = view.pick(ev.clientX, ev.clientY);
+    if (p && g4) plannerUI.move(ui.drag, p);
+    else if (p) placeGroup(ui.placement, ui.drag, p.x, p.y, field);
+    return;
+  }
   if (panDrag) {
     const dx = ev.clientX - panDrag.x, dy = ev.clientY - panDrag.y; panDrag.x = ev.clientX; panDrag.y = ev.clientY;
     if (panDrag.rotate) { view.rotate(-dx * 0.006); view.tilt?.(dy * 0.004); }
@@ -769,7 +824,7 @@ $('start').addEventListener('click', async () => {
   } catch { campaign.fail(); }
   finally { start.disabled = false; }
 });
-$('reset').addEventListener('click', () => { ui.placement = initialPlacement(); });
+$('reset').addEventListener('click', () => { if (g4) plannerUI.reset(); else ui.placement = initialPlacement(); });
 $('campaign-cancel').addEventListener('click', () => campaign?.cancel());
 $('campaign-return').addEventListener('click', async () => {
   if (!campaign || !ui.session?.battle.over) return;
@@ -797,8 +852,9 @@ $('vau-cargo').addEventListener('click', event => {
 $('withdraw-all').addEventListener('click', withdrawAll);
 $('pause').addEventListener('click', togglePause);
 for (const b of document.querySelectorAll('[data-speed]')) b.addEventListener('click', () => setSpeed(+b.dataset.speed));
-$('replay').addEventListener('click', () => { ui.seed++; applyTexts(); startBattle(); });
-$('plan').addEventListener('click', () => backToPrep(true));
+$('replay').addEventListener('click', () => { if (!g4) ui.seed++; applyTexts(); startBattle(); });
+$('plan').addEventListener('click', () => backToPrep(!g4));
+$('g4-recording').addEventListener('click', () => startBattle(true));
 $('same').addEventListener('click', () => backToPrep(false));
 // Recomeçar a meio: volta à preparação com a mesma semente e a mesma colocação, para tentar outro plano já.
 $('restart').addEventListener('click', () => { $('restart').blur(); backToPrep(false); });
@@ -886,6 +942,7 @@ function declutter() {
  * curtos e claros no mato); depois, só enquanto a coluna não viu ninguém — os grupos à vista e o selecionado.
  */
 function detectionRings() {
+  if (g4) return [];
   if (vau && ui.phase === 'prep') {   // o que um batedor romano veria de cada grupo (a névoa da semente incluída)
     const mist = field.mistOf(vauVariant(ui.seed));
     return ui.placement.map(p => ({ x: p.x, y: p.y, r: Math.max(VISION.floor, VISION.range * VISION.scout * mist * (1 - VISION.conceal * field.concealAt(p.x, p.y))), kind: hiddenAt(p.x, p.y) ? 'hidden' : 'exposed' }));
@@ -928,6 +985,7 @@ function frame(now) {
   if (vauConvoy) view.syncConvoy(convoyFrame(), visDt);
   view.setRanges(detectionRings());
   view.render();
+  if (g4) plannerUI.draw(view, ui.session);
   if (campaign && !campaignReady) { campaignReady = true; campaign.ready(releaseArena); }
 
   // som de combate e tambor de marcha
@@ -956,7 +1014,7 @@ applyTexts(); renderCards(); renderOrders(); view.setPrep(true);
 requestAnimationFrame(frame);
 
 // Gancho para testes automáticos e para o playtest (consola): não faz parte da interface.
-window.__proto = {
+if (!g4) window.__proto = {
   get ui() { return ui; }, view, i18n,
   seed(n) { ui.seed = n; applyTexts(); },
   start: startBattle, signal: giveSignal, order: (id, cmd) => { ui.selected = id; order(cmd); }, selectedIds,

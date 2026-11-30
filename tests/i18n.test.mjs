@@ -100,5 +100,6 @@ test('the language is chosen only in the main menu: no other selector in the gam
   assert.equal(menuButtons.length, 2);
   assert.ok(menuButtons.every(button => button.closest('#menu-language')), 'the only language buttons live in the main menu');
   const proto = read('tactical-proto.html');
-  assert.equal(proto.querySelectorAll('#lang, [data-language], select').length, 0, 'no language select in the tactical prototype');
+  const languageControls = '[data-language], [data-menu-language], select[id*="lang" i], select[id*="locale" i], select[name*="lang" i], select[name*="locale" i]';
+  assert.equal(proto.querySelectorAll(languageControls).length, 0, 'no language select in the tactical prototype');
 });

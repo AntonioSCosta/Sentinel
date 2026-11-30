@@ -49,6 +49,18 @@ kbd { font: 11px ui-monospace, monospace; color: var(--dim); border: 1px solid #
 #goal { font-weight: 700; color: var(--bronze); }
 #prep-warn { font-size: 13px; color: var(--ok); }
 #prep-warn.bad { color: #ffb19c; }
+#g4-panel { display: grid; gap: .45rem; max-height: min(58vh, 500px); overflow: auto; margin-bottom: .6rem; }
+#g4-panel[hidden], #g4-live[hidden] { display: none; }
+#g4-panel label { display: grid; gap: .15rem; }
+#g4-panel select, #g4-panel input { width: 100%; }
+#g4-panel .g4-columns { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+#g4-intel ul { padding-left: 1.15rem; margin: .35rem 0; }
+#g4-items, #g4-live-items { display: grid; gap: .3rem; }
+#g4-live { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+#g4-markers { position: fixed; inset: 0; pointer-events: none; }
+.g4-pin { position: absolute; transform: translate(-50%, -50%); border: 1px solid #e2c48e; border-radius: .25rem;
+  background: #1d2723eb; color: #f5e4bd; padding: 2px 6px; white-space: nowrap; font-size: .75rem; }
+.g4-pin[data-state="active"] { border-color: #9cdbbd; }
 #start { background: #7a4f22; border-color: var(--bronze); font-weight: 700; flex: 1; }
 #hint.bad { color: #ffcdbf; border-color: #8f3a2c; }
 #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: 132px; padding: 6px 12px; font-size: 13px; color: var(--dim); max-width: min(680px, calc(100vw - 24px)); text-align: center; }
@@ -141,6 +153,7 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
 <body>
 <canvas id="view" aria-label="Battlefield"></canvas>
 <div id="labels"></div>
+<div id="g4-markers" aria-hidden="true"></div>
 <div id="flash"></div>
 <div id="hurt"></div>
 <div id="banner"></div>
@@ -162,6 +175,26 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
   <p id="convoy" hidden></p>
   <p id="prep-warn" aria-live="polite"></p>
   <div class="row" id="seed-row" hidden><label for="seed-in" data-t="prep.seed">Battle no.</label><input id="seed-in" type="number" min="1" step="1" inputmode="numeric"><button id="seed-new" data-t="prep.newSeed">New battle</button></div>
+  <a id="g4-link" data-t="g4.title" hidden>Ambush planner</a>
+  <section id="g4-panel" hidden>
+    <div class="g4-columns">
+      <label><span data-t="g4.map">Battlefield</span><select id="g4-map"></select></label>
+      <label><span data-t="g4.mission">Mission</span><select id="g4-mission"></select></label>
+    </div>
+    <details id="g4-intel"><summary data-t="g4.briefing">Scout report</summary><ul id="g4-intel-lines"></ul></details>
+    <div class="g4-columns">
+      <label><span data-t="g4.group">Group</span><select id="g4-group"></select></label>
+      <label><span data-t="g4.opening">Opening order</span><select id="g4-opening"></select></label>
+    </div>
+    <label><span data-t="g4.anchor">Preparation site</span><select id="g4-anchor"></select></label>
+    <div class="row"><button id="g4-place" data-t="g4.place">Place</button><button id="g4-deploy" data-t="g4.deploy">Deploy here</button><output id="g4-budget"></output></div>
+    <div id="g4-items"></div>
+    <label><span data-t="g4.planName">Plan name</span><input id="g4-name" maxlength="80"></label>
+    <div class="row"><button id="g4-save" data-t="g4.save">Save a copy</button><button id="g4-new" data-t="g4.newDispatch">New dispatch</button></div>
+    <label><span data-t="g4.saved">Saved plans</span><select id="g4-saved"></select></label>
+    <button id="g4-load" data-t="g4.load">Load</button>
+    <output id="g4-editor-status" role="status"></output>
+  </section>
   <div class="row"><button id="start" data-t="prep.start">Start</button><button id="reset" data-t="prep.reset">Reset</button></div>
   <button id="campaign-cancel" data-t="campaign.back" hidden>Back to campaign</button>
   <p id="campaign-prep-error" role="status" hidden></p>
@@ -183,6 +216,12 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
     <button id="signal"><span data-t="signal">Signal</span><kbd>Space</kbd></button>
   </div>
   <div id="vau-cargo" class="minibar" hidden></div>
+  <div id="g4-live" hidden>
+    <div id="g4-live-items"></div>
+    <label><span data-t="g4.exit">Withdrawal exit</span> <select id="g4-exit"></select></label>
+    <button id="g4-withdraw" data-t="g4.withdraw">Withdraw selected</button>
+    <output id="g4-live-status" role="status"></output>
+  </div>
   <div id="time">
     <button id="pause" aria-label="Pause">❚❚</button>
     <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
@@ -202,6 +241,7 @@ body.convoy #cards { flex: 1 1 600px; }   /* comboio: mais botões; os cartões 
     <button id="replay" class="primary" data-t="result.replay">Play again</button>
     <button id="plan" data-t="result.plan">Change plan</button>
     <button id="same" data-t="result.sameSeed" hidden>Same battle, new plan</button>
+    <button id="g4-recording" data-t="g4.recording" hidden>Watch recorded raid</button>
     <button id="copy" data-t="result.copy">Copy results</button>
   </div>
   <p id="campaign-result-error" role="status" hidden></p>
