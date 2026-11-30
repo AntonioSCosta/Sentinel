@@ -1,0 +1,258 @@
+class_name TroopsLayer
+extends Node3D
+## The 101 soldiers of the replay: the baked outfit variants exported from troops.js (skinned meshes with their kit),
+## the UAL clips retargeted by bone name, and a port of the view-only formation logic of view-vau.js
+## (formation slots, smoothed facing, per-man pace, gait hysteresis, animation rate matched to ground speed).
+## The simulation is NOT reproduced here: groups move exactly as recorded in replay.json.
+
+const FIG := 1.15
+const NATURAL := {"Walk": 1.35, "Crouch_Fwd": 1.1, "Jog_Fwd": 3.3, "Sprint": 5.6}
+const MAX_CORPSES := 60
+
+var d: VauData
+var land: Landscape
+var skel_proto: Array = []        # bone dictionaries from the manifest
+var meshes := {}                  # "outfit/i" -> ArrayMesh
+var lib: AnimationLibrary
+var skin: Skin
+var groups: Array = []            # one dict per replay group
+var frame_i := -1
+var cam_pos := Vector3.ZERO
+var cam_dist := 100.0
+var variant := "faithful"         # "faithful" (same look as Three.js) | "presentation"
+var stats := {"men": 0, "skinned_tris": 0}
+var selected := ""                # group id with the selection ring (presentation variant)
+var rings := {}
+var ring_mesh: ArrayMesh
+
+func _init(p_d: VauData, p_land: Landscape) -> void:
+	d = p_d; land = p_land
+
+static func hash2(a: float, b: float) -> float:
+	var s := sin(a * 127.1 + b * 311.7) * 43758.5453
+	return s - floor(s)
+
+func build() -> void:
+	skel_proto = d.m["skeleton"]
+	skin = Skin.new()
+	for i in skel_proto.size():
+		var w: Array = skel_proto[i]["world"]
+		var t := Transform3D(Basis(Vector3(w[0], w[1], w[2]), Vector3(w[4], w[5], w[6]), Vector3(w[8], w[9], w[10])), Vector3(w[12], w[13], w[14]))
+		skin.add_bind(i, t.affine_inverse())
+	for outfit in d.m["variants"]:
+		var arr: Array = d.m["variants"][outfit]
+		for i in arr.size():
+			meshes["%s/%d" % [outfit, i]] = _skinned_mesh(arr[i])
+	var template := _make_man("rom_proto", "legionario", 0)
+	lib = Retarget.build_library([load("res://assets/chars/anim_ual1.glb"), load("res://assets/chars/anim_ual2.glb")], template.get_node("Skel") as Skeleton3D, template)
+	template.free()
+	ring_mesh = _annulus(0.86, 1.0, 48)
+	for g in d.replay["groups"]:
+		var rm := MeshInstance3D.new(); rm.mesh = ring_mesh; rm.name = "Ring_" + String(g["id"])
+		var rmat := StandardMaterial3D.new(); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rmat.no_depth_test = true; rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		rmat.albedo_color = Color("#efe0b0") if g["side"] == "lusitanos" else Color("#d8483c")
+		rm.material_override = rmat; rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rm.visible = false; add_child(rm); rings[g["id"]] = rm
+		var men := []
+		for i in int(g["men"]):
+			var ol: Array = g["men_list"][i]
+			var root := _make_man("%s_%d" % [g["id"], i], ol[0], int(ol[1]))
+			add_child(root)
+			var ap := AnimationPlayer.new(); ap.name = "Anim"; root.add_child(ap)
+			ap.root_node = NodePath("..")
+			ap.add_animation_library("", lib)
+			for loop in ["Idle", "Sword_Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Idle", "Crouch_Fwd"]:
+				lib.get_animation(loop).loop_mode = Animation.LOOP_LINEAR
+			root.scale = Vector3.ONE * FIG
+			root.visible = false
+			men.append({"node": root, "ap": ap, "x": 0.0, "y": 0.0, "yaw": 0.0, "v": 0.0, "h": NAN, "gait": "idle", "phase": hash2(i, 9), "pace": (0.9 + hash2(i, 13) * 0.2) if g["side"] == "lusitanos" else 1.0, "clip": "", "alive": true, "lying": false})
+			stats["men"] += 1
+		groups.append({"id": g["id"], "side": g["side"], "role": g["role"], "men": men, "x": 0.0, "y": 0.0, "facing": 0.0, "face": 0.0, "vel": 0.0, "march": false, "alive": men.size(), "shown": false, "init": false, "corpses": []})
+
+func _annulus(r0: float, r1: float, n: int) -> ArrayMesh:
+	var v := PackedVector3Array(); var idx := PackedInt32Array()
+	for i in n + 1:
+		var a := TAU * i / n
+		v.append(Vector3(cos(a) * r0, 0, sin(a) * r0)); v.append(Vector3(cos(a) * r1, 0, sin(a) * r1))
+	for i in n:
+		var k := i * 2
+		idx.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+	var arrays := []; arrays.resize(Mesh.ARRAY_MAX); arrays[Mesh.ARRAY_VERTEX] = v; arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays); return m
+
+func _skinned_mesh(e: Dictionary) -> ArrayMesh:
+	var mesh := d.geo_mesh({"verts": e["verts"], "pos": e["pos"], "nor": e["nor"], "col": e["col"], "idx": e["idx"]})
+	var arrays := mesh.surface_get_arrays(0)
+	var n := int(e["verts"])
+	var bi := d.u16(e["bones"]); var wf := d.f32(e["weights"])
+	arrays[Mesh.ARRAY_BONES] = bi; arrays[Mesh.ARRAY_WEIGHTS] = wf
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.custom_aabb = AABB(Vector3(-1.5, -0.2, -1.5), Vector3(3, 2.6, 3))
+	stats["skinned_tris"] += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return out
+
+func _make_man(nm: String, outfit: String, tunic: int) -> Node3D:
+	var root := Node3D.new(); root.name = nm
+	var sk := Skeleton3D.new(); sk.name = "Skel"; root.add_child(sk)
+	for b in skel_proto:
+		sk.add_bone(b["name"])
+	for i in skel_proto.size():
+		var b: Dictionary = skel_proto[i]
+		sk.set_bone_parent(i, int(b["parent"]))
+		var q: Array = b["q"]; var t: Array = b["t"]; var s: Array = b["s"]
+		sk.set_bone_rest(i, Transform3D(Basis(Quaternion(q[0], q[1], q[2], q[3])).scaled(Vector3(s[0], s[1], s[2])), Vector3(t[0], t[1], t[2])))
+	sk.reset_bone_poses()
+	var mi := MeshInstance3D.new(); mi.name = "Body"
+	var key := "%s/%d" % [outfit, tunic % (d.m["variants"][outfit] as Array).size()]
+	mi.mesh = meshes[key]; mi.skin = skin
+	mi.material_override = _troop_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	sk.add_child(mi)
+	mi.skeleton = NodePath("..")
+	return root
+
+var _mat: StandardMaterial3D
+func _troop_material() -> StandardMaterial3D:
+	if _mat == null:
+		_mat = StandardMaterial3D.new(); _mat.vertex_color_use_as_albedo = true; _mat.roughness = 0.88; _mat.metallic = 0.0
+	return _mat
+
+# ───────────── replay playback ─────────────
+func _frame(t: float) -> Array:
+	var fr: Array = d.replay["frames"]; var dt: float = float(d.replay["dt"])
+	var i := clampi(int(floor(t / dt)), 0, fr.size() - 2); var u := clampf((t - fr[i][0]) / dt, 0.0, 1.0)
+	return [fr[i], fr[i + 1], u]
+
+## Advances the view to replay time `t`. dt > 0: normal frame (smoothing with dt). snap: warm up from t = 0 to t.
+func apply(t: float, dt: float, snap: bool) -> void:
+	if snap:
+		var step := 0.2
+		var tt := 0.0
+		while tt < t - 1e-6:
+			_apply_once(tt, step); tt += step
+		_apply_once(t, 0.0)
+		return
+	_apply_once(t, dt)
+
+func _apply_once(t: float, dt: float) -> void:
+	var f := _frame(t); var a: Array = f[0]; var b: Array = f[1]; var u: float = f[2]
+	var vis := int(a[1])
+	for gi in groups.size():
+		var g: Dictionary = groups[gi]
+		var ga: Array = a[2 + gi]; var gb: Array = b[2 + gi]
+		var x := lerpf(ga[0], gb[0], u); var y := lerpf(ga[1], gb[1], u)
+		var facing := lerp_angle(ga[2], gb[2], u)
+		var men_n := int(ga[3]); var flags := int(ga[5]); var state := int(ga[4])
+		var left := (flags & 4) != 0
+		var visible_g: bool = (g["side"] == "lusitanos" or (vis & (1 << gi)) != 0) and not left
+		if dt > 0.0:
+			g["vel"] = g["vel"] * 0.7 + Vector2(x - g["x"], y - g["y"]).length() / dt * 0.3
+		if not g["init"]:
+			g["init"] = true; g["x"] = x; g["y"] = y; g["face"] = facing
+			for m in g["men"]:
+				m["x"] = x + (hash2(m["phase"] * 10, 1) - 0.5) * 3; m["y"] = y + (hash2(m["phase"] * 10, 2) - 0.5) * 3
+		if g["shown"] != visible_g and visible_g:
+			for m in g["men"]: m["x"] = x; m["y"] = y; m["v"] = 0.0; m["h"] = NAN   # came back into view: no sliding
+			g["face"] = facing
+		g["shown"] = visible_g; g["x"] = x; g["y"] = y; g["facing"] = facing
+		g["march"] = g["vel"] > (0.3 if g["march"] else 0.7)
+		var alive_n := mini(men_n, (g["men"] as Array).size())
+		# casualties: the last men fall where they stand
+		if alive_n < int(g["alive"]):
+			for k in range(alive_n, int(g["alive"])):
+				var m: Dictionary = g["men"][k]; m["alive"] = false; m["clip"] = "Death01"; (m["ap"] as AnimationPlayer).play("Death01", 0.05)
+		g["alive"] = alive_n
+		for m in g["men"]:
+			(m["node"] as Node3D).visible = visible_g
+			if not visible_g: (m["ap"] as AnimationPlayer).active = false
+		var ring: MeshInstance3D = rings[g["id"]]
+		ring.visible = visible_g and alive_n > 0 and variant == "faithful"
+		if ring.visible:
+			var r := 1.6 * sqrt(maxf(1.0, float(alive_n))) / 2.0 * 1.15 + 0.9
+			ring.position = Vector3(x, land.height_at(x, y) + 0.15, y); ring.scale = Vector3.ONE * r
+			var k := clampf((cam_dist - 12.0) / 50.0, 0.25, 1.0)
+			var op := 0.45 if ((flags & 1) != 0 and g["side"] == "lusitanos") else (0.35 if state == 2 else 0.9)
+			var c: Color = (ring.material_override as StandardMaterial3D).albedo_color; c.a = op * k
+			(ring.material_override as StandardMaterial3D).albedo_color = c
+		if not visible_g: continue
+		if dt > 0.0: g["face"] = g["face"] + _ang(facing, g["face"]) * minf(1.0, dt * (8.0 if (flags & 2) else (2.0 if g["side"] == "romanos" else 3.2)))
+		_update_men(g, dt, flags, int(ga[6]), state, groups)
+
+static func _ang(a: float, b: float) -> float:
+	return atan2(sin(a - b), cos(a - b))
+
+func _slots(n: int, g: Dictionary, flags: int) -> Array:
+	var out := []
+	var loose: bool = g["side"] == "lusitanos"
+	var rough := (flags & 16) != 0
+	var f: float = g["face"]; var fx := cos(f); var fy := sin(f); var sx := -fy; var sy := fx
+	var marching: bool = g["march"] and (flags & 2) == 0
+	var files := maxi(2, ceili(sqrt(n))) if loose else (3 if rough else (2 if marching else ceili(sqrt(n * 2.0))))
+	var hidden := (flags & 1) != 0
+	var gap := (1.3 if hidden else 1.9) if loose else (1.9 if rough else 1.3)
+	var back := 1.7 if loose else 1.45
+	var clk := Time.get_ticks_msec() / 1000.0
+	for i in n:
+		var row := i / files; var file := i % files
+		var lat := (file - (mini(files, n - row * files) - 1) / 2.0) * gap
+		var bk := row * back - (ceili(float(n) / files) - 1) * back / 2.0
+		var j := 0.45 if loose else (0.6 if rough else 0.08)
+		var w := 0.55 if loose else 0.0; var ph := hash2(i, 11) * 6.283
+		var wl := w * sin(clk * 0.43 + ph); var wb := w * sin(clk * 0.31 + ph * 1.7)
+		out.append(Vector2(g["x"] + sx * (lat + wl) - fx * (bk - wb) + (hash2(i, 5) - 0.5) * j * 2, g["y"] + sy * (lat + wl) - fy * (bk - wb) + (hash2(i, 6) - 0.5) * j * 2))
+	return out
+
+func _gait(m: Dictionary, sneak: bool) -> String:
+	var s: float = m["v"]; var g: String = m["gait"]
+	if g == "idle": return "walk" if s > 0.38 else "idle"
+	if g == "walk": return "idle" if s < 0.16 else ("jog" if s > (9.0 if sneak else 2.5) else "walk")
+	if g == "jog": return "walk" if s < 2.1 else ("sprint" if s > 4.1 else "jog")
+	return "jog" if s < 3.5 else "sprint"
+
+func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, all: Array) -> void:
+	var alive: int = g["alive"]
+	var slots := _slots(alive, g, flags)
+	var roman: bool = g["side"] == "romanos"
+	var hidden := (flags & 1) != 0; var engaged := (flags & 2) != 0
+	for i in (g["men"] as Array).size():
+		var m: Dictionary = g["men"][i]
+		var node: Node3D = m["node"]
+		if i >= alive:
+			if not m["lying"]:
+				m["lying"] = true
+			node.position = Vector3(m["x"], land.height_at(m["x"], m["y"]), m["y"])
+			continue
+		var tp: Vector2 = slots[i]; var dx: float = tp.x - m["x"]; var dy: float = tp.y - m["y"]; var dd := sqrt(dx * dx + dy * dy)
+		var gain := 6.0 if roman else 3.4 + hash2(i, 15) * 2.4
+		var top := (9.0 if state == 2 else 6.5) * float(m["pace"])
+		var sp: float = dd if dd > 12.0 else minf(dd, top * dt + dd * minf(1.0, dt * gain))
+		if dd > 1e-3:
+			m["x"] += dx / dd * sp; m["y"] += dy / dd * sp
+		if dt > 0.0: m["v"] += (sp / dt - m["v"]) * minf(1.0, dt * 6.0)
+		var want: float = g["face"]
+		if m["v"] > 0.45 and dd > 0.15: want = atan2(dy, dx)
+		m["yaw"] += _ang(want, m["yaw"]) * minf(1.0, dt * 8.0) if dt > 0.0 else _ang(want, m["yaw"])
+		var gh := land.height_at(m["x"], m["y"])
+		m["h"] = gh if (is_nan(m["h"]) or dt == 0.0) else m["h"] + (gh - m["h"]) * minf(1.0, dt * 16.0)
+		node.position = Vector3(m["x"], m["h"], m["y"]); node.rotation.y = PI / 2.0 - m["yaw"]
+		# clip choice, as clipOf() in view-vau.js
+		var clip := ""; var rate := 1.0
+		if state == 2: clip = "Sprint"
+		elif engaged:
+			clip = ("Sword_Regular_B" if (i & 1) else "Sword_Regular_A") if roman else ("Sword_Attack" if i % 3 == 0 else ("Sword_Regular_B" if (i & 1) else "Sword_Regular_A"))
+			rate = 0.9 + float(m["phase"]) * 0.2
+		else:
+			m["gait"] = _gait(m, order == 2)
+			if m["gait"] != "idle":
+				var lus_hidden: bool = (not roman) and hidden
+				clip = "Crouch_Fwd" if lus_hidden else ("Walk" if m["gait"] == "walk" else ("Jog_Fwd" if m["gait"] == "jog" else "Sprint"))
+				rate = clampf(float(m["v"]) / float(NATURAL[clip]), 0.5, 1.5) * float(m["pace"])
+			else:
+				clip = ("Crouch_Idle" if hidden else "Idle") if not roman else ("Sword_Idle" if (flags & 8) else "Idle")
+		var ap: AnimationPlayer = m["ap"]
+		if m["clip"] != clip:
+			m["clip"] = clip; ap.play(clip, 0.25); ap.seek(float(m["phase"]) * (0.12 if roman else 1.7), true)
+		ap.speed_scale = rate
+		# animation level of detail: far-away men are frozen
+		var far := cam_pos.distance_to(node.position) > 170.0
+		ap.active = not far or dt == 0.0
