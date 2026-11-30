@@ -29,7 +29,7 @@ func u8(e: Dictionary) -> PackedByteArray:
 
 ## Builds an ArrayMesh from an exported geometry entry. Three.js uses counter-clockwise front faces, Godot clockwise:
 ## triangle winding is reversed (normals are kept).
-func geo_mesh(g: Dictionary) -> ArrayMesh:
+func geo_mesh(g: Dictionary, with_tangents := false) -> ArrayMesh:
 	var v := f32(g["pos"]); var nrm := f32(g["nor"])
 	var n := int(g["verts"])
 	var verts := PackedVector3Array(); verts.resize(n)
@@ -50,6 +50,12 @@ func geo_mesh(g: Dictionary) -> ArrayMesh:
 		for i in n: idx[i] = i
 	for t in range(0, idx.size(), 3):
 		var tmp := idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = tmp
+	if with_tangents:   # planar XZ mapping: tangent along +X projected on the surface, bitangent along +Z
+		var tg := PackedFloat32Array(); tg.resize(n * 4)
+		for i in n:
+			var nn := norms[i]; var t := (Vector3.RIGHT - nn * nn.dot(Vector3.RIGHT)).normalized()
+			tg[i * 4] = t.x; tg[i * 4 + 1] = t.y; tg[i * 4 + 2] = t.z; tg[i * 4 + 3] = -1.0
+		arrays[Mesh.ARRAY_TANGENT] = tg
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

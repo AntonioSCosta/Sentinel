@@ -4,6 +4,7 @@
 // Usage: node tools/capture-three.mjs <out-dir> [--bench]
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { startBrowser } from '../../../tools/e2e-lib.mjs';
 
 const OUT = process.argv[2]; const bench = process.argv.includes('--bench');
@@ -51,7 +52,8 @@ for (const s of shots) {
   if (bench) {
     ft = await page.evaluate(async () => { const a = []; let last = performance.now(); for (let i = 0; i < 24; i++) { await new Promise(r => requestAnimationFrame(r)); const n = performance.now(); a.push(n - last); last = n; } a.sort((x, y) => x - y); return { mean: a.reduce((x, y) => x + y, 0) / a.length, p50: a[a.length >> 1], p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1] }; });
   }
-  results[s.name] = { t, ...info, frame_ms: ft };
+  let rss = null; try { rss = Math.round(Number(execSync("ps -eo rss,comm | grep -iE 'chrom|headless_shell' | awk '{s+=$1} END {print s}'").toString().trim()) / 1024); } catch {}
+  results[s.name] = { t, ...info, frame_ms: ft, browser_rss_mb: rss };
   console.log(s.name, JSON.stringify(results[s.name]));
 }
 fs.writeFileSync(path.join(OUT, 'three-measure.json'), JSON.stringify({ results, errors }, null, 1));

@@ -12,6 +12,7 @@ import { makeVau } from '../../../src/tactical/maps/vau.js';
 import { vauField } from '../../../src/tactical/maps/vau-field.js';
 import { buildLandscape } from '../../../src/tactical/proto/flora.js';
 import { loadTroops, OUTFITS } from '../../../src/tactical/proto/troops.js';
+import { KINDS } from '../../../src/tactical/terrain.js';
 import { createVauSession } from '../../../src/tactical/proto/session-vau.js';
 
 const OUT = new URL('../data/', import.meta.url).pathname;
@@ -32,6 +33,7 @@ const manifest = { seed, fig: 1.15, files: { bin: 'vau.bin' } };
 const map = makeVau('240'), field = vauField();
 manifest.terrain = { w: map.w, h: map.h, cell: map.cell, margin: map.margin, x0: map.x0, y0: map.y0, nx: map.nx, ny: map.ny, height: put(map.grid.height), kind: put(map.grid.kind) };
 const d = map.def, pl = a => a.map(p => [p.x, p.y]);
+manifest.kinds = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.id]));
 manifest.def = { road: pl(d.road), stream: pl(d.stream), ford: [d.ford.x, d.ford.y], trails: d.trails.map(pl), ridge: pl(d.ridge), tors: d.tors.map(t => [t.x, t.y, t.r]), terraces: pl(d.terraces), fordAlong: d.fordAlong };
 { const t = d.terraces, cx = t.reduce((s, p) => s + p.x, 0) / t.length, cy = t.reduce((s, p) => s + p.y, 0) / t.length;
   manifest.roundhouse = { x: cx + 4, y: cy, z: map.heightAt(cx + 4, cy) - 0.2, rotY: 0.6, scale: 0.5 }; }
@@ -122,6 +124,8 @@ fs.writeFileSync(path.join(OUT, 'replay.json'), JSON.stringify({ seed, dt: 0.2, 
     { name: 'melee-longe', t: f[0], cam: { tx: Math.round(cx * 10) / 10, ty: Math.round(cy * 10) / 10, dist: 70, yaw: 0.5, pitch: 0.75 } },
   ];
 }
+// reference paths of the game's deterministic A* (nav.js) for the navigation-determinism experiment
+manifest.navpairs = [[[20,100],[220,80]],[[30,20],[210,160]],[[60,150],[200,30]],[[10,70],[230,90]],[[100,20],[100,165]],[[40,40],[45,150]],[[150,160],[170,10]],[[75,128],[160,60]]].map(([a, c]) => ({ a, b: c, js: field.nav.findPath({ x: a[0], y: a[1] }, { x: c[0], y: c[1] }, 5).map(q => [q.x, q.y]) }));
 manifest.camera = { presets: { distante: { tx: 120, ty: 92, dist: 225, yaw: 0.4, pitch: 1.0 }, intermedia: { tx: 82, ty: 94, dist: 100, yaw: 0.4, pitch: 0.8 }, proxima: { tx: 66, ty: 112, dist: 22, yaw: 0.8, pitch: 0.5 } }, fov: 36 };
 fs.writeFileSync(path.join(OUT, 'vau.bin'), Buffer.concat(chunks));
 fs.writeFileSync(path.join(OUT, 'vau.json'), JSON.stringify(manifest));

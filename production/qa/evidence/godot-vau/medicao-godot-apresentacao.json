@@ -1,0 +1,91 @@
+{
+  "godot": "4.7.2-stable (official)",
+  "load_ms": {
+    "data": 26,
+    "landscape": 2271,
+    "troops": 82
+  },
+  "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "results": {
+    "distante": {
+      "draw_calls": 271.0,
+      "frame_ms": {
+        "max": 560.8,
+        "mean": 496.3615,
+        "p50": 517.723,
+        "p95": 549.414
+      },
+      "objects": 583.0,
+      "primitives": 676082.0,
+      "process_ms": 520.888,
+      "rss_mb": 688.90625,
+      "static_mem_mb": 76.3398017883301,
+      "t": 58.0,
+      "vram_mb": 85.5125732421875
+    },
+    "intermedia": {
+      "draw_calls": 200.0,
+      "frame_ms": {
+        "max": 489.761,
+        "mean": 397.376375,
+        "p50": 405.924,
+        "p95": 480.162
+      },
+      "objects": 512.0,
+      "primitives": 557562.0,
+      "process_ms": 404.455,
+      "rss_mb": 688.85546875,
+      "static_mem_mb": 77.3617744445801,
+      "t": 58.0,
+      "vram_mb": 85.5125732421875
+    },
+    "melee": {
+      "draw_calls": 123.0,
+      "frame_ms": {
+        "max": 339.885,
+        "mean": 287.611708333333,
+        "p50": 301.407,
+        "p95": 330.933
+      },
+      "objects": 408.0,
+      "primitives": 439136.0,
+      "process_ms": 313.192,
+      "rss_mb": 690.62890625,
+      "static_mem_mb": 77.1215515136719,
+      "t": 74.6,
+      "vram_mb": 85.5125732421875
+    },
+    "melee-longe": {
+      "draw_calls": 194.0,
+      "frame_ms": {
+        "max": 441.398,
+        "mean": 370.026333333333,
+        "p50": 382.688,
+        "p95": 429.164
+      },
+      "objects": 479.0,
+      "primitives": 627390.0,
+      "process_ms": 441.187,
+      "rss_mb": 690.62890625,
+      "static_mem_mb": 77.123176574707,
+      "t": 74.6,
+      "vram_mb": 85.5125732421875
+    },
+    "proxima": {
+      "draw_calls": 153.0,
+      "frame_ms": {
+        "max": 276.51,
+        "mean": 237.507166666667,
+        "p50": 245.659,
+        "p95": 276.096
+      },
+      "objects": 465.0,
+      "primitives": 506305.0,
+      "process_ms": 239.349,
+      "rss_mb": 690.62890625,
+      "static_mem_mb": 77.3977088928223,
+      "t": 58.0,
+      "vram_mb": 85.5125732421875
+    }
+  }
+}

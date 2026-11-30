@@ -16,6 +16,10 @@ var t_play := 0.0
 var playing := false
 var _keys_move := Vector2.ZERO
 var load_ms := {}
+var variant := "faithful"
+var feed: RichTextLabel
+var banner: Label
+var vignette: ColorRect
 
 static func parse_args() -> Dictionary:
 	var out := {}
@@ -26,21 +30,32 @@ static func parse_args() -> Dictionary:
 
 func _ready() -> void:
 	args = parse_args()
+	variant = args.get("variant", "faithful")
 	var t0 := Time.get_ticks_msec()
 	data = VauData.new()
 	var t1 := Time.get_ticks_msec()
 	_build_environment()
-	land = Landscape.new(data)
+	land = Landscape.new(data); land.variant = variant
 	if args.get("q", "media") == "baixa": land.lod_near = 45.0
 	elif args.get("q", "media") == "alta": land.lod_near = 110.0
 	add_child(land); land.build()
 	_build_roundhouse()
 	var t2 := Time.get_ticks_msec()
-	troops = TroopsLayer.new(data, land); add_child(troops); troops.build()
+	troops = TroopsLayer.new(data, land); troops.variant = variant; troops.selected = args.get("sel", "lobos" if variant == "presentation" else ""); add_child(troops); troops.build()
 	var t3 := Time.get_ticks_msec()
 	rig = CameraRig.new(Callable(land, "height_at"), float(data.m["terrain"]["w"]), float(data.m["terrain"]["h"]))
 	cam = Camera3D.new(); cam.fov = CameraRig.FOV; cam.near = 0.3; cam.far = 1600.0; cam.current = true; add_child(cam)
 	hud = Label.new(); var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud); hud.position = Vector2(12, 8)
+	if variant == "faithful":
+		banner = Label.new(); banner.add_theme_font_size_override("font_size", 56); banner.add_theme_color_override("font_color", Color("#f4e7c0")); banner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8)); banner.add_theme_constant_override("shadow_offset_x", 3); banner.add_theme_constant_override("shadow_offset_y", 3)
+		banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; banner.anchor_left = 0.0; banner.anchor_right = 1.0; banner.offset_top = 300; layer.add_child(banner)
+	else:
+		feed = RichTextLabel.new(); feed.bbcode_enabled = true; feed.fit_content = true; feed.scroll_active = false; feed.custom_minimum_size = Vector2(300, 0)
+		feed.anchor_left = 1.0; feed.anchor_right = 1.0; feed.offset_left = -320; feed.offset_right = -14; feed.offset_top = 14; feed.add_theme_font_size_override("normal_font_size", 14); feed.add_theme_color_override("default_color", Color("#efe6cf")); feed.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7)); feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(feed)
+		vignette = ColorRect.new(); vignette.set_anchors_preset(Control.PRESET_FULL_RECT); vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sh := Shader.new(); sh.code = "shader_type canvas_item; void fragment(){ vec2 p = UV - 0.5; float v = smoothstep(0.35, 0.95, length(p * vec2(1.0, 1.15))); COLOR = vec4(0.05, 0.04, 0.02, v * 0.38); }"
+		var sm := ShaderMaterial.new(); sm.shader = sh; vignette.material = sm; layer.add_child(vignette)
 	hud.visible = args.get("hud", "1") == "1" and not args.has("out") and not args.has("shots")
 	load_ms = {"data": t1 - t0, "landscape": t2 - t1, "troops": t3 - t2}
 	print("load_ms ", load_ms)
@@ -53,6 +68,7 @@ func _ready() -> void:
 		rig.yaw = 0.4; rig.pitch = 0.82
 	t_play = float(args.get("t", "0"))
 	troops.apply(t_play, 0.0, true)
+	_update_events(t_play)
 	if args.has("shots"):
 		_run_shots()
 	elif args.has("out"):
@@ -62,6 +78,8 @@ func _ready() -> void:
 
 func _build_environment() -> void:
 	env = Environment.new()
+	if variant == "presentation":
+		_build_environment_presentation(); return
 	env.background_mode = Environment.BG_COLOR; env.background_color = Color("#cfd3c0")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(args.get("ambc", "#b4bcb8")); env.ambient_light_energy = float(args.get("amb", "1.2"))
 	env.tonemap_mode = int(args.get("tm", "1")) as Environment.ToneMapper; env.tonemap_exposure = float(args.get("exp", "1.2"))
@@ -83,12 +101,31 @@ func _build_roundhouse() -> void:
 	inst.scale = Vector3.ONE * float(r["scale"]); inst.position = Vector3(r["x"], r["z"], r["y"]); inst.rotation.y = float(r["rotY"])
 	add_child(inst)
 
+const EVENT_TEXT := {"sinal-jogador": "Signal given", "corneta": "Roman horn", "carga": "Charge", "salva": "Missile volley", "baixas": "Casualties", "quebrou": "A band broke", "revelado": "Band revealed", "descoberto": "Band discovered", "avistado": "Band sighted"}
+## Events of the replay near time t: the Three.js game shows a big centred banner; the presentation variant keeps a quiet side feed.
+func _update_events(t: float) -> void:
+	var recent := []
+	for e in data.replay["events"]:
+		if e[0] <= t and e[0] > t - (2.4 if variant == "faithful" else 9.0) and EVENT_TEXT.has(e[1]): recent.append(e)
+	if variant == "faithful":
+		var key := ""
+		for e in recent:
+			if e[1] in ["corneta", "sinal-jogador", "carga"]: key = String(EVENT_TEXT[e[1]])
+		banner.text = key.to_upper() + ("!" if key != "" else "")
+	else:
+		var lines := ""
+		for e in recent.slice(maxi(0, recent.size() - 5)):
+			var age := t - float(e[0]); var a := clampf(1.0 - maxf(0.0, age - 5.0) / 4.0, 0.0, 1.0)
+			lines += "[color=#d8c9a0][font_size=12]%d:%02d[/font_size][/color]  %s%s\n" % [int(e[0]) / 60, int(e[0]) % 60, EVENT_TEXT[e[1]], (" · " + String(e[2])) if e[2] != "" else ""]
+			lines = lines.replace("%s" % lines, lines)
+		feed.text = lines
+
 func _place_camera() -> void:
 	var c := rig.position(); var t := rig.target()
 	cam.global_position = c; cam.look_at(t, Vector3.UP)
 	var span := clampf(rig.dist * 0.95, 40.0, 170.0)
-	sun.global_position = Vector3(t.x - 95, t.y + 105, t.z - 70); sun.look_at(t, Vector3.UP)
-	env.fog_depth_begin = 130.0 + rig.dist * 1.2; env.fog_depth_end = 640.0 + rig.dist * 2.0
+	sun.global_position = Vector3(t.x - 95, t.y + (105 if variant == "faithful" else 62), t.z - 70); sun.look_at(t, Vector3.UP)
+	if variant == "faithful": env.fog_depth_begin = 130.0 + rig.dist * 1.2; env.fog_depth_end = 640.0 + rig.dist * 2.0
 	sun.directional_shadow_max_distance = rig.dist * 1.6 + 60.0
 
 func _process(dt: float) -> void:
@@ -99,6 +136,7 @@ func _process(dt: float) -> void:
 	troops.cam_dist = rig.dist; troops.cam_pos = rig.position()
 	troops.apply(t_play, dt, false)
 	_place_camera()
+	_update_events(t_play)
 	if hud.visible:
 		hud.text = "t=%.1fs  %d fps  draw calls %d  %.0fk tris  cam dist %.0f" % [t_play, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, rig.dist]
 
@@ -125,7 +163,10 @@ func _input(ev: InputEvent) -> void:
 	_keys_move = mv
 
 func _rss_mb() -> float:
-	for line in FileAccess.get_file_as_string("/proc/self/status").split("\n"):
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	if f == null: return 0.0
+	while not f.eof_reached():
+		var line := f.get_line()
 		if line.begins_with("VmRSS:"): return float(line.replace("VmRSS:", "").replace("kB", "").strip_edges()) / 1024.0
 	return 0.0
 
@@ -147,7 +188,7 @@ func _run_shots() -> void:
 	var res := {}
 	var bench: bool = args.has("bench")
 	for s in data.m["shots"]:
-		_set_cam(s["cam"]); t_play = float(s["t"]); troops.cam_dist = rig.dist; troops.cam_pos = rig.position()
+		_set_cam(s["cam"]); t_play = float(s["t"]); troops.cam_dist = rig.dist; troops.cam_pos = rig.position(); _update_events(t_play)
 		troops.apply(t_play, 0.0, true)
 		for i in 8: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -169,3 +210,24 @@ func _run_shots() -> void:
 	var f := FileAccess.open("%s/%s-measure.json" % [out_dir, tag], FileAccess.WRITE)
 	f.store_string(JSON.stringify({"results": res, "load_ms": load_ms, "godot": Engine.get_version_info()["string"], "renderer": RenderingServer.get_video_adapter_name()}, "  ")); f.close()
 	get_tree().quit()
+
+
+## Native atmosphere: procedural sky, low warm sun with soft shadows, aerial perspective (exponential fog tinted like the
+## horizon), glow, filmic grade. Forward+/Mobile-only effects (SSAO, SSIL, volumetric fog, SDFGI, SSR, DoF) are NOT used:
+## this environment only runs the Compatibility renderer (software OpenGL), so they could not be evaluated.
+func _build_environment_presentation() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#6f8fb0"); sky_mat.sky_horizon_color = Color("#eadbb9"); sky_mat.ground_horizon_color = Color("#cdbf9e"); sky_mat.ground_bottom_color = Color("#8a7a5c")
+	sky_mat.sky_curve = 0.18; sky_mat.sun_angle_max = 28.0; sky_mat.sun_curve = 0.12
+	var sky := Sky.new(); sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = float(args.get("amb", "0.8")); env.ambient_light_color = Color("#d9c9a0"); env.ambient_light_sky_contribution = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = float(args.get("exp", "0.9"))
+	env.adjustment_enabled = true; env.adjustment_saturation = float(args.get("sat", "1.12")); env.adjustment_contrast = float(args.get("con", "1.08"))
+	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.06; env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_density = float(args.get("fogd", "0.0007")); env.fog_light_color = Color("#d9cfae"); env.fog_aerial_perspective = 0.6; env.fog_sky_affect = 0.5; env.fog_sun_scatter = 0.35
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	sun = DirectionalLight3D.new(); sun.light_color = Color("#ffd9a0"); sun.light_energy = float(args.get("sun", "1.15")); sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 260.0; sun.light_angular_distance = 0.6
+	sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.0; sun.shadow_blur = 1.4
+	add_child(sun)

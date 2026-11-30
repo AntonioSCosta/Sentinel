@@ -167,6 +167,7 @@ func _apply_once(t: float, dt: float) -> void:
 			if not visible_g: (m["ap"] as AnimationPlayer).active = false
 		var ring: MeshInstance3D = rings[g["id"]]
 		ring.visible = visible_g and alive_n > 0 and variant == "faithful"
+		if variant == "presentation": _update_marker(g, visible_g and alive_n > 0, x, y, alive_n)
 		if ring.visible:
 			var r := 1.6 * sqrt(maxf(1.0, float(alive_n))) / 2.0 * 1.15 + 0.9
 			ring.position = Vector3(x, land.height_at(x, y) + 0.15, y); ring.scale = Vector3.ONE * r
@@ -209,9 +210,43 @@ func _gait(m: Dictionary, sneak: bool) -> String:
 	if g == "jog": return "walk" if s < 2.1 else ("sprint" if s > 4.1 else "jog")
 	return "jog" if s < 3.5 else "sprint"
 
+func _nearest_enemy(g: Dictionary, all: Array):
+	var best = null; var bd := 1e9
+	for o in all:
+		if o["side"] == g["side"] or not o["shown"] or o["alive"] <= 0: continue
+		var dd := Vector2(o["x"] - g["x"], o["y"] - g["y"]).length()
+		if dd < bd: bd = dd; best = o
+	return best if bd < 14.0 else null
+
+## Presentation melee: the front rank closes to sword distance from the nearest enemy man, men face him, stagger and lunge
+## a little instead of keeping the column/block slots; never closer than 1 m to an enemy man.
+func _melee_slots(slots: Array, g: Dictionary, foe: Dictionary) -> Array:
+	var out := []
+	var clk := Time.get_ticks_msec() / 1000.0
+	var to := Vector2(foe["x"] - g["x"], foe["y"] - g["y"]); var dist := to.length(); var dir := to / maxf(dist, 0.01); var side := Vector2(-dir.y, dir.x)
+	var n := slots.size(); var files := maxi(2, ceili(n / 2.0))
+	for i in n:
+		var row := i / files; var file := i % files
+		var lat := (file - (mini(files, n - row * files) - 1) / 2.0) * 1.55 + (hash2(i, 21) - 0.5) * 0.5
+		var depth := -0.9 - row * 1.5 + (hash2(i, 22) - 0.5) * 0.4
+		var reach := maxf(0.0, dist * 0.5 - 1.05)                       # meet the enemy around the contact line
+		var lunge := sin(clk * 2.2 + hash2(i, 23) * 6.28) * 0.3 * (1.0 - row * 0.5)
+		var p := Vector2(g["x"], g["y"]) + dir * (reach + depth + lunge) + side * lat
+		for fm in foe["men"]:
+			if not fm["node"].visible: continue
+			var dv := p - Vector2(fm["x"], fm["y"]); var dl := dv.length()
+			if dl < 1.1 and dl > 1e-3: p += dv / dl * (1.1 - dl)
+		out.append(p)
+	return out
+
 func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, all: Array) -> void:
 	var alive: int = g["alive"]
 	var slots := _slots(alive, g, flags)
+	var foe = null
+	if variant == "presentation" and (flags & 2) != 0:
+		foe = _nearest_enemy(g, all)
+		if foe != null:
+			slots = _melee_slots(slots, g, foe)
 	var roman: bool = g["side"] == "romanos"
 	var hidden := (flags & 1) != 0; var engaged := (flags & 2) != 0
 	for i in (g["men"] as Array).size():
@@ -231,6 +266,12 @@ func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, a
 		if dt > 0.0: m["v"] += (sp / dt - m["v"]) * minf(1.0, dt * 6.0)
 		var want: float = g["face"]
 		if m["v"] > 0.45 and dd > 0.15: want = atan2(dy, dx)
+		if foe != null and m["v"] < 1.2:
+			var best := 1e9
+			for fm in foe["men"]:
+				if not fm["node"].visible: continue
+				var ddx: float = fm["x"] - m["x"]; var ddy: float = fm["y"] - m["y"]; var dl := ddx * ddx + ddy * ddy
+				if dl < best: best = dl; want = atan2(ddy, ddx)
 		m["yaw"] += _ang(want, m["yaw"]) * minf(1.0, dt * 8.0) if dt > 0.0 else _ang(want, m["yaw"])
 		var gh := land.height_at(m["x"], m["y"])
 		m["h"] = gh if (is_nan(m["h"]) or dt == 0.0) else m["h"] + (gh - m["h"]) * minf(1.0, dt * 16.0)
@@ -256,3 +297,37 @@ func _update_men(g: Dictionary, dt: float, flags: int, order: int, state: int, a
 		# animation level of detail: far-away men are frozen
 		var far := cam_pos.distance_to(node.position) > 170.0
 		ap.active = not far or dt == 0.0
+
+
+# ───────────── presentation: unobtrusive group markers ─────────────
+var markers := {}
+func _marker(g: Dictionary) -> Node3D:
+	if markers.has(g["id"]): return markers[g["id"]]
+	var n := Node3D.new(); n.name = "Marker_" + String(g["id"])
+	var col := Color("#efe0b0") if g["side"] == "lusitanos" else Color("#d8483c")
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.albedo_color = col; mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pole := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.025; cm.bottom_radius = 0.025; cm.height = 3.0; pole.mesh = cm; pole.position.y = 1.5; pole.material_override = mat; n.add_child(pole)
+	var flag := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.1, 0.6); flag.mesh = q; flag.position = Vector3(0.55, 2.7, 0); flag.material_override = mat; n.add_child(flag)
+	var ring := MeshInstance3D.new(); ring.mesh = _annulus(0.97, 1.0, 64); ring.name = "SelRing"
+	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.albedo_color = Color(1.0, 0.81, 0.29, 0.85); rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring.material_override = rm; n.add_child(ring)
+	for c in n.get_children(): (c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n); markers[g["id"]] = n
+	return n
+
+func _update_marker(g: Dictionary, show: bool, x: float, y: float, n_alive: int) -> void:
+	var mk := _marker(g)
+	mk.visible = show
+	if not show: return
+	var h := land.height_at(x, y)
+	var far := clampf((cam_dist - 40.0) / 60.0, 0.0, 1.0)          # banners only appear when zoomed out; up close you see the men
+	var sc := clampf(cam_dist * 0.011, 0.7, 2.6)
+	mk.position = Vector3(x, h, y); mk.scale = Vector3.ONE * sc
+	for c in mk.get_children():
+		if c.name == "SelRing": continue
+		(c as Node3D).visible = far > 0.02
+	var ring: MeshInstance3D = mk.get_node("SelRing")
+	ring.visible = String(g["id"]) == selected
+	if ring.visible:
+		var r := (1.6 * sqrt(maxf(1.0, float(n_alive))) / 2.0 * 1.15 + 0.9) / sc
+		ring.scale = Vector3(r, 1, r); ring.position.y = 0.12 / sc
