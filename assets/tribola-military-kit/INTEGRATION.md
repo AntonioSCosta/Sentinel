@@ -97,14 +97,16 @@ const shield = scutum;
 hand.add(shield);
 shield.quaternion.copy(q);
 
-const offset = new THREE.Vector3(-0.30, -0.16, 0.13).applyQuaternion(q);
-shield.position.copy(hand.getWorldPosition(new THREE.Vector3())).add(offset);
+// offset em espaço do modelo; q é a base inversa da mão
+const offsetLocal = new THREE.Vector3(-0.30, -0.16, 0.13).applyQuaternion(q);
+shield.position.copy(offsetLocal);
 ```
 
 Este cálculo faz com que a face +Z do escudo fique alinhada com a frente do
-mundo **na pose de calibração**. Se o teu rig usar outra pose de idle para o
-braço esquerdo, recalibra o offset nessa pose; não reutilizes os valores às
-cegas.
+mundo **na pose de calibração**. A posição é local ao `hand_l`; não somes a
+posição mundial da mão ao `position` do escudo, porque o pai já a aplica. Se o
+te rig usar outra pose de idle para o braço esquerdo, recalibra o offset nessa
+pose; não reutilizes os valores às cegas.
 
 ### Elmo — `Head`
 
