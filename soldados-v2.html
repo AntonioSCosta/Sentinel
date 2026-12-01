@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Etapa 0 — o guerreiro lusitano e o legionário romano (V2)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0f0c; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; left: 12px; bottom: 12px; color: #cfd6c8; font: 12px/1.5 system-ui, sans-serif; text-shadow: 0 1px 2px #000; }
+  #hud b { color: #f0e6cf; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud"><b>Etapa 0</b> — guerreiro lusitano e legionário romano, kit modelado no Blender sobre o esqueleto de 65 ossos. <span id="view">próximo, de frente</span></div>
+<script type="module">
+// Isolated demo of the two authored soldiers: the same body, clips, kit and lighting the game uses, no gameplay.
+//   ?view=front|profile|back|march|combat|attack|far   the camera and the pose
+//   ?side=lusitano|legionario|both                      which soldier(s)
+import * as THREE from './vendor/three/three.module.js';
+import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from './vendor/three/addons/utils/SkeletonUtils.js';
+
+const q = new URLSearchParams(location.search);
+const VIEW = q.get('view') || 'front';
+const SIDE = q.get('side') || 'both';
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb0b4);
+scene.fog = new THREE.Fog(0x9fb0b4, 26, 120);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 400);
+
+// Tribola-like light: a low, warm sun through a bright overcast sky, and a meadow underfoot
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
+sun.position.set(-14, 22, 16);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14;
+sun.shadow.bias = -0.0006;
+scene.add(sun, sun.target);
+scene.add(new THREE.HemisphereLight(0xc9d6e0, 0x46503a, 1.15));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x6d7a4e, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const loader = new GLTFLoader();
+const load = f => loader.loadAsync(f);
+const [body, a1, a2, kitL, kitR] = await Promise.all([
+  load('assets/chars/body.bin'), load('assets/chars/anim_ual1.bin'), load('assets/chars/anim_ual2.bin'),
+  load('assets/chars/soldado_lusitano.bin'), load('assets/chars/soldado_legionario.bin'),
+]);
+const clips = [...a1.animations, ...a2.animations];
+const clip = name => clips.find(c => c.name === name);
+
+// the same one-material atlas every kit piece carries: nothing to set up, the GLB brings map, normal and ORM
+
+function soldier(kit, side) {
+  const root = SkeletonUtils.clone(body.scene);
+  root.rotation.order = 'YXZ';
+  const bones = {};
+  root.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  // the kit is modelled in the body's bind pose, so attaching keeps it there
+  for (const sc of kit.scenes) for (const piece of sc.children) {
+    const mount = piece.userData && piece.userData.mount;
+    if (!mount || !bones[mount]) continue;
+    const obj = piece.clone(true);
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    root.updateMatrixWorld(true);
+    bones[mount].attach(obj);
+  }
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  const play = (name, time = 0, weight = 1) => {
+    const c = clip(name); if (!c) return null;
+    const k = name + '@' + time;
+    if (!actions[k]) { const a = mixer.clipAction(c); a.setEffectiveWeight(weight); a.play(); actions[k] = a; }
+    const a = actions[k]; a.paused = true; a.time = Math.min(time, c.duration); a.setEffectiveWeight(weight);
+    return a;
+  };
+  return { root, bones, mixer, play, side };
+}
+
+function dress(s, pose) {
+  if (pose === 'march') { s.play('Walk_Loop', 0.7); }
+  else if (pose === 'combat') { s.play('Idle_Shield_Loop', 1); }
+  else if (pose === 'attack') { s.play('Sword_Regular_A', 0.22); }
+  else if (pose === 'block') { s.play('Sword_Block', 0.3); }
+  else s.play('Idle_Loop', 0.5);
+  s.mixer.update(0);
+  s.root.updateMatrixWorld(true);
+}
+
+const list = [];
+if (SIDE !== 'legionario') list.push({ s: soldier(kitL, 'lusitano'), x: -0.9 });
+if (SIDE !== 'lusitano') list.push({ s: soldier(kitR, 'legionario'), x: 0.9 });
+if (list.length === 2) { list[0].s.root.rotation.y = Math.PI / 2; list[1].s.root.rotation.y = -Math.PI / 2; list[0].s.root.position.set(-1.05, 0, 0); list[1].s.root.position.set(1.05, 0, 0); }
+else { list[0].s.root.position.set(0, 0, 0); }
+for (const e of list) scene.add(e.s.root);
+
+const POSE = { front: 'idle', profile: 'idle', back: 'idle', march: 'march', combat: 'combat', attack: 'attack', far: 'combat' }[VIEW] || 'idle';
+for (const e of list) dress(e.s, POSE);
+
+// camera: close on the chest and helmet for the fitting; far for the tactical distance
+const target = new THREE.Vector3(0, 1.35, 0);
+if (VIEW === 'front') { camera.position.set(0, 1.55, 2.1); target.set(0, 1.45, 0); }
+else if (VIEW === 'profile') { camera.position.set(2.1, 1.6, 0.15); target.set(0, 1.4, 0); }
+else if (VIEW === 'back') { camera.position.set(0.1, 1.6, -2.1); target.set(0, 1.4, 0); }
+else if (VIEW === 'march') { camera.position.set(1.6, 1.5, 2.4); target.set(0, 1.05, 0); }
+else if (VIEW === 'combat') { camera.position.set(1.2, 1.5, 2.2); target.set(0, 1.15, 0); }
+else if (VIEW === 'attack') { camera.position.set(-1.5, 1.6, 2.1); target.set(0, 1.35, 0.1); }
+else { camera.position.set(0, 1.8, 9); target.set(0, 1.1, 0); }
+camera.lookAt(target);
+sun.target.position.copy(target);
+
+const viewName = { front: 'próximo, de frente', profile: 'próximo, de perfil', back: 'próximo, de costas', march: 'em marcha', combat: 'posição de combate', attack: 'durante um ataque', far: 'à distância tática' }[VIEW] || VIEW;
+document.getElementById('view').textContent = viewName;
+
+let n = 0;
+const loop = () => { renderer.render(scene, camera); if (++n < 4) requestAnimationFrame(loop); window.__shot && window.__shot(); };
+window.__ready = true;
+loop();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
+</script>
+</body>
+</html>

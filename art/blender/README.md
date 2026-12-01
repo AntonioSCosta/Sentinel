@@ -66,3 +66,22 @@ O banco de ensaio (`tools/map3d-bench.html`) aceita `?peca=<id>` para carregar q
 ## Git LFS
 
 Após clonar, execute `git lfs pull` para obter o ficheiro Blender e as quatro texturas.
+
+## Soldados — Etapa 0 (guerreiro lusitano e legionário romano)
+
+O kit autoral dos dois primeiros soldados monta-se no esqueleto Quaternius de 65 ossos que o jogo usa; os `.blend`, as
+três texturas e os dois GLB saem todos do mesmo script (Python 3.13 + `bpy==5.3.0`, nada disto no repositório):
+
+```sh
+python art/blender/soldiers/src/soldiers_build.py -- \
+    assets/chars/body.bin assets/chars/anim_ual1.bin assets/chars/anim_ual2.bin \
+    art/blender/soldados.blend art/blender/texturas /tmp/soldado-kit
+cp /tmp/soldado-kit/soldado_lusitano.glb assets/chars/soldado_lusitano.bin
+cp /tmp/soldado-kit/soldado_legionario.glb assets/chars/soldado_legionario.bin
+node tools/pack-chars.mjs && node tools/check-soldier-kit.mjs
+```
+
+Contagens de referência: lusitano 3 230 triângulos em 6 peças, legionário 4 036 em 5 peças, um material e três texturas
+para os dois. As vistas de estudo usam `soldiers_shots.py` (câmara, luz, pose e distância fixas por vista).
+
+Detalhe e estado das validações: `docs/art/tribola-soldiers-v2.md`.

@@ -18,6 +18,7 @@ import { withTimeout } from './physics.js';
 import { sweepHit, capsuleOf, glance, bladeSegment, toWorld, bladeDir } from './swing.js';
 import { resolveQuality } from './quality.js';
 import { makeRig, driveRig, driveState, horseGait, weaveTexture, slimBody } from './rig.js';
+import { kitFor, wearKit } from './kit.js';
 import { followSlot, pickFoe, pickTarget, allyAct, holdSlot, aimGround, allyLook } from './ally.js';
 import { JAVELINS, throwPower, allyThrows, veliteState } from './missiles.js';
 import { haltLayout, isFighter, companionsFrom, canLeave, alertRadius, REINFORCE_AFTER, RELIEF, CUT_TIME, FREE_TO_LEAVE } from './captives.js';
@@ -34,6 +35,8 @@ import { campStart, campGarrison, campPhase, CAMP_MISSIONS, TENTS_TO_BURN, RELIE
  */
 export async function createGame({ THREE, renderer, canvas, document, window, rapier = null, loader = null, quality = 'medium', chars = null, i18n = createI18n(), legacyCampaignMapForTests = false, illustrated = null, storage = (() => { try { return window.localStorage; } catch (_) { return null; } })() }) {
 clearColliders();
+// a caller that supplies no characters (the checks, the benchmark) still gets the animated ones, and their kit
+chars = chars || await loadChars(THREE).catch(err => { console.warn('Animated characters unavailable, using simple models', err); return null; });
 const $ = id => document.getElementById(id);
 
 /* =========================================================
@@ -687,6 +690,7 @@ function veliteDraws(e) { const r = e.m.root, pil = r.getObjectByName('pilum'), 
 const HAND_BASIS = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));
 function rigSoldier(kind, look = null) {
   const p = makeSoldier(kind), ud = p.root.userData, lus = kind === 'lusitano';
+  const authored = kitFor(chars, kind);          // the pieces of Etapa 0, if they loaded
   if (look && look.unarmed) { delete ud.scutum; delete ud.parma; }   // the disarmed: no weapon, no shield
   const shield = ud.scutum || ud.parma;
   const white = p.mats[0].color.equals(MATS.wool_white.color);
@@ -701,14 +705,14 @@ function rigSoldier(kind, look = null) {
   // helmet / cap: everything on the old head except the skin
   const hk = new THREE.Group();
   for (const o of [...p.head.children]) if (!(o.isMesh && o.material === p.skin)) hk.add(o);
-  hk.position.set(0, 1.59, -.02); hk.scale.setScalar(.84); if (!look || look.cap) rig.attach('Head', hk);
+  hk.position.set(0, 1.59, -.02); hk.scale.setScalar(.84); if ((!look || look.cap) && !authored) rig.attach('Head', hk);
   // weapon in the right fist: blade out past the thumb, edges along the fingers
   const hand = p.elbows[1].children.at(-1), wpn = new THREE.Group(); wpn.name = 'weapon';
   for (const o of [...hand.children]) wpn.add(o);
   wpn.quaternion.setFromRotationMatrix(HAND_BASIS); wpn.position.set(-.03, .085, 0);
-  rig.bones.hand_r.add(wpn); if (look && look.unarmed) wpn.visible = false;
+  if (!authored) { rig.bones.hand_r.add(wpn); if (look && look.unarmed) wpn.visible = false; }
   // shield gripped in the left fist, placed for the shield-guard pose
-  if (shield) {
+  if (shield && !authored) {
     shield.parent.remove(shield); rig.root.add(shield); shield.rotation.set(0, 0, 0);
     // centre the board on the fist in the guard pose, a hand's breadth in front of it
     const SH = { scutum: [.02, -.02, .13], parma: [.0, 0, .08] }[ud.scutum ? 'scutum' : 'parma'];
@@ -717,9 +721,9 @@ function rigSoldier(kind, look = null) {
     rig.attachInPose('hand_l', shield, 'Idle_Shield_Loop', 1);
   }
   // body armour plates and the greave
-  const plates = []; p.root.traverse(o => { if (o.name === 'pectorale' || o.name === 'pectorale-back') plates.push(o); });
+  const plates = []; if (!authored) p.root.traverse(o => { if (o.name === 'pectorale' || o.name === 'pectorale-back') plates.push(o); });
   for (const o of plates) { o.parent.remove(o); o.position.set(0, 1.33, o.name === 'pectorale' ? .14 : -.17); o.scale.set(.9, .9, 1); rig.attach('spine_03', o); }
-  const gr = []; p.root.traverse(o => { if (o.name === 'greave') gr.push(o); });
+  const gr = []; if (!authored) p.root.traverse(o => { if (o.name === 'greave') gr.push(o); });
   gr.forEach((o, i) => { o.parent.remove(o); o.position.set(i ? -.114 : .114, .33, -.035); o.scale.set(.82, 1.05, .82); rig.attach(i ? 'calf_r' : 'calf_l', o); });
   // leather belt with a bronze buckle (a pugio on the Romans' left hip), tied to the waist bone so it turns with the body
   const bMat = MAT('leather'), gMat = MAT('iron', { metalness: .8, roughness: .45 }), sMat = MAT('leather');
@@ -732,7 +736,8 @@ function rigSoldier(kind, look = null) {
     const hilt = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .07, 6), gMat); hilt.position.set(.15, 1.04, .06); bg.add(sheath, hilt);
   }
   bg.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-  rig.attach('spine_01', bg);
+  if (!authored) rig.attach('spine_01', bg);
+  if (authored) wearKit(rig, authored, { unarmed: !!(look && look.unarmed) });   // cap, shield, blade, belt and greaves
   const extraMats = [];
   /**
    * Hanging cloth: an open flared tube from the waist down, with soft folds and a darker hem.
@@ -3293,7 +3298,7 @@ return {
   start: (d, ch = 'emboscada') => { if (d != null) diff = d; setChapter(ch); startGame(false); }, startIntro: (ch = chapter) => { setChapter(ch); startGame(true); }, get civs() { return civs; }, get riders() { return riders; }, get chapter() { return chapter; }, MEADOW, ESCAPE, CASTRO, roadX, get carts() { return carts; }, get introT() { return introT; }, step, render: () => { if (state === 'menu' || state === 'map') return; updateBoughs(P.pos.x, P.pos.z, camera.position.x, camera.position.z); cullChunks(CHUNKS, camera.position); cullCharacters(enemies, camera.position); cullCharacters(allies, camera.position); cullCharacters(civs, camera.position); R.render(); }, setQuality: q => R.setQuality(q), get quality() { return R.state.preset; }, resume, use, damagePlayer,
   P, supplyTents, heightAt, CAMP, scene, camera, CHUNKS,
   get enemies() { return enemies; }, get allies() { return allies; }, setCompanions: n => { companions = n; }, forceDir: d => { forcedDir = d; }, get order() { return order; }, get placing() { return placing; }, flag: FLAG, flagAt, hurtAllyForTest: (a, d) => hurtAlly(a, d, a.pos.clone()), get mission() { return mission; }, get tentsBurnt() { return tentsBurnt; }, alertForTest: e => alert(e), get halt() { return halt; }, get companions() { return companions; }, get alarm() { return alarm; }, get nextChapter() { return nextChapter; }, HALT, WOODS, CSTART, get state() { return state; },
-  get projectiles() { return projectiles; }, get pickups() { return pickups; },
+  get projectiles() { return projectiles; }, get pickups() { return pickups; }, get charsForTest() { return chars; }, setKit: on => { if (chars) chars.kitOn = !!on; },
   input: { mouse: (l, r) => { mouseL = l; mouseR = r; }, mouseMove: (dx, dy) => { C.nudgeIntent(P.intent, dx, dy); if (P.charging) { P.acc.x += dx; P.acc.y += dy; } if (P.f.phase === 'windup' && !P.f.released) { P.post.x += dx; P.post.y += dy; } } },
   prompt: (t) => showPrompt(t, 1.2),
   studio: { pose: (e, dt) => { const b = setPose(e, dt); e.m.root.position.set(e.pos.x, e.pos.y + b, e.pos.z); e.m.root.rotation.y = e.yaw; }, freeze: () => { state = 'studio'; }, play: () => { state = 'play'; }, avatarEntity: () => avatar },
@@ -3313,6 +3318,8 @@ export async function boot(i18n = bindDocumentLanguage(window)) {
   const chars = await loadChars(THREE).catch(err => { console.warn('Animated characters unavailable, using simple models', err); return null; });
   const testQuery = new URLSearchParams(window.location.search);
   const legacyCampaignMapForTests = testQuery.get('manual') === '1' && testQuery.get('legacy-map-test') === '1';
+  // ?kit=0: the comparison switch — the previous, procedural kit (no authored pieces)
+  if (chars) chars.kitOn = testQuery.get('kit') !== '0';
   // Mapa ilustrado por defeito; ?map=3d mantém o mapa 3D legado (opt-in). ?map=illustrated = preview com storage em memória.
   const mapParam = testQuery.get('map');
   const preview = mapParam === 'illustrated'
@@ -3377,10 +3384,19 @@ export async function loadChars(THREE, base = 'assets/chars/') {
     return gl.parseAsync(u8.buffer, '');
   };
   const [body, a1, a2, hl, hb, hz, bf, hr, pr] = await Promise.all(['body', 'anim_ual1', 'anim_ual2', 'hair_long', 'hair_beard', 'hair_buzzed', 'body_f', 'horse'].map(get).concat(get('props').catch(() => null)));
+  // the authored kit of Etapa 0: one optional file per soldier, mounted on the same 65-bone skeleton
+  const kit = {};
+  await Promise.all(['lusitano', 'legionario'].map(async side => {
+    try {
+      const g = await get('soldado_' + side), pieces = [];
+      for (const sc of g.scenes) sc.traverse(o => { if (o.isMesh && o.parent && o.parent.userData && o.parent.userData.mount) pieces.push(o.parent); });
+      kit[side] = pieces;
+    } catch (err) { console.warn('authored soldier kit unavailable (' + side + ')', err); }
+  }));
   const props = {}; if (pr) for (const sc of pr.scenes) { sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.metalness = 0; o.material.roughness = 1; } }); props[sc.name] = sc; }   // CC0 props (KayKit): sack, barrel, crates, tent…
   const tl = new THREE.TextureLoader(), textures = {};
   await Promise.all(['roman_red', 'roman_white', 'roman_mail', 'velite', 'lusitano', 'lusitano_b', 'lusitano_c', 'lusitano_d'].map(async k => {
     const t = await tl.loadAsync(base + 'body_' + k + '.jpg'); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; textures[k] = t;
   }));
-  return { props, body: body.scene, bodyF: bf.scene, horse: { scene: hr.scene, clip: hr.animations[0] }, clips: [...a1.animations, ...a2.animations], hair: { hair_long: hl.scene, hair_beard: hb.scene, hair_buzzed: hz.scene }, textures, split: [null, null], clone: SkeletonUtils.clone };
+  return { props, body: body.scene, bodyF: bf.scene, horse: { scene: hr.scene, clip: hr.animations[0] }, clips: [...a1.animations, ...a2.animations], hair: { hair_long: hl.scene, hair_beard: hb.scene, hair_buzzed: hz.scene }, textures, kit, split: [null, null], clone: SkeletonUtils.clone };
 }
