@@ -79,11 +79,15 @@ func wall(x: float, z: float) -> float:
 	if s <= 0.0: return 0.0
 	var g := _gauss((x - GORGE_X) / 42.0)
 	var hs := 14.0 + 18.0 * g + 3.5 * sin(x * 0.047 + 1.0)
-	var ls := 24.0 - 8.0 * g
+	var ls := 24.0 - 8.0 * g + 40.0 * gully(x)   # two goat paths up the wall
 	var t := clampf(s / ls, 0.0, 1.0)
 	var prof := hs * (1.0 - pow(1.0 - t, 2.2))
 	if s > ls: prof += 0.10 * (s - ls)
 	return prof
+
+## 1 on the two goat paths that climb the granite wall (x = 84 and x = 176), 0 elsewhere.
+func gully(x: float) -> float:
+	return clampf(_gauss((x - 84.0) / 8.0) + _gauss((x - 176.0) / 8.0), 0.0, 1.0)
 
 ## Height of the north (heath) slope above the floor.
 func heath_slope(x: float, z: float) -> float:
@@ -134,9 +138,9 @@ func height(x: float, z: float) -> float:
 	var calm := 0.2 + 0.8 * smoothstep(3.0, 12.0, absf(z - stream_z(x)))   # a level floor along the stream
 	h += _relief.get_noise_2d(x, z) * (1.2 + 1.6 * clampf(hn / 8.0, 0.0, 1.0)) * (1.0 - 0.5 * wallness) * calm
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
-	h += crag * 4.5 * wallness * (1.0 - clampf((wl - 26.0) / 10.0, 0.0, 1.0))
+	h += crag * 4.5 * (1.0 - gully(x)) * wallness * (1.0 - clampf((wl - 26.0) / 10.0, 0.0, 1.0))
 	h += _detail.get_noise_2d(x, z) * 0.25 * calm
-	h += dome_height(x, z) * _clear_of_tracks(x, z)
+	h += dome_height(x, z) * _clear_of_tracks(x, z) * (1.0 - gully(x))
 	# stream channel, shallow at the ford
 	var ds := absf(z - stream_z(x))
 	var depth := lerpf(1.5, 0.4, _fordness(x))
@@ -203,7 +207,7 @@ func rock(x: float, z: float) -> float:
 	var band := smoothstep(1.0, 4.0, wl) * (1.0 - smoothstep(hs - 3.0, hs + 2.0, wl))
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
 	var dome := clampf(dome_height(x, z) / 1.2, 0.0, 1.0) * _clear_of_tracks(x, z)
-	return clampf(band * (0.12 + 0.95 * pow(crag, 1.4)) + dome, 0.0, 1.0)
+	return clampf(band * (0.12 + 0.95 * pow(crag, 1.4)) + dome, 0.0, 1.0) * (1.0 - gully(x))
 
 ## Dry ground (versus green grass): heath slopes, upper wall and patches on the floor.
 func dry(x: float, z: float) -> float:

@@ -1,0 +1,73 @@
+class_name AIController
+extends AgentController
+## Soldier AI inside a squad: keep a formation slot, fight the nearest foe when engaged, follow squad orders
+## (move, march, hold, attack, retreat, pry a boulder, take cargo).
+
+func think(a: Agent, _dt: float) -> void:
+	var sq := a.squad
+	var m := a.match_ref
+	a.crouch = sq.side == "lus" and sq.hidden and not a.running
+	if a.disorder > 0.0:
+		a.has_goal = false
+		return
+	match sq.order:
+		"retreat":
+			a.target = null
+			a.set_goal(sq.slot(a.index), true)
+			if not m.on_field(a.p2()): a.leave()
+			return
+		"pry":
+			if sq.target_obj != null and a == sq.worker():
+				var sp: Vector2 = (sq.target_obj as Boulder).stand_point()
+				a.set_goal(sp if a.p2().distance_to(sp) < 4.0 or sq.path_i >= sq.path.size() else sq.leader, false)
+				return
+		"take":
+			if sq.target_obj != null:
+				var c: Vector2 = (sq.target_obj as Cart).p2()
+				if a.carrying: a.set_goal(sq.slot(a.index), false)
+				else: a.set_goal(c + Vector2.from_angle(a.index * 1.3) * 1.6, sq.running)
+				var close := m.nearest_enemy(a, 2.4)
+				if close != null: _fight(a, close)
+				return
+		"attack":
+			var foe := m.nearest_enemy(a, 2.8)   # whoever is already at sword's length comes first
+			if foe == null: foe = a.target if a.target != null and a.target.alive and not a.target.gone else null
+			if foe == null or a.p2().distance_to(foe.p2()) > 6.0:
+				foe = m.nearest_enemy(a, 60.0, sq.target_squad)
+			if foe != null and a.side == "rom" and absf(foe.position.z - m.valley.road_z(foe.position.x)) > 34.0:
+				foe = null   # Romans do not follow into the scrub
+			if foe != null:
+				_fight(a, foe)
+				return
+	# formation keeping (move, march, hold, guard), defending itself when an enemy is in its face
+	a.set_goal(sq.slot(a.index), sq.running)
+	if not sq.hidden:
+		var close := m.nearest_enemy(a, 2.6 if not a.ranged else 26.0)
+		if close != null and (sq.order != "move" or a.ranged):
+			if a.ranged: _throw(a, close)
+			else: _fight(a, close)
+			return
+	a.target = null
+
+func _fight(a: Agent, foe: Agent) -> void:
+	if a.ranged:
+		_throw(a, foe); return
+	a.target = foe
+	var d := a.p2().distance_to(foe.p2())
+	if d > 1.9:
+		a.set_goal(foe.p2() + (a.p2() - foe.p2()).normalized() * 1.2, d > 6.0)
+	else:
+		a.has_goal = false
+		a.attack(foe)
+
+func _throw(a: Agent, foe: Agent) -> void:
+	a.target = foe
+	var d := a.p2().distance_to(foe.p2())
+	var threat := a.match_ref.nearest_enemy(a, 6.0)
+	if threat != null and not threat.ranged:   # slingers step back from a swordsman
+		a.set_goal(a.p2() + (a.p2() - threat.p2()).normalized() * 5.0, true)
+	elif d > 30.0:
+		a.set_goal(foe.p2() + (a.p2() - foe.p2()).normalized() * 24.0, false)
+	else:
+		a.has_goal = false
+		a.attack(foe)

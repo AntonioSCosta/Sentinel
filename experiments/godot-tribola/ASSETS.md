@@ -13,11 +13,16 @@ recursos de outras branches foram **copiados**, nunca movidos, a partir de commi
 | `assets/env/` | `origin/art/lusitanian-environment` @ `abccf15`, `assets/lusitanian-environment/` | sobreiro, cerquinho, urze, feto, bloco e afloramento de granito (LOD0/LOD1), texturas do chão da cena, `manifest.json` | CC0, original do projeto | `art/LICENSES.md` @ `abccf15` e `art/blender/lusitanian_environment/README.md` («Licença») |
 | `assets/logistics/` | `origin/art/roman-logistics` @ `b44d7db`, `assets/roman-logistics/` | carro, roda, jugo, boi de tiro (Idle/Walk), caixote, saco, ânfora, `manifest.json` | CC0, original do projeto | `art/LICENSES.md` (linhas do carro e do boi) |
 | `assets/audio/` | gerado por `tools/gen-ambience.mjs` (síntese determinista, sem amostras) | vento, ribeiro, pássaros (loops) | CC0, original do projeto | este ficheiro |
+| `assets/audio/sfx/` | gerado por `tools/gen-sfx.mjs` (síntese determinista, sem amostras) | marcha, carroça, cornetas, choques de armas, pancadas, mortes, gritos, funda, pedra a rolar, alavanca | CC0, original do projeto | este ficheiro |
+| `assets/troops/` | exportado por `tools/export-troops.mjs` a partir de `src/tactical/proto/troops.js` (branch `main` @ `e487e9b`) | 18 variantes de soldados com esqueleto (lusitanos lanceiro, espadeiro, guerreiro, fundeiro e Viriato; romanos legionário, vélite, centurião) e o equipamento desenhado no projeto | corpo Quaternius CC0 1.0; equipamento original do projeto (CC0) | cabeçalho de `troops.js` e `assets/CREDITS.md` (Quaternius) |
 
 Código adaptado, com o crédito no cabeçalho de cada ficheiro:
 - `scripts/camera_rig.gd`, adaptado de `experiments/godot-vau/scripts/camera_rig.gd` @ `da87861`;
 - `shaders/ground.gdshader` e `shaders/stream.gdshader`, adaptados de `experiments/godot-vau/shaders/` @ `da87861`;
 - a malha da erva, de `experiments/godot-vau/scripts/landscape.gd` @ `da87861`.
 
-Sons futuros (T1): só CC0 (síntese própria, Kenney CC0 ou Freesound com filtro CC0), com URL, autor e licença de
+Equipamento militar: o kit modular do Freebuff ainda não está publicado. O T1 usa, provisoriamente, as tropas
+equipadas que o jogo tático já tem, sem produção artística nova.
+
+Sons futuros: só CC0 (síntese própria, Kenney CC0 ou Freesound com filtro CC0), com URL, autor e licença de
 cada ficheiro registados nesta tabela. Não entram licenças CC-BY-NC nem ficheiros sem direito de redistribuição.

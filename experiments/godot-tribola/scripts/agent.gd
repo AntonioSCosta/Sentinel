@@ -1,0 +1,201 @@
+class_name Agent
+extends Node3D
+## One soldier: body, locomotion over the terrain, animation, strikes and death. What it wants comes from its
+## `controller` (AIController in T1; a PlayerController for Viriato later).
+
+const ROLE := {
+	# hp, walk m/s, run m/s, melee damage range, base hit chance, ranged, shield
+	"warrior": [110.0, 1.6, 3.6, Vector2(30, 42), 0.55, false, true],
+	"viriato": [230.0, 1.6, 3.8, Vector2(45, 60), 0.65, false, false],
+	"slinger": [70.0, 1.7, 3.8, Vector2(14, 22), 0.40, true, false],
+	"legionary": [105.0, 1.3, 3.0, Vector2(24, 34), 0.5, false, true],
+	"officer": [150.0, 1.3, 3.0, Vector2(30, 42), 0.58, false, true],
+	"velite": [80.0, 1.4, 3.4, Vector2(18, 28), 0.45, true, true],
+}
+
+var match_ref: Match
+var side := "lus"
+var role := "warrior"
+var squad: Squad
+var index := 0
+var controller: AgentController
+var hp := 100.0
+var max_hp := 100.0
+var alive := true
+var gone := false
+var walk_speed := 1.5
+var run_speed := 3.4
+var melee := Vector2(28, 40)
+var hit_base := 0.5
+var ranged := false
+var shield := false
+var goal := Vector2.ZERO
+var has_goal := false
+var running := false
+var target: Agent = null
+var windup := 0.0
+var cooldown := 0.0
+var disorder := 0.0
+var carrying := false
+var ammo := 999
+var _stuck := 0.0
+var crouch := false
+var yaw := 0.0
+var speed_now := 0.0
+var ap: AnimationPlayer
+var _clip := ""
+var _oneshot := 0.0
+var _sack: MeshInstance3D
+var ring: MeshInstance3D
+
+func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
+	match_ref = p_match; side = p_side; role = p_role
+	var r: Array = ROLE[role]
+	hp = r[0]; max_hp = r[0]; walk_speed = r[1]; run_speed = r[2]; melee = r[3]; hit_base = r[4]; ranged = r[5]; shield = r[6]
+	add_child(body)
+	body.rotation.y = PI   # the exported figures face -Z; the agent's forward is +Z of its basis
+	ap = body.get_node("Anim") as AnimationPlayer
+	if role == "velite": ammo = 3        # three javelins, then the sword
+	elif role == "slinger": ammo = 24
+	controller = AIController.new()
+	ring = MeshInstance3D.new()
+	var tm := TorusMesh.new(); tm.inner_radius = 0.42; tm.outer_radius = 0.5; tm.rings = 16; tm.ring_segments = 6
+	ring.mesh = tm; ring.scale = Vector3(1, 0.15, 1); ring.position.y = 0.05; ring.visible = false
+	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(1.0, 0.85, 0.35) if side == "lus" else Color(0.9, 0.3, 0.25)
+	ring.material_override = rm; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	_play("Idle", 0.0)
+	ap.seek(randf() * 2.0)
+
+func p2() -> Vector2:
+	return Vector2(position.x, position.z)
+
+func set_goal(g: Vector2, run := false) -> void:
+	goal = g; has_goal = true; running = run
+
+func tick(dt: float) -> void:
+	if gone: return
+	if not alive:
+		return
+	disorder = maxf(0.0, disorder - dt)
+	cooldown -= dt
+	_oneshot -= dt
+	if windup > 0.0:
+		windup -= dt
+		if windup <= 0.0 and target != null: match_ref.strike(self, target)
+	controller.think(self, dt)
+	_locomote(dt)
+	_animate()
+
+func _locomote(dt: float) -> void:
+	var p := p2()
+	var v := Vector2.ZERO
+	if has_goal and windup <= 0.0:
+		var d := goal - p
+		var dist := d.length()
+		if dist > 0.3:
+			var nav := match_ref.nav
+			var sp := (run_speed if running else walk_speed) * nav.speed_factor(p.x, p.y)
+			if carrying: sp *= 0.7
+			if disorder > 0.0: sp *= 0.5
+			if crouch and not running: sp *= 0.65
+			elif not running and dist > 3.0: sp *= 1.6   # catching up with its slot
+			v = d / dist * minf(sp, dist / maxf(dt, 0.001))
+	v += match_ref.separation(self) * 1.6
+	var np := p + v * dt
+	if not match_ref.nav.passable(np.x, np.y):
+		if match_ref.nav.passable(np.x, p.y): np = Vector2(np.x, p.y)
+		elif match_ref.nav.passable(p.x, np.y): np = Vector2(p.x, np.y)
+		elif _stuck < 2.0: np = p
+	# a soldier wedged against rock for two seconds squeezes through (never stays stuck for good)
+	_stuck = _stuck + dt if has_goal and np.distance_to(p) < 0.01 and goal.distance_to(p) > 1.0 else 0.0
+	speed_now = (np - p).length() / maxf(dt, 0.001)
+	position = Vector3(np.x, match_ref.terrain.height_at(np.x, np.y), np.y)
+	var face := yaw
+	if target != null and target.alive and (windup > 0.0 or p.distance_to(target.p2()) < 3.0 or ranged):
+		var t := target.p2() - p
+		if t.length() > 0.01: face = atan2(t.x, t.y)
+	elif speed_now > 0.25:
+		face = atan2(v.x, v.y)
+	yaw = lerp_angle(yaw, face, 1.0 - exp(-dt * 9.0))
+	rotation.y = yaw
+
+func _animate() -> void:
+	if _oneshot > 0.0: return
+	var clip := "Idle"
+	var fighting := target != null and target.alive and p2().distance_to(target.p2()) < 4.0
+	if speed_now > 2.6: clip = "Sprint" if speed_now > 3.3 else "Jog_Fwd"
+	elif speed_now > 0.25: clip = "Crouch_Fwd" if crouch else "Walk"
+	elif crouch: clip = "Crouch_Idle"
+	elif fighting: clip = "Idle_Shield" if shield else "Sword_Idle"
+	_play(clip, 0.25)
+	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
+		ap.speed_scale = clampf(speed_now / {"Walk": 1.4, "Jog_Fwd": 3.0, "Sprint": 4.2, "Crouch_Fwd": 1.0}[clip], 0.6, 1.6)
+	else:
+		ap.speed_scale = 1.0
+
+func _play(clip: String, blend: float) -> void:
+	if clip == _clip or not ap.has_animation(clip): return
+	_clip = clip
+	ap.play(clip, blend)
+
+func oneshot(clip: String, dur := -1.0) -> void:
+	if not ap.has_animation(clip): return
+	_clip = clip
+	ap.speed_scale = 1.0
+	ap.play(clip, 0.1)
+	_oneshot = dur if dur > 0.0 else ap.get_animation(clip).length * 0.9
+
+## Begin a melee swing or a sling throw at `t` (resolved by Match.strike when the wind-up ends).
+func attack(t: Agent) -> void:
+	if windup > 0.0 or cooldown > 0.0 or disorder > 0.0: return
+	target = t
+	if ranged and ammo <= 0:
+		ranged = false   # out of missiles: fights with the sword
+	if ranged:
+		ammo -= 1
+		windup = 0.55; cooldown = randf_range(2.8, 3.6)
+		oneshot("OverhandThrow", 0.9)
+	else:
+		windup = 0.42; cooldown = randf_range(1.0, 1.5)
+		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][randi() % 3], 0.85)
+
+func hurt(dmg: float, from: Vector2) -> void:
+	if not alive: return
+	hp -= dmg
+	if hp <= 0.0:
+		die(from)
+	elif _oneshot <= 0.0 and windup <= 0.0:
+		oneshot("Hit_Chest" if randf() < 0.6 else "Hit_Head", 0.45)
+
+func die(from := Vector2.ZERO, knock := 0.0) -> void:
+	if not alive: return
+	alive = false; windup = 0.0; has_goal = false
+	ring.visible = false
+	if carrying: match_ref.drop_bundle(self)
+	ap.speed_scale = 1.0
+	ap.play("Death01", 0.1)
+	_clip = "Death01"
+	if knock > 0.0:
+		var away := (p2() - from).normalized()
+		var tw := create_tween()
+		var dest := p2() + away * knock
+		tw.tween_property(self, "position", Vector3(dest.x, match_ref.terrain.height_at(dest.x, dest.y), dest.y), 0.35)
+	match_ref.on_death(self)
+
+## Leaves the field through a map edge (withdrawal or escape).
+func leave() -> void:
+	gone = true; visible = false
+	match_ref.on_leave(self)
+
+func set_carrying(on: bool) -> void:
+	carrying = on
+	if on and _sack == null:
+		_sack = MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(0.45, 0.35, 0.3); _sack.mesh = bm
+		var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.62, 0.52, 0.36); mat.roughness = 1.0
+		_sack.material_override = mat
+		_sack.position = Vector3(0, 1.25, -0.25)
+		add_child(_sack)
+	if _sack: _sack.visible = on

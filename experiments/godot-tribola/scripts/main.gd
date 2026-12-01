@@ -1,9 +1,10 @@
 extends Node3D
-## Tribola T0 — the gorge, its light and its sound. Builds the scene in code (terrain, stream, vegetation, granite,
-## atmosphere, ambience), drives the tactical camera and offers a screenshot/benchmark mode:
-##   Godot --path experiments/godot-tribola -- --shots=<absolute dir>
-## Keys: WASD/arrows pan · Q/E rotate · Z/X tilt · wheel zoom · left drag pan · right drag rotate/tilt
-##       1–6 framed views · F2 quality preset · F3 performance · F12 screenshot · H help.
+## Tribola — the gorge (T0/T0.1) and the first playable ambush (T1). Builds the world once in code (terrain, stream,
+## vegetation, granite, atmosphere, ambience), then runs a Match (bands, Roman column, boulders, cart) on top of it.
+## Modes: --shots=<dir> (environment views and benchmark), --lodseq, --autoplay=<dir> (a scripted raid that saves
+## screenshots and frame times with every soldier, animation and physics body active).
+## Keys: 1–3 bands · right click orders · Space signal · R withdraw · T speed · P pause · Enter start/replay ·
+##       N new seed · WASD/Q/E/Z/X and mouse camera · F2 quality · F3 performance · F12 screenshot · H help.
 
 const VIEWS := [
 	{"name": "01-overview", "x": 128.0, "z": 80.0, "dist": 150.0, "yaw": 0.55, "pitch": 0.42},
@@ -33,7 +34,6 @@ func _ready() -> void:
 	var water := Water.new(valley); add_child(water); water.build()
 	vegetation = Vegetation.new(valley, terrain); add_child(vegetation); vegetation.build()
 	atmosphere = Atmosphere.new(); add_child(atmosphere); atmosphere.build(valley)
-	_place_props()
 	_build_ambience()
 	build_ms = Time.get_ticks_msec() - t0
 	rig = CameraRig.new(Callable(terrain, "height_at"), Valley.W, Valley.H)
@@ -41,13 +41,20 @@ func _ready() -> void:
 	cam.fov = CameraRig.FOV; cam.near = 0.1; cam.far = 2400.0; cam.name = "Camera"
 	add_child(cam); cam.current = true
 	_build_hud()
+	var seed_arg := 1
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--autoplay="): _auto_dir = arg.substr(11)
+		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg == "--bench-only": _bench_only = true
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
 		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
-	if _shots_dir != "": (_run_lodseq if _lodseq else _run_shots).call_deferred()
+	if _shots_dir != "":
+		(_run_lodseq if _lodseq else _run_shots).call_deferred()
+		return
+	_setup_t1(seed_arg)
+	if _auto_dir != "": _run_autoplay.call_deferred()
 
 var _bench_only := false
 var _lod_hard := false
@@ -72,41 +79,6 @@ func _hide(what: PackedStringArray) -> void:
 						if String(c.name).begins_with(p): c.queue_free()
 
 # ─────────── scene dressing ───────────
-
-## The three loose boulders above the road, and a Roman cart with its ox waiting at the valley entrance for scale.
-func _place_props() -> void:
-	var boulder: PackedScene = load("res://assets/env/models/granite_boulder.glb")
-	for i in Valley.LOOSE.size():
-		var b := boulder.instantiate() as Node3D
-		_keep_lod0(b)
-		b.name = "LooseBoulder%d" % i
-		b.position = valley.loose_position(i) + Vector3(0, -0.15, 0)
-		b.rotation.y = 0.9 * i + 0.4
-		b.scale = Vector3.ONE * (1.7 + 0.15 * i)
-		add_child(b)
-	var cart_scene: PackedScene = load("res://assets/logistics/cart.glb")
-	var ox_scene: PackedScene = load("res://assets/logistics/ox.glb")
-	var x := 22.0
-	var z := valley.road_z(x)
-	var heading := atan2(valley.road_z(x + 2.0) - z, 2.0)
-	var cart := cart_scene.instantiate() as Node3D
-	_keep_lod0(cart)
-	cart.position = Vector3(x, terrain.height_at(x, z), z)
-	cart.rotation.y = PI * 0.5 - heading
-	add_child(cart)
-	for side in [-0.55, 0.55]:
-		var ox := ox_scene.instantiate() as Node3D
-		_keep_lod0(ox)
-		var fwd := Vector3(cos(heading), 0, sin(heading))
-		var right := Vector3(-fwd.z, 0, fwd.x)
-		var p: Vector3 = cart.position + fwd * 4.6 + right * float(side)
-		ox.position = Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
-		ox.rotation.y = PI * 0.5 - heading
-		add_child(ox)
-		var ap := ox.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		if ap and ap.has_animation("Idle"):
-			ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
-			ap.play("Idle"); ap.seek(randf() * 2.0)
 
 ## Pack models carry LOD0 and LOD1 meshes side by side: show only LOD0 for hero props.
 func _keep_lod0(root: Node) -> void:
@@ -155,6 +127,7 @@ func _frame_view(i: int) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
+	if match_node != null and _t1_input(ev): return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed: rig.zoom(-120.0, mb.position.x, mb.position.y, vp.x, vp.y)
@@ -171,8 +144,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			rig.turn(-mm.relative.x * 0.006, mm.relative.y * 0.004)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
-		if key >= KEY_1 and key <= KEY_6: _frame_view(key - KEY_1)
-		elif key == KEY_F2:
+		if key == KEY_F2:
 			var i := Atmosphere.PRESETS.find(atmosphere.preset)
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
 		elif key == KEY_F3: hud_perf.visible = not hud_perf.visible
@@ -194,7 +166,11 @@ func _process(dt: float) -> void:
 	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_X) else 0.0)
 	rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT))
 	_place_camera()
+	if _shake > 0.0:
+		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
+		_shake = maxf(0.0, _shake - dt * 1.6)
 	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
+	if match_node != null: _t1_frame(dt)
 	_frames.append(dt * 1000.0)
 	if _frames.size() > 600: _frames = _frames.slice(_frames.size() - 600)
 	if hud_perf.visible and Engine.get_process_frames() % 15 == 0: hud_perf.text = _perf_text()
@@ -213,7 +189,10 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	var font := load("res://assets/fonts/eb-garamond-latin-400-normal.woff2") as FontFile
 	var title_font := load("res://assets/fonts/cinzel-latin-700-normal.woff2") as FontFile
+	if _shots_dir == "":
+		hud_help = Label.new(); hud_help.visible = false
 	var title := Label.new(); title.text = "TRIBOLA"
+	if _shots_dir == "": title.visible = false
 	title.add_theme_font_override("font", title_font); title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(0.93, 0.86, 0.72)); title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
@@ -314,4 +293,258 @@ func _run_lodseq() -> void:
 	f.store_string(JSON.stringify({"mode": "hard-70m (T0)" if _lod_hard else "dither (T0.1)", "total": total, "worst_step": worst, "worst_share": worst / maxf(total, 1e-9), "frames": diffs}, "  "))
 	f.close()
 	print("lodseq total %.5f worst %.5f share %.2f" % [total, worst, worst / maxf(total, 1e-9)])
+	get_tree().quit()
+
+
+# ─────────── T1: the ambush ───────────
+
+var match_node: Match
+var hud: Hud
+var sfx: Sfx
+var troops: Troops
+var nav: NavGrid
+var selected: Squad
+var _place_drag: Squad
+var _shake := 0.0
+var _speed := 1.0
+var _paused := false
+var _hint_t := 0.0
+var _auto_dir := ""
+var _seed := 1
+
+func _setup_t1(p_seed: int) -> void:
+	sfx = Sfx.new(); add_child(sfx)
+	troops = Troops.new()
+	match_node = Match.new(valley, terrain, null, troops, sfx)
+	add_child(match_node)
+	match_node.ended.connect(_on_end)
+	match_node.shook.connect(_on_shake)
+	hud = Hud.new(); add_child(hud)
+	hud_help.visible = false
+	_new_match(p_seed)
+
+func _on_shake(k: float, at: Vector3) -> void:
+	_shake = maxf(_shake, k * clampf(1.0 - cam.global_position.distance_to(at) / 140.0, 0.0, 1.0))
+
+func _new_match(p_seed: int) -> void:
+	_seed = p_seed
+	nav = NavGrid.new(valley, terrain, vegetation.blockers)
+	match_node.nav = nav
+	match_node.start_new(p_seed)
+	selected = match_node.lus[0]
+	_paused = false
+	_set_speed(1.0)
+	hud.end_panel.visible = false
+	rig.frame(Valley.GORGE_X - 4.0, valley.centre(Valley.GORGE_X) + 6.0, 78.0, 0.2, 0.62)
+
+func _set_speed(k: float) -> void:
+	_speed = k
+	Engine.time_scale = 0.0 if _paused else k
+
+func _on_end(st: Dictionary) -> void:
+	hud.show_end(st, _seed)
+
+## Screen-space pick of the nearest living agent (optionally of one side) under the cursor.
+func _pick_agent(mp: Vector2, side := "") -> Agent:
+	var best: Agent = null
+	var bd := 34.0
+	for a in match_node.agents:
+		if not a.alive or a.gone or (side != "" and a.side != side): continue
+		var wp := a.position + Vector3(0, 1.0, 0)
+		if cam.is_position_behind(wp): continue
+		var d := cam.unproject_position(wp).distance_to(mp)
+		if d < bd: bd = d; best = a
+	return best
+
+func _pick_point(mp: Vector2, at: Vector3, radius_px: float) -> bool:
+	return not cam.is_position_behind(at) and cam.unproject_position(at).distance_to(mp) < radius_px
+
+func _t1_input(ev: InputEvent) -> bool:
+	var m := match_node
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		var key := (ev as InputEventKey).keycode
+		if key >= KEY_1 and key <= KEY_3:
+			var sq: Squad = m.lus[key - KEY_1]
+			if sq.count() > 0: selected = sq
+			return true
+		match key:
+			KEY_SPACE:
+				m.give_signal(); return true
+			KEY_R:
+				if selected != null and m.phase == "battle": m.order_retreat(selected)
+				return true
+			KEY_T:
+				_set_speed(2.0 if _speed == 1.0 else (3.0 if _speed == 2.0 else 1.0)); return true
+			KEY_P:
+				_paused = not _paused; _set_speed(_speed); return true
+			KEY_ENTER, KEY_KP_ENTER:
+				if m.phase == "place": m.begin_battle()
+				elif m.phase == "end": _new_match(_seed)
+				return true
+			KEY_N:
+				if m.phase == "end" or m.phase == "place": _new_match(_seed + 1)
+				return true
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		var vp := get_viewport().get_visible_rect().size
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			var a := _pick_agent(mb.position, "lus")
+			if a != null:
+				selected = a.squad
+				if m.phase == "place": _place_drag = a.squad
+				return true
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _place_drag != null:
+			_place_drag = null
+			return true
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and selected != null and selected.count() > 0:
+			if m.phase == "place":
+				var g = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
+				if g != null: m.place_squad(selected, g)
+				return true
+			if m.phase != "battle": return false
+			var foe := _pick_agent(mb.position, "rom")
+			if foe != null:
+				m.order_attack(selected, foe.squad); return true
+			for b in m.boulders:
+				if b.state == "perched" and _pick_point(mb.position, b.global_position + Vector3(0, b.radius, 0), 46.0):
+					m.order_pry(selected, b); return true
+			if m.cart != null and not m.cart.gone and _pick_point(mb.position, m.cart.position + Vector3(0, 1.0, 1.5), 60.0):
+				m.order_take(selected, m.cart); return true
+			var p = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
+			if p != null:
+				m.order_move(selected, p, Input.is_key_pressed(KEY_SHIFT))
+				_ping(p)
+			return true
+	if ev is InputEventMouseMotion and _place_drag != null:
+		var mm := ev as InputEventMouseMotion
+		var vp2 := get_viewport().get_visible_rect().size
+		var g2 = rig.pick(mm.position.x, mm.position.y, vp2.x, vp2.y)
+		if g2 != null: m.place_squad(_place_drag, g2)
+		return true
+	return false
+
+## A short-lived marker where a move order lands.
+func _ping(p: Vector2) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new(); tm.inner_radius = 0.8; tm.outer_radius = 1.0; mi.mesh = tm
+	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.86, 0.4)
+	mi.material_override = mat; mi.scale = Vector3(1, 0.1, 1)
+	add_child(mi)
+	mi.global_position = Vector3(p.x, terrain.height_at(p.x, p.y) + 0.1, p.y)
+	var tw := create_tween(); tw.tween_property(mi, "scale", Vector3(0.2, 0.1, 0.2), 0.6); tw.tween_callback(mi.queue_free)
+
+func _t1_frame(dt: float) -> void:
+	var m := match_node
+	for a in m.agents:
+		a.ring.visible = a.alive and not a.gone and a.squad == selected
+	_hint_t -= dt
+	if _hint_t <= 0.0:
+		_hint_t = 0.25
+		hud.refresh(m, selected, _speed, _paused)
+		hud.hint.text = _hint()
+
+func _hint() -> String:
+	var m := match_node
+	if m.phase == "place":
+		return "Arrasta os bandos (ou botão direito) para os esconder no mato, na urze ou atrás do granito. Enter: a coluna avança."
+	if m.phase == "end": return ""
+	if _carriers() > 0: return "Carga às costas: R para retirar esse bando por uma orla do campo."
+	if m.rom_on_field() == 0: return "A coluna desfez-se. Leva a carga que ficou e retira com R."
+	if m.cart != null and not m.cart.gone and not m.cart.moving and m.cart.bundles > 0 and m.signal_used:
+		return "A carroça parou. Botão direito sobre ela para levar a carga — sem romanos ao lado."
+	if not m.signal_used:
+		var perched := false
+		for b in m.boulders:
+			if b.state == "perched": perched = true
+		if perched and selected != null and selected.worker() != null and not selected.worker().ranged:
+			return "Botão direito numa pedra solta para a soltar sobre a estrada · Espaço: sinal · T: acelerar"
+		return "A coluna aproxima-se. Espaço: sinal da emboscada · T: acelerar o tempo"
+	return "1–3 escolher bando · botão direito: atacar, mover, levar carga · R: retirar"
+
+func _carriers() -> int:
+	var n := 0
+	for a in match_node.agents:
+		if a.side == "lus" and a.alive and not a.gone and a.carrying: n += 1
+	return n
+
+# ─────────── autoplay: a scripted raid for evidence and performance ───────────
+
+func _run_autoplay() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DirAccess.make_dir_recursive_absolute(_auto_dir)
+	var m := match_node
+	var lobos: Squad = m.lus[0]
+	var ursos: Squad = m.lus[1]
+	var funds: Squad = m.lus[2]
+	for f in 40: await get_tree().process_frame
+	_save_screenshot(_auto_dir.path_join("t1-01-placement.jpg"))
+	m.begin_battle()
+	_set_speed(2.0)
+	var b: Boulder = m.boulders[1]
+	var times := PackedFloat32Array()
+	var done := {}
+	var t0 := Time.get_ticks_msec()
+	var signalled := -1.0
+	var retreat_sent := false
+	while m.phase == "battle" and Time.get_ticks_msec() - t0 < 240000:
+		await get_tree().process_frame
+		times.append(get_process_delta_time() * 1000.0 / maxf(Engine.time_scale, 0.001))
+		var lead := -INF
+		for r in m.rom:
+			if r.count() > 0 and not r.scouts: lead = maxf(lead, r.leader.x)
+		if DisplayServer.get_name() == "headless" or _auto_dir.contains("debug"):
+			var sec := int(m.time / 10.0)
+			if not done.has("log%d" % sec):
+				done["log%d" % sec] = true
+				var rs := []
+				for r in m.rom: rs.append("%s:%s x%.0f n%d %s" % [r.name, r.order, r.leader.x, r.count(), "A" if r.alerted else ""])
+				var ls := []
+				for l in m.lus: ls.append("%s:%s n%d h%s" % [l.name, l.order, l.count(), l.hidden])
+				var w := ursos.worker()
+				print("worker=%s stand=%s d=%.1f path_end=%s" % [w.p2() if w else null, b.stand_point(), w.p2().distance_to(b.stand_point()) if w else -1.0, ursos.path[ursos.path.size() - 1] if ursos.path.size() > 0 else null])
+				print("t=%.0f lead=%.0f boulder=%s cart=%s %s | %s | %s" % [m.time, lead, b.state, ("%.0f mv%s b%d" % [m.cart.station, m.cart.moving, m.cart.bundles]) if m.cart else "-", rs, ls, m.stats])
+		if not done.has("column") and lead > b.global_position.x - 60.0:
+			done["column"] = true
+			rig.frame(b.global_position.x - 30.0, valley.road_z(b.global_position.x - 30.0) + 3.0, 34.0, 0.9, 0.3)
+			for f in 6: await get_tree().process_frame
+			_save_screenshot(_auto_dir.path_join("t1-02-column.jpg"))
+		if b.state == "perched" and ursos.order != "pry" and lead > b.global_position.x - 34.0:
+			m.order_pry(ursos, b)
+			rig.frame(b.global_position.x, b.global_position.z + 10.0, 30.0, 0.15, 0.5)
+		if b.state == "rolling" and not done.has("roll"):
+			done["roll"] = m.time
+			_set_speed(1.0)
+		if done.has("roll") and not done.has("roll_shot") and m.time - float(done["roll"]) > 0.8:
+			done["roll_shot"] = true
+			_save_screenshot(_auto_dir.path_join("t1-03-boulder.jpg"))
+		if signalled < 0.0 and (b.state == "rest" or lead > b.global_position.x + 30.0):
+			m.give_signal(); signalled = m.time
+		var fight: Agent = null
+		for a in m.agents:
+			if a.side == "lus" and a.alive and not a.gone and a.target != null and a.target.alive and a.p2().distance_to(a.target.p2()) < 2.2: fight = a
+		if signalled > 0.0 and not done.has("melee") and fight != null and m.time - signalled > 3.0:
+			done["melee"] = true
+			var c := fight.p2()
+			rig.frame(c.x, c.y, 24.0, 0.7, 0.75)
+			for f in 6: await get_tree().process_frame
+			_save_screenshot(_auto_dir.path_join("t1-04-melee.jpg"))
+		if signalled > 0.0 and m.cart != null and not m.cart.gone and m.cart.bundles > 0 and lobos.order != "take" and lobos.order != "retreat" and m.time - signalled > 14.0:
+			m.order_take(lobos, m.cart)
+		if not retreat_sent and signalled > 0.0 and (m.time - signalled > 75.0 or _carriers() >= 2):
+			retreat_sent = true
+			for sq in m.lus: m.order_retreat(sq)
+			_set_speed(3.0)
+	_set_speed(1.0)
+	for f in 30: await get_tree().process_frame
+	_save_screenshot(_auto_dir.path_join("t1-05-end.jpg"))
+	var sorted := times.duplicate(); sorted.sort()
+	var n := sorted.size()
+	var report := {"adapter": RenderingServer.get_video_adapter_name(), "preset": atmosphere.preset, "frames": n,
+		"p50_ms": sorted[n / 2] if n > 0 else 0.0, "p95_ms": sorted[int(n * 0.95)] if n > 0 else 0.0,
+		"max_ms": sorted[n - 1] if n > 0 else 0.0, "agents": m.agents.size(), "stats": m.stats, "phase": m.phase,
+		"seed": _seed, "funds_order": funds.order}
+	var fa := FileAccess.open(_auto_dir.path_join("autoplay.json"), FileAccess.WRITE)
+	fa.store_string(JSON.stringify(report, "  ")); fa.close()
+	print(JSON.stringify(report))
 	get_tree().quit()

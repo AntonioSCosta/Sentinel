@@ -18,6 +18,8 @@ const BANDS := {
 var valley: Valley
 var terrain: Terrain
 var stats := {}
+## Granite that blocks walking: Vector3(x, z, radius) for every tor block and boulder (not pebbles).
+var blockers: Array[Vector3] = []
 var preset := "medium"
 var _mats := {}            # cache key -> ShaderMaterial
 var _mat_bands := {}       # ShaderMaterial -> band name
@@ -69,7 +71,7 @@ func _tors(lo: Vector2, hi: Vector2) -> Array:
 			var cx := lo.x + (i + _rng.randf()) * spacing
 			var cz := lo.y + (j + _rng.randf()) * spacing
 			var steep := 1.0 - smoothstep(0.5, 0.75, terrain.normal_at(cx, cz).y)   # bare faces break up into blocks
-			var chance := clampf(valley.rock(cx, cz) * 1.3 + steep * 0.55, 0.0, 0.95)
+			var chance := clampf(valley.rock(cx, cz) * 1.3 + steep * 0.55, 0.0, 0.95) * (1.0 - valley.gully(cx))
 			var outside := cx < -10.0 or cx > Valley.W + 10.0 or cz < -10.0 or cz > Valley.H + 10.0
 			if _rng.randf() >= chance * (0.6 if outside else 1.0): continue
 			var n := _rng.randi_range(2, 6)
@@ -113,6 +115,9 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 	if meshes.is_empty(): return
 	var label := tag if tag != "" else id
 	stats[label] = int(stats.get(label, 0)) + xforms.size()
+	if band == "rock" and tag == "":
+		for xf: Transform3D in xforms:
+			blockers.append(Vector3(xf.origin.x, xf.origin.z, xf.basis.get_scale().x * (1.5 if id == "granite_outcrop" else 0.75)))
 	var tiles := {}
 	for xf: Transform3D in xforms:
 		var key := Vector2i(floori(xf.origin.x / TILE), floori(xf.origin.z / TILE))
