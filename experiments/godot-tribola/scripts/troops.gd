@@ -33,11 +33,12 @@ const KIT_LOADOUT := {
 	"centuriao": {"sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
 }
 const SHIELD_OFFSET := {"caetra": Vector3(-0.08, -0.16, 0.08), "scutum": Vector3(-0.30, -0.16, 0.13)}
-## Helmet on Head: the kit's (0, 0.02, 0) is calibrated on the demo's SuperHero_Male head. The tactical figures' head
-## (from guerreiros.glb, same skeleton) has its scalp 0.21 m above the Head bone and is 0.23 m deep (measured on
-## troops.bin), so at the kit's transform the face and hair came through the bowl. Scale 1.1 and lift 0.03 m put the
-## crown 2 cm above the scalp and the brim at the brow.
-const HELMET_XFORM := Transform3D(Vector3(1.1, 0, 0), Vector3(0, 1.1, 0), Vector3(0, 0, 1.1), Vector3(0, 0.03, -0.004))
+## Helmet on Head. The kit's (0, 0.02, 0) is calibrated on the demo's SuperHero_Male head; the tactical figures'
+## head has its scalp 0.21 m above the Head bone and is 0.23 m deep (measured on troops.bin). Checked on close-ups
+## (t2.0/head*): the bowl is 5 % wider than the kit, 15 % lower (a shallow dome instead of a pot), lifted so the brim
+## sits on the brow and tipped 6 degrees back so the rear of the brim drops over the nape, as a montefortino is worn.
+## Basis = rotation_x(-0.1) * scale(1.05, 0.85, 1.05).
+const HELMET_XFORM := Transform3D(Vector3(1.05, 0, 0), Vector3(0, 0.8458, -0.0849), Vector3(0, 0.1048, 1.0448), Vector3(0, 0.064, -0.006))
 const SWORD_TURN := 28.0   # degrees about the grip's Y, as the kit demo holds falcata and gladius
 const LOD_SWITCH := 26.0   # metres: shields and helmet go to LOD1 beyond this (with a 3 m hysteresis margin)
 const WEAPON_FAR := 95.0   # metres: weapons are a pixel or two beyond this and are not drawn
@@ -121,15 +122,41 @@ func _dress(root: Node3D, sk: Skeleton3D, outfit: String) -> void:
 		var att := BoneAttachment3D.new(); att.bone_name = "Head"; sk.add_child(att)
 		nodes["helmet"] = _piece_lod(att, lo["helmet"], HELMET_XFORM)
 		if outfit == "centuriao":
-			# the centurion's transverse crest (the 'penacho' of src/tactical/proto/troops.js: same box and colour),
-			# now seated on the kit helmet instead of on the old baked one
+			# the centurion's transverse crest (the 'penacho' of src/tactical/proto/troops.js, same colour): an arc
+			# that follows the bowl from ear to ear instead of a straight box, whose ends floated over the dome
 			var crest := MeshInstance3D.new()
-			var bm := BoxMesh.new(); bm.size = Vector3(0.34, 0.1, 0.05); crest.mesh = bm
+			crest.mesh = _crest_mesh()
 			var cm := StandardMaterial3D.new(); cm.albedo_color = Color("#c9c2b0"); cm.roughness = 0.95
+			cm.cull_mode = BaseMaterial3D.CULL_DISABLED
 			crest.material_override = cm
-			crest.position = HELMET_XFORM * Vector3(0, 0.189, 0) + Vector3(0, 0.04, 0)   # seated on the bowl's crown
+			crest.transform = HELMET_XFORM
 			att.add_child(crest)
 	root.set_meta("kit", nodes)
+
+## The crest in kit-helmet space: a 3.6 cm thick band from ear to ear whose inner edge lies on the bowl (half-ellipse
+## 0.126 m wide, 0.143 m high, from y = 0.046) and whose outer edge stands 7 cm off it.
+static func _crest_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 14
+	var half := 0.018
+	var pts := []
+	for i in n + 1:
+		var t := lerpf(0.22, PI - 0.22, float(i) / n)
+		var inner := Vector2(0.12 * cos(t), 0.046 + 0.135 * sin(t))
+		var outer := Vector2(0.19 * cos(t), 0.046 + 0.215 * sin(t))
+		pts.append([inner, outer])
+	for i in n:
+		var a: Vector2 = pts[i][0]; var b: Vector2 = pts[i][1]; var c: Vector2 = pts[i + 1][1]; var d: Vector2 = pts[i + 1][0]
+		for z in [-half, half]:
+			var nz := Vector3(0, 0, signf(z))
+			for v in [a, b, c, a, c, d]:
+				st.set_normal(nz); st.add_vertex(Vector3(v.x, v.y, z))
+		# the top edge
+		var up := Vector3(b.x + c.x, b.y + c.y - 0.092, 0).normalized()
+		for v in [Vector3(b.x, b.y, -half), Vector3(b.x, b.y, half), Vector3(c.x, c.y, half), Vector3(b.x, b.y, -half), Vector3(c.x, c.y, half), Vector3(c.x, c.y, -half)]:
+			st.set_normal(up); st.add_vertex(v)
+	return st.commit()
 
 ## A loose kit piece (a dropped spear, a javelin in flight), LOD0 only.
 func piece_node(piece: String) -> Node3D:
@@ -184,14 +211,31 @@ func _load_kit() -> void:
 		# one mesh per piece, one surface per material: the GLBs keep every stud, rivet and wrap as its own node
 		# (up to 14 per piece), which would cost a draw call each on 46 soldiers
 		var groups := {}   # material -> [verts, normals, uvs, indices]
+		var two_sided := {}   # kit material -> its double-sided copy (helmet)
 		for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
 			var xf := Transform3D.IDENTITY
 			var n: Node = mi
 			while n != inst:
 				xf = (n as Node3D).transform * xf
 				n = n.get_parent()
+			if piece.begins_with("montefortino"):
+				# the kit's "knob" sits 0.19 m in front of the head centre at eye height (an axis slip in the export:
+				# it lands on the face, see t2.0/head0); the finial already crowns the bowl, so the knob is left out.
+				# The finial floats 5 mm over the apex: seat it.
+				if String(mi.name).begins_with("knob"): continue
+				if String(mi.name).begins_with("finial"): xf = Transform3D(Basis(), Vector3(0, -0.012, 0)) * xf
+				# the flat brim reads as a hat brim at 2 cm past the bowl: narrowed to a lip
+				if String(mi.name).begins_with("brim"): xf = Transform3D(Basis().scaled(Vector3(0.9, 1.0, 0.9)), Vector3.ZERO) * xf
 			for si in mi.mesh.get_surface_count():
 				var mat: Material = mi.get_active_material(si)
+				if piece.begins_with("montefortino") and mat is BaseMaterial3D:
+					# the bowl is one-sided and its winding comes out inverted for this rig: draw both faces, so the
+					# outside of the bowl is never culled away (the face showed through it)
+					if not two_sided.has(mat):
+						var d := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+						d.cull_mode = BaseMaterial3D.CULL_DISABLED
+						two_sided[mat] = d
+					mat = two_sided[mat]
 				if not groups.has(mat): groups[mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
 				var g: Array = groups[mat]
 				var arr := mi.mesh.surface_get_arrays(si)

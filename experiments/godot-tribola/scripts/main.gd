@@ -46,7 +46,9 @@ func _ready() -> void:
 		if arg.begins_with("--autoplay="): _auto_dir = arg.substr(11)
 		elif arg.begins_with("--kitview="): _kit_dir = arg.substr(10)
 		elif arg.begins_with("--film="): _film = arg.substr(7)
+		elif arg.begins_with("--headview="): _head_dir = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
+		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg == "--bench-only": _bench_only = true
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
@@ -59,8 +61,10 @@ func _ready() -> void:
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
+	elif _head_dir != "": _run_headview.call_deferred()
 
 var _kit_dir := ""
+var _head_dir := ""
 var _film := ""      # march | melee: short clips for Movie Maker (--write-movie), no HUD or indicators
 var _bench_only := false
 var _lod_hard := false
@@ -155,7 +159,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
 		elif key == KEY_F3: hud_perf.visible = not hud_perf.visible
 		elif key == KEY_F12: _save_screenshot(OS.get_user_data_dir().path_join("tribola-%d.png" % Time.get_unix_time_from_system()))
-		elif key == KEY_H: hud_help.visible = not hud_help.visible
+		elif key == KEY_H:
+			if hud != null: hud.toggle_help()
+			else: hud_help.visible = not hud_help.visible
 		elif key == KEY_ESCAPE: get_tree().quit()
 
 func _apply_quality(p: String) -> void:
@@ -184,7 +190,10 @@ func _process(dt: float) -> void:
 func _key(k: Key) -> bool:
 	return Input.is_physical_key_pressed(k) if _shots_dir == "" else false
 
+var _cam_lock := false   # evidence modes that place the camera themselves (head close-ups)
+
 func _place_camera() -> void:
+	if _cam_lock: return
 	cam.global_position = rig.position()
 	var t := rig.target()
 	if cam.global_position.distance_to(t) > 0.01: cam.look_at(t, Vector3.UP)
@@ -315,7 +324,12 @@ var _shake := 0.0
 var _speed := 1.0
 var _paused := false
 var _hint_t := 0.0
+var _say_text := ""
+var _say_t := 0.0
+var _press_pos := Vector2.ZERO
+var _fake_mouse := Vector2(-1, -1)   # autoplay: where a player's cursor would be (hover tips in the recordings)
 var _auto_dir := ""
+var _auto_until := 420.0   # --until=<s>: stop a recorded raid early (films)
 var _fast := 1.0
 var indicators := true   # rings, tags and silhouettes; off for the films
 var _seed := 1
@@ -396,11 +410,16 @@ func _t1_input(ev: InputEvent) -> bool:
 		var mb := ev as InputEventMouseButton
 		var vp := get_viewport().get_visible_rect().size
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_press_pos = mb.position
 			var a := _pick_agent(mb.position, "lus")
 			if a != null:
 				selected = a.squad
 				if m.phase == "place": _place_drag = a.squad
 				return true
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and m.phase == "battle" and _place_drag == null 				and mb.position.distance_to(_press_pos) < 5.0:
+			var bl := _boulder_at(mb.position)
+			if bl != null and _pick_agent(mb.position, "lus") == null:
+				_pry(bl); return true
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _place_drag != null:
 			_place_drag = null
 			return true
@@ -413,9 +432,9 @@ func _t1_input(ev: InputEvent) -> bool:
 			var foe := _pick_agent(mb.position, "rom")
 			if foe != null:
 				m.order_attack(selected, foe.squad); return true
-			for b in m.boulders:
-				if b.state == "perched" and _pick_point(mb.position, b.global_position + Vector3(0, b.radius, 0), 46.0):
-					m.order_pry(selected, b); return true
+			var bh := _boulder_at(mb.position)
+			if bh != null:
+				_pry(bh); return true
 			if m.cart != null and not m.cart.gone and _pick_point(mb.position, m.cart.position + Vector3(0, 1.0, 1.5), 60.0):
 				m.order_take(selected, m.cart); return true
 			var p = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
@@ -444,37 +463,105 @@ func _ping(p: Vector2) -> void:
 
 func _t1_frame(dt: float) -> void:
 	var m := match_node
+	if selected == null or selected.count() == 0:
+		for sq in m.lus:   # the chosen band is gone (fallen or out of the field): the next one that still stands
+			if sq.count() > 0: selected = sq; break
 	for a in m.agents:
 		a.ring.visible = indicators and a.alive and not a.gone and a.squad == selected
-	hud.place_tags(m, cam, selected, indicators)
+	var mp := _fake_mouse if _fake_mouse.x >= 0.0 else get_viewport().get_mouse_position()
+	var hover = _hover(mp)
+	for b in m.boulders:
+		b.hint_level = 0 if (not indicators or m.phase == "end") else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
+	hud.place_tags(m, cam, selected, indicators, hover)
 	_hint_t -= dt
+	_say_t -= dt
 	if _hint_t <= 0.0:
 		_hint_t = 0.25
 		hud.refresh(m, selected, _speed, _paused)
-		hud.hint.text = _hint()
+		hud.set_objective(_objective() if indicators else "")
+		hud.set_orders(_orders() if indicators else "")
+		hud.set_hint(_say_text if _say_t > 0.0 and indicators else "")
+	_tip(mp, hover)
 
-func _hint() -> String:
+## What the cursor is over: a perched boulder, the cart, or a Roman (null when none, and never over the panels).
+func _hover(mp: Vector2):
 	var m := match_node
-	if m.phase == "place":
-		return "Arrasta os bandos (ou botão direito) para os esconder no mato, na urze ou atrás do granito. Enter: a coluna avança."
+	if not indicators or m.phase == "end": return null
+	if m.phase == "battle":
+		var foe := _pick_agent(mp, "rom")
+		if foe != null: return foe
+	var b := _boulder_at(mp)
+	if b != null: return b
+	if m.phase == "battle" and m.cart != null and not m.cart.gone and _pick_point(mp, m.cart.position + Vector3(0, 1.0, 1.5), 60.0): return "cart"
+	return null
+
+func _boulder_at(mp: Vector2) -> Boulder:
+	for b in match_node.boulders:
+		if b.state == "perched" and _pick_point(mp, b.global_position + Vector3(0, b.radius, 0), 46.0): return b
+	return null
+
+## The tip beside the cursor: what the thing is and whether (and why) an order on it works now.
+func _tip(mp: Vector2, hover) -> void:
+	var m := match_node
+	if hover == null: hud.show_tip(mp, "", "", ""); return
+	if hover is Boulder:
+		var st := m.boulder_status(hover, selected)
+		hud.show_tip(mp, st[0], st[1], st[2]); return
+	if hover is Agent:
+		var ok := m.phase == "battle" and selected != null and selected.count() > 0 and selected.order != "retreat"
+		hud.show_tip(mp, "Romanos · %s" % hover.squad.name, ("botão direito: os %s atacam" % selected.name) if ok else "", "ok"); return
+	var cs := m.cart_status()
+	if hover is String and not cs.is_empty(): hud.show_tip(mp, "Carroça", "", "")
+
+## Right click or click on a boulder: the selected band if it can work it, else the nearest warrior band; and if
+## nobody can, a line that says why.
+func _pry(b: Boulder) -> void:
+	var m := match_node
+	if m.phase != "battle":
+		_say("A pedra solta-se na emboscada, quando a coluna chegar."); return
+	var sq := m.lever_squad(b, selected)
+	if sq == null:
+		_say("Só os guerreiros movem uma pedra, e nenhum bando está livre."); return
+	if sq != selected:
+		_say("Os %s não movem pedras: os %s vão soltá-la." % [selected.name, sq.name])
+		selected = sq
+	m.order_pry(sq, b)
+
+func _say(t: String, secs := 3.5) -> void:
+	_say_text = t; _say_t = secs
+	hud.set_hint(t)
+
+## The one thing to do now.
+func _objective() -> String:
+	var m := match_node
+	if m.phase == "place": return "Esconde os bandos no mato e no granito"
 	if m.phase == "end": return ""
-	if _carriers() > 0: return "Carga às costas: R para retirar esse bando por uma orla do campo."
-	if m.rom_on_field() == 0: return "A coluna desfez-se. Leva a carga que ficou e retira com R."
+	if _carriers() > 0: return "Retira o bando com a carga"
+	if m.rom_on_field() == 0: return "Leva a carga que ficou e retira"
 	var fighting := m.signal_used
 	for sq in m.lus:
 		if sq.order in ["attack", "take", "retreat"]: fighting = true
 	if fighting:
 		var st := m.cart_status()
-		if not st.is_empty() and st[2] != "done":
-			return "Carroça (%s): %s · R: retirar um bando" % [st[0], st[1]]
-	if not fighting:
-		var perched := false
-		for b in m.boulders:
-			if b.state == "perched": perched = true
-		if perched and selected != null and selected.worker() != null and not selected.worker().ranged:
-			return "Botão direito numa pedra solta para a soltar sobre a estrada · Espaço: sinal · T: acelerar"
-		return "A coluna aproxima-se. Espaço: sinal da emboscada · T: acelerar o tempo"
-	return "1–3 escolher bando · botão direito: atacar, mover, levar carga · R: retirar"
+		if not st.is_empty() and st[2] != "done": return "Leva a carga da carroça"
+		return "Retira os bandos"
+	for b in m.boulders:
+		if b.state != "perched": return "A pedra caiu: dá o sinal (Espaço) e cai sobre a escolta"
+	return "Solta uma pedra sobre a coluna e dá o sinal"
+
+## Only the orders the chosen band can give right now.
+func _orders() -> String:
+	var m := match_node
+	if m.phase == "place": return "Arrasta um bando para o esconder  ·  Enter: a coluna avança"
+	if m.phase == "end" or selected == null or selected.count() == 0: return ""
+	var o := PackedStringArray(["mover", "atacar"])
+	for b in m.boulders:
+		if b.state == "perched": o.append("soltar pedra"); break
+	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("levar carga")
+	var s := "Botão direito: " + " · ".join(o)
+	if not m.signal_used: s += "     Espaço: sinal"
+	s += "     R: retirar"
+	return s
 
 func _carriers() -> int:
 	var n := 0
@@ -529,8 +616,9 @@ func _run_autoplay() -> void:
 	m.place_squad(funds, _cover_spot(Vector2(bx + 4.0, valley.road_z(bx + 4.0) + 24.0), 18.0, 30.0))
 	rig.frame(bx, valley.road_z(bx) + 8.0, 70.0, 0.25, 0.6)
 	for f in 40: await get_tree().process_frame
-	_save_screenshot(_auto_dir.path_join("t11-01-placement.jpg"))
+	_save_screenshot(_auto_dir.path_join("t2-a01-placement.jpg"))
 	if DisplayServer.get_name() == "headless": _fast = 3.0   # logic only, no frames to show: run it faster
+	elif "--write-movie" in OS.get_cmdline_args(): _fast = 0.5   # recorded: game time = video time (the bot plays at ×2)
 	m.begin_battle()
 	_set_speed(2.0)
 	var times := PackedFloat32Array()
@@ -542,7 +630,7 @@ func _run_autoplay() -> void:
 	var trace_t := 0.0
 	var headless := DisplayServer.get_name() == "headless"
 	print("place lobos=%s ursos=%s funds=%s boulder=%s lobos_cover=%.2f" % [lobos.centroid(), ursos.centroid(), funds.centroid(), Vector2(bx, b.global_position.z), m._cover(lobos.centroid())])
-	while m.phase == "battle" and m.time < 420.0 and Time.get_ticks_msec() - t0 < 900000:
+	while m.phase == "battle" and m.time < _auto_until and Time.get_ticks_msec() - t0 < 900000:
 		await get_tree().process_frame
 		if headless and m.time - trace_t > 5.0:
 			trace_t = m.time
@@ -564,16 +652,30 @@ func _run_autoplay() -> void:
 			done["column"] = true
 			rig.frame(cx + 10.0, valley.road_z(cx + 10.0) + 6.0, 30.0, 1.1, 0.25)
 			for f in 6: await get_tree().process_frame
-			_save_screenshot(_auto_dir.path_join("t11-02-column.jpg"))
+			_save_screenshot(_auto_dir.path_join("t2-a02-column.jpg"))
 		# lever: when the cart is 30 m short of the boulder, so the boulder lands ahead of it
 		if b.state == "perched" and ursos.order != "pry" and cx > bx - 30.0 and signalled < 0.0:
-			m.order_pry(ursos, b); log.append([m.time, "pry"])
-			rig.frame(bx, b.global_position.z + 14.0, 36.0, 0.3, 0.42)
+			# as a player would: the slingers happen to be selected, the cursor rests on the block, then a click
+			rig.frame(bx, b.global_position.z, 42.0, 0.35, 0.72)   # on the ledge itself, from above the road
+			selected = funds
+			_set_speed(1.0)
+			for f in 3: await get_tree().process_frame
+			_fake_mouse = cam.unproject_position(b.global_position + Vector3(0, b.radius, 0))
+			for f in 40: await get_tree().process_frame
+			_save_screenshot(_auto_dir.path_join("t2-01-hover.jpg"))
+			_pry(b); log.append([m.time, "pry (%s)" % selected.name])
+			for f in 20: await get_tree().process_frame
+			_fake_mouse = Vector2(-1, -1)
+			_set_speed(2.0)
+		if b.state == "prying" and not done.has("pry_shot"):
+			done["pry_shot"] = true; _set_speed(1.0)
+			for f in 25: await get_tree().process_frame
+			_save_screenshot(_auto_dir.path_join("t2-02-prying.jpg"))
 		if b.state == "rolling" and not done.has("roll"):
 			done["roll"] = m.time; _set_speed(1.0)
 		if done.has("roll") and not done.has("roll_shot") and m.time - float(done["roll"]) > 0.8:
 			done["roll_shot"] = true
-			_save_screenshot(_auto_dir.path_join("t11-03-boulder.jpg"))
+			_save_screenshot(_auto_dir.path_join("t2-a03-boulder.jpg"))
 		# The strike: with the cart stopped by the boulder, let the rest of the column march on (only the escort is
 		# alerted by a blocked road), then fall on the escort. The signal is kept for when the band is found first.
 		var others := _romans_near_cart(30.0)
@@ -608,18 +710,18 @@ func _run_autoplay() -> void:
 				indicators = false; troops.set_xray(false); hud.visible = false
 				rig.frame(near.x, near.y, 8.0, 0.6, 0.2)
 				for f in 4: await get_tree().process_frame
-				_save_screenshot(_auto_dir.path_join("t11-04-melee.jpg"))
+				_save_screenshot(_auto_dir.path_join("t2-a04-melee.jpg"))
 				indicators = true; troops.set_xray(true); hud.visible = true
 				rig.frame(cx, valley.road_z(cx) + 10.0, 40.0, 0.35, 0.5)
 		if not done.has("cart_tag") and lobos.order == "take":
 			done["cart_tag"] = true
 			rig.frame(cx, valley.road_z(cx) + 6.0, 26.0, 0.5, 0.45)
 			for f in 6: await get_tree().process_frame
-			_save_screenshot(_auto_dir.path_join("t11-05-cart.jpg"))
+			_save_screenshot(_auto_dir.path_join("t2-a05-cart.jpg"))
 		var carriers := _carriers()
 		if carriers > 0 and not done.has("carry_shot"):
 			done["carry_shot"] = true
-			_save_screenshot(_auto_dir.path_join("t11-06-carrying.jpg"))
+			_save_screenshot(_auto_dir.path_join("t2-a06-carrying.jpg"))
 		# withdraw: the Lobos when they hold two bundles or the cart is empty; everyone once the load has left
 		if not done.has("lobos_out") and (carriers >= 2 or (cart != null and cart.bundles == 0 and carriers > 0)):
 			done["lobos_out"] = true; m.order_retreat(lobos); log.append([m.time, "lobos retreat"])
@@ -629,7 +731,7 @@ func _run_autoplay() -> void:
 			log.append([m.time, "all retreat"]); _set_speed(3.0)
 	_set_speed(1.0)
 	for f in 30: await get_tree().process_frame
-	_save_screenshot(_auto_dir.path_join("t11-07-end.jpg"))
+	_save_screenshot(_auto_dir.path_join("t2-a07-end.jpg"))
 	var sorted := times.duplicate(); sorted.sort()
 	var n := sorted.size()
 	var report := {"adapter": RenderingServer.get_video_adapter_name(), "preset": atmosphere.preset, "frames": n,
@@ -746,4 +848,45 @@ func _run_film() -> void:
 			if cam_p == Vector2.ZERO: cam_p = focus
 			cam_p = cam_p.lerp(focus, 0.035)
 			rig.frame(cam_p.x, cam_p.y, 9.5, 0.95, 0.17)
+	get_tree().quit()
+
+# ─────────── helmet check: heads close up from the side, the front and three-quarters, at rest, walking and striking ───
+
+func _run_headview() -> void:
+	DirAccess.make_dir_recursive_absolute(_head_dir)
+	hud.visible = false
+	troops.set_xray(false)
+	_cam_lock = true
+	var outfits := ["legionario", "centuriao", "velite", "chefe"]
+	var x0 := 186.0
+	var men: Array[Node3D] = []
+	for i in outfits.size():
+		var man := troops.make_man(outfits[i], i)
+		add_child(man)
+		var x := x0 + i * 3.0
+		var z := valley.road_z(x)
+		man.position = Vector3(x, terrain.height_at(x, z), z)
+		men.append(man)
+	var poses := [["idle", "Idle_Shield", 0.4, "sword"], ["walk", "Walk", 0.3, "pole"], ["attack", "Sword_Attack", 0.38, "sword"]]
+	for pz in poses:
+		for man in men:
+			var kitn: Dictionary = man.get_meta("kit", {})
+			var mode: String = pz[3]
+			if mode == "pole" and not kitn.has("pole"): mode = "javelin" if kitn.has("javelin") else "sword"
+			for k in ["pole", "sword", "javelin"]:
+				if kitn.has(k): (kitn[k] as Node3D).visible = k == mode
+			var ap := man.get_node("Anim") as AnimationPlayer
+			ap.play(pz[1]); ap.seek(pz[2], true); ap.speed_scale = 0.0
+		for f in 6: await get_tree().process_frame
+		for i in men.size():
+			var man := men[i]
+			var sk := man.get_node("Skel") as Skeleton3D
+			var hb := sk.find_bone("Head")
+			var head: Vector3 = sk.global_transform * sk.get_bone_global_pose(hb).origin
+			for view in [["side", Vector3(1, 0, 0)], ["front", Vector3(0, 0, 1)], ["q3", Vector3(0.7, 0, 0.7)], ["top", Vector3(0.1, 1.6, 0.35)]]:
+				var d: Vector3 = (view[1] as Vector3).normalized()
+				cam.global_position = head + d * 0.95 + Vector3(0, 0.12, 0)
+				cam.look_at(head + Vector3(0, 0.1, 0), Vector3.UP)
+				for f in 3: await get_tree().process_frame
+				_save_screenshot(_head_dir.path_join("head-%s-%s-%s.jpg" % [outfits[i], pz[0], view[0]]))
 	get_tree().quit()

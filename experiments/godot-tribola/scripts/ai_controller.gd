@@ -65,11 +65,16 @@ func _trail(a: Agent) -> Vector2:
 func _fight(a: Agent, foe: Agent) -> void:
 	if a.ranged:
 		_throw(a, foe); return
+	foe = _spread(a, foe)
 	a.target = foe
 	var d := a.p2().distance_to(foe.p2())
 	if a.wield == "pole" and d < 8.0: a.draw_sword()   # the spear or pilum is let fall before the clash
 	if d > 1.9:
-		a.set_goal(foe.p2() + (a.p2() - foe.p2()).normalized() * 1.2, d > 6.0)
+		# each man takes his own side of the foe (left, front, right by his place in the band), so a clash reads as
+		# separate duels instead of a knot of bodies on one point
+		var side := float((a.index % 3) - 1) * 0.85
+		var dir := (a.p2() - foe.p2()).normalized().rotated(side if d < 6.0 else 0.0)
+		a.set_goal(foe.p2() + dir * 1.35, d > 6.0)
 	else:
 		a.has_goal = false
 		a.attack(foe)
@@ -85,3 +90,24 @@ func _throw(a: Agent, foe: Agent) -> void:
 	else:
 		a.has_goal = false
 		a.attack(foe)
+
+## Three friends already on a foe are enough: a fourth looks for a free enemy within a few metres instead of queuing
+## behind them.
+func _spread(a: Agent, foe: Agent) -> Agent:
+	var m := a.match_ref
+	var on := 0
+	for o in m.agents:
+		if o != a and o.alive and not o.gone and o.side == a.side and o.target == foe and o.p2().distance_to(foe.p2()) < 2.4: on += 1
+	if on < 3 or a.p2().distance_to(foe.p2()) < 1.9: return foe
+	var best := foe
+	var bd := 5.0
+	for e in m.agents:
+		if e == foe or not e.alive or e.gone or e.side == a.side: continue
+		if a.side == "rom" and e.squad.hidden: continue
+		var d := a.p2().distance_to(e.p2())
+		if d >= bd: continue
+		var busy := 0
+		for o in m.agents:
+			if o.alive and not o.gone and o.side == a.side and o.target == e: busy += 1
+		if busy < 3: bd = d; best = e
+	return best

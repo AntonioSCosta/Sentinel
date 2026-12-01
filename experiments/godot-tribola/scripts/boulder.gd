@@ -6,6 +6,8 @@ extends RigidBody3D
 
 signal released(b)
 
+const PRY_TIME := 2.2
+
 var match_ref: Match
 var state := "perched"         # perched | prying | rolling | rest
 var pry_t := 0.0
@@ -15,6 +17,12 @@ var _hit := {}
 var _roll: AudioStreamPlayer3D
 var _origin: Transform3D
 var _last_y_speed := 0.0
+var hint_level := 0            # 0 nothing, 1 the pulsing ring, 2 ring and the line it will roll along (set by the player UI)
+var _ring: MeshInstance3D
+var _ring_mat: StandardMaterial3D
+var _trail: MeshInstance3D
+var _trail_mat: StandardMaterial3D
+var _clock := 0.0
 
 func setup(p_match: Match, at: Vector3, scale_k: float, yaw: float) -> void:
 	match_ref = p_match
@@ -37,6 +45,7 @@ func setup(p_match: Match, at: Vector3, scale_k: float, yaw: float) -> void:
 	position = at
 	rotation.y = yaw
 	_origin = transform
+	_build_marker()
 	_roll = AudioStreamPlayer3D.new(); _roll.stream = match_ref.sfx.looped("boulder_roll"); _roll.unit_size = 14.0
 	_roll.max_distance = 140.0; _roll.volume_db = -80.0
 	add_child(_roll)
@@ -66,7 +75,7 @@ func stand_point() -> Vector2:
 
 func begin_pry() -> void:
 	if state != "perched": return
-	state = "prying"; pry_t = 2.2
+	state = "prying"; pry_t = PRY_TIME
 	match_ref.sfx.play("lever", global_position, -2.0)
 
 func cancel_pry() -> void:
@@ -120,3 +129,70 @@ func _come_to_rest() -> void:
 	freeze = true
 	_roll.stop()
 	match_ref.on_boulder_rest(self)
+
+# ─────────── affordance: what tells the player this block can be used ───────────
+
+## A pulsing gold ring on the ground around the block (seen through heather and grass) and, on demand, the line it
+## would roll along. Both are world objects, so they sit where the player is looking, not in a menu.
+func _build_marker() -> void:
+	_ring = MeshInstance3D.new()
+	var tm := TorusMesh.new(); tm.inner_radius = radius + 0.55; tm.outer_radius = radius + 0.80; tm.rings = 36; tm.ring_segments = 6
+	_ring.mesh = tm; _ring.scale = Vector3(1, 0.1, 1); _ring.position.y = 0.55
+	_ring_mat = StandardMaterial3D.new()
+	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ring_mat.no_depth_test = true; _ring_mat.albedo_color = Color(1.0, 0.82, 0.32, 0.6); _ring_mat.render_priority = 3
+	_ring.material_override = _ring_mat; _ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring.top_level = true
+	add_child(_ring)
+	_trail = MeshInstance3D.new()
+	_trail_mat = StandardMaterial3D.new()
+	_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_trail_mat.no_depth_test = true; _trail_mat.albedo_color = Color(1.0, 0.72, 0.28, 0.55); _trail_mat.render_priority = 2
+	_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trail.material_override = _trail_mat; _trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail.top_level = true; _trail.visible = false
+	add_child(_trail)
+
+## The route the block takes when it goes: down the steepest slope from where it sits, as dashes laid on the ground.
+func _build_trail() -> void:
+	var im := ImmediateMesh.new()
+	var p := Vector2(global_position.x, global_position.z)
+	var dash := true
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 34:
+		var d := match_ref.downslope(p)
+		var q := p + d * 1.4
+		if not match_ref.on_field(q) or match_ref.valley.water_mask(q.x, q.y) > 0.05: break   # it stops at the stream
+		if dash:
+			var side := Vector2(-d.y, d.x) * 0.16
+			var y0 := match_ref.terrain.height_at(p.x, p.y) + 0.2
+			var y1 := match_ref.terrain.height_at(q.x, q.y) + 0.2
+			var a := Vector3(p.x - side.x, y0, p.y - side.y); var b := Vector3(p.x + side.x, y0, p.y + side.y)
+			var c := Vector3(q.x + side.x, y1, q.y + side.y); var e := Vector3(q.x - side.x, y1, q.y - side.y)
+			for v in [a, b, c, a, c, e]: im.surface_add_vertex(v)
+		dash = not dash
+		p = q
+	im.surface_end()
+	_trail.mesh = im
+	_trail.global_transform = Transform3D.IDENTITY
+
+func _process(dt: float) -> void:
+	_clock += dt
+	var live := state == "perched" or state == "prying"
+	_ring.visible = live and hint_level > 0
+	if _ring.visible:
+		_ring.global_position = Vector3(global_position.x, global_position.y + 0.3, global_position.z)
+		var pulse := 0.5 + 0.5 * sin(_clock * 3.2)
+		var k := 1.0 + 0.05 * pulse
+		if state == "prying": k = lerpf(1.0, 0.75, 1.0 - pry_t / PRY_TIME)
+		_ring.scale = Vector3(k, 0.1, k)
+		_ring_mat.albedo_color.a = (0.35 + 0.4 * pulse) if state == "perched" else 0.85
+	var want_trail := (live and hint_level > 1) or state == "rolling"
+	if want_trail and _trail.mesh == null: _build_trail()
+	_trail.visible = want_trail and _trail.mesh != null
+	if state == "rolling": _trail_mat.albedo_color.a = 0.25
+	else: _trail_mat.albedo_color.a = 0.55
+
+## 0..1 how far the lever work has got (for the bar above the block).
+func pry_progress() -> float:
+	return 0.0 if state != "prying" else 1.0 - pry_t / PRY_TIME

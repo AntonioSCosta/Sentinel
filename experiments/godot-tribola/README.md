@@ -3,15 +3,15 @@
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
-## Jogar a build Windows (T1.1)
-Abre `builds/Tribola-T1.1.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
-checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe` e `Tribola-T1.exe`.
+## Jogar a build Windows (T2.0)
+Abre `builds/Tribola-T2.0.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
+checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe` e `Tribola-T1.1.exe`.
 
 1. **Preparação:** arrasta cada bando (clica num soldado e arrasta) para o mato, a urze ou o granito. O nome do bando
    aparece esbatido enquanto está escondido. Enter põe a coluna em marcha.
 2. **Emboscada:** a coluna romana desce a estrada com batedores à frente e a carroça. Escolhe um bando (1–3 ou clique)
    e dá ordens com o botão direito: no chão para mover (Shift a correr), num romano para atacar, numa **pedra solta**
-   da encosta (guerreiros) para a soltar, na **carroça** para levar a carga. Espaço dá o sinal: todos atacam e os
+   da encosta (anel dourado a pulsar; um clique também serve) para a soltar, na **carroça** para levar a carga. Espaço dá o sinal: todos atacam e os
    romanos apanhados de surpresa ficam desordenados.
 3. **Carga:** por cima da carroça aparece o que ela leva e porque se pode ou não levar (em marcha, guardada por N
    romanos a menos de 5 m, livre, a carregar). Um fardo leva 2,5 s a tirar, sem romanos ao lado.
@@ -36,7 +36,7 @@ ou o centurião.
 | Qualidade (baixa / média / alta) | F2 |
 | Desempenho | F3 |
 | Captura de ecrã (para a pasta de dados do utilizador) | F12 |
-| Esconder a ajuda / sair | H / Esc |
+| Ajuda (controlos) / sair | H / Esc |
 
 ## Desenvolvimento
 - Abrir o projeto: `Godot_v4.7.2-stable_win64.exe --path experiments/godot-tribola`. Renderer Forward+.
@@ -46,12 +46,14 @@ ou o centurião.
   as ordens do jogador (colocação, pedra, ataque à escolta, levar a carga, retirar), guarda capturas e
   `autoplay.json` (tempos por frame com tudo ativo, ordens dadas e resultado). Em `--headless` corre ×3 e imprime o
   estado de 5 em 5 s.
+- Elmos de perto: `-- --headview=<pasta>` (legionário, centurião, vélite e Viriato; de lado, de frente, a três
+  quartos e de cima; em repouso, a andar e a golpear).
 - Kit militar de perto: `-- --kitview=<pasta>` (os oito trajes em idle, walk, ataque e corrida, mais a coluna em marcha).
 - Vídeos: `Godot --path . --write-movie <ficheiro.avi> --fixed-fps 30 -- --film=march` (ou `--film=melee`), sem HUD
   nem indicadores.
 - Tropas e sons: `node tools/export-troops.mjs`, `node tools/gen-sfx.mjs` (precisa de `npm ci` na raiz).
 - Teste das transições de LOD: `-- --shots=<pasta> --lodseq` (e `--lod-hard` para reproduzir a troca brusca do T0).
-- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T1.1.exe`.
+- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2.0.exe`.
   Usa os modelos de exportação 4.7.2 na pasta normal do Godot (`%APPDATA%\Godot\export_templates\4.7.2.stable`).
   `builds/` não entra no Git.
 - Recursos copiados de outras branches: `tools/import-assets.sh`. Som ambiente: `node tools/gen-ambience.mjs`.
@@ -121,3 +123,50 @@ Resultado da partida automática, sem mudar regras (sementes 1–3, ver `product
 
 Desempenho na GTX 1060, 1600 × 900, preset médio, 46 soldados com o kit, silhuetas, física e som: p50 de 15,2 ms e
 p95 de 16,7 ms (duas medições iguais; uma terceira deu 20,4 / 26,7 ms com a máquina ocupada). O T1 media 13,0 / 17,2 ms.
+
+## Estado T2.0 (polimento da experiência atual)
+- **Pedras soltas que se explicam:** cada pedra tem um anel dourado a pulsar à volta (visível através do mato) e o
+  nome «Pedra solta» por cima, mais forte quando a câmara se aproxima. Com o cursor por cima aparecem o percurso que
+  vai fazer a rolar, tracejado no chão, e uma nota: quem a vai soltar e em quantos segundos, ou porque não se pode
+  agora (preparação, nenhum bando, bando em retirada, só fundibulários livres). Um clique ou o botão direito na pedra
+  chegam: se o bando escolhido não a pode mover (fundibulários), vai o bando de guerreiros mais próximo e a linha de
+  aviso diz quem. Durante o esforço há uma barra por cima da pedra e o anel aperta-se; ao soltar, o percurso fica no
+  chão enquanto ela rola.
+- **Interface em três zonas:** o objetivo do momento numa linha no topo; os três bandos em cartões em baixo à esquerda
+  (o escolhido maior, com contorno dourado, efetivo e estado); por cima deles, só as ordens que esse bando pode dar
+  agora. A ajuda com os controlos passou para o H. O relógio ficou pequeno e o título saiu. Os textos sobre o cenário
+  têm uma placa escura suave. A carroça mostra só a carga ao longe e o motivo completo com o cursor por cima ou quando
+  um bando a vai buscar.
+- **Elmos:** visto de perto, o montefortino tinha três defeitos: a cúpula era desenhada do avesso (via-se a cara
+  através dela), o «botão» do kit ficava 0,19 m à frente da cara, à altura dos olhos (eixo trocado na exportação), e a
+  aba cortava os olhos. Agora a cúpula é desenhada dos dois lados, o botão saiu (o remate do topo fica), a cúpula é 15 %
+  mais baixa e assenta na testa, inclinada 6° para trás sobre a nuca, e a aba é um rebordo. O penacho do centurião é um
+  arco que segue a cúpula de orelha a orelha, em vez de uma caixa a flutuar. Evidência em
+  `production/qa/evidence/godot-tribola/t2.0/head0` (antes) e `head/` (depois).
+- **Combate mais legível:** inimigos em contacto ficam a um comprimento de espada (1,2 m em vez de 1,0 m); cada homem
+  toma um lado do adversário (esquerda, frente, direita) e, quando dois companheiros já estão sobre um romano, o
+  terceiro procura outro a menos de 5 m. Dano, tempos e animações não mudaram.
+- **Pequenos ajustes:** quando o bando escolhido cai todo ou sai do campo, passa a estar escolhido o seguinte. Depois
+  de uma pedra cair, o objetivo passa a pedir o sinal.
+
+Validação visual com partidas reais gravadas (Movie Maker, 30 fps, bot que só usa as ordens do jogador, incluindo o
+cursor sobre a pedra e o clique com os fundibulários escolhidos), em `production/qa/evidence/godot-tribola/t2.0/`:
+`frames-partida-1s/` (um fotograma por segundo da partida, nomes em segundos de vídeo), `frames-pedra-0.2s/` (a pedra a
+descer a falésia pelo percurso tracejado), `pedra/` (cursor, esforço, queda), `autoplay-x1/` e `autoplay/` (duas
+partidas gravadas em que os batedores encontraram os Lobos logo aos 24 s: derrota, ver nota abaixo), `head0/` e
+`head/` (elmos antes e depois), `perf/`.
+
+Resultado da partida automática headless, sem mudar regras:
+
+| Semente | Fim | Fardos | Saíram | Baixas lusitanas | Romanos mortos | Duração |
+|---|---|---|---|---|---|---|
+| 1 | vitória | 2 | 17 de 18 | 1 | 11 de 28 | 4:10 |
+| 2 | vitória | 2 | 15 de 18 | 3 | 11 de 28 | 4:02 |
+| 3 | vitória | 2 | 18 de 18 | 0 | 11 de 28 | 4:09 |
+
+Nas duas partidas gravadas em janela (semente 1), os batedores descobriram os Lobos escondidos aos 24 s, antes da pedra;
+o bot deu o sinal cedo e perdeu os Lobos. É a deteção romana a variar com o passo de tempo, não o corpo a corpo: a
+mesma semente em janela, sem gravar (semente 3, `perf/`), deu vitória com 2 fardos e 1 baixa.
+
+Desempenho na GTX 1060, 1600 × 900, preset médio, partida inteira: p50 de 15,0 ms e p95 de 16,7 ms (T1.1: 15,2 /
+16,7 ms).

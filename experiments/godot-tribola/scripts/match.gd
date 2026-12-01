@@ -171,7 +171,7 @@ func separation(a: Agent) -> Vector2:
 		if o == a or not o.alive or o.gone: continue
 		var d := p - o.p2()
 		var l := d.length()
-		var r := 0.85 if o.side == a.side else 1.0
+		var r := 0.85 if o.side == a.side else 1.2   # foes keep a sword's length: the duel stays readable
 		if l < r and l > 0.001: push += d / l * (r - l)
 	return push
 
@@ -195,6 +195,46 @@ func road_blocked(x: float) -> bool:
 	return false
 
 # ─────────── player commands ───────────
+
+## The band that can work a boulder best: the nearest living warrior band that is not withdrawing (slingers cannot
+## move a block). Used when the selected band cannot, so the click still does something sensible.
+func lever_squad(b: Boulder, prefer: Squad = null) -> Squad:
+	if prefer != null and prefer.count() > 0 and prefer.order != "retreat" and not prefer.worker().ranged: return prefer
+	var best: Squad = null
+	var bd := INF
+	for sq in lus:
+		if sq.count() == 0 or sq.order == "retreat" or sq.worker().ranged: continue
+		var d := sq.centroid().distance_to(b.stand_point())
+		if d < bd: bd = d; best = sq
+	return best
+
+## Seconds a band needs to walk to the boulder's lever point.
+func walk_time(sq: Squad, to: Vector2) -> float:
+	var path := nav.find_path(sq.centroid(), to)
+	var d := 0.0
+	var prev := sq.centroid()
+	for q in path:
+		d += prev.distance_to(q); prev = q
+	return d / maxf(sq.speed, 0.5)
+
+## What a boulder says about itself, and why a click on it would or would not work right now: [title, reason, colour key].
+func boulder_status(b: Boulder, sq: Squad) -> Array:
+	match b.state:
+		"rolling": return ["Pedra a rolar", "", "busy"]
+		"rest": return ["Pedra caída", "fica na estrada: os romanos têm de a contornar", "done"]
+		"prying": return ["A soltar a pedra", "", "ok"]
+	if phase == "place":
+		return ["Pedra solta", "quando a coluna chegar, um bando de guerreiros pode soltá-la sobre a estrada", "busy"]
+	if phase != "battle": return ["Pedra solta", "", "busy"]
+	if sq == null or sq.count() == 0: return ["Pedra solta", "escolhe um bando (1–3)", "busy"]
+	if sq.order == "retreat": return ["Pedra solta", "este bando está em retirada", "busy"]
+	var lev := lever_squad(b, sq)
+	if lev == null: return ["Pedra solta", "só guerreiros a podem soltar, e não há nenhum bando livre", "busy"]
+	var t := int(round(walk_time(lev, b.stand_point()) + Boulder.PRY_TIME))
+	if lev != sq:
+		return ["Pedra solta", "fundibulários não a movem: os %s vão soltá-la (~%d s)" % [lev.name, t], "ok"]
+	return ["Pedra solta", "botão direito: os %s vão soltá-la (~%d s)" % [lev.name, t], "ok"]
+
 
 func order_move(sq: Squad, to: Vector2, run: bool) -> void:
 	if sq.order == "retreat" or sq.count() == 0: return

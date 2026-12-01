@@ -1,54 +1,129 @@
 class_name Hud
 extends CanvasLayer
-## Minimal interface: title and clock, the three bands, one contextual hint line, a help panel and the end panel.
+## T2.0 interface, in three zones so nothing has to be read twice:
+##  - the SELECTED BAND: three cards bottom-left, the chosen one larger and gold;
+##  - the AVAILABLE ORDERS: one strip above the cards, listing only what that band can do right now;
+##  - the CURRENT OBJECTIVE: one line top-centre.
+## Everything technical (controls, speed) hides behind H. Text over the scenery sits on a soft dark plate.
+## What a thing in the scene is, and why an order on it would or would not work, appears at the cursor and over the
+## thing itself (boulders, cart) instead of in a permanent list.
 
 var font: FontFile
 var title_font: FontFile
 var clock: Label
-var cards: VBoxContainer
-var hint: Label
+var objective: Label
+var objective_plate: PanelContainer
+var cards := {}              # Squad -> card dict (panel, name, count, state, bar fill)
+var card_row: HBoxContainer
+var orders: Label
+var orders_plate: PanelContainer
+var hint: Label              # a transient piece of advice, only while there is something to say
+var hint_plate: PanelContainer
 var help: Label
+var help_plate: PanelContainer
 var end_panel: PanelContainer
 var end_text: Label
 var tags := {}               # Squad -> Label: the band's key and name over its men, constant size on screen
+var boulder_tags := {}       # Boulder -> {box, title, bar, fill}
 var cart_tag: VBoxContainer
 var cart_state: Label
 var cart_reason: Label
+var tip_plate: PanelContainer
+var tip_title: Label
+var tip_reason: Label
 var overlay: Control         # holds the tags, under the panels
+
+const GOLD := Color(1.0, 0.86, 0.42)
+const PAPER := Color(0.93, 0.89, 0.8)
+const OK := Color(0.66, 0.95, 0.58)
+const BUSY := Color(1.0, 0.66, 0.5)
 
 func _init() -> void:
 	font = load("res://assets/fonts/eb-garamond-latin-400-normal.woff2")
 	title_font = load("res://assets/fonts/cinzel-latin-700-normal.woff2")
+
+func _plate(alpha := 0.5, pad := Vector2(14, 6)) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.06, 0.05, 0.04, alpha); sb.set_corner_radius_all(5)
+	sb.content_margin_left = pad.x; sb.content_margin_right = pad.x; sb.content_margin_top = pad.y; sb.content_margin_bottom = pad.y
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
 
 func _ready() -> void:
 	overlay = Control.new(); overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
 	cart_tag = VBoxContainer.new(); cart_tag.add_theme_constant_override("separation", -2)
+	cart_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cart_state = _label("", 15, Color(0.97, 0.92, 0.8), title_font)
 	cart_reason = _label("", 15, Color(0.95, 0.9, 0.8))
 	cart_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cart_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cart_tag.add_child(cart_state); cart_tag.add_child(cart_reason)
 	cart_tag.visible = false
 	overlay.add_child(cart_tag)
-	var title := _label("TRIBOLA", 28, Color(0.93, 0.86, 0.72), title_font)
-	title.position = Vector2(26, 16); add_child(title)
-	clock = _label("", 18, Color(0.92, 0.88, 0.8))
-	clock.position = Vector2(28, 54); add_child(clock)
-	cards = VBoxContainer.new()
-	cards.anchor_top = 1.0; cards.anchor_bottom = 1.0
-	cards.offset_left = 26; cards.offset_top = -150; cards.offset_bottom = -20
-	cards.add_theme_constant_override("separation", 2)
-	add_child(cards)
-	hint = _label("", 20, Color(0.97, 0.93, 0.83))
-	hint.anchor_left = 0.5; hint.anchor_right = 0.5; hint.anchor_top = 1.0; hint.anchor_bottom = 1.0
-	hint.offset_left = -560; hint.offset_right = 560; hint.offset_top = -58
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(hint)
-	help = _label("1–3 escolher bando · botão direito: mover (Shift a correr), atacar, soltar pedra, levar carga\nEspaço: sinal da emboscada · R: retirar o bando · T: velocidade · P: pausa\nRato: arrastar = câmara · botão direito arrastado = rodar · roda = zoom · Q/E rodar · Z/X inclinar · H ajuda", 16, Color(0.9, 0.86, 0.78))
-	help.anchor_left = 1.0; help.anchor_right = 1.0; help.offset_left = -640; help.offset_top = 18; help.offset_right = -24
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(help)
+
+	# clock: small, top-left, no title
+	clock = _label("", 17, Color(0.92, 0.88, 0.8)); clock.modulate.a = 0.8
+	clock.position = Vector2(24, 14); add_child(clock)
+
+	# current objective: top-centre
+	objective_plate = _plate(0.5, Vector2(18, 6))
+	objective = _label("", 21, GOLD, title_font)
+	objective.add_theme_constant_override("outline_size", 0)
+	objective_plate.add_child(objective)
+	objective_plate.anchor_left = 0.5; objective_plate.anchor_right = 0.5
+	objective_plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	objective_plate.offset_top = 14
+	add_child(objective_plate)
+
+	# the three bands as cards, bottom-left
+	card_row = HBoxContainer.new(); card_row.add_theme_constant_override("separation", 8)
+	card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_row.anchor_top = 1.0; card_row.anchor_bottom = 1.0; card_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	card_row.offset_left = 22; card_row.offset_bottom = -20
+	add_child(card_row)
+
+	# available orders, above the cards
+	orders_plate = _plate(0.5, Vector2(12, 5))
+	orders = _label("", 17, Color(0.95, 0.92, 0.84))
+	orders.add_theme_constant_override("outline_size", 0)
+	orders_plate.add_child(orders)
+	orders_plate.anchor_top = 1.0; orders_plate.anchor_bottom = 1.0; orders_plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	orders_plate.offset_left = 22; orders_plate.offset_bottom = -104
+	add_child(orders_plate)
+
+	# transient advice, under the objective
+	hint_plate = _plate(0.55, Vector2(16, 6))
+	hint = _label("", 19, Color(0.97, 0.93, 0.83))
+	hint.add_theme_constant_override("outline_size", 0)
+	hint_plate.add_child(hint)
+	hint_plate.anchor_left = 0.5; hint_plate.anchor_right = 0.5
+	hint_plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint_plate.offset_top = 62   # under the objective: what just happened to the last order
+	hint_plate.visible = false
+	add_child(hint_plate)
+
+	# the cursor tip
+	tip_plate = _plate(0.72, Vector2(12, 7))
+	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", -1)
+	tip_title = _label("", 18, GOLD, title_font); tip_title.add_theme_constant_override("outline_size", 0)
+	tip_reason = _label("", 17, PAPER); tip_reason.add_theme_constant_override("outline_size", 0)
+	tv.add_child(tip_title); tv.add_child(tip_reason)
+	tip_plate.add_child(tv)
+	tip_plate.visible = false
+	add_child(tip_plate)
+
+	# help: only on H
+	help_plate = _plate(0.78, Vector2(18, 12))
+	help = _label("1–3 escolher bando · botão direito: mover (Shift a correr), atacar, soltar pedra, levar carga\nEspaço: sinal da emboscada · R: retirar o bando · T: velocidade · P: pausa\nRato: arrastar = câmara · botão direito arrastado = rodar · roda = zoom · Q/E rodar · Z/X inclinar\nF2 qualidade · F3 desempenho · H esconde esta ajuda", 16, Color(0.9, 0.86, 0.78))
+	help.add_theme_constant_override("outline_size", 0)
+	help_plate.add_child(help)
+	help_plate.anchor_left = 1.0; help_plate.anchor_right = 1.0; help_plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	help_plate.offset_top = 16; help_plate.offset_right = -22
+	help_plate.visible = false
+	add_child(help_plate)
+
 	end_panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.08, 0.07, 0.05, 0.86); sb.set_corner_radius_all(6)
 	sb.content_margin_left = 34; sb.content_margin_right = 34; sb.content_margin_top = 24; sb.content_margin_bottom = 24
@@ -62,6 +137,7 @@ func _ready() -> void:
 
 func _label(t: String, size: int, col: Color, f: FontFile = null) -> Label:
 	var l := Label.new(); l.text = t
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_override("font", f if f != null else font)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
@@ -69,25 +145,63 @@ func _label(t: String, size: int, col: Color, f: FontFile = null) -> Label:
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	return l
 
+func toggle_help() -> void:
+	help_plate.visible = not help_plate.visible
+
+func _make_card(sq: Squad) -> Dictionary:
+	var panel := PanelContainer.new(); panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 1)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 8)
+	var key := _label(str(sq.key), 20, GOLD, title_font); key.add_theme_constant_override("outline_size", 0)
+	var nm := _label(sq.name, 19, PAPER); nm.add_theme_constant_override("outline_size", 0)
+	var cnt := _label("", 18, PAPER); cnt.add_theme_constant_override("outline_size", 0)
+	cnt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(key); top.add_child(nm); top.add_child(cnt)
+	var bar := ColorRect.new(); bar.custom_minimum_size = Vector2(0, 4); bar.color = Color(1, 1, 1, 0.12); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := ColorRect.new(); fill.color = GOLD; fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.set_anchors_preset(Control.PRESET_FULL_RECT); fill.anchor_right = 1.0
+	bar.add_child(fill)
+	var st := _label("", 16, Color(0.86, 0.82, 0.74)); st.add_theme_constant_override("outline_size", 0)
+	v.add_child(top); v.add_child(bar); v.add_child(st)
+	panel.add_child(v)
+	card_row.add_child(panel)
+	return {"panel": panel, "key": key, "name": nm, "count": cnt, "state": st, "fill": fill}
+
+func _style_card(c: Dictionary, selected: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.1, 0.085, 0.06, 0.72) if selected else Color(0.05, 0.045, 0.04, 0.42)
+	sb.set_corner_radius_all(5)
+	sb.border_color = GOLD if selected else Color(1, 1, 1, 0.0)
+	sb.set_border_width_all(2 if selected else 0)
+	sb.content_margin_left = 12; sb.content_margin_right = 12; sb.content_margin_top = 6 if selected else 4; sb.content_margin_bottom = 6 if selected else 4
+	(c["panel"] as PanelContainer).add_theme_stylebox_override("panel", sb)
+	(c["panel"] as PanelContainer).custom_minimum_size = Vector2(190 if selected else 150, 0)
+	(c["panel"] as PanelContainer).modulate.a = 1.0 if selected else 0.8
+
 func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 	var t := int(m.time)
-	var phase: String = {"place": "preparação", "battle": "emboscada", "end": "fim"}[m.phase]
-	clock.text = "%s · %d:%02d · ×%d%s" % [phase, t / 60, t % 60, int(speed), "  (pausa)" if paused else ""]
-	while cards.get_child_count() < m.lus.size():
-		cards.add_child(_label("", 19, Color.WHITE))
-	for i in m.lus.size():
-		var sq: Squad = m.lus[i]
-		var l := cards.get_child(i) as Label
+	clock.text = "%d:%02d%s%s" % [t / 60, t % 60, "" if speed == 1.0 else "  ×%d" % int(speed), "  · pausa" if paused else ""]
+	for sq in m.lus:
+		if not cards.has(sq): cards[sq] = _make_card(sq)
+		var c: Dictionary = cards[sq]
+		var is_sel := sq == selected
+		_style_card(c, is_sel)
 		var carry := 0
 		for a in sq.alive_members():
 			if a.carrying: carry += 1
-		var state := "fora do campo" if sq.count() == 0 and sq.order == "retreat" else ("perdido" if sq.count() == 0 else _state(sq))
-		l.text = "%d  %s   %d/%d · %s%s" % [sq.key, sq.name, sq.count(), sq.start_count, state, ("  · carga %d" % carry) if carry > 0 else ""]
-		l.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42) if sq == selected else Color(0.9, 0.86, 0.78))
+		var n := sq.count()
+		(c["count"] as Label).text = "%d/%d" % [n, sq.start_count]
+		(c["fill"] as ColorRect).anchor_right = float(n) / maxf(sq.start_count, 1)
+		var state := "fora do campo" if n == 0 and sq.order == "retreat" else ("perdido" if n == 0 else _state(sq))
+		if carry > 0: state += " · %d com carga" % carry
+		(c["state"] as Label).text = state
+		(c["name"] as Label).add_theme_color_override("font_color", GOLD if is_sel else PAPER)
+		(c["state"] as Label).visible = is_sel or n == 0 or sq.order != "hold"
 
 ## Screen-space tags, placed every frame: each band's key and name a little above its men (fixed size on screen,
-## faded while the band is hidden, gold when selected), and over the cart its load and why it can or cannot be taken.
-func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool) -> void:
+## faded while the band is hidden, gold when selected), the loose boulders with their lever bar, and over the cart
+## its load. `hover` is what the cursor is on ("cart" / a Boulder / null): that thing shows its reason in full.
+func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = null) -> void:
 	for sq in m.lus:
 		if not tags.has(sq):
 			var l := _label("", 15, Color.WHITE, title_font)
@@ -102,22 +216,83 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool) -> void:
 		l.visible = show and n > 0 and not cam.is_position_behind(at)
 		if not l.visible: continue
 		l.text = "%d %s" % [sq.key, sq.name]
-		var col := Color(1.0, 0.86, 0.42) if sq == selected else Color(0.93, 0.89, 0.8)
+		var col := GOLD if sq == selected else PAPER
 		col.a = 0.6 if sq.hidden else 1.0
 		l.add_theme_color_override("font_color", col)
 		l.reset_size()
 		l.position = cam.unproject_position(at) - Vector2(l.size.x * 0.5, l.size.y)
+	for b in m.boulders:
+		if not boulder_tags.has(b):
+			var box := VBoxContainer.new(); box.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_theme_constant_override("separation", 1)
+			var title := _label("", 15, GOLD, title_font); title.add_theme_constant_override("outline_size", 5)
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var bar := ColorRect.new(); bar.custom_minimum_size = Vector2(70, 5); bar.color = Color(0, 0, 0, 0.55); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var fill := ColorRect.new(); fill.color = GOLD; fill.mouse_filter = Control.MOUSE_FILTER_IGNORE; fill.set_anchors_preset(Control.PRESET_FULL_RECT)
+			bar.add_child(fill)
+			box.add_child(title); box.add_child(bar)
+			overlay.add_child(box); boulder_tags[b] = {"box": box, "title": title, "bar": bar, "fill": fill}
+		var bt: Dictionary = boulder_tags[b]
+		var bat: Vector3 = b.global_position + Vector3(0, b.radius * 2.0 + 0.9, 0)
+		var dist := cam.global_position.distance_to(bat)
+		var live: bool = b.state == "perched" or b.state == "prying"
+		var vis := show and live and dist < 120.0 and not cam.is_position_behind(bat)
+		(bt["box"] as VBoxContainer).visible = vis
+		if not vis: continue
+		var prying: bool = b.state == "prying"
+		(bt["title"] as Label).text = "Pedra solta" if not prying else "A soltar…"
+		var emph: bool = (hover is Boulder and hover == b) or prying
+		(bt["box"] as VBoxContainer).modulate.a = 1.0 if emph else clampf(1.15 - dist / 120.0, 0.45, 0.9)
+		(bt["bar"] as ColorRect).visible = prying
+		(bt["fill"] as ColorRect).anchor_right = b.pry_progress()
+		(bt["box"] as VBoxContainer).reset_size()
+		(bt["box"] as VBoxContainer).position = cam.unproject_position(bat) - Vector2((bt["box"] as VBoxContainer).size.x * 0.5, (bt["box"] as VBoxContainer).size.y)
 	var st := m.cart_status()
 	var cart_at := Vector3.ZERO
 	if not st.is_empty(): cart_at = m.cart.position + Vector3(0, 3.4, 0)
-	cart_tag.visible = show and m.phase == "battle" and not st.is_empty() and not cam.is_position_behind(cart_at) 		and cam.global_position.distance_to(cart_at) < 170.0
+	var taking := false
+	for sq in m.lus:
+		if sq.order == "take" and sq.count() > 0: taking = true
+	var dist_c := cam.global_position.distance_to(cart_at)
+	cart_tag.visible = show and m.phase == "battle" and not st.is_empty() and not cam.is_position_behind(cart_at) \
+		and dist_c < (170.0 if (taking or str(hover) == "cart") else 70.0)
 	if not cart_tag.visible: return
 	cart_state.text = "Carroça · " + st[0]
+	var detail := taking or str(hover) == "cart"
+	cart_reason.visible = detail
 	cart_reason.text = st[1]
-	var c2 := Color(0.62, 0.95, 0.55) if st[2] == "ok" else (Color(1.0, 0.62, 0.45) if st[2] == "busy" else Color(0.8, 0.78, 0.72))
+	var c2 := OK if st[2] == "ok" else (BUSY if st[2] == "busy" else Color(0.8, 0.78, 0.72))
 	cart_reason.add_theme_color_override("font_color", c2)
 	cart_tag.reset_size()
 	cart_tag.position = cam.unproject_position(cart_at) - Vector2(cart_tag.size.x * 0.5, cart_tag.size.y)
+
+## The tip next to the cursor, or nothing.
+func show_tip(at: Vector2, title: String, reason: String, colour: String) -> void:
+	if title == "":
+		tip_plate.visible = false
+		return
+	tip_title.text = title
+	tip_reason.text = reason
+	tip_reason.visible = reason != ""
+	tip_reason.add_theme_color_override("font_color", OK if colour == "ok" else (BUSY if colour == "busy" else PAPER))
+	tip_plate.visible = true
+	tip_plate.reset_size()
+	var vp := get_viewport().get_visible_rect().size
+	var s := tip_plate.size
+	# never over the objective line at the top nor the cards at the bottom
+	tip_plate.position = Vector2(clampf(at.x + 20.0, 8.0, vp.x - s.x - 8.0), clampf(at.y + 22.0, 104.0, vp.y - s.y - 130.0))
+
+func set_objective(t: String) -> void:
+	objective.text = t
+	objective_plate.visible = t != ""
+
+func set_orders(t: String) -> void:
+	orders.text = t
+	orders_plate.visible = t != ""
+
+func set_hint(t: String) -> void:
+	hint.text = t
+	hint_plate.visible = t != ""
 
 func _state(sq: Squad) -> String:
 	match sq.order:
