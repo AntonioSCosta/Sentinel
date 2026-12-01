@@ -19,6 +19,10 @@ const ROT_TAU := 0.09     # rotation and tilt follow their goals with this time 
 const PAN_TAU := 0.14     # keyboard pan accelerates and glides with this time constant (s)
 const PAN_BASE := 6.0
 const PAN_PER_DIST := 0.42
+const TARGET_TAU := 0.12  # the look-at height follows the ground with this time constant (s): no step over every rock
+const LIFT_UP := 0.12     # the extra height to see over a rise grows this fast (s)...
+const LIFT_DOWN := 0.5    # ...and falls back this slowly, so it does not bounce on every crest
+const FLOOR := 1.0        # the camera stays at least this far over the ground around it, every frame
 
 var ground: Callable
 var w := 240.0
@@ -34,6 +38,8 @@ var goal_pitch := 0.85
 var _vel := Vector2.ZERO
 var anchor = null
 var _grab = null
+var _th := NAN            # smoothed ground height under the target
+var _lift := 0.0          # smoothed extra height so the line of sight clears the relief
 
 func _init(p_ground: Callable, p_w := 240.0, p_h := 160.0) -> void:
 	ground = p_ground; w = p_w; h = p_h
@@ -47,19 +53,46 @@ func _clamp_state() -> void:
 	dist = clampf(dist, MIN_DIST, MAX_DIST); pitch = clampf(pitch, MIN_PITCH, MAX_PITCH)
 	goal_pitch = clampf(goal_pitch, MIN_PITCH, MAX_PITCH)
 
-func target() -> Vector3:
-	return Vector3(tx, float(ground.call(tx, ty)) + LOOK, ty)
+## The ground height under the target: the mean of the point and four around it, so one rock is not a step.
+func _ground_avg(x: float, z: float) -> float:
+	var sum := float(ground.call(x, z)) * 2.0
+	for o in [Vector2(3.5, 0), Vector2(-3.5, 0), Vector2(0, 3.5), Vector2(0, -3.5)]:
+		sum += float(ground.call(x + o.x, z + o.y))
+	return sum / 6.0
 
-## Orbit position, raised so that no point of the ray to the target is inside the relief.
-func position() -> Vector3:
+func target() -> Vector3:
+	var h := _th if not is_nan(_th) else _ground_avg(tx, ty)
+	return Vector3(tx, h + LOOK, ty)
+
+func _orbit() -> Vector3:
 	var t := target(); var cp := cos(pitch)
-	var c := Vector3(t.x + sin(yaw) * cp * dist, t.y + sin(pitch) * dist, t.z + cos(yaw) * cp * dist)
-	var need: float = float(ground.call(c.x, c.z)) + 1.6
-	for k in range(1, 17):
+	return Vector3(t.x + sin(yaw) * cp * dist, t.y + sin(pitch) * dist, t.z + cos(yaw) * cp * dist)
+
+## Height the camera needs for its line of sight to clear the relief. Only the outer 70 % of the line counts: a rise
+## close to the target may hide a little ground for a moment, instead of throwing the camera up tens of metres (T2V.1:
+## the old 1/16 sample multiplied a 4 m bump by 16).
+func _sight_need(t: Vector3, c: Vector3) -> float:
+	var need := -INF
+	for k in range(5, 17):
 		var u := k / 16.0
 		var x := t.x + (c.x - t.x) * u; var z := t.z + (c.z - t.z) * u
 		need = maxf(need, t.y + (float(ground.call(x, z)) + CLEARANCE - t.y) / u)
-	c.y = maxf(c.y, need)
+	return need
+
+## The ground around the camera (wider when far, so a fast pan over a cliff edge sees it coming).
+func _floor(c: Vector3) -> float:
+	var r := 1.2 + dist * 0.04
+	var f := float(ground.call(c.x, c.z))
+	for k in 8:
+		var a := k * TAU / 8.0
+		f = maxf(f, float(ground.call(c.x + cos(a) * r, c.z + sin(a) * r)))
+	return f + FLOOR
+
+## Orbit position: the smoothed lift over the relief, then a hard floor applied every frame (never inside the hill).
+func position() -> Vector3:
+	var c := _orbit()
+	c.y += _lift
+	c.y = maxf(c.y, _floor(c))
 	return c
 
 func ray(px: float, py: float, W: float, H: float) -> Array:
@@ -86,6 +119,20 @@ func pick(px: float, py: float, W: float, H: float):
 		prev = t; t += 1.5
 	return null
 
+## Where the screen ray meets the horizontal plane at height `h` (drag and zoom anchor: a plane never gives the far,
+## grazing hits that the hillside gave). Null at or above the horizon: that event moves nothing, the next one will.
+func _plane_hit(px: float, py: float, W: float, H: float, h: float):
+	var rd := ray(px, py, W, H); var o: Vector3 = rd[0]; var d: Vector3 = rd[1]
+	if d.y > -0.03: return null
+	var t := (h - o.y) / d.y
+	if t <= 0.0: return null
+	return Vector2(o.x + d.x * t, o.z + d.z * t)
+
+func _step(dx: float, dz: float, cap: float) -> void:
+	var v := Vector2(dx, dz)
+	if v.length() > cap: v = v.normalized() * cap
+	tx += v.x; ty += v.y; _clamp_state()
+
 func _apply_dist(nd: float) -> void:
 	var old := dist; nd = clampf(nd, MIN_DIST, MAX_DIST)
 	var dp := auto_pitch(nd) - auto_pitch(old)
@@ -96,26 +143,32 @@ func _apply_dist(nd: float) -> void:
 	dist = nd; _clamp_state()
 	if anchor != null:
 		for i in 3:
-			var p = pick(anchor["px"], anchor["py"], anchor["W"], anchor["H"])
+			var p = _plane_hit(anchor["px"], anchor["py"], anchor["W"], anchor["H"], anchor["h"])
 			if p == null: break
-			tx += anchor["x"] - p.x; ty += anchor["y"] - p.y; _clamp_state()
+			_step(anchor["x"] - p.x, anchor["y"] - p.y, 2.0 + dist * 0.1)
 
-## Mouse wheel: `delta_y` > 0 zooms out. The ground point under the cursor stays under the cursor.
+## Mouse wheel: `delta_y` > 0 zooms out. The ground point under the cursor stays under the cursor (unless it is a far,
+## grazing point on a hillside: then the zoom goes to the centre of the view).
 func zoom(delta_y: float, px: float, py: float, W: float, H: float) -> void:
 	var f := exp(clampf(delta_y, -400.0, 400.0) * ZOOM_STEP)
 	goal_dist = clampf((dist if absf(goal_dist - dist) < 1e-6 else goal_dist) * f, MIN_DIST, MAX_DIST)
 	var p = pick(px, py, W, H)
-	anchor = null if p == null else {"x": p.x, "y": p.y, "px": px, "py": py, "W": W, "H": H}
+	anchor = null
+	if p != null and Vector2(p.x - tx, p.y - ty).length() < dist * 2.5 + 20.0:
+		anchor = {"x": p.x, "y": p.y, "h": float(ground.call(p.x, p.y)), "px": px, "py": py, "W": W, "H": H}
 
 func grab_start(px: float, py: float, W: float, H: float) -> void:
-	var p = pick(px, py, W, H); _grab = null if p == null else p; anchor = null; goal_dist = dist
+	var p = pick(px, py, W, H); anchor = null; goal_dist = dist
+	_grab = null if p == null else Vector3(p.x, float(ground.call(p.x, p.y)), p.y)
 
+## Drag: the grabbed point follows the cursor on its own horizontal plane; a step is capped so one odd event cannot
+## throw the view across the map.
 func grab_move(px: float, py: float, W: float, H: float) -> void:
 	if _grab == null: return
-	for i in 4:
-		var p = pick(px, py, W, H)
+	for i in 3:
+		var p = _plane_hit(px, py, W, H, _grab.y)
 		if p == null: return
-		tx += _grab.x - p.x; ty += _grab.y - p.y; _clamp_state()
+		_step(_grab.x - p.x, _grab.z - p.y, maxf(4.0, dist * 0.3))
 
 func grab_end() -> void:
 	_grab = null
@@ -125,6 +178,9 @@ func frame(x: float, y: float, d: float, p_yaw: float, p_pitch: float) -> void:
 	tx = x; ty = y; dist = clampf(d, MIN_DIST, MAX_DIST); goal_dist = dist; yaw = p_yaw; pitch = p_pitch
 	goal_yaw = yaw; goal_pitch = pitch; _vel = Vector2.ZERO
 	anchor = null; _clamp_state()
+	_th = _ground_avg(tx, ty)
+	var o := _orbit()
+	_lift = maxf(0.0, _sight_need(target(), o) - o.y)
 
 ## Mouse rotation and tilt: move the goals; update() glides towards them.
 func turn(d_yaw: float, d_pitch: float) -> void:
@@ -148,3 +204,9 @@ func update(dt: float, move := Vector2.ZERO, rot := 0.0, tilt := 0.0, fast := fa
 	var k := 1.0 - exp(-dt / ROT_TAU)
 	yaw += (goal_yaw - yaw) * k
 	pitch = clampf(pitch + (goal_pitch - pitch) * k, MIN_PITCH, MAX_PITCH)
+	# the look-at height and the lift over the relief glide; the floor in position() does not
+	var raw := _ground_avg(tx, ty)
+	_th = raw if is_nan(_th) else _th + (raw - _th) * (1.0 - exp(-dt / TARGET_TAU))
+	var orb := _orbit()
+	var want := maxf(0.0, _sight_need(target(), orb) - orb.y)
+	_lift += (want - _lift) * (1.0 - exp(-dt / (LIFT_UP if want > _lift else LIFT_DOWN)))

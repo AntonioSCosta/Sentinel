@@ -527,7 +527,7 @@ func _cover(p: Vector2) -> float:
 func _ai_tick() -> void:
 	# Lusitanian concealment
 	for sq in lus:
-		var quiet := sq.order in ["hold", "move", "pry"] and not sq.running
+		var quiet := sq.order in ["hold", "move", "pry", "follow"] and not sq.running
 		sq.hidden = not sq.discovered and quiet and _cover(sq.centroid()) >= 0.3
 	# perception
 	for r in agents:

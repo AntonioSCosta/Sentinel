@@ -38,6 +38,17 @@ func think(a: Agent, _dt: float) -> void:
 				var close := m.nearest_enemy(a, 2.4)
 				if close != null: _fight(a, close)
 				return
+		"follow":
+			var hero := sq.follow_hero
+			if hero != null and hero.alive and not hero.gone and a != hero:
+				var near := m.nearest_enemy(a, 5.0)
+				if near != null and not sq.hidden:
+					_fight(a, near)   # a Roman within five metres: each man fights as anywhere else
+					return
+				a.target = null
+				var spot := _follow_spot(a, hero)
+				a.set_goal(spot, hero.speed_now > 3.0 or a.p2().distance_to(spot) > 6.0)
+				return
 		"attack":
 			var foe := m.nearest_enemy(a, 2.8)   # whoever is already at sword's length comes first
 			if foe == null: foe = a.target if a.target != null and a.target.alive and not a.target.gone else null
@@ -130,3 +141,33 @@ func _on(a: Agent, foe: Agent) -> int:
 	for o in a.match_ref.agents:
 		if o != a and o.alive and not o.gone and o.side == a.side and o.target == foe and o.p2().distance_to(foe.p2()) < 2.6: n += 1
 	return n
+
+## Where a man of a band following Viriato stands (T2V.1). Walking or standing: a fan ahead of him and to his sides,
+## spread around the way the camera looks, so nobody stands between the camera and him. Running: two loose files on
+## his back diagonals. A spot on rock, or with rock between it and him, is pulled in closer, then given up for a place
+## behind him: the band squeezes through gullies and round boulders instead of holding a shape.
+func _follow_spot(a: Agent, hero: Agent) -> Vector2:
+	var sq := a.squad
+	var nav := a.match_ref.nav
+	var men := sq.alive_members()
+	men.erase(hero)
+	var k := maxi(men.find(a), 0)
+	var n := maxi(men.size(), 1)
+	var h := hero.p2()
+	var fwd := Vector2(sin(sq.follow_yaw), cos(sq.follow_yaw))
+	var cands: Array[Vector2] = []
+	if hero.speed_now > 3.0:
+		var hv := Vector2(sin(hero.yaw), cos(hero.yaw))
+		var side := Vector2(hv.y, -hv.x) * (1.4 if k % 2 == 0 else -1.4)
+		cands.append(h - hv * (1.6 + 1.3 * float(k / 2)) + side)
+		cands.append(h - hv * (1.2 + 1.0 * float(k)))
+	else:
+		var ang := lerpf(-1.75, 1.75, (float(k) + 0.5) / float(n))
+		var r := 2.6 + 0.9 * float(k % 2)
+		var dir := fwd.rotated(-ang)
+		cands.append(h + dir * r)
+		cands.append(h + dir * 1.7)
+		cands.append(h - fwd * (1.5 + 0.8 * float(k)))
+	for c in cands:
+		if nav.passable(c.x, c.y) and nav._clear_line(h, c): return c
+	return h - fwd * 1.2

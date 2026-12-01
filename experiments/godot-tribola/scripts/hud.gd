@@ -345,6 +345,7 @@ func _state(sq: Squad) -> String:
 		"pry": return "a soltar a pedra"
 		"take": return "a levar a carga"
 		"move": return "escondido, em marcha" if sq.hidden else "em marcha"
+		"follow": return "com Viriato"
 	return "escondido" if sq.hidden else ("descoberto" if sq.discovered else "à vista")
 
 func show_end(s: Dictionary, seed_v: int) -> void:

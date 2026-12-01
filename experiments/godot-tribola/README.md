@@ -3,9 +3,10 @@
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
-## Jogar a build Windows (T2V)
-Abre `builds/Tribola-T2V.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
-checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe` e `Tribola-T2.0.exe`.
+## Jogar a build Windows (T2V.1)
+Abre `builds/Tribola-T2V.1.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
+checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe`, `Tribola-T2.0.exe` e
+`Tribola-T2V.exe`.
 O T2V é o T2.0 mais **Viriato em terceira pessoa** (tecla V, ver «Estado T2V» no fim).
 
 1. **Preparação:** arrasta cada bando (clica num soldado e arrasta) para o mato, a urze ou o granito. O nome do bando
@@ -48,6 +49,9 @@ ou o centurião.
   as ordens do jogador (colocação, pedra, ataque à escolta, levar a carga, retirar), guarda capturas e
   `autoplay.json` (tempos por frame com tudo ativo, ordens dadas e resultado). Em `--headless` corre ×3 e imprime o
   estado de 5 em 5 s.
+- Câmara tática nas encostas: `-- --camtest=<pasta>` (panorâmica, arrasto, zoom e rotação sobre as encostas e a
+  falésia, a 10, 30 e 80 m; grava `camtest.json` com o maior salto por fotograma e a folga mínima sobre o terreno).
+- Viriato com um bot (mesma entrada do rato e do teclado): `-- --t2v=<pasta> --t2v-mode=third|mixed [--until=<s>]`.
 - Elmos de perto: `-- --headview=<pasta>` (legionário, centurião, vélite e Viriato; de lado, de frente, a três
   quartos e de cima; em repouso, a andar e a golpear).
 - Kit militar de perto: `-- --kitview=<pasta>` (os oito trajes em idle, walk, ataque e corrida, mais a coluna em marcha).
@@ -55,7 +59,7 @@ ou o centurião.
   nem indicadores.
 - Tropas e sons: `node tools/export-troops.mjs`, `node tools/gen-sfx.mjs` (precisa de `npm ci` na raiz).
 - Teste das transições de LOD: `-- --shots=<pasta> --lodseq` (e `--lod-hard` para reproduzir a troca brusca do T0).
-- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2V.exe`.
+- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2V.1.exe`.
   Usa os modelos de exportação 4.7.2 na pasta normal do Godot (`%APPDATA%\Godot\export_templates\4.7.2.stable`).
   `builds/` não entra no Git.
 - Recursos copiados de outras branches: `tools/import-assets.sh`. Som ambiente: `node tools/gen-ambience.mjs`.
@@ -245,3 +249,47 @@ vídeos), `determinismo/` e `regressao/` (resultados por semente).
 
 Desempenho do `Tribola-T2V.exe` na GTX 1060, 1600 × 900, preset médio, partida automática inteira (semente 3):
 p50 de 14,6 ms e p95 de 16,7 ms (T2.0: 15,0 / 16,7 ms). Resultado: 2 fardos, 17 de 18 fora, 1 baixa.
+
+## Estado T2V.1 (estabilização)
+- **Câmara tática nas encostas.** Três causas em `scripts/camera_rig.gd`:
+  - a altura do alvo seguia o relevo cru, fotograma a fotograma;
+  - a elevação para ver por cima do relevo multiplicava por 16 um ressalto junto ao alvo (amostra a 1/16 da linha de
+    vista);
+  - o arrasto e o zoom ao cursor usavam o ponto onde o raio tocava a encosta, que num raio rasante fica a centenas de
+    metros.
+
+  Agora:
+  - a altura do alvo é a média de cinco pontos, suavizada 0,12 s;
+  - a elevação só conta os 70 % exteriores da linha de vista, sobe em 0,12 s e desce em 0,5 s;
+  - um chão rígido, aplicado em cada fotograma e sem suavização, mantém a câmara pelo menos 1 m acima do terreno à
+    sua volta;
+  - o arrasto e o zoom seguem o ponto agarrado num plano horizontal à sua altura, com um passo máximo por evento. Um
+    evento acima do horizonte não move nada e o seguinte continua, sem bloquear.
+  - A terceira pessoa (`scripts/third_person.gd`) não mudou.
+
+  `--camtest` (24 percursos, 5 760 fotogramas, em `production/qa/evidence/godot-tribola/t2v.1/`):
+
+  | | T2V | T2V.1 |
+  |---|---|---|
+  | Fotogramas com a câmara no terreno (folga < 0,3 m) | 62 | 0 |
+  | Folga mínima sobre o terreno | −1,85 m | 1,21 m |
+  | Maior salto vertical numa panorâmica a 80 m | 64,2 m | 4,5 m |
+  | Maior salto num arrasto | 150,9 m | 12,0 m |
+  | Maior salto num zoom com o cursor junto ao horizonte | 184,6 m | 11,9 m |
+
+- **Seguidores de Viriato.** Os Lobos têm uma ordem própria, «com Viriato», em vez de uma formação fixa:
+  - a andar ou parados, abrem-se em leque à frente e aos lados da direção da câmara;
+  - a correr, seguem em dois fios nas diagonais de trás;
+  - cada lugar sobre rocha, ou com rocha entre ele e Viriato, encolhe para mais perto ou passa para trás dele, para o
+    bando passar em gargantas e à volta de penedos;
+  - com um romano a menos de 5 m, cada homem luta como em qualquer outro lado;
+  - depois do choque, o bando volta para junto dele;
+  - ao voltar à câmara tática, o bando fica onde está.
+
+  No bot de 60 s: a média é de 2,9 m de Viriato (máximo de 6,7 m), e só em 1,8 % das amostras há um homem entre a câmara
+  e ele.
+- **Regressões:** a alternância V foi testada na marcha, no combate e com Viriato morto. As sementes 1 a 3 em headless
+  acabam como no T2V (2, 1 e 2 fardos).
+- **Desempenho** do `Tribola-T2V.1.exe` na GTX 1060, 1600 × 900, preset médio, numa partida inteira (semente 3): p50 de
+  15,2 ms e p95 de 16,7 ms. Na mesma sessão, o `Tribola-T2V.exe` deu 15,3 / 18,1 ms. Uma primeira medição deu
+  13,9 / 20,4 ms, com a máquina ocupada.

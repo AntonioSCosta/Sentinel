@@ -7,7 +7,9 @@ var name := ""
 var side := "lus"
 var key := 0                       # 1..3 for Lusitanian selection keys
 var members: Array[Agent] = []
-var order := "hold"                # hold | move | march | attack | retreat | pry | take | guard
+var order := "hold"                # hold | move | march | attack | retreat | pry | take | guard | follow
+var follow_hero: Agent             # follow: the man the band keeps around (Viriato in the player's hands)
+var follow_yaw := 0.0              # follow: where the player's camera looks (the band spreads ahead of it)
 var path := PackedVector2Array()
 var path_i := 0
 var leader := Vector2.ZERO

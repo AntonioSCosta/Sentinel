@@ -48,6 +48,7 @@ func _ready() -> void:
 		elif arg.begins_with("--film="): _film = arg.substr(7)
 		elif arg.begins_with("--headview="): _head_dir = arg.substr(11)
 		elif arg.begins_with("--t2v="): _t2v_dir = arg.substr(6)
+		elif arg.begins_with("--camtest="): _cam_dir = arg.substr(10)
 		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
@@ -65,10 +66,15 @@ func _ready() -> void:
 	elif _film != "": _run_film.call_deferred()
 	elif _head_dir != "": _run_headview.call_deferred()
 	elif _t2v_dir != "": _run_t2v.call_deferred()
+	elif _cam_dir != "": _run_camtest.call_deferred()
 
 var _kit_dir := ""
 var _head_dir := ""
 var _t2v_dir := ""
+var _cam_dir := ""
+var _test_mv := Vector2.ZERO   # camtest: the keys a player would hold
+var _test_rot := 0.0
+var _test_fast := false
 var _t2v_mode := "third"   # third | mixed
 var _film := ""      # march | melee: short clips for Movie Maker (--write-movie), no HUD or indicators
 var _bench_only := false
@@ -181,10 +187,11 @@ func _process(dt: float) -> void:
 	if _key(KEY_D) or _key(KEY_RIGHT): mv.x += 1
 	var rot := (1.0 if _key(KEY_Q) else 0.0) - (1.0 if _key(KEY_E) else 0.0)
 	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_X) else 0.0)
+	mv += _test_mv; rot += _test_rot
 	if _third and tp.active:
 		tp.update(dt, cam, _key(KEY_W), _key(KEY_S), _key(KEY_A), _key(KEY_D), _key(KEY_SHIFT) or _bot_run)
 	else:
-		rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT))
+		rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT) or _test_fast)
 		_place_camera()
 	if _shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
@@ -410,8 +417,8 @@ func _toggle_third() -> void:
 	var sq := hero.squad
 	if sq.order in ["move", "pry", "take", "hold"]:
 		m._cancel_task(sq)
-		sq.order = "hold"
-	sq.leader = hero.p2() + Vector2(sin(tp.yaw), cos(tp.yaw)) * 2.2
+		sq.order = "follow"
+	sq.follow_hero = hero; sq.follow_yaw = tp.yaw
 	troops.set_xray(false)   # the through-cover silhouettes are for the map view: close up they only ghost the men
 	_say("Viriato: botão esquerdo golpeia (segura para mais força), botão direito levanta o escudo. V volta à câmara tática.", 6.0)
 
@@ -419,6 +426,8 @@ func _leave_third() -> void:
 	_third = false
 	var hero := _hero()
 	tp.exit(cam)
+	if hero != null and hero.squad.order == "follow":
+		hero.squad.order = "hold"; hero.squad.leader = hero.squad.centroid()   # the band stays where it is
 	if hero != null and hero.alive and not hero.gone:
 		rig.frame(hero.position.x, hero.position.z, 45.0, 0.35, 0.55)
 	hud.set_hero(false, 0.0, 0.0, 0.0, false)
@@ -572,9 +581,12 @@ func _t1_frame(dt: float) -> void:
 			_leave_third()
 			for a in sq.alive_members(): a.disorder = maxf(a.disorder, 3.0)
 			_say("Viriato caiu. Os Lobos ficam desordenados; a emboscada continua.", 6.0)
-		elif hero.squad.order == "hold":
-			# his band keeps close, a little ahead of him so that it fights in front of the camera, not between it and him
-			hero.squad.leader = hero.p2() + Vector2(sin(tp.yaw), cos(tp.yaw)) * 2.2; hero.squad.heading = tp.yaw
+		else:
+			var sq2 := hero.squad
+			sq2.follow_yaw = tp.yaw
+			# after a clash the band comes back to him (an attack whose target is gone, or an idle hold)
+			if sq2.order == "hold" or (sq2.order == "attack" and (sq2.target_squad == null or sq2.target_squad.count() == 0 or sq2.target_squad.routed)):
+				sq2.order = "follow"; sq2.follow_hero = hero
 	var mp := _fake_mouse if _fake_mouse.x >= 0.0 else get_viewport().get_mouse_position()
 	var hover = null if _third else _hover(mp)
 	for b in m.boulders:
@@ -1054,6 +1066,7 @@ func _run_t2v() -> void:
 	var took := false
 	var back := false
 	var shots := {}
+	var fol := {"n": 0, "sum": 0.0, "min": INF, "max": 0.0, "between": 0}
 	while m.phase == "battle" and m.time < until and hero.alive:
 		await get_tree().process_frame
 		var head := 0.0
@@ -1074,6 +1087,19 @@ func _run_t2v() -> void:
 			selected = m.lus[1]
 			m.order_attack(m.lus[1], m._nearest_roman_squad(hero.p2()))
 			continue
+		# the band that follows him: how far, and whether a man stands between the camera and him
+		if m.time - float(shots.get("fm", -9.0)) > 0.5 and hero.squad.order == "follow":
+			shots["fm"] = m.time
+			var cpos := cam.global_position
+			var hc := hero.position + Vector3(0, 1.3, 0)
+			var seg := hc - cpos
+			for a in hero.squad.alive_members():
+				if a == hero: continue
+				var dd := a.p2().distance_to(hero.p2())
+				fol["n"] += 1; fol["sum"] += dd; fol["min"] = minf(fol["min"], dd); fol["max"] = maxf(fol["max"], dd)
+				var ac := a.position + Vector3(0, 1.2, 0)
+				var tt := clampf((ac - cpos).dot(seg) / seg.length_squared(), 0.0, 1.0)
+				if tt < 0.95 and (cpos + seg * tt).distance_to(ac) < 0.6: fol["between"] += 1
 		var tgt: Agent = null
 		var bd := 70.0
 		for a in m.agents:
@@ -1109,8 +1135,82 @@ func _run_t2v() -> void:
 			_save_screenshot(_t2v_dir.path_join("t2v-%s-%02d.jpg" % [_t2v_mode, int(shots["n"])]))
 	pc.attack_down = false; pc.block_down = false
 	var rec := {"mode": _t2v_mode, "time": m.time, "hero_alive": hero.alive, "hero_hp": hero.hp, "secs_third": snappedf(_secs_third, 0.1),
-		"secs_tactical": snappedf(_secs_tac, 0.1), "stats": pc.stats, "rom_dead": m.stats["rom_dead"], "lus_dead": m.stats["lus_dead"]}
+		"secs_tactical": snappedf(_secs_tac, 0.1), "stats": pc.stats, "rom_dead": m.stats["rom_dead"], "lus_dead": m.stats["lus_dead"],
+		"followers": {"samples": fol["n"], "mean_m": snappedf(fol["sum"] / maxf(fol["n"], 1), 0.01), "min_m": snappedf(fol["min"], 0.01) if fol["n"] > 0 else -1.0,
+			"max_m": snappedf(fol["max"], 0.01), "between_camera_and_him": snappedf(float(fol["between"]) / maxf(fol["n"], 1), 0.001)}}
 	var f := FileAccess.open(_t2v_dir.path_join("t2v-%s.json" % _t2v_mode), FileAccess.WRITE)
 	f.store_string(JSON.stringify(rec, "  ")); f.close()
 	print("t2v-bot ", JSON.stringify(rec))
+	get_tree().quit()
+
+# ─────────── T2V.1: tactical camera over the slopes (--camtest=<dir>) ───────────
+
+## Scripted play of the tactical camera where it misbehaved: keyboard pans up and down both hillsides and over the
+## cliff at three distances, a mouse drag toward the horizon (grazing picks), a wheel zoom with the cursor near the top
+## of the screen, and a rotation on the slope. Per frame: camera height, its clearance over the ground around it, the
+## height jump since the last frame. Writes camtest.json (worst values per scenario) and one view per scenario.
+func _run_camtest() -> void:
+	DirAccess.make_dir_recursive_absolute(_cam_dir)
+	hud.visible = false
+	match_node.visible = false
+	var vp := get_viewport().get_visible_rect().size
+	var out := {"scenarios": []}
+	var scen := []
+	for d in [10.0, 30.0, 80.0]:
+		for xy in [[70.0, PI], [128.0, PI], [128.0, 0.0], [190.0, 0.0], [100.0, PI * 0.5]]:
+			scen.append({"kind": "pan", "x": xy[0], "yaw": xy[1], "dist": d, "pitch": CameraRig.auto_pitch(d)})
+	scen.append({"kind": "pan", "x": 128.0, "yaw": PI, "dist": 30.0, "pitch": 0.9})
+	for d in [12.0, 30.0, 70.0]:
+		scen.append({"kind": "drag", "x": 128.0, "yaw": PI, "dist": d, "pitch": CameraRig.auto_pitch(d)})
+		scen.append({"kind": "zoom", "x": 70.0, "yaw": PI, "dist": d, "pitch": CameraRig.auto_pitch(d)})
+	scen.append({"kind": "rotate", "x": 128.0, "yaw": 0.0, "dist": 12.0, "pitch": CameraRig.auto_pitch(12.0), "dz": 22.0})
+	scen.append({"kind": "rotate", "x": 70.0, "yaw": 0.0, "dist": 8.0, "pitch": 0.08, "dz": -18.0})
+	var all_worst := {"jump_y": 0.0, "min_clear": INF, "frames_under": 0, "frames": 0}
+	for i in scen.size():
+		var sc: Dictionary = scen[i]
+		var x: float = sc["x"]
+		rig.frame(x, valley.road_z(x) + float(sc.get("dz", 0.0)), sc["dist"], sc["yaw"], sc["pitch"])
+		for f in 3: await get_tree().process_frame
+		var worst := {"jump_y": 0.0, "jump_pos": 0.0, "min_clear": INF, "frames_under": 0, "frames": 0}
+		var prev := cam.global_position
+		var n := 240
+		for f in n:
+			var u := float(f) / n
+			_test_mv = Vector2.ZERO; _test_rot = 0.0; _test_fast = false
+			match sc["kind"]:
+				"pan":
+					_test_mv = Vector2(0, 1 if u < 0.5 else -1); _test_fast = true
+				"rotate":
+					_test_rot = 1.0
+				"drag":
+					if f == 0: rig.grab_start(vp.x * 0.5, vp.y * 0.6, vp.x, vp.y)
+					var yy := vp.y * (0.6 - 0.55 * (u * 2.0 if u < 0.5 else 2.0 - u * 2.0))
+					rig.grab_move(vp.x * 0.5 + 120.0 * sin(u * TAU), yy, vp.x, vp.y)
+				"zoom":
+					if f % 6 == 0: rig.zoom(-120.0 if u < 0.5 else 120.0, vp.x * 0.5, vp.y * 0.12, vp.x, vp.y)
+			await get_tree().process_frame
+			var p := cam.global_position
+			var clear := INF
+			for o in [Vector2.ZERO, Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 0.8), Vector2(0, -0.8)]:
+				clear = minf(clear, p.y - terrain.height_at(p.x + o.x, p.z + o.y))
+			worst["jump_y"] = maxf(worst["jump_y"], absf(p.y - prev.y))
+			worst["jump_pos"] = maxf(worst["jump_pos"], p.distance_to(prev))
+			worst["min_clear"] = minf(worst["min_clear"], clear)
+			if clear < 0.3: worst["frames_under"] += 1
+			worst["frames"] += 1
+			prev = p
+			if f == n / 2: _save_screenshot(_cam_dir.path_join("cam-%02d-%s-d%d.jpg" % [i, sc["kind"], int(sc["dist"])]))
+		rig.grab_end()
+		_test_mv = Vector2.ZERO; _test_rot = 0.0; _test_fast = false
+		sc["worst"] = worst
+		out["scenarios"].append(sc)
+		all_worst["jump_y"] = maxf(all_worst["jump_y"], worst["jump_y"])
+		all_worst["min_clear"] = minf(all_worst["min_clear"], worst["min_clear"])
+		all_worst["frames_under"] += worst["frames_under"]
+		all_worst["frames"] += worst["frames"]
+		print("cam %02d %-6s d=%3d jump_y=%.2f jump_pos=%.2f min_clear=%.2f under=%d" % [i, sc["kind"], int(sc["dist"]), worst["jump_y"], worst["jump_pos"], worst["min_clear"], worst["frames_under"]])
+	out["worst"] = all_worst
+	var fa := FileAccess.open(_cam_dir.path_join("camtest.json"), FileAccess.WRITE)
+	fa.store_string(JSON.stringify(out, "  ")); fa.close()
+	print("camtest ", JSON.stringify(all_worst))
 	get_tree().quit()
