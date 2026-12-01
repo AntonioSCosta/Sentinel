@@ -1,0 +1,721 @@
+{
+  "collection": "lusitanian-environment",
+  "description": "Six stylised-realistic Lusitanian environment prototypes (cork oak, Iberian oak, heather, bracken, granite boulder, granite outcrop) for the tactical diorama art direction.",
+  "conventions": {
+    "units": "metre",
+    "up": "+Y (glTF)",
+    "front": "+Z (glTF) = -Y in Blender; trees and shrubs are radially symmetric, so front only matters for placement yaw",
+    "pivot": "centre of the ground footprint, on the ground (y = 0)",
+    "lods": "both levels in the same file: env_<id>_LOD0 and env_<id>_LOD1",
+    "instancing": "one or two materials per mesh and no per-instance data: GLBs are ready for InstancedMesh / MultiMesh",
+    "alpha": "leaf and shrub cards are alpha-masked (cutoff 0.4) and double-sided; bark and granite are opaque",
+    "extensions": "none (no meshopt / quantisation / KTX2 decoder needed)",
+    "engine": "engine-independent glTF 2.0; verified in Three.js and in Godot 4.7 headless import"
+  },
+  "materials": {
+    "M_env_bark_cork": {
+      "family": "tree",
+      "surfaces": "cork oak bark",
+      "opaque": true
+    },
+    "M_env_bark_oak": {
+      "family": "tree",
+      "surfaces": "Iberian oak bark",
+      "opaque": true
+    },
+    "M_env_leaves": {
+      "family": "tree",
+      "surfaces": "cork oak and Iberian oak leaf sprays",
+      "opaque": false,
+      "alphaCutoff": 0.4
+    },
+    "M_env_understory": {
+      "family": "understory",
+      "surfaces": "heather and bracken cards",
+      "opaque": false,
+      "alphaCutoff": 0.4
+    },
+    "M_env_granite": {
+      "family": "granite",
+      "surfaces": "boulder and outcrop",
+      "opaque": true
+    }
+  },
+  "textures": {
+    "env_bark_cork_normal": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "cork_oak"
+      ]
+    },
+    "env_bark_cork_color": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "cork_oak"
+      ]
+    },
+    "env_leaves_normal": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "cork_oak",
+        "iberian_oak"
+      ]
+    },
+    "env_leaves_color": {
+      "mime": "image/png",
+      "usedBy": [
+        "cork_oak",
+        "iberian_oak"
+      ]
+    },
+    "env_bark_oak_normal": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "iberian_oak"
+      ]
+    },
+    "env_bark_oak_color": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "iberian_oak"
+      ]
+    },
+    "env_understory_normal": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "heather",
+        "fern"
+      ]
+    },
+    "env_understory_color": {
+      "mime": "image/png",
+      "usedBy": [
+        "heather",
+        "fern"
+      ]
+    },
+    "env_granite_normal": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "granite_boulder",
+        "granite_outcrop"
+      ]
+    },
+    "env_granite_color": {
+      "mime": "image/jpeg",
+      "usedBy": [
+        "granite_boulder",
+        "granite_outcrop"
+      ]
+    }
+  },
+  "assets": {
+    "cork_oak": {
+      "label": "Cork oak (Quercus suber)",
+      "maxTris": {
+        "LOD0": 2200,
+        "LOD1": 700
+      },
+      "pivot": "ground",
+      "file": "cork_oak.glb",
+      "bytes": 328744,
+      "family": "tree",
+      "alpha": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 1503,
+          "materials": [
+            "M_env_bark_cork",
+            "M_env_leaves"
+          ],
+          "bounds": {
+            "min": [
+              -3.885,
+              0,
+              -4.202
+            ],
+            "max": [
+              4.237,
+              10.234,
+              4.182
+            ]
+          },
+          "size": [
+            8.122,
+            10.234,
+            8.384
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 404,
+          "materials": [
+            "M_env_bark_cork",
+            "M_env_leaves"
+          ],
+          "bounds": {
+            "min": [
+              -3.958,
+              0,
+              -4.273
+            ],
+            "max": [
+              4.846,
+              10.794,
+              3.248
+            ]
+          },
+          "size": [
+            8.804,
+            10.794,
+            7.521
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_bark_cork",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "name": "M_env_leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_bark_cork_normal",
+          "width": 512,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 24943
+        },
+        {
+          "name": "env_bark_cork_color",
+          "width": 512,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 22950
+        },
+        {
+          "name": "env_leaves_normal",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 60073
+        },
+        {
+          "name": "env_leaves_color",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/png",
+          "bytes": 77769
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.084
+    },
+    "iberian_oak": {
+      "label": "Iberian oak (Quercus faginea)",
+      "maxTris": {
+        "LOD0": 1600,
+        "LOD1": 520
+      },
+      "pivot": "ground",
+      "file": "iberian_oak.glb",
+      "bytes": 277076,
+      "family": "tree",
+      "alpha": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 828,
+          "materials": [
+            "M_env_bark_oak",
+            "M_env_leaves"
+          ],
+          "bounds": {
+            "min": [
+              -3.901,
+              0,
+              -3.027
+            ],
+            "max": [
+              3.668,
+              5.716,
+              2.832
+            ]
+          },
+          "size": [
+            7.569,
+            5.716,
+            5.859
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 336,
+          "materials": [
+            "M_env_bark_oak",
+            "M_env_leaves"
+          ],
+          "bounds": {
+            "min": [
+              -3.39,
+              0,
+              -2.585
+            ],
+            "max": [
+              3.296,
+              5.623,
+              1.951
+            ]
+          },
+          "size": [
+            6.686,
+            5.623,
+            4.536
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_bark_oak",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "name": "M_env_leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_bark_oak_normal",
+          "width": 512,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 32150
+        },
+        {
+          "name": "env_bark_oak_color",
+          "width": 512,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 18674
+        },
+        {
+          "name": "env_leaves_normal",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 60073
+        },
+        {
+          "name": "env_leaves_color",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/png",
+          "bytes": 77769
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.175
+    },
+    "heather": {
+      "label": "Heather clump (Erica / Calluna)",
+      "maxTris": {
+        "LOD0": 800,
+        "LOD1": 260
+      },
+      "pivot": "ground",
+      "file": "heather.glb",
+      "bytes": 120304,
+      "family": "understory",
+      "alpha": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 540,
+          "materials": [
+            "M_env_understory"
+          ],
+          "bounds": {
+            "min": [
+              -0.893,
+              0,
+              -0.767
+            ],
+            "max": [
+              0.881,
+              1.208,
+              0.653
+            ]
+          },
+          "size": [
+            1.775,
+            1.208,
+            1.42
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 160,
+          "materials": [
+            "M_env_understory"
+          ],
+          "bounds": {
+            "min": [
+              -0.733,
+              0,
+              -0.608
+            ],
+            "max": [
+              0.647,
+              0.945,
+              0.539
+            ]
+          },
+          "size": [
+            1.38,
+            0.945,
+            1.147
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_understory",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_understory_normal",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 33495
+        },
+        {
+          "name": "env_understory_color",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/png",
+          "bytes": 33699
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.222
+    },
+    "fern": {
+      "label": "Bracken fern (Pteridium aquilinum)",
+      "maxTris": {
+        "LOD0": 400,
+        "LOD1": 140
+      },
+      "pivot": "ground",
+      "file": "fern.glb",
+      "bytes": 93016,
+      "family": "understory",
+      "alpha": true,
+      "lods": {
+        "LOD0": {
+          "triangles": 240,
+          "materials": [
+            "M_env_understory"
+          ],
+          "bounds": {
+            "min": [
+              -0.59,
+              0,
+              -0.534
+            ],
+            "max": [
+              0.566,
+              0.762,
+              0.707
+            ]
+          },
+          "size": [
+            1.156,
+            0.762,
+            1.241
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 96,
+          "materials": [
+            "M_env_understory"
+          ],
+          "bounds": {
+            "min": [
+              -0.516,
+              0,
+              -0.59
+            ],
+            "max": [
+              0.496,
+              0.762,
+              0.59
+            ]
+          },
+          "size": [
+            1.012,
+            0.762,
+            1.18
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_understory",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_understory_normal",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/jpeg",
+          "bytes": 33495
+        },
+        {
+          "name": "env_understory_color",
+          "width": 1024,
+          "height": 512,
+          "mime": "image/png",
+          "bytes": 33699
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.116
+    },
+    "granite_boulder": {
+      "label": "Granite boulder",
+      "maxTris": {
+        "LOD0": 1400,
+        "LOD1": 380
+      },
+      "pivot": "ground",
+      "file": "granite_boulder.glb",
+      "bytes": 776608,
+      "family": "granite",
+      "alpha": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 1280,
+          "materials": [
+            "M_env_granite"
+          ],
+          "bounds": {
+            "min": [
+              -0.716,
+              0,
+              -0.906
+            ],
+            "max": [
+              0.716,
+              1.726,
+              0.906
+            ]
+          },
+          "size": [
+            1.432,
+            1.726,
+            1.811
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 320,
+          "materials": [
+            "M_env_granite"
+          ],
+          "bounds": {
+            "min": [
+              -0.682,
+              0,
+              -0.87
+            ],
+            "max": [
+              0.682,
+              1.67,
+              0.87
+            ]
+          },
+          "size": [
+            1.363,
+            1.67,
+            1.739
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_granite",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_granite_normal",
+          "width": 1024,
+          "height": 1024,
+          "mime": "image/jpeg",
+          "bytes": 331082
+        },
+        {
+          "name": "env_granite_color",
+          "width": 1024,
+          "height": 1024,
+          "mime": "image/jpeg",
+          "bytes": 396966
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.04
+    },
+    "granite_outcrop": {
+      "label": "Granite outcrop",
+      "maxTris": {
+        "LOD0": 2400,
+        "LOD1": 620
+      },
+      "pivot": "ground",
+      "file": "granite_outcrop.glb",
+      "bytes": 821316,
+      "family": "granite",
+      "alpha": false,
+      "lods": {
+        "LOD0": {
+          "triangles": 2240,
+          "materials": [
+            "M_env_granite"
+          ],
+          "bounds": {
+            "min": [
+              -2.201,
+              0,
+              -1.479
+            ],
+            "max": [
+              2.201,
+              2.56,
+              1.479
+            ]
+          },
+          "size": [
+            4.402,
+            2.56,
+            2.959
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        },
+        "LOD1": {
+          "triangles": 560,
+          "materials": [
+            "M_env_granite"
+          ],
+          "bounds": {
+            "min": [
+              -2.001,
+              0,
+              -1.4
+            ],
+            "max": [
+              2.001,
+              2.38,
+              1.4
+            ]
+          },
+          "size": [
+            4.002,
+            2.38,
+            2.801
+          ],
+          "groundCentroid": [
+            0,
+            0
+          ]
+        }
+      },
+      "materials": [
+        {
+          "name": "M_env_granite",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_granite_normal",
+          "width": 1024,
+          "height": 1024,
+          "mime": "image/jpeg",
+          "bytes": 331082
+        },
+        {
+          "name": "env_granite_color",
+          "width": 1024,
+          "height": 1024,
+          "mime": "image/jpeg",
+          "bytes": 396966
+        }
+      ],
+      "extensions": [],
+      "lodSilhouetteDelta": 0.091
+    }
+  },
+  "totals": {
+    "assets": 6,
+    "trianglesLOD0": 6631,
+    "trianglesLOD1": 1876,
+    "bytes": 2417064,
+    "materials": 5
+  }
+}

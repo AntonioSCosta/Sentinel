@@ -1,0 +1,40 @@
+{
+  "adapter": "NVIDIA GeForce GTX 1060 6GB",
+  "build_ms": 9047,
+  "presets": {
+    "high": {
+      "draw_calls": 253,
+      "frames": 515,
+      "max_ms": 16.6666660308838,
+      "p50_ms": 15.277777671814,
+      "p95_ms": 16.6666660308838
+    },
+    "low": {
+      "draw_calls": 144,
+      "frames": 600,
+      "max_ms": 9.09090900421143,
+      "p50_ms": 8.33333301544189,
+      "p95_ms": 8.70866680145264
+    },
+    "medium": {
+      "draw_calls": 149,
+      "frames": 600,
+      "max_ms": 13.6363639831543,
+      "p50_ms": 11.9047622680664,
+      "p95_ms": 13.3640003204346
+    }
+  },
+  "terrain": {
+    "triangles": 163840,
+    "vertices": 82497
+  },
+  "vegetation": {
+    "cork_oak": 658,
+    "fern": 1979,
+    "granite_boulder": 414,
+    "granite_outcrop": 194,
+    "grass_tufts": 11499,
+    "heather": 2999,
+    "iberian_oak": 686
+  }
+}
