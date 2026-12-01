@@ -9,7 +9,7 @@ const field = vauField();
 const KNOWN_CARTS = ['forward', 'centre', 'rear'];
 const KNOWN_CARGO = ['forward-1', 'forward-2', 'centre-1', 'centre-2', 'rear-1', 'rear-2'];
 
-test('convoy command acceptance: immobilise, pickup and withdraw commands are accepted', () => {
+test('convoy command acceptance and withdrawal: immobilise, pickup and withdraw complete', () => {
   const session = createVauSession({ seed: 2, placement: field.defaultBand(), field, convoy: true });
   const b = session.battle;
   session.order({ type: 'sinal' });
@@ -36,13 +36,14 @@ test('convoy command acceptance: immobilise, pickup and withdraw commands are ac
   // Pick up a bundle from the immobilised cart.
   guard = 0;
   let cargoId = null;
+  let carrierId = null;
   while (guard++ < 200 && !cargoId) {
     session.tick();
     for (const id of KNOWN_CARGO) {
       const a = b.groups.find(g => g.side === 'lusitanos' && g.state === 'ativo' && !g.engaged);
       if (!a) continue;
       const r = session.order({ type: 'convoy', kind: 'pickup', group: a.id, target: { kind: 'cargo', id } });
-      if (r.ok) { cargoId = id; break; }
+      if (r.ok) { cargoId = id; carrierId = a.id; break; }
     }
   }
   assert.ok(cargoId, 'at least one pickup accepted: ' + cargoId);
@@ -50,8 +51,8 @@ test('convoy command acceptance: immobilise, pickup and withdraw commands are ac
   // Wait for pickup to complete (40 ticks + buffer).
   for (let i = 0; i < 50; i++) session.tick();
 
-  // Withdraw the carrier via retirar (individual exit, carries cargo).
-  const carrier = b.groups.find(g => g.id === actorId);
+  // Withdraw the carrier (the group that actually picked up) via retirar.
+  const carrier = b.groups.find(g => g.id === carrierId);
   const w = session.order({ group: carrier.id, type: 'retirar' });
   assert.ok(w.ok, 'carrier withdrawal accepted');
 
