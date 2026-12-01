@@ -13,6 +13,8 @@ const SCOUT_SIGHT := 52.0
 const HIDDEN_FACTOR := 0.2
 const NOISE_RADIUS := 22.0
 const COLUMN_SPEED := 1.5
+const CART_GUARD_RADIUS := 5.0   # a living Roman this close to the cart stops any looting
+const LOOT_TIME := 2.5           # seconds of work for one bundle
 
 var valley: Valley
 var terrain: Terrain
@@ -92,7 +94,6 @@ func _spawn_band() -> void:
 			_agent("lus", r, outfit, sq.leader, sq)
 		for a in sq.members: a.position = _ground(sq.slot(a.index)); a.yaw = PI
 		sq.start_count = sq.members.size()
-		_make_marker(sq)
 		lus.append(sq)
 	stats["lus_total"] = agents.size()
 
@@ -140,16 +141,6 @@ func _road_path(from_x: float) -> PackedVector2Array:
 	while x < Valley.W + 26.0:
 		p.append(Vector2(x, valley.road_z(x))); x += 3.0
 	return p
-
-func _make_marker(sq: Squad) -> void:
-	var l := Label3D.new()
-	l.text = "%d  %s" % [sq.key, sq.name]
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.font_size = 30; l.pixel_size = 0.0009; l.outline_size = 8
-	l.modulate = Color(0.95, 0.88, 0.7); l.no_depth_test = true; l.fixed_size = true
-	l.font = load("res://assets/fonts/cinzel-latin-700-normal.woff2")
-	add_child(l)
-	sq.marker = l
 
 func _ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
@@ -243,16 +234,25 @@ func order_retreat(sq: Squad) -> void:
 	var c := sq.centroid()
 	var exits := [Vector2(-14.0, c.y), Vector2(Valley.W + 14.0, c.y), Vector2(c.x, -14.0), Vector2(c.x, Valley.H + 14.0)]
 	var best: Vector2 = exits[0]
+	var best_path := PackedVector2Array([exits[0]])
 	var bd := INF
 	for e: Vector2 in exits:
-		var d := c.distance_to(e)
+		# the length of the walk that really gets there (a cliff between the band and an edge rules that edge out)
+		var p := nav.find_path(c, e)
+		var d := 0.0
+		var prev := c
+		var ok := true
+		for q in p:
+			if not nav._clear_line(prev, q): ok = false
+			d += prev.distance_to(q); prev = q
+		if not ok: d += 1000.0
 		# avoid running into the column: penalise exits close to living Romans
 		for r in rom:
 			if r.count() > 0 and r.centroid().distance_to(e.lerp(c, 0.5)) < 40.0: d += 60.0
-		if d < bd: bd = d; best = e
+		if d < bd: bd = d; best = e; best_path = p
 	sq.exit_point = best
 	sq.leader = c
-	sq.set_path(nav.find_path(c, best), true)
+	sq.set_path(best_path, true)
 	sq.order = "retreat"
 
 func _cancel_task(sq: Squad) -> void:
@@ -345,15 +345,28 @@ func _throw_stone(a: Agent, t: Agent) -> void:
 	var from := a.position + Vector3(0, 1.7, 0)
 	var to := t.position + Vector3(0, 1.1, 0)
 	var d := from.distance_to(to)
-	var stone := MeshInstance3D.new()
-	var sm := SphereMesh.new(); sm.radius = 0.06; sm.height = 0.12; stone.mesh = sm
-	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.5, 0.48, 0.44); stone.material_override = mat
+	var javelin := a.kit.has("javelin")
+	var stone: Node3D
+	if javelin:
+		stone = troops.piece_node("pilum")   # the velite's javelin (the kit's pilum stands in)
+		a.release_javelin()
+	else:
+		var sphere := MeshInstance3D.new()
+		var sm := SphereMesh.new(); sm.radius = 0.06; sm.height = 0.12; sphere.mesh = sm
+		var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.5, 0.48, 0.44); sphere.material_override = mat
+		stone = sphere
 	add_child(stone)
 	stone.position = from
 	sfx.play("sling", from, -6.0)
 	var dur := clampf(d / 26.0, 0.25, 1.4)
 	var tw := create_tween()
-	tw.tween_method(func(u: float): stone.position = from.lerp(to, u) + Vector3(0, sin(u * PI) * d * 0.12, 0), 0.0, 1.0, dur)
+	var arc := func(u: float) -> Vector3: return from.lerp(to, u) + Vector3(0, sin(u * PI) * d * 0.12, 0)
+	tw.tween_method(func(u: float):
+		stone.position = arc.call(u)
+		if javelin:
+			var ahead: Vector3 = arc.call(minf(u + 0.05, 1.0)) - stone.position
+			if ahead.length() > 0.001: stone.look_at(stone.position + ahead, Vector3.UP, true)
+		, 0.0, 1.0, dur)
 	tw.tween_callback(func():
 		stone.queue_free()
 		if not t.alive or t.gone: return
@@ -367,6 +380,18 @@ func _throw_stone(a: Agent, t: Agent) -> void:
 			if t.side == "rom" and not t.squad.alerted: _alert(t.squad, a.p2(), true)
 		)
 	if a.squad.hidden: _reveal(a.squad)
+
+## A spear or pilum let fall at a soldier's feet when he draws his sword: it stays on the ground.
+func drop_weapon(a: Agent, held: Node3D) -> void:
+	held.visible = false
+	var name_: String = held.name
+	var w := troops.piece_node(name_)
+	add_child(w)
+	var p := a.p2() + Vector2.from_angle(randf() * TAU) * 0.5
+	var yaw := randf() * TAU
+	w.position = Vector3(p.x, terrain.height_at(p.x, p.y) + 0.03, p.y)
+	w.basis = Basis(Vector3.UP, yaw)
+	w.translate_object_local(Vector3(0, 0, -1.0))   # the grip is the origin: centre the shaft on the spot
 
 func drop_bundle(a: Agent) -> void:
 	a.set_carrying(false)
@@ -448,6 +473,7 @@ func _ai_tick() -> void:
 			var sq: Squad = _chain[i][1]
 			if not sq.alerted: sq.alerted = true; sq.calm_t = 0.0
 			_chain.remove_at(i)
+	_detours()
 	# Roman squads decide
 	for sq in rom:
 		if sq.routed or sq.count() == 0: continue
@@ -478,6 +504,26 @@ func _ai_tick() -> void:
 			if sq.calm_t > 22.0 and (cart == null or not cart.blocked):
 				sq.alerted = false; sq.calm_t = 0.0
 				sq.leader = sq.centroid(); sq.set_path(_road_path(sq.leader.x)); sq.order = "march"
+
+## Attacking or taking a squad whose straight line to its target crosses rock (a band on the cliff top above the
+## road, for one) walks the nav path instead: the leader follows find_path and the men keep their slots until they
+## have a clear line. Without this, men on the plateau pushed against the cliff edge and never came down.
+func _detours() -> void:
+	for sq in lus + rom:
+		var goal := Vector2.INF
+		if sq.order == "attack" and sq.target_squad != null and sq.target_squad.count() > 0: goal = sq.target_squad.centroid()
+		elif sq.order == "take" and sq.target_obj is Cart: goal = (sq.target_obj as Cart).p2()
+		if goal == Vector2.INF or sq.count() == 0:
+			sq.detour = false; continue
+		var c := sq.centroid()
+		sq.detour_t -= 0.25
+		var blocked := c.distance_to(goal) > 6.0 and not nav._clear_line(c, goal)
+		var stale := sq.path_i >= sq.path.size() or (sq.path[sq.path.size() - 1].distance_to(goal) > 8.0 and sq.detour_t <= 0.0)
+		if blocked and (not sq.detour or stale):
+			if not sq.detour or sq.leader.distance_to(c) > 5.0: sq.leader = c
+			sq.set_path(nav.find_path(sq.leader, goal), true)
+			sq.detour_t = 3.0
+		sq.detour = blocked
 
 ## Romans keep to the road: they chase what they see, but not beyond 32 m into the scrub.
 func _visible_foe(sq: Squad, radius: float) -> Agent:
@@ -520,7 +566,6 @@ func _rout(sq: Squad) -> void:
 # ─────────── frame ───────────
 
 func _process(dt: float) -> void:
-	_update_markers()
 	if phase == "place":
 		for sq in lus: sq.hidden = _cover(sq.centroid()) >= 0.3
 		return
@@ -557,9 +602,7 @@ func _tasks(dt: float) -> void:
 				sq.order = "hold"; sq.leader = sq.centroid(); sq.target_obj = null
 		elif sq.order == "take" and sq.target_obj is Cart:
 			var c: Cart = sq.target_obj
-			var guarded := false
-			for r in agents:
-				if r.side == "rom" and r.alive and not r.gone and r.p2().distance_to(c.p2()) < 5.0: guarded = true
+			var guarded := romans_near(c.p2(), CART_GUARD_RADIUS) > 0
 			var worker: Agent = null
 			for a in sq.alive_members():
 				if not a.carrying and a.p2().distance_to(c.p2()) < 2.8: worker = a; break
@@ -567,7 +610,7 @@ func _tasks(dt: float) -> void:
 				c.hurt_oxen(dt * 60.0)   # cut the traces and kill the oxen to stop it
 			if worker != null and not c.moving and not guarded and c.bundles > 0:
 				_loot[sq] = float(_loot.get(sq, 0.0)) + dt
-				if _loot[sq] >= 2.5:
+				if _loot[sq] >= LOOT_TIME:
 					_loot[sq] = 0.0
 					if c.take_bundle():
 						worker.set_carrying(true)
@@ -585,15 +628,28 @@ func _tasks(dt: float) -> void:
 			if a.side == "lus" and a.alive and not a.gone and not a.carrying and a.p2().distance_to(bp) < 1.3:
 				a.set_carrying(true); loose_bundles[i].queue_free(); loose_bundles.remove_at(i); break
 
-func _update_markers() -> void:
-	for sq in lus:
-		if sq.marker == null: continue
-		var n := sq.count()
-		sq.marker.visible = n > 0
-		if n == 0: continue
-		var c := sq.centroid()
-		sq.marker.position = Vector3(c.x, terrain.height_at(c.x, c.y) + 3.2, c.y)
-		sq.marker.modulate.a = 0.55 if sq.hidden else 1.0
+## Why the cart's load can or cannot be taken right now: [short state, reason, colour key]. Read by the HUD over the
+## cart and by the hint line.
+func cart_status() -> Array:
+	if cart == null or cart.gone: return []
+	if cart.bundles <= 0: return ["vazia", "já não há carga", "done"]
+	var guards := romans_near(cart.p2(), CART_GUARD_RADIUS)
+	var loading := 0.0
+	for sq in _loot: loading = maxf(loading, float(_loot[sq]) / LOOT_TIME)
+	if cart.moving:
+		return ["%d fardos · em marcha" % cart.bundles, "para a travar: mata os bois ou bloqueia a estrada com uma pedra", "busy"]
+	if guards > 0:
+		return ["%d fardos · guardada" % cart.bundles, "%d romano%s a menos de %d m — afasta-os ou abate-os primeiro" % [guards, "" if guards == 1 else "s", int(CART_GUARD_RADIUS)], "busy"]
+	if loading > 0.0:
+		return ["%d fardos · a carregar" % cart.bundles, "fardo às costas em %d%%" % int(loading * 100.0), "ok"]
+	return ["%d fardos · livre" % cart.bundles, "botão direito sobre a carroça para levar a carga", "ok"]
+
+## Living Romans on the field within `r` metres of `p`.
+func romans_near(p: Vector2, r: float) -> int:
+	var n := 0
+	for a in agents:
+		if a.side == "rom" and a.alive and not a.gone and a.p2().distance_to(p) < r: n += 1
+	return n
 
 func _update_march_sound() -> void:
 	var c := Vector2.ZERO

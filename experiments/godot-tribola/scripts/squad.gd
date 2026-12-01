@@ -26,7 +26,9 @@ var escort := false
 var scouts := false
 var start_count := 0
 var exit_point := Vector2.ZERO
-var marker: Label3D
+var detour := false                # no straight walk to the target: the men follow the leader along a nav path
+var detour_t := 0.0
+var crumbs := PackedVector2Array() # where the leader has walked, every metre: the file follows these footprints                # seconds until the detour path may be recomputed (the target keeps moving)
 
 func alive_members() -> Array[Agent]:
 	var out: Array[Agent] = []
@@ -54,6 +56,12 @@ func worker() -> Agent:
 
 func set_path(p: PackedVector2Array, run := false) -> void:
 	path = p; path_i = 0; running = run
+	crumbs = PackedVector2Array([leader])
+
+## The footprint `k` places behind the leader (about a metre apart), or the oldest one.
+func crumb(k: int) -> Vector2:
+	if crumbs.is_empty(): return leader
+	return crumbs[maxi(crumbs.size() - 1 - k, 0)]
 
 ## Formation slot of member `i` in world space.
 func slot(i: int) -> Vector2:
@@ -73,13 +81,21 @@ func exit_for(a: Agent) -> Vector2:
 
 ## Moves the leader along its path; waits for stragglers so the squad stays together.
 func update(dt: float, nav: NavGrid) -> void:
-	if not order in ["move", "march", "retreat", "pry", "take"]: return
+	if not order in ["move", "march", "retreat", "pry", "take"] and not (detour and order == "attack"): return
 	if path_i >= path.size(): return
 	var lag := 0.0
 	var al := alive_members()
-	for k in al.size(): lag += al[k].p2().distance_to(slot(al[k].index))
-	lag /= maxf(al.size(), 1)
-	var sp := (3.2 if running else speed) * nav.speed_factor(leader.x, leader.y) * (0.45 if lag > 4.0 else 1.0)
+	var wait := false
+	if detour or order == "retreat":
+		# in file behind the leader: wait only if the leader has got away from every man
+		var nearest := INF
+		for a in al: nearest = minf(nearest, a.p2().distance_to(leader))
+		wait = nearest > 6.0
+	else:
+		for k in al.size(): lag += al[k].p2().distance_to(slot(al[k].index))
+		lag /= maxf(al.size(), 1)
+		wait = lag > 4.0
+	var sp := (3.2 if running else speed) * nav.speed_factor(leader.x, leader.y) * (0.45 if wait else 1.0)
 	var to := path[path_i] - leader
 	var d := to.length()
 	if d < 0.4:
@@ -89,4 +105,7 @@ func update(dt: float, nav: NavGrid) -> void:
 		return
 	var step := minf(sp * dt, d)
 	leader += to / d * step
+	if crumbs.is_empty() or crumbs[crumbs.size() - 1].distance_to(leader) > 1.0:
+		crumbs.append(leader)
+		if crumbs.size() > 48: crumbs = crumbs.slice(crumbs.size() - 48)
 	heading = lerp_angle(heading, atan2(to.x, to.y), 1.0 - exp(-dt * 4.0))

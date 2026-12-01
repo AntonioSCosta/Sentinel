@@ -47,22 +47,35 @@ var _clip := ""
 var _oneshot := 0.0
 var _sack: MeshInstance3D
 var ring: MeshInstance3D
+var body_mesh: MeshInstance3D
+var kit := {}                 # "pole" / "sword" / "javelin" / "shield" / "helmet" -> Node3D on the bones
+var wield := ""               # which hand weapon shows: pole, sword, javelin or nothing
+var _throw_t := -1.0          # javelin left the hand: shows again when this runs out
 
 func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
 	match_ref = p_match; side = p_side; role = p_role
 	var r: Array = ROLE[role]
 	hp = r[0]; max_hp = r[0]; walk_speed = r[1]; run_speed = r[2]; melee = r[3]; hit_base = r[4]; ranged = r[5]; shield = r[6]
 	add_child(body)
-	body.rotation.y = PI   # the exported figures face -Z; the agent's forward is +Z of its basis
+	# The exported figures face +Z (toes ahead of the heels, left hand on +X), which is the agent's forward: yaw =
+	# atan2(dx, dz) turns +Z onto the direction of travel. No extra turn of the body (T1 had a half turn here and the
+	# soldiers walked backwards).
 	ap = body.get_node("Anim") as AnimationPlayer
+	body_mesh = body.get_node("Skel/Body") as MeshInstance3D
+	var tr: Troops = match_ref.troops
+	if tr.side_material.has(side): body_mesh.material_override = tr.side_material[side]
+	kit = body.get_meta("kit", {})
 	if role == "velite": ammo = 3        # three javelins, then the sword
 	elif role == "slinger": ammo = 24
+	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") else ("" if ranged else "sword")))
 	controller = AIController.new()
 	ring = MeshInstance3D.new()
-	var tm := TorusMesh.new(); tm.inner_radius = 0.42; tm.outer_radius = 0.5; tm.rings = 16; tm.ring_segments = 6
-	ring.mesh = tm; ring.scale = Vector3(1, 0.15, 1); ring.position.y = 0.05; ring.visible = false
+	var tm := TorusMesh.new(); tm.inner_radius = 0.40; tm.outer_radius = 0.52; tm.rings = 20; tm.ring_segments = 6
+	ring.mesh = tm; ring.scale = Vector3(1, 0.12, 1); ring.position.y = 0.08; ring.visible = false
 	var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.albedo_color = Color(1.0, 0.85, 0.35) if side == "lus" else Color(0.9, 0.3, 0.25)
+	rm.albedo_color = Color(1.0, 0.85, 0.35, 0.85) if side == "lus" else Color(0.9, 0.3, 0.25, 0.85)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.no_depth_test = true   # over grass and heath
+	rm.render_priority = 1
 	ring.material_override = rm; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
 	_play("Idle", 0.0)
@@ -80,6 +93,9 @@ func tick(dt: float) -> void:
 		return
 	disorder = maxf(0.0, disorder - dt)
 	cooldown -= dt
+	if _throw_t > 0.0:
+		_throw_t -= dt
+		if _throw_t <= 0.0: _wield("javelin" if ranged and ammo > 0 else "sword")
 	_oneshot -= dt
 	if windup > 0.0:
 		windup -= dt
@@ -104,7 +120,8 @@ func _locomote(dt: float) -> void:
 			v = d / dist * minf(sp, dist / maxf(dt, 0.001))
 	v += match_ref.separation(self) * 1.6
 	var np := p + v * dt
-	if not match_ref.nav.passable(np.x, np.y):
+	# rock stops a step into it, never a step out of it (a man pushed onto a blocked cell walks off it freely)
+	if not match_ref.nav.passable(np.x, np.y) and match_ref.nav.passable(p.x, p.y):
 		if match_ref.nav.passable(np.x, p.y): np = Vector2(np.x, p.y)
 		elif match_ref.nav.passable(p.x, np.y): np = Vector2(p.x, np.y)
 		elif _stuck < 2.0: np = p
@@ -158,8 +175,28 @@ func attack(t: Agent) -> void:
 		windup = 0.55; cooldown = randf_range(2.8, 3.6)
 		oneshot("OverhandThrow", 0.9)
 	else:
+		if wield != "sword": draw_sword()
 		windup = 0.42; cooldown = randf_range(1.0, 1.5)
 		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][randi() % 3], 0.85)
+
+## Shows one hand weapon (the kit has one weapon visible per hand).
+func _wield(mode: String) -> void:
+	wield = mode
+	for k in ["pole", "sword", "javelin"]:
+		if kit.has(k): (kit[k] as Node3D).visible = k == mode
+
+## Closing to sword's length: a spear or pilum is let fall where the man stands and the sword comes out. There is no
+## spear or pilum attack clip, so polearms never strike with a sword clip.
+func draw_sword() -> void:
+	if wield == "pole" and kit.has("pole"):
+		match_ref.drop_weapon(self, kit["pole"] as Node3D)
+	_wield("sword" if kit.has("sword") else "")
+
+## The javelin leaves the hand at the release of the throw (Match draws its flight).
+func release_javelin() -> void:
+	if wield == "javelin":
+		_wield("")
+		_throw_t = 0.9
 
 func hurt(dmg: float, from: Vector2) -> void:
 	if not alive: return
@@ -173,6 +210,7 @@ func die(from := Vector2.ZERO, knock := 0.0) -> void:
 	if not alive: return
 	alive = false; windup = 0.0; has_goal = false
 	ring.visible = false
+	body_mesh.material_override = match_ref.troops.material   # the fallen lose their silhouette through cover
 	if carrying: match_ref.drop_bundle(self)
 	ap.speed_scale = 1.0
 	ap.play("Death01", 0.1)

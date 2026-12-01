@@ -1,0 +1,51 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "draw_calls": 0,
+  "frames": 5816,
+  "max_ms": 133.148330688477,
+  "orders": [
+    [
+      80.2699104444447,
+      "pry"
+    ],
+    [
+      155.983195444442,
+      "strike on the escort"
+    ],
+    [
+      177.449482888885,
+      "take"
+    ],
+    [
+      184.99857144444,
+      "lobos retreat"
+    ],
+    [
+      222.712036111108,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 11.1111106872559,
+  "p95_ms": 13.8888893127441,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 3,
+  "stats": {
+    "cart_bundles_left": 1,
+    "cart_escaped": false,
+    "far_lus": 2,
+    "hit_lus": 21,
+    "hit_rom": 8,
+    "lus_dead": 1,
+    "lus_total": 18,
+    "men_out": 17,
+    "rom_dead": 10,
+    "rom_escaped": 18,
+    "rom_total": 28,
+    "secured": 2,
+    "sw_lus": 96,
+    "sw_rom": 43,
+    "time": 250.347247111107
+  }
+}

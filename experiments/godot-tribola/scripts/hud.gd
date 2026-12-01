@@ -10,12 +10,27 @@ var hint: Label
 var help: Label
 var end_panel: PanelContainer
 var end_text: Label
+var tags := {}               # Squad -> Label: the band's key and name over its men, constant size on screen
+var cart_tag: VBoxContainer
+var cart_state: Label
+var cart_reason: Label
+var overlay: Control         # holds the tags, under the panels
 
 func _init() -> void:
 	font = load("res://assets/fonts/eb-garamond-latin-400-normal.woff2")
 	title_font = load("res://assets/fonts/cinzel-latin-700-normal.woff2")
 
 func _ready() -> void:
+	overlay = Control.new(); overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(overlay)
+	cart_tag = VBoxContainer.new(); cart_tag.add_theme_constant_override("separation", -2)
+	cart_state = _label("", 15, Color(0.97, 0.92, 0.8), title_font)
+	cart_reason = _label("", 15, Color(0.95, 0.9, 0.8))
+	cart_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cart_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cart_tag.add_child(cart_state); cart_tag.add_child(cart_reason)
+	cart_tag.visible = false
+	overlay.add_child(cart_tag)
 	var title := _label("TRIBOLA", 28, Color(0.93, 0.86, 0.72), title_font)
 	title.position = Vector2(26, 16); add_child(title)
 	clock = _label("", 18, Color(0.92, 0.88, 0.8))
@@ -69,6 +84,40 @@ func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 		var state := "fora do campo" if sq.count() == 0 and sq.order == "retreat" else ("perdido" if sq.count() == 0 else _state(sq))
 		l.text = "%d  %s   %d/%d · %s%s" % [sq.key, sq.name, sq.count(), sq.start_count, state, ("  · carga %d" % carry) if carry > 0 else ""]
 		l.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42) if sq == selected else Color(0.9, 0.86, 0.78))
+
+## Screen-space tags, placed every frame: each band's key and name a little above its men (fixed size on screen,
+## faded while the band is hidden, gold when selected), and over the cart its load and why it can or cannot be taken.
+func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool) -> void:
+	for sq in m.lus:
+		if not tags.has(sq):
+			var l := _label("", 15, Color.WHITE, title_font)
+			l.add_theme_constant_override("outline_size", 5)
+			overlay.add_child(l); tags[sq] = l
+		var l: Label = tags[sq]
+		var n := sq.count()
+		var at := Vector3.ZERO
+		if n > 0:
+			var c := sq.centroid()
+			at = Vector3(c.x, m.terrain.height_at(c.x, c.y) + 2.6, c.y)
+		l.visible = show and n > 0 and not cam.is_position_behind(at)
+		if not l.visible: continue
+		l.text = "%d %s" % [sq.key, sq.name]
+		var col := Color(1.0, 0.86, 0.42) if sq == selected else Color(0.93, 0.89, 0.8)
+		col.a = 0.6 if sq.hidden else 1.0
+		l.add_theme_color_override("font_color", col)
+		l.reset_size()
+		l.position = cam.unproject_position(at) - Vector2(l.size.x * 0.5, l.size.y)
+	var st := m.cart_status()
+	var cart_at := Vector3.ZERO
+	if not st.is_empty(): cart_at = m.cart.position + Vector3(0, 3.4, 0)
+	cart_tag.visible = show and m.phase == "battle" and not st.is_empty() and not cam.is_position_behind(cart_at) 		and cam.global_position.distance_to(cart_at) < 170.0
+	if not cart_tag.visible: return
+	cart_state.text = "Carroça · " + st[0]
+	cart_reason.text = st[1]
+	var c2 := Color(0.62, 0.95, 0.55) if st[2] == "ok" else (Color(1.0, 0.62, 0.45) if st[2] == "busy" else Color(0.8, 0.78, 0.72))
+	cart_reason.add_theme_color_override("font_color", c2)
+	cart_tag.reset_size()
+	cart_tag.position = cam.unproject_position(cart_at) - Vector2(cart_tag.size.x * 0.5, cart_tag.size.y)
 
 func _state(sq: Squad) -> String:
 	match sq.order:

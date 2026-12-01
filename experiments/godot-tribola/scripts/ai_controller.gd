@@ -13,7 +13,7 @@ func think(a: Agent, _dt: float) -> void:
 	match sq.order:
 		"retreat":
 			a.target = null
-			a.set_goal(sq.slot(a.index), true)
+			a.set_goal(_trail(a), true)   # in file behind the leader, along the path to the edge
 			if not m.on_field(a.p2()): a.leave()
 			return
 		"pry":
@@ -22,6 +22,9 @@ func think(a: Agent, _dt: float) -> void:
 				a.set_goal(sp if a.p2().distance_to(sp) < 4.0 or sq.path_i >= sq.path.size() else sq.leader, false)
 				return
 		"take":
+			if sq.target_obj != null and sq.detour and not a.carrying:
+				a.set_goal(_trail(a), true)   # around the rock first, in file behind the leader
+				return
 			if sq.target_obj != null:
 				var c: Vector2 = (sq.target_obj as Cart).p2()
 				if a.carrying: a.set_goal(sq.slot(a.index), false)
@@ -36,6 +39,10 @@ func think(a: Agent, _dt: float) -> void:
 				foe = m.nearest_enemy(a, 60.0, sq.target_squad)
 			if foe != null and a.side == "rom" and absf(foe.position.z - m.valley.road_z(foe.position.x)) > 34.0:
 				foe = null   # Romans do not follow into the scrub
+			if foe != null and sq.detour and a.p2().distance_to(foe.p2()) > 3.0:
+				a.target = null
+				a.set_goal(_trail(a), true)   # no straight way: in file behind the leader, along its path
+				return
 			if foe != null:
 				_fight(a, foe)
 				return
@@ -49,11 +56,18 @@ func think(a: Agent, _dt: float) -> void:
 			return
 	a.target = null
 
+## On a detour the men walk in file behind the leader (a spread formation would push them into the rock).
+func _trail(a: Agent) -> Vector2:
+	var sq := a.squad
+	var k := sq.alive_members().find(a)
+	return sq.leader if k <= 0 else sq.crumb(k)
+
 func _fight(a: Agent, foe: Agent) -> void:
 	if a.ranged:
 		_throw(a, foe); return
 	a.target = foe
 	var d := a.p2().distance_to(foe.p2())
+	if a.wield == "pole" and d < 8.0: a.draw_sword()   # the spear or pilum is let fall before the clash
 	if d > 1.9:
 		a.set_goal(foe.p2() + (a.p2() - foe.p2()).normalized() * 1.2, d > 6.0)
 	else:

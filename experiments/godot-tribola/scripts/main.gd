@@ -44,6 +44,8 @@ func _ready() -> void:
 	var seed_arg := 1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--autoplay="): _auto_dir = arg.substr(11)
+		elif arg.begins_with("--kitview="): _kit_dir = arg.substr(10)
+		elif arg.begins_with("--film="): _film = arg.substr(7)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg == "--bench-only": _bench_only = true
@@ -55,7 +57,11 @@ func _ready() -> void:
 		return
 	_setup_t1(seed_arg)
 	if _auto_dir != "": _run_autoplay.call_deferred()
+	elif _kit_dir != "": _run_kitview.call_deferred()
+	elif _film != "": _run_film.call_deferred()
 
+var _kit_dir := ""
+var _film := ""      # march | melee: short clips for Movie Maker (--write-movie), no HUD or indicators
 var _bench_only := false
 var _lod_hard := false
 var _lodseq := false
@@ -310,6 +316,8 @@ var _speed := 1.0
 var _paused := false
 var _hint_t := 0.0
 var _auto_dir := ""
+var _fast := 1.0
+var indicators := true   # rings, tags and silhouettes; off for the films
 var _seed := 1
 
 func _setup_t1(p_seed: int) -> void:
@@ -339,7 +347,7 @@ func _new_match(p_seed: int) -> void:
 
 func _set_speed(k: float) -> void:
 	_speed = k
-	Engine.time_scale = 0.0 if _paused else k
+	Engine.time_scale = 0.0 if _paused else k * _fast
 
 func _on_end(st: Dictionary) -> void:
 	hud.show_end(st, _seed)
@@ -437,7 +445,8 @@ func _ping(p: Vector2) -> void:
 func _t1_frame(dt: float) -> void:
 	var m := match_node
 	for a in m.agents:
-		a.ring.visible = a.alive and not a.gone and a.squad == selected
+		a.ring.visible = indicators and a.alive and not a.gone and a.squad == selected
+	hud.place_tags(m, cam, selected, indicators)
 	_hint_t -= dt
 	if _hint_t <= 0.0:
 		_hint_t = 0.25
@@ -451,9 +460,14 @@ func _hint() -> String:
 	if m.phase == "end": return ""
 	if _carriers() > 0: return "Carga às costas: R para retirar esse bando por uma orla do campo."
 	if m.rom_on_field() == 0: return "A coluna desfez-se. Leva a carga que ficou e retira com R."
-	if m.cart != null and not m.cart.gone and not m.cart.moving and m.cart.bundles > 0 and m.signal_used:
-		return "A carroça parou. Botão direito sobre ela para levar a carga — sem romanos ao lado."
-	if not m.signal_used:
+	var fighting := m.signal_used
+	for sq in m.lus:
+		if sq.order in ["attack", "take", "retreat"]: fighting = true
+	if fighting:
+		var st := m.cart_status()
+		if not st.is_empty() and st[2] != "done":
+			return "Carroça (%s): %s · R: retirar um bando" % [st[0], st[1]]
+	if not fighting:
 		var perched := false
 		for b in m.boulders:
 			if b.state == "perched": perched = true
@@ -468,8 +482,38 @@ func _carriers() -> int:
 		if a.side == "lus" and a.alive and not a.gone and a.carrying: n += 1
 	return n
 
-# ─────────── autoplay: a scripted raid for evidence and performance ───────────
+# ─────────── autoplay: a full raid played with the player's own commands (evidence, performance, the objective) ─
 
+## Best hiding place near `around`: reachable, dry, `dmin`..`dmax` m from the road, the most cover.
+func _cover_spot(around: Vector2, dmin: float, dmax: float) -> Vector2:
+	var m := match_node
+	var best := around
+	var bs := -INF
+	for r in range(0, 30):
+		for k in 16:
+			var q := around + Vector2.from_angle(k * TAU / 16.0) * r * 1.5
+			var off := absf(q.y - valley.road_z(q.x))
+			if off < dmin or off > dmax or not nav.reachable(q.x, q.y) or valley.water_mask(q.x, q.y) > 0.05: continue
+			var sc := minf(m._cover(q), 0.6) - r * 0.004   # enough cover to hide (0.3+), then the nearest
+			if sc > bs: bs = sc; best = q
+	return best
+
+## Romans other than the escort within `r` m of the cart.
+func _romans_near_cart(r: float) -> int:
+	var m := match_node
+	if m.cart == null: return 0
+	var n := 0
+	for a in m.agents:
+		if a.side == "rom" and a.alive and not a.gone and not a.squad.escort and a.p2().distance_to(m.cart.p2()) < r: n += 1
+	return n
+
+func _escort() -> Squad:
+	for r in match_node.rom:
+		if r.escort: return r
+	return null
+
+## The bot uses only what the player has: placement, move, pry, signal, attack, take and withdraw orders, at
+## times chosen from what is on screen (where the cart is, whether the escort still stands). No rule is changed.
 func _run_autoplay() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(_auto_dir)
@@ -477,74 +521,229 @@ func _run_autoplay() -> void:
 	var lobos: Squad = m.lus[0]
 	var ursos: Squad = m.lus[1]
 	var funds: Squad = m.lus[2]
+	var b: Boulder = m.boulders[1]
+	var bx := b.global_position.x
+	# placement: Ursos at the lever, Lobos hidden ahead of the boulder by the road, slingers higher up in cover
+	m.place_squad(ursos, b.stand_point())
+	m.place_squad(lobos, _cover_spot(Vector2(bx + 12.0, valley.road_z(bx + 12.0) + 14.0), 12.0, 20.0))
+	m.place_squad(funds, _cover_spot(Vector2(bx + 4.0, valley.road_z(bx + 4.0) + 24.0), 18.0, 30.0))
+	rig.frame(bx, valley.road_z(bx) + 8.0, 70.0, 0.25, 0.6)
 	for f in 40: await get_tree().process_frame
-	_save_screenshot(_auto_dir.path_join("t1-01-placement.jpg"))
+	_save_screenshot(_auto_dir.path_join("t11-01-placement.jpg"))
+	if DisplayServer.get_name() == "headless": _fast = 3.0   # logic only, no frames to show: run it faster
 	m.begin_battle()
 	_set_speed(2.0)
-	var b: Boulder = m.boulders[1]
 	var times := PackedFloat32Array()
+	var log := []
 	var done := {}
 	var t0 := Time.get_ticks_msec()
 	var signalled := -1.0
-	var retreat_sent := false
-	while m.phase == "battle" and Time.get_ticks_msec() - t0 < 240000:
+	var lobos_x := lobos.centroid().x
+	var trace_t := 0.0
+	var headless := DisplayServer.get_name() == "headless"
+	print("place lobos=%s ursos=%s funds=%s boulder=%s lobos_cover=%.2f" % [lobos.centroid(), ursos.centroid(), funds.centroid(), Vector2(bx, b.global_position.z), m._cover(lobos.centroid())])
+	while m.phase == "battle" and m.time < 420.0 and Time.get_ticks_msec() - t0 < 900000:
 		await get_tree().process_frame
+		if headless and m.time - trace_t > 5.0:
+			trace_t = m.time
+			var e := _escort()
+			var line := "t=%.0f cart=%.1f mv=%s b=%d esc=%s/%s/%s lobos=%d %s disc=%s hid=%s ursos=%d %s funds=%d %s boulder=%s rom=%d near=%d" % [m.time,
+				m.cart.station if m.cart else -1.0, m.cart.moving if m.cart else false, m.cart.bundles if m.cart else 0,
+				e.count() if e else -1, e.order if e else "-", e.routed if e else false, lobos.count(), lobos.order, lobos.discovered, lobos.hidden,
+				ursos.count(), ursos.order, funds.count(), funds.order, b.state, m.rom_on_field(), _romans_near_cart(30.0)]
+			print(line)
+			if ursos.count() > 0 and "--trace-ursos" in OS.get_cmdline_user_args():
+				var w := ursos.alive_members()[0]
+				print("   ursos lead=%s path=%d/%d end=%s detour=%s c=%s m0=%s goal=%s hg=%s tgt=%s reach=%s pass=%s" % [ursos.leader.round(), ursos.path_i, ursos.path.size(),
+					ursos.path[ursos.path.size() - 1].round() if ursos.path.size() > 0 else Vector2.ZERO, ursos.detour, ursos.centroid().round(), w.p2().round(), w.goal.round(), w.has_goal,
+					ursos.target_squad.name if ursos.target_squad else "-", nav.reachable(w.p2().x, w.p2().y), nav.passable(w.p2().x, w.p2().y)])
 		times.append(get_process_delta_time() * 1000.0 / maxf(Engine.time_scale, 0.001))
-		var lead := -INF
-		for r in m.rom:
-			if r.count() > 0 and not r.scouts: lead = maxf(lead, r.leader.x)
-		if DisplayServer.get_name() == "headless" or _auto_dir.contains("debug"):
-			var sec := int(m.time / 10.0)
-			if not done.has("log%d" % sec):
-				done["log%d" % sec] = true
-				var rs := []
-				for r in m.rom: rs.append("%s:%s x%.0f n%d %s" % [r.name, r.order, r.leader.x, r.count(), "A" if r.alerted else ""])
-				var ls := []
-				for l in m.lus: ls.append("%s:%s n%d h%s" % [l.name, l.order, l.count(), l.hidden])
-				var w := ursos.worker()
-				print("worker=%s stand=%s d=%.1f path_end=%s" % [w.p2() if w else null, b.stand_point(), w.p2().distance_to(b.stand_point()) if w else -1.0, ursos.path[ursos.path.size() - 1] if ursos.path.size() > 0 else null])
-				print("t=%.0f lead=%.0f boulder=%s cart=%s %s | %s | %s" % [m.time, lead, b.state, ("%.0f mv%s b%d" % [m.cart.station, m.cart.moving, m.cart.bundles]) if m.cart else "-", rs, ls, m.stats])
-		if not done.has("column") and lead > b.global_position.x - 60.0:
+		var cart := m.cart
+		var cx := cart.station if cart != null else 0.0
+		if not done.has("column") and cx > bx - 70.0:
 			done["column"] = true
-			rig.frame(b.global_position.x - 30.0, valley.road_z(b.global_position.x - 30.0) + 3.0, 34.0, 0.9, 0.3)
+			rig.frame(cx + 10.0, valley.road_z(cx + 10.0) + 6.0, 30.0, 1.1, 0.25)
 			for f in 6: await get_tree().process_frame
-			_save_screenshot(_auto_dir.path_join("t1-02-column.jpg"))
-		if b.state == "perched" and ursos.order != "pry" and lead > b.global_position.x - 34.0:
-			m.order_pry(ursos, b)
-			rig.frame(b.global_position.x, b.global_position.z + 10.0, 30.0, 0.15, 0.5)
+			_save_screenshot(_auto_dir.path_join("t11-02-column.jpg"))
+		# lever: when the cart is 30 m short of the boulder, so the boulder lands ahead of it
+		if b.state == "perched" and ursos.order != "pry" and cx > bx - 30.0 and signalled < 0.0:
+			m.order_pry(ursos, b); log.append([m.time, "pry"])
+			rig.frame(bx, b.global_position.z + 14.0, 36.0, 0.3, 0.42)
 		if b.state == "rolling" and not done.has("roll"):
-			done["roll"] = m.time
-			_set_speed(1.0)
+			done["roll"] = m.time; _set_speed(1.0)
 		if done.has("roll") and not done.has("roll_shot") and m.time - float(done["roll"]) > 0.8:
 			done["roll_shot"] = true
-			_save_screenshot(_auto_dir.path_join("t1-03-boulder.jpg"))
-		if signalled < 0.0 and (b.state == "rest" or lead > b.global_position.x + 30.0):
-			m.give_signal(); signalled = m.time
-		var fight: Agent = null
-		for a in m.agents:
-			if a.side == "lus" and a.alive and not a.gone and a.target != null and a.target.alive and a.p2().distance_to(a.target.p2()) < 2.2: fight = a
-		if signalled > 0.0 and not done.has("melee") and fight != null and m.time - signalled > 3.0:
-			done["melee"] = true
-			var c := fight.p2()
-			rig.frame(c.x, c.y, 24.0, 0.7, 0.75)
+			_save_screenshot(_auto_dir.path_join("t11-03-boulder.jpg"))
+		# The strike: with the cart stopped by the boulder, let the rest of the column march on (only the escort is
+		# alerted by a blocked road), then fall on the escort. The signal is kept for when the band is found first.
+		var others := _romans_near_cart(30.0)
+		if signalled < 0.0 and b.state == "rest" and not done.has("rest_t"): done["rest_t"] = m.time
+		var strike := done.has("rest_t") and (others <= 4 or m.time - float(done["rest_t"]) > 60.0)
+		if signalled < 0.0 and (strike or lobos.discovered or (b.state == "perched" and cx > lobos_x - 4.0)):
+			var why := "strike on the escort" if strike else ("lobos found" if lobos.discovered else "cart level")
+			signalled = m.time
+			var esc := _escort()
+			if strike and esc != null and esc.count() > 0:
+				m.order_attack(lobos, esc); m.order_attack(funds, esc); m.order_attack(ursos, esc)
+			else:
+				m.give_signal()
+			log.append([m.time, why])
+			rig.frame(cx, valley.road_z(cx) + 10.0, 40.0, 0.35, 0.5)
+		if signalled < 0.0: continue
+		var esc2 := _escort()
+		var escort_down := esc2 == null or esc2.count() == 0 or esc2.routed
+		if ursos.order == "hold" and b.state != "perched" and not escort_down and esc2 != null:
+			m.order_attack(ursos, esc2); log.append([m.time, "ursos attack escort"])
+		# the escort is gone: Lobos go for the load; Ursos and the slingers keep the Romans off the cart
+		if escort_down and lobos.count() > 0 and cart != null and not cart.gone and cart.bundles > 0 and lobos.order != "take" and lobos.order != "retreat":
+			m.order_take(lobos, cart); log.append([m.time, "take"])
+		for guard_sq in [ursos, funds]:
+			if escort_down and cart != null and guard_sq.order != "retreat" and guard_sq.count() > 0 and (guard_sq.order != "attack" or guard_sq.target_squad == null or guard_sq.target_squad.count() == 0):
+				var foe := m._nearest_roman_squad(cart.p2())
+				if foe != null and foe.centroid().distance_to(cart.p2()) < 30.0: m.order_attack(guard_sq, foe); log.append([m.time, "%s cover cart" % guard_sq.name])
+		if not done.has("melee") and m.time - signalled > 8.0:
+			var near := _melee_spot()
+			if near != Vector2.INF and valley.water_mask(near.x, near.y) < 0.05:
+				done["melee"] = true
+				indicators = false; troops.set_xray(false); hud.visible = false
+				rig.frame(near.x, near.y, 8.0, 0.6, 0.2)
+				for f in 4: await get_tree().process_frame
+				_save_screenshot(_auto_dir.path_join("t11-04-melee.jpg"))
+				indicators = true; troops.set_xray(true); hud.visible = true
+				rig.frame(cx, valley.road_z(cx) + 10.0, 40.0, 0.35, 0.5)
+		if not done.has("cart_tag") and lobos.order == "take":
+			done["cart_tag"] = true
+			rig.frame(cx, valley.road_z(cx) + 6.0, 26.0, 0.5, 0.45)
 			for f in 6: await get_tree().process_frame
-			_save_screenshot(_auto_dir.path_join("t1-04-melee.jpg"))
-		if signalled > 0.0 and m.cart != null and not m.cart.gone and m.cart.bundles > 0 and lobos.order != "take" and lobos.order != "retreat" and m.time - signalled > 14.0:
-			m.order_take(lobos, m.cart)
-		if not retreat_sent and signalled > 0.0 and (m.time - signalled > 75.0 or _carriers() >= 2):
-			retreat_sent = true
+			_save_screenshot(_auto_dir.path_join("t11-05-cart.jpg"))
+		var carriers := _carriers()
+		if carriers > 0 and not done.has("carry_shot"):
+			done["carry_shot"] = true
+			_save_screenshot(_auto_dir.path_join("t11-06-carrying.jpg"))
+		# withdraw: the Lobos when they hold two bundles or the cart is empty; everyone once the load has left
+		if not done.has("lobos_out") and (carriers >= 2 or (cart != null and cart.bundles == 0 and carriers > 0)):
+			done["lobos_out"] = true; m.order_retreat(lobos); log.append([m.time, "lobos retreat"])
+		if not done.has("all_out") and (done.has("lobos_out") and lobos.count() == 0 or m.time - signalled > 120.0):
+			done["all_out"] = true
 			for sq in m.lus: m.order_retreat(sq)
-			_set_speed(3.0)
+			log.append([m.time, "all retreat"]); _set_speed(3.0)
 	_set_speed(1.0)
 	for f in 30: await get_tree().process_frame
-	_save_screenshot(_auto_dir.path_join("t1-05-end.jpg"))
+	_save_screenshot(_auto_dir.path_join("t11-07-end.jpg"))
 	var sorted := times.duplicate(); sorted.sort()
 	var n := sorted.size()
 	var report := {"adapter": RenderingServer.get_video_adapter_name(), "preset": atmosphere.preset, "frames": n,
 		"p50_ms": sorted[n / 2] if n > 0 else 0.0, "p95_ms": sorted[int(n * 0.95)] if n > 0 else 0.0,
 		"max_ms": sorted[n - 1] if n > 0 else 0.0, "agents": m.agents.size(), "stats": m.stats, "phase": m.phase,
-		"seed": _seed, "funds_order": funds.order}
+		"seed": _seed, "orders": log, "draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
 	var fa := FileAccess.open(_auto_dir.path_join("autoplay.json"), FileAccess.WRITE)
 	fa.store_string(JSON.stringify(report, "  ")); fa.close()
 	print(JSON.stringify(report))
+	get_tree().quit()
+
+## Where two men of opposite sides are closest to each other (for the close-combat shot), or INF.
+func _melee_spot() -> Vector2:
+	var best := Vector2.INF
+	var bd := 2.5
+	for a in match_node.agents:
+		if a.side != "lus" or not a.alive or a.gone or a.target == null or not a.target.alive: continue
+		var d := a.p2().distance_to(a.target.p2())
+		if d < bd: bd = d; best = (a.p2() + a.target.p2()) * 0.5
+	return best
+
+# ─────────── kit check: the eight outfits close up, then the column marching (evidence for T1.1) ───────────
+
+func _run_kitview() -> void:
+	DirAccess.make_dir_recursive_absolute(_kit_dir)
+	hud.visible = false
+	troops.set_xray(false)
+	var x0 := 186.0
+	var outfits := ["lanceiro", "espadeiro", "guerreiro", "fundeiro", "chefe", "legionario", "velite", "centuriao"]
+	var men: Array[Node3D] = []
+	for i in outfits.size():
+		var man := troops.make_man(outfits[i], i)
+		add_child(man)
+		var x := x0 + i * 1.5
+		var z := valley.road_z(x)
+		man.position = Vector3(x, terrain.height_at(x, z), z)   # facing +Z, as exported
+		men.append(man)
+	var poses := [["idle", "Idle_Shield", 0.4, "pole"], ["walk", "Walk", 0.3, "pole"], ["attack", "Sword_Attack", 0.38, "sword"], ["run", "Jog_Fwd", 0.2, "pole"]]
+	var mid := x0 + 3.5 * 1.5
+	for pz in poses:
+		for man in men:
+			var kitn: Dictionary = man.get_meta("kit", {})
+			var mode: String = pz[3]
+			if mode == "pole" and not kitn.has("pole"): mode = "javelin" if kitn.has("javelin") else "sword"
+			for k in ["pole", "sword", "javelin"]:
+				if kitn.has(k): (kitn[k] as Node3D).visible = k == mode
+			var ap := man.get_node("Anim") as AnimationPlayer
+			ap.play(pz[1]); ap.seek(pz[2], true); ap.speed_scale = 0.0
+		var lus_c := x0 + 1.5; var rom_c := x0 + 6.0 * 1.5
+		for view in [["front", mid, 9.5, 0.0, 0.12], ["side", mid, 9.5, PI / 2, 0.1], ["back3q", mid, 9.5, PI * 0.8, 0.18],
+				["lus-close", lus_c, 4.2, 0.35, 0.1], ["rom-close", rom_c, 4.2, -0.35, 0.1], ["cent-close", x0 + 7.0 * 1.5, 2.4, -0.5, 0.05]]:
+			rig.frame(view[1], valley.road_z(view[1]), view[2], view[3], view[4])
+			for f in 8: await get_tree().process_frame
+			_save_screenshot(_kit_dir.path_join("kit-%s-%s.jpg" % [pz[0], view[0]]))
+	for man in men: man.queue_free()
+	# the column marching: side and three-quarter views of the legionaries walking forward
+	match_node.begin_battle()
+	var t0 := Time.get_ticks_msec()
+	var shots := 0
+	while Time.get_ticks_msec() - t0 < 60000 and shots < 3:
+		await get_tree().process_frame
+		var sq: Squad = null
+		for r in match_node.rom:
+			if r.name == "Primeira": sq = r
+		if sq == null: break
+		var c := sq.centroid()
+		if c.x > 40.0 + shots * 14.0:
+			var yaw: float = [PI / 2, PI * 0.28, PI * 0.72][shots]
+			rig.frame(c.x, c.y, 11.0, yaw, 0.14)
+			for f in 4: await get_tree().process_frame
+			_save_screenshot(_kit_dir.path_join("march-%d.jpg" % shots))
+			shots += 1
+	get_tree().quit()
+
+# ─────────── films: run with --write-movie <file.avi> --fixed-fps 30 -- --film=march|melee ───────────
+
+## march: the column coming up the road at eye level. melee: a staged clash with the game's own systems (the Lobos
+## hidden by the road, ordered onto the head of the column, as a player would), filmed close. No HUD, rings, tags
+## or silhouettes; the camera only follows.
+func _run_film() -> void:
+	var m := match_node
+	hud.visible = false; hud_perf.visible = false
+	indicators = false; troops.set_xray(false)
+	var lobos: Squad = m.lus[0]
+	if _film == "melee":
+		var x := 30.0
+		m.place_squad(lobos, Vector2(x, valley.road_z(x) + 11.0))
+	m.begin_battle()
+	var dur := 16.0 if _film == "march" else 24.0
+	var cam_p := Vector2.ZERO
+	var ordered := false
+	while m.time < dur:
+		await get_tree().process_frame
+		var col: Squad = null
+		for r in m.rom:
+			if not r.scouts and r.count() > 0 and (col == null or r.centroid().x > col.centroid().x): col = r
+		if col == null: break
+		var focus: Vector2
+		if _film == "march":
+			focus = col.centroid() + Vector2(4.0, 0.0)
+			if cam_p == Vector2.ZERO: cam_p = focus
+			cam_p = cam_p.lerp(focus, 0.04)
+			rig.frame(cam_p.x, cam_p.y, 8.5, 1.15, 0.07)
+		else:
+			if not ordered and m.time > 3.0 and col.centroid().x > 12.0:
+				m.order_attack(lobos, col); ordered = true
+			# the middle of the men actually crossing swords (else the Lobos, else the column head)
+			var sum := Vector2.ZERO
+			var k := 0
+			for a in m.agents:
+				if a.alive and not a.gone and a.target != null and a.target.alive and a.p2().distance_to(a.target.p2()) < 3.5:
+					sum += a.p2(); k += 1
+			focus = sum / k if k > 0 else (lobos.centroid() if lobos.count() > 0 else col.centroid())
+			if cam_p == Vector2.ZERO: cam_p = focus
+			cam_p = cam_p.lerp(focus, 0.035)
+			rig.frame(cam_p.x, cam_p.y, 9.5, 0.95, 0.17)
 	get_tree().quit()

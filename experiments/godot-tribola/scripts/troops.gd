@@ -12,7 +12,35 @@ var bin: PackedByteArray
 var skin := Skin.new()
 var meshes := {}            # "outfit/i" -> ArrayMesh
 var lib: AnimationLibrary
+var lib_shield: AnimationLibrary   # same clips with the shield arm held in Idle_Shield (the kit's calibration pose)
 var material: StandardMaterial3D
+var side_material := {}            # "lus"/"rom" -> body material with the see-through silhouette pass
+var xray := {}
+var kit := {}                      # piece name -> Array of [Mesh, Transform3D] (the GLB's meshes in piece space)
+var shield_xform := {}             # "caetra"/"scutum" -> transform under the hand_l attachment
+
+## Military kit (Freebuff, art/tribola-military-kit @ 6adc7db, copied to assets/kit): what each outfit carries.
+## pole: carried on the march, left on the ground when the man closes to sword's length (there is no spear or pilum
+## attack clip; only swords use the sword clips). javelin: the velite's throwing weapon (the pilum model stands in).
+const KIT_LOADOUT := {
+	"lanceiro": {"pole": "spear", "sword": "falcata", "shield": "caetra"},
+	"espadeiro": {"sword": "falcata", "shield": "caetra"},
+	"guerreiro": {"pole": "spear", "sword": "falcata", "shield": "caetra"},
+	"fundeiro": {"sword": "falcata"},
+	"chefe": {"sword": "falcata"},
+	"legionario": {"pole": "pilum", "sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
+	"velite": {"javelin": "pilum", "sword": "gladius"},
+	"centuriao": {"sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
+}
+const SHIELD_OFFSET := {"caetra": Vector3(-0.08, -0.16, 0.08), "scutum": Vector3(-0.30, -0.16, 0.13)}
+## Helmet on Head: the kit's (0, 0.02, 0) is calibrated on the demo's SuperHero_Male head. The tactical figures' head
+## (from guerreiros.glb, same skeleton) has its scalp 0.21 m above the Head bone and is 0.23 m deep (measured on
+## troops.bin), so at the kit's transform the face and hair came through the bowl. Scale 1.1 and lift 0.03 m put the
+## crown 2 cm above the scalp and the brim at the brow.
+const HELMET_XFORM := Transform3D(Vector3(1.1, 0, 0), Vector3(0, 1.1, 0), Vector3(0, 0, 1.1), Vector3(0, 0.03, -0.004))
+const SWORD_TURN := 28.0   # degrees about the grip's Y, as the kit demo holds falcata and gladius
+const LOD_SWITCH := 26.0   # metres: shields and helmet go to LOD1 beyond this (with a 3 m hysteresis margin)
+const WEAPON_FAR := 95.0   # metres: weapons are a pixel or two beyond this and are not drawn
 
 func _init() -> void:
 	m = JSON.parse_string(FileAccess.get_file_as_string("res://assets/troops/troops.json"))
@@ -28,11 +56,24 @@ func _init() -> void:
 	material = StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.85
+	for side in ["lus", "rom"]:
+		var x := ShaderMaterial.new(); x.shader = load("res://shaders/xray.gdshader")
+		x.set_shader_parameter("tint", Color(1.0, 0.86, 0.5, 0.55) if side == "lus" else Color(0.95, 0.35, 0.28, 0.45))
+		xray[side] = x
+		var mat := material.duplicate() as StandardMaterial3D
+		mat.next_pass = x
+		side_material[side] = mat
 	var template := make_man("legionario", 0)
 	lib = _retarget([load("res://assets/chars/anim_ual1.glb"), load("res://assets/chars/anim_ual2.glb")], template.get_node("Skel"), template)
 	template.free()
 	for clip in lib.get_animation_list():
 		if String(clip) in LOOPS: lib.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	lib_shield = _shield_library(lib)
+	_load_kit()
+
+## Silhouettes through cover on or off (off for the films and screenshots of the action itself).
+func set_xray(on: bool) -> void:
+	for side in side_material: (side_material[side] as StandardMaterial3D).next_pass = xray[side] if on else null
 
 func variants(outfit: String) -> int:
 	return (m["variants"][outfit] as Array).size()
@@ -56,8 +97,161 @@ func make_man(outfit: String, tunic: int) -> Node3D:
 	mi.skeleton = NodePath("..")
 	if lib != null:
 		var ap := AnimationPlayer.new(); ap.name = "Anim"; root.add_child(ap)
-		ap.add_animation_library("", lib)
+		var shielded: bool = (KIT_LOADOUT.get(outfit, {}) as Dictionary).has("shield") or outfit == "velite"   # the velite's parma is in its mesh
+		ap.add_animation_library("", lib_shield if shielded and lib_shield != null else lib)
+	if not kit.is_empty(): _dress(root, sk, outfit)
 	return root
+
+## Attaches the outfit's kit pieces to the bones (kit INTEGRATION.md: weapons on hand_r at the grip, shields on hand_l
+## with the Idle_Shield calibration, helmet on Head at +0.02 m). The weapon nodes are kept in root meta "kit".
+func _dress(root: Node3D, sk: Skeleton3D, outfit: String) -> void:
+	var lo: Dictionary = KIT_LOADOUT.get(outfit, {})
+	var nodes := {}
+	var hand_r: BoneAttachment3D = null
+	for slot in ["pole", "sword", "javelin"]:
+		if not lo.has(slot): continue
+		if hand_r == null:
+			hand_r = BoneAttachment3D.new(); hand_r.bone_name = "hand_r"; sk.add_child(hand_r)
+		var turn := Basis(Vector3.UP, deg_to_rad(SWORD_TURN)) if slot == "sword" else Basis()
+		nodes[slot] = _piece(hand_r, lo[slot], Transform3D(turn, Vector3.ZERO), 0.0, WEAPON_FAR)
+	if lo.has("shield"):
+		var att := BoneAttachment3D.new(); att.bone_name = "hand_l"; sk.add_child(att)
+		nodes["shield"] = _piece_lod(att, lo["shield"], shield_xform[lo["shield"]])
+	if lo.has("helmet"):
+		var att := BoneAttachment3D.new(); att.bone_name = "Head"; sk.add_child(att)
+		nodes["helmet"] = _piece_lod(att, lo["helmet"], HELMET_XFORM)
+		if outfit == "centuriao":
+			# the centurion's transverse crest (the 'penacho' of src/tactical/proto/troops.js: same box and colour),
+			# now seated on the kit helmet instead of on the old baked one
+			var crest := MeshInstance3D.new()
+			var bm := BoxMesh.new(); bm.size = Vector3(0.34, 0.1, 0.05); crest.mesh = bm
+			var cm := StandardMaterial3D.new(); cm.albedo_color = Color("#c9c2b0"); cm.roughness = 0.95
+			crest.material_override = cm
+			crest.position = HELMET_XFORM * Vector3(0, 0.189, 0) + Vector3(0, 0.04, 0)   # seated on the bowl's crown
+			att.add_child(crest)
+	root.set_meta("kit", nodes)
+
+## A loose kit piece (a dropped spear, a javelin in flight), LOD0 only.
+func piece_node(piece: String) -> Node3D:
+	var holder := Node3D.new()
+	var n := _piece(holder, piece, Transform3D.IDENTITY, 0.0, WEAPON_FAR)
+	holder.remove_child(n)
+	holder.free()
+	return n
+
+func _piece(parent: Node3D, piece: String, xf: Transform3D, near: float, far: float) -> Node3D:
+	var n := Node3D.new(); n.name = piece; n.transform = xf
+	parent.add_child(n)
+	for e: Array in kit[piece]:
+		var mi := MeshInstance3D.new(); mi.mesh = e[0]; mi.transform = e[1]
+		if piece in ["falcata", "gladius", "spear", "pilum"]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_begin = near; mi.visibility_range_end = far
+		if near > 0.0: mi.visibility_range_begin_margin = 3.0
+		if far > 0.0: mi.visibility_range_end_margin = 3.0
+		n.add_child(mi)
+	return n
+
+## LOD0 near, LOD1 beyond LOD_SWITCH; the 3 m margins give hysteresis (no flicker at the threshold).
+func _piece_lod(parent: Node3D, piece: String, xf: Transform3D) -> Node3D:
+	var n := _piece(parent, piece, xf, 0.0, LOD_SWITCH)
+	if kit.has(piece + "_lod1"):
+		var far := _piece(parent, piece + "_lod1", xf, LOD_SWITCH, 0.0)
+		far.reparent(n, false); far.transform = Transform3D.IDENTITY
+	return n
+
+func _load_kit() -> void:
+	# (before the pieces load, so the calibration man is bare)
+	# shield calibration: hand_l global basis in Idle_Shield at frame 1 (kit INTEGRATION.md §2)
+	var man := make_man("legionario", 0)
+	var sk := man.get_node("Skel") as Skeleton3D
+	var anim := lib.get_animation("Idle_Shield")
+	for t in anim.get_track_count():
+		var path := anim.track_get_path(t)
+		var bi := sk.find_bone(String(path.get_concatenated_subnames()))
+		if bi < 0: continue
+		match anim.track_get_type(t):
+			Animation.TYPE_ROTATION_3D: sk.set_bone_pose_rotation(bi, anim.rotation_track_interpolate(t, 1.0 / 30.0))
+			Animation.TYPE_POSITION_3D: sk.set_bone_pose_position(bi, anim.position_track_interpolate(t, 1.0 / 30.0))
+	sk.force_update_all_bone_transforms()
+	var hg := sk.get_bone_global_pose(sk.find_bone("hand_l"))
+	for s in SHIELD_OFFSET:
+		shield_xform[s] = Transform3D(hg.basis.inverse(), hg.basis.inverse() * SHIELD_OFFSET[s])
+	man.free()
+	for piece in ["falcata", "gladius", "spear", "pilum", "caetra", "caetra_lod1", "scutum", "scutum_lod1", "montefortino", "montefortino_lod1"]:
+		var path := "res://assets/kit/models/%s.glb" % piece
+		if not ResourceLoader.exists(path): continue
+		var inst := (load(path) as PackedScene).instantiate() as Node3D
+		# one mesh per piece, one surface per material: the GLBs keep every stud, rivet and wrap as its own node
+		# (up to 14 per piece), which would cost a draw call each on 46 soldiers
+		var groups := {}   # material -> [verts, normals, uvs, indices]
+		for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+			var xf := Transform3D.IDENTITY
+			var n: Node = mi
+			while n != inst:
+				xf = (n as Node3D).transform * xf
+				n = n.get_parent()
+			for si in mi.mesh.get_surface_count():
+				var mat: Material = mi.get_active_material(si)
+				if not groups.has(mat): groups[mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
+				var g: Array = groups[mat]
+				var arr := mi.mesh.surface_get_arrays(si)
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+				var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+				# The kit GLBs carry no normals (glTF then means flat shading): one vertex per corner with the face
+				# normal. Godot winds front faces clockwise, so the outward normal is (c - a) x (b - a).
+				# Packed arrays are values: work on locals and store them back.
+				var gv: PackedVector3Array = g[0]; var gn: PackedVector3Array = g[1]; var gu: PackedVector2Array = g[2]; var gi: PackedInt32Array = g[3]
+				for t in range(0, ix.size(), 3):
+					var a := xf * v[ix[t]]; var b := xf * v[ix[t + 1]]; var c := xf * v[ix[t + 2]]
+					var fn := (c - a).cross(b - a).normalized()
+					for k in 3:
+						gi.append(gv.size())
+						gv.append([a, b, c][k]); gn.append(fn)
+						var src := ix[t + k]
+						gu.append(uv[src] if src < uv.size() else Vector2.ZERO)
+				groups[mat] = [gv, gn, gu, gi]
+		var merged := ArrayMesh.new()
+		for mat in groups:
+			var g: Array = groups[mat]
+			var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = g[0]; arrays[Mesh.ARRAY_NORMAL] = g[1]; arrays[Mesh.ARRAY_TEX_UV] = g[2]; arrays[Mesh.ARRAY_INDEX] = g[3]
+			var st := SurfaceTool.new()
+			st.create_from_arrays(arrays)
+			st.generate_tangents()   # the kit materials carry normal maps
+			st.commit(merged)
+			merged.surface_set_material(merged.get_surface_count() - 1, mat)
+		kit[piece] = [[merged, Transform3D.IDENTITY]]
+		inst.free()
+
+## The same clips with the shield arm (clavicle to fingers, left) held still in Idle_Shield, like the kit demo's
+## left-arm layer: the shield stays in front while the body walks, runs or strikes. Death, hits and the shield's own
+## moves (block, bash, throw) keep the whole arm.
+static func _shield_library(src: AnimationLibrary) -> AnimationLibrary:
+	var arm := RegEx.create_from_string("^(clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)(_\\w+)?_l$")
+	var hold: Animation = src.get_animation("Idle_Shield")
+	var held := {}   # bone -> [type, value] at frame 1
+	for t in hold.get_track_count():
+		var bone := String(hold.track_get_path(t).get_concatenated_subnames())
+		if not arm.search(bone): continue
+		var ty := hold.track_get_type(t)
+		var v: Variant = hold.rotation_track_interpolate(t, 1.0 / 30.0) if ty == Animation.TYPE_ROTATION_3D else (hold.position_track_interpolate(t, 1.0 / 30.0) if ty == Animation.TYPE_POSITION_3D else hold.scale_track_interpolate(t, 1.0 / 30.0))
+		held["%s|%d" % [bone, ty]] = [hold.track_get_path(t), v, ty]
+	var out := AnimationLibrary.new()
+	for name in src.get_animation_list():
+		var a: Animation = src.get_animation(name)
+		if String(name) in ["Idle_Shield", "Death01", "Roll", "Hit_Knockback", "Sword_Block", "Shield_OneShot", "Idle_Shield_Break", "OverhandThrow"]:
+			out.add_animation(name, a); continue
+		var b := a.duplicate(true) as Animation
+		for t in range(b.get_track_count() - 1, -1, -1):
+			if arm.search(String(b.track_get_path(t).get_concatenated_subnames())): b.remove_track(t)
+		for k in held:
+			var e: Array = held[k]
+			var ti := b.add_track(e[2])
+			b.track_set_path(ti, e[0])
+			b.track_insert_key(ti, 0.0, e[1])
+		out.add_animation(name, b)
+	return out
 
 func _f32(e: Dictionary) -> PackedFloat32Array:
 	return bin.slice(int(e["off"]), int(e["off"]) + int(e["n"]) * 4).to_float32_array()
