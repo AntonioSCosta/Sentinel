@@ -45,3 +45,14 @@ Todas as texturas abaixo são do Poly Haven e estão sob licença **CC0** (domí
 ## Mapa 3D (peças do Blender)
 
 - **Casa redonda lusitana** (`assets/map/models/casa_redonda.glb`): modelada no Blender para o projeto; colmo gerado em numpy no próprio gerador e o grão da pedra cozido a partir da textura rock_boulder_dry do Poly Haven (CC0). Fontes, reprodução e licenças em `art/LICENSES.md` e `art/blender/README.md`.
+
+## Kit militar modular de Tribola (primeira geração)
+
+- Geometria, texturas procedurais, manifesto e scripts de build:
+  trabalho original deste repositório, gerado por `tools/tribola-kit/build_kit.py`.
+- Corpo base, cabelos e animações usados na demo: **Universal Base Characters**
+  e **Universal Animation Library 1–2** — Quaternius (CC0 1.0).
+  https://quaternius.com
+- Render de validação: **Godot 4.7.2** (MIT), com Xvfb e llvmpipe.
+  https://godotengine.org
+- O kit não usa Blender nem descarrega texturas externas no build.

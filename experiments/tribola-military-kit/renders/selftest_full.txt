@@ -1,0 +1,126 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS manifesto legível
+PASS peça presente: falcata
+INFO falcata tris=1176
+PASS triângulos de falcata = manifesto (1176)
+PASS peça presente: gladius
+INFO gladius tris=728
+PASS triângulos de gladius = manifesto (728)
+PASS peça presente: pilum
+INFO pilum tris=358
+PASS triângulos de pilum = manifesto (358)
+PASS peça presente: spear
+INFO spear tris=732
+PASS triângulos de spear = manifesto (732)
+PASS peça presente: caetra
+INFO caetra tris=1112
+PASS triângulos de caetra = manifesto (1112)
+PASS peça presente: scutum
+INFO scutum tris=1184
+PASS triângulos de scutum = manifesto (1184)
+PASS peça presente: montefortino
+INFO montefortino tris=584
+PASS triângulos de montefortino = manifesto (584)
+PASS silhueta LOD1 de caetra (diferença 0.000%)
+PASS silhueta LOD1 de scutum (diferença 0.000%)
+PASS silhueta LOD1 de montefortino (diferença 0.000%)
+PASS clip Idle_Shield: lusitano
+PASS clip Walk: lusitano
+PASS clip Sword_Attack: lusitano
+PASS lusitano tem arma visível em shield/Idle_Shield 0.00s
+PASS lusitano: punho segue mão direita em shield/Idle_Shield 0.00s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em shield/Idle_Shield 0.00s (dot 1.000)
+PASS lusitano tem arma visível em shield/Idle_Shield 0.25s
+PASS lusitano: punho segue mão direita em shield/Idle_Shield 0.25s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em shield/Idle_Shield 0.25s (dot 1.000)
+PASS lusitano tem arma visível em shield/Idle_Shield 0.50s
+PASS lusitano: punho segue mão direita em shield/Idle_Shield 0.50s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em shield/Idle_Shield 0.50s (dot 1.000)
+PASS lusitano tem arma visível em shield/Idle_Shield 0.75s
+PASS lusitano: punho segue mão direita em shield/Idle_Shield 0.75s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em shield/Idle_Shield 0.75s (dot 0.998)
+PASS lusitano tem arma visível em Walk 0.00s
+PASS lusitano: punho segue mão direita em Walk 0.00s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Walk 0.00s (dot 0.767)
+PASS lusitano tem arma visível em Walk 0.25s
+PASS lusitano: punho segue mão direita em Walk 0.25s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Walk 0.25s (dot 0.792)
+PASS lusitano tem arma visível em Walk 0.50s
+PASS lusitano: punho segue mão direita em Walk 0.50s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Walk 0.50s (dot 0.865)
+PASS lusitano tem arma visível em Walk 0.75s
+PASS lusitano: punho segue mão direita em Walk 0.75s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Walk 0.75s (dot 0.899)
+PASS lusitano tem arma visível em Sword_Attack 0.00s
+PASS lusitano: punho segue mão direita em Sword_Attack 0.00s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Sword_Attack 0.00s (dot 0.922)
+PASS lusitano tem arma visível em Sword_Attack 0.25s
+PASS lusitano: punho segue mão direita em Sword_Attack 0.25s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Sword_Attack 0.25s (dot 0.786)
+PASS lusitano tem arma visível em Sword_Attack 0.50s
+PASS lusitano: punho segue mão direita em Sword_Attack 0.50s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Sword_Attack 0.50s (dot 0.857)
+PASS lusitano tem arma visível em Sword_Attack 0.75s
+PASS lusitano: punho segue mão direita em Sword_Attack 0.75s (0.0000 m)
+PASS lusitano: face do escudo alinhada com o corpo em Sword_Attack 0.75s (dot 0.755)
+PASS lusitano: uma espada na mão direita
+PASS lusitano: uma haste na mão direita
+PASS elmo só no romano: lusitano
+PASS escudo presente: lusitano
+PASS clip Idle_Shield: roman
+PASS clip Walk: roman
+PASS clip Sword_Attack: roman
+PASS roman tem arma visível em shield/Idle_Shield 0.00s
+PASS roman: punho segue mão direita em shield/Idle_Shield 0.00s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em shield/Idle_Shield 0.00s (dot 1.000)
+PASS roman: elmo segue a cabeça em shield/Idle_Shield 0.00s (0.0200 m)
+PASS roman tem arma visível em shield/Idle_Shield 0.25s
+PASS roman: punho segue mão direita em shield/Idle_Shield 0.25s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em shield/Idle_Shield 0.25s (dot 1.000)
+PASS roman: elmo segue a cabeça em shield/Idle_Shield 0.25s (0.0200 m)
+PASS roman tem arma visível em shield/Idle_Shield 0.50s
+PASS roman: punho segue mão direita em shield/Idle_Shield 0.50s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em shield/Idle_Shield 0.50s (dot 1.000)
+PASS roman: elmo segue a cabeça em shield/Idle_Shield 0.50s (0.0200 m)
+PASS roman tem arma visível em shield/Idle_Shield 0.75s
+PASS roman: punho segue mão direita em shield/Idle_Shield 0.75s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em shield/Idle_Shield 0.75s (dot 0.998)
+PASS roman: elmo segue a cabeça em shield/Idle_Shield 0.75s (0.0200 m)
+PASS roman tem arma visível em Walk 0.00s
+PASS roman: punho segue mão direita em Walk 0.00s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Walk 0.00s (dot 0.766)
+PASS roman: elmo segue a cabeça em Walk 0.00s (0.0200 m)
+PASS roman tem arma visível em Walk 0.25s
+PASS roman: punho segue mão direita em Walk 0.25s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Walk 0.25s (dot 0.791)
+PASS roman: elmo segue a cabeça em Walk 0.25s (0.0200 m)
+PASS roman tem arma visível em Walk 0.50s
+PASS roman: punho segue mão direita em Walk 0.50s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Walk 0.50s (dot 0.864)
+PASS roman: elmo segue a cabeça em Walk 0.50s (0.0200 m)
+PASS roman tem arma visível em Walk 0.75s
+PASS roman: punho segue mão direita em Walk 0.75s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Walk 0.75s (dot 0.898)
+PASS roman: elmo segue a cabeça em Walk 0.75s (0.0200 m)
+PASS roman tem arma visível em Sword_Attack 0.00s
+PASS roman: punho segue mão direita em Sword_Attack 0.00s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Sword_Attack 0.00s (dot 0.922)
+PASS roman: elmo segue a cabeça em Sword_Attack 0.00s (0.0200 m)
+PASS roman tem arma visível em Sword_Attack 0.25s
+PASS roman: punho segue mão direita em Sword_Attack 0.25s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Sword_Attack 0.25s (dot 0.787)
+PASS roman: elmo segue a cabeça em Sword_Attack 0.25s (0.0200 m)
+PASS roman tem arma visível em Sword_Attack 0.50s
+PASS roman: punho segue mão direita em Sword_Attack 0.50s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Sword_Attack 0.50s (dot 0.858)
+PASS roman: elmo segue a cabeça em Sword_Attack 0.50s (0.0200 m)
+PASS roman tem arma visível em Sword_Attack 0.75s
+PASS roman: punho segue mão direita em Sword_Attack 0.75s (0.0000 m)
+PASS roman: face do escudo alinhada com o corpo em Sword_Attack 0.75s (dot 0.756)
+PASS roman: elmo segue a cabeça em Sword_Attack 0.75s (0.0200 m)
+PASS roman: uma espada na mão direita
+PASS roman: uma haste na mão direita
+PASS elmo só no romano: roman
+PASS escudo presente: roman
+SELFTEST PASS failures=0 checks=116

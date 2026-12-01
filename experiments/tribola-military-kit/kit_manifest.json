@@ -1,0 +1,573 @@
+{
+  "name": "Tribola military kit",
+  "version": 1,
+  "units": "metres",
+  "axes": "Y up, +Z forward; weapon origin = grip, shield origin = grip/centre, helmet origin = head-bone centre",
+  "generated_by": "tools/tribola-kit/build_kit.py",
+  "blender": null,
+  "licence": "Original procedural geometry; Quaternius body/animation assets are CC0 (see assets/CREDITS.md).",
+  "sockets": {
+    "falcata": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": "+Z",
+      "grip": "origin",
+      "note": "lâmina ao longo de +Z local"
+    },
+    "gladius": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": "+Z",
+      "grip": "origin",
+      "note": "lâmina ao longo de +Z local"
+    },
+    "pilum": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": "+Z",
+      "grip": "origin",
+      "note": " haste ao longo de +Z local"
+    },
+    "spear": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": "+Z",
+      "grip": "origin",
+      "note": "haste ao longo de +Z local"
+    },
+    "caetra": {
+      "bone": "hand_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "calibration": {
+        "pose": "Idle_Shield",
+        "frame": 1,
+        "world_offset_m": [
+          -0.08,
+          -0.16,
+          0.08
+        ],
+        "local_basis": "inverse(hand_l global basis at calibration)",
+        "face": "+Z world"
+      },
+      "axis": "+Z",
+      "grip": "centro do escudo",
+      "note": "preso à mão esquerda; a posição local depende da pose (ver calibration); face +Z para a frente"
+    },
+    "scutum": {
+      "bone": "hand_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "calibration": {
+        "pose": "Idle_Shield",
+        "frame": 1,
+        "world_offset_m": [
+          -0.3,
+          -0.16,
+          0.13
+        ],
+        "local_basis": "inverse(hand_l global basis at calibration)",
+        "face": "+Z world"
+      },
+      "axis": "+Z",
+      "grip": "centro do escudo",
+      "note": "preso à mão esquerda; desviado para a esquerda para não tapar o elmo na demo; offset em espaço do modelo"
+    },
+    "montefortino": {
+      "bone": "Head",
+      "local_position": [
+        0.0,
+        0.02,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": "+Y",
+      "grip": "centro da cabeça",
+      "note": "base do elmo em +Y local; geometria já à escala 0,84"
+    }
+  },
+  "pieces": {
+    "falcata": {
+      "file": "assets/tribola-military-kit/models/falcata.glb",
+      "triangles": 1176,
+      "vertices": 612,
+      "bounds_min": [
+        -0.055,
+        -0.0206,
+        -0.105
+      ],
+      "bounds_max": [
+        0.055,
+        0.1731,
+        0.64
+      ],
+      "size_m": [
+        0.11,
+        0.1937,
+        0.745
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_r",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Z",
+        "grip": "origin",
+        "note": "lâmina ao longo de +Z local"
+      }
+    },
+    "gladius": {
+      "file": "assets/tribola-military-kit/models/gladius.glb",
+      "triangles": 728,
+      "vertices": 384,
+      "bounds_min": [
+        -0.055,
+        -0.027,
+        -0.0899
+      ],
+      "bounds_max": [
+        0.055,
+        0.027,
+        0.74
+      ],
+      "size_m": [
+        0.11,
+        0.054,
+        0.8299
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_r",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Z",
+        "grip": "origin",
+        "note": "lâmina ao longo de +Z local"
+      }
+    },
+    "pilum": {
+      "file": "assets/tribola-military-kit/models/pilum.glb",
+      "triangles": 358,
+      "vertices": 195,
+      "bounds_min": [
+        -0.0185,
+        -0.018,
+        -0.56
+      ],
+      "bounds_max": [
+        0.0185,
+        0.025,
+        1.115
+      ],
+      "size_m": [
+        0.037,
+        0.043,
+        1.675
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_r",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Z",
+        "grip": "origin",
+        "note": " haste ao longo de +Z local"
+      }
+    },
+    "spear": {
+      "file": "assets/tribola-military-kit/models/spear.glb",
+      "triangles": 732,
+      "vertices": 376,
+      "bounds_min": [
+        -0.0187,
+        -0.0299,
+        -0.85
+      ],
+      "bounds_max": [
+        0.0187,
+        0.0299,
+        1.45
+      ],
+      "size_m": [
+        0.0374,
+        0.0598,
+        2.3
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_r",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Z",
+        "grip": "origin",
+        "note": "haste ao longo de +Z local"
+      }
+    },
+    "caetra": {
+      "file": "assets/tribola-military-kit/models/caetra.glb",
+      "triangles": 1112,
+      "vertices": 617,
+      "bounds_min": [
+        -0.2825,
+        -0.2825,
+        -0.073
+      ],
+      "bounds_max": [
+        0.2825,
+        0.2825,
+        0.078
+      ],
+      "size_m": [
+        0.565,
+        0.565,
+        0.151
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_l",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "calibration": {
+          "pose": "Idle_Shield",
+          "frame": 1,
+          "world_offset_m": [
+            -0.08,
+            -0.16,
+            0.08
+          ],
+          "local_basis": "inverse(hand_l global basis at calibration)",
+          "face": "+Z world"
+        },
+        "axis": "+Z",
+        "grip": "centro do escudo",
+        "note": "preso à mão esquerda; a posição local depende da pose (ver calibration); face +Z para a frente"
+      }
+    },
+    "scutum": {
+      "file": "assets/tribola-military-kit/models/scutum.glb",
+      "triangles": 1184,
+      "vertices": 657,
+      "bounds_min": [
+        -0.353,
+        -0.588,
+        -0.088
+      ],
+      "bounds_max": [
+        0.353,
+        0.588,
+        0.08
+      ],
+      "size_m": [
+        0.706,
+        1.176,
+        0.168
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "hand_l",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "calibration": {
+          "pose": "Idle_Shield",
+          "frame": 1,
+          "world_offset_m": [
+            -0.3,
+            -0.16,
+            0.13
+          ],
+          "local_basis": "inverse(hand_l global basis at calibration)",
+          "face": "+Z world"
+        },
+        "axis": "+Z",
+        "grip": "centro do escudo",
+        "note": "preso à mão esquerda; desviado para a esquerda para não tapar o elmo na demo; offset em espaço do modelo"
+      }
+    },
+    "montefortino": {
+      "file": "assets/tribola-military-kit/models/montefortino.glb",
+      "triangles": 584,
+      "vertices": 309,
+      "bounds_min": [
+        -0.1478,
+        -0.0168,
+        -0.1478
+      ],
+      "bounds_max": [
+        0.1478,
+        0.2344,
+        0.2058
+      ],
+      "size_m": [
+        0.2957,
+        0.2512,
+        0.3536
+      ],
+      "lod": 0,
+      "socket": {
+        "bone": "Head",
+        "local_position": [
+          0.0,
+          0.02,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Y",
+        "grip": "centro da cabeça",
+        "note": "base do elmo em +Y local; geometria já à escala 0,84"
+      }
+    },
+    "caetra_lod1": {
+      "file": "assets/tribola-military-kit/models/caetra_lod1.glb",
+      "triangles": 544,
+      "vertices": 313,
+      "bounds_min": [
+        -0.2825,
+        -0.2825,
+        -0.073
+      ],
+      "bounds_max": [
+        0.2825,
+        0.2825,
+        0.078
+      ],
+      "size_m": [
+        0.565,
+        0.565,
+        0.151
+      ],
+      "lod": 1,
+      "socket": {
+        "bone": "hand_l",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "calibration": {
+          "pose": "Idle_Shield",
+          "frame": 1,
+          "world_offset_m": [
+            -0.08,
+            -0.16,
+            0.08
+          ],
+          "local_basis": "inverse(hand_l global basis at calibration)",
+          "face": "+Z world"
+        },
+        "axis": "+Z",
+        "grip": "centro do escudo",
+        "note": "preso à mão esquerda; a posição local depende da pose (ver calibration); face +Z para a frente"
+      },
+      "base_piece": "caetra"
+    },
+    "scutum_lod1": {
+      "file": "assets/tribola-military-kit/models/scutum_lod1.glb",
+      "triangles": 616,
+      "vertices": 353,
+      "bounds_min": [
+        -0.353,
+        -0.588,
+        -0.088
+      ],
+      "bounds_max": [
+        0.353,
+        0.588,
+        0.08
+      ],
+      "size_m": [
+        0.706,
+        1.176,
+        0.168
+      ],
+      "lod": 1,
+      "socket": {
+        "bone": "hand_l",
+        "local_position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "calibration": {
+          "pose": "Idle_Shield",
+          "frame": 1,
+          "world_offset_m": [
+            -0.3,
+            -0.16,
+            0.13
+          ],
+          "local_basis": "inverse(hand_l global basis at calibration)",
+          "face": "+Z world"
+        },
+        "axis": "+Z",
+        "grip": "centro do escudo",
+        "note": "preso à mão esquerda; desviado para a esquerda para não tapar o elmo na demo; offset em espaço do modelo"
+      },
+      "base_piece": "scutum"
+    },
+    "montefortino_lod1": {
+      "file": "assets/tribola-military-kit/models/montefortino_lod1.glb",
+      "triangles": 432,
+      "vertices": 229,
+      "bounds_min": [
+        -0.1478,
+        -0.0168,
+        -0.1478
+      ],
+      "bounds_max": [
+        0.1478,
+        0.2344,
+        0.2058
+      ],
+      "size_m": [
+        0.2957,
+        0.2512,
+        0.3536
+      ],
+      "lod": 1,
+      "socket": {
+        "bone": "Head",
+        "local_position": [
+          0.0,
+          0.02,
+          0.0
+        ],
+        "local_rotation_euler_deg": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": "+Y",
+        "grip": "centro da cabeça",
+        "note": "base do elmo em +Y local; geometria já à escala 0,84"
+      },
+      "base_piece": "montefortino"
+    }
+  },
+  "lod_policy": {
+    "small_weapons": "single LOD; no additional LODs without a measurable benefit",
+    "large_shields_and_helmet": "LOD1 keeps the same outline, rim radius and attachment point; only segment counts change"
+  },
+  "totals": {
+    "lusitanian_lod0_triangles": 3020,
+    "roman_lod0_triangles": 2854,
+    "required_pieces": 7
+  }
+}

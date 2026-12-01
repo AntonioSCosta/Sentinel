@@ -1,0 +1,22 @@
+; Engine configuration file.
+; Run: Godot --path experiments/tribola-military-kit --rendering-driver opengl3
+
+config_version=5
+
+[application]
+
+config/name="Tribola — kit militar modular (demo isolada)"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.12, 0.14, 0.17, 1)

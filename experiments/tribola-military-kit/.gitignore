@@ -1,0 +1,4 @@
+.godot/
+renders/*.import
+models/*_[0-9]*.png
+models/*_[0-9]*.png.import
