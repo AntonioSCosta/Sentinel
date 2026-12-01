@@ -116,10 +116,20 @@ export function convoyMetricsFromContract(contract, { dt = 0.1 } = {}) {
     return readConvoyMetrics();
   }
 
+  const stateToDisposition = state => {
+    const kind = typeof state === 'string' ? state : state?.kind;
+    // Authoritative G1.5b contract: disposition reflects terminal outcome, not transient state.
+    if (kind === 'secured') return 'captured';          // band secured the cargo (extracted)
+    if (kind === 'destroyed') return 'destroyed';       // destroyed in the fighting
+    if (kind === 'delivered') return 'escaped';        // reached the Roman destination
+    // carried, romanHeld, romanRecovered, onCart, dropped, unclaimed: not yet terminal
+    return 'unclaimed';
+  };
+
   const cargo = contract.cargo.map(item => ({
     id: String(item.id),
-    initial: isInt(item.initial) ? item.initial : 0,
-    disposition: CARGO_DISPOSITIONS.includes(item.disposition) ? item.disposition : 'unclaimed',
+    initial: isInt(item.initial) ? item.initial : (isInt(item.quantity) ? item.quantity : 0),
+    disposition: CARGO_DISPOSITIONS.includes(item.disposition) ? item.disposition : stateToDisposition(item.state),
   }));
 
   const sum = disposition => cargo
@@ -132,15 +142,21 @@ export function convoyMetricsFromContract(contract, { dt = 0.1 } = {}) {
   const cargoUnclaimed = sum('unclaimed');
 
   const groups = Array.isArray(contract.groups) ? contract.groups : [];
-  const withdrawnGroups = groups.filter(group => isInt(group.withdrawn) && group.withdrawn > 0);
+  const withdrawnGroups = groups.filter(group =>
+    (isInt(group.withdrawn) && group.withdrawn > 0) || (typeof group.exitId === 'string' && group.exitId && group.side === 'lusitanos'),
+  );
   const orderlyWithdrawals = {
     groups: withdrawnGroups.length,
-    men: withdrawnGroups.reduce((total, group) => total + group.withdrawn, 0),
+    men: withdrawnGroups.reduce((total, group) =>
+      total + (isInt(group.withdrawn) && group.withdrawn > 0 ? group.withdrawn : (isInt(group.survivors) ? group.survivors : 0)), 0),
   };
 
+  const ticks = isNumber(contract.convoyDelaySeconds) ? null
+    : isNumber(contract.ticksElapsed) ? contract.ticksElapsed
+    : isNumber(contract.finishTick) ? contract.finishTick : null;
   const delay = isNumber(contract.convoyDelaySeconds)
     ? contract.convoyDelaySeconds
-    : isNumber(contract.ticksElapsed) ? contract.ticksElapsed * dt : 0;
+    : ticks !== null ? ticks * dt : 0;
 
   const objectiveEvidence = Array.isArray(contract.objectiveEvidence) ? contract.objectiveEvidence[0] : null;
 
@@ -153,7 +169,7 @@ export function convoyMetricsFromContract(contract, { dt = 0.1 } = {}) {
     cargoUnclaimed,
     convoyDelaySeconds: delay,
     orderlyWithdrawals,
-    tacticalSuccessGrade: gradeFor(contract.outcome, cargoExtracted, cargoDelivered),
+    tacticalSuccessGrade: contract.grade ? ({ triunfo: 'decisive', saque: 'clear', negado: 'marginal', fracasso: 'failure', withdrawal: 'marginal' }[contract.grade] || 'unknown') : gradeFor(contract.outcome, cargoExtracted, cargoDelivered),
     cargo,
     ...(objectiveEvidence ? {
       objective: {

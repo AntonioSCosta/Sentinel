@@ -7,7 +7,7 @@
 // G1.5a "O Vau" (240 × 180 m, 35 Lusitanians vs 66 Romans) is NOT implemented
 // in any accessible checkout. It is declared here only so the benchmark can
 // state that clearly and refuse to pretend otherwise.
-import { createLegacyDriver, createPrototypeDriver } from './driver.mjs';
+import { createLegacyDriver, createPrototypeDriver, createVauDriver, createConvoyDriver } from './driver.mjs';
 
 export const SCENARIOS = {
   'legacy-patrol': {
@@ -88,25 +88,51 @@ export const SCENARIOS = {
 
   'o-vau': {
     id: 'o-vau',
-    label: 'G1.5a O Vau — not accessible',
+    label: 'G1.5a O Vau — guerrilla ambush (240 × 180 m)',
     kind: 'g1.5a',
-    available: false,
+    available: true,
     field: { w: 240, h: 180 },
     sides: { lusitanos: 35, romanos: 66 },
-    groups: null,
-    capabilities: null,
-    expected: {
-      field: { w: 240, h: 180 },
-      sides: { lusitanos: 35, romanos: 66 },
-      description: 'G1.5a O Vau, 240 × 180 m, 66 Romans and 35 Lusitanians',
+    groups: { lusitanos: 7, romanos: 10 },
+    triggerX: 110,
+    capabilities: {
+      detection: true,
+      romanAI: true,
+      terrain: true,
+      cover: true,
+      lineOfSight: true,
+      cargo: false,
     },
-    reason:
-      'G1.5a O Vau is not implemented in any accessible branch or checkout. ' +
-      'The only accessible scenarios are the legacy patrol and the M1.2 prototype, both 160 × 110 m. ' +
-      'This benchmark makes no compatibility claim for G1.5a.',
-    create: () => {
-      throw new Error('G1.5a O Vau is not available in this checkout.');
+    create: (adapter, seed) => createVauDriver(adapter, seed),
+    notes: [
+      'G1.5a O Vau: 7 band groups (35 men) ambush a Roman column of 10 groups (66 men).',
+      'Roman scouts and horn alerts are part of the simulation.',
+    ],
+  },
+
+  'convoy-vau': {
+    id: 'convoy-vau',
+    label: 'G1.5b O Vau convoy (cargo raid)',
+    kind: 'g1.5b',
+    available: true,
+    field: { w: 240, h: 180 },
+    sides: { lusitanos: 35, romanos: 66 },
+    groups: { lusitanos: 7, romanos: 10 },
+    triggerX: 110,
+    capabilities: {
+      detection: true,
+      romanAI: true,
+      terrain: true,
+      cover: true,
+      lineOfSight: true,
+      cargo: true,
     },
+    create: (adapter, seed) => createConvoyDriver(adapter, seed),
+    notes: [
+      'G1.5b O Vau convoy: 3 carts with 6 bundles.',
+      'Convoy commands: immobilise, pickup, destroy, drop.',
+      'convoyResult() provides the G1.5b metrics contract.',
+    ],
   },
 };
 

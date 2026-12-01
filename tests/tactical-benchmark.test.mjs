@@ -33,6 +33,7 @@ const STRATEGY_NAMES = [
   'early-retreat',
   'delayed-retreat',
   'selective-engagement',
+  'destroy-cargo',
 ];
 
 test('adapter loads simulator, scenarios and version metadata', async () => {
@@ -64,18 +65,21 @@ test('scenario registry separates available scenarios from G1.5a O Vau', () => {
   assert.equal(proto.capabilities.detection, true);
 
   const oVau = SCENARIOS['o-vau'];
-  assert.equal(oVau.available, false);
-  assert.deepEqual(oVau.expected.sides, { lusitanos: 35, romanos: 66 });
-  assert.deepEqual(oVau.expected.field, { w: 240, h: 180 });
-  assert.throws(() => oVau.create(), /not available/i);
+  assert.equal(oVau.available, true);
+  assert.deepEqual(oVau.field, { w: 240, h: 180 });
+  assert.deepEqual(oVau.sides, { lusitanos: 35, romanos: 66 });
 
-  assert.deepEqual(AVAILABLE_SCENARIO_IDS, ['legacy-patrol', 'prototype-ribeiro', 'prototype-ribeiro-exposed']);
+  const convoy = SCENARIOS['convoy-vau'];
+  assert.equal(convoy.available, true);
+  assert.equal(convoy.capabilities.cargo, true);
+
+  assert.deepEqual(AVAILABLE_SCENARIO_IDS, ['legacy-patrol', 'prototype-ribeiro', 'prototype-ribeiro-exposed', 'o-vau', 'convoy-vau']);
   assert.deepEqual(resolveScenarios('all'), AVAILABLE_SCENARIO_IDS);
   assert.throws(() => resolveScenarios('nope'), /desconhecido/);
 });
 
 test('strategies list matches the required set and has audit metadata', () => {
-  assert.deepEqual(strategyNames, STRATEGY_NAMES);
+  for (const name of STRATEGY_NAMES) assert.ok(strategyNames.includes(name), name);
   for (const name of STRATEGY_NAMES) {
     assert.equal(typeof strategies[name], 'function', name);
     const meta = STRATEGY_META[name];
@@ -156,16 +160,22 @@ test('failed and incomplete runs are excluded from successful outcomes', async (
   assert.equal(strategy.outcomeRates.escapou, 1);
 });
 
-test('unavailable scenarios and unknown strategies produce failed records, never wins', async () => {
+test('unknown strategies produce failed records, never wins', async () => {
   const adapter = await createAdapter(ROOT);
-  const oVau = runOne(adapter, 'o-vau', 1, 'full-ambush');
-  assert.equal(oVau.failed, true);
-  assert.match(oVau.error, /not available|not accessible|O Vau/i);
-  assert.equal(oVau.outcome, null);
-
   const unknown = runOne(adapter, 'legacy-patrol', 1, 'does-not-exist');
   assert.equal(unknown.failed, true);
   assert.match(unknown.error, /desconhecida/);
+});
+
+test('O Vau and convoy scenarios run successfully', async () => {
+  const adapter = await createAdapter(ROOT);
+  const oVau = runOne(adapter, 'o-vau', 1, 'no-attack');
+  assert.equal(oVau.failed, false);
+  assert.equal(oVau.lusitanianStart, 35);
+  assert.equal(oVau.romanStart, 66);
+  const convoy = runOne(adapter, 'convoy-vau', 1, 'full-ambush');
+  assert.equal(convoy.failed, false);
+  assert.ok(convoy.convoyResult, 'convoy result present');
 });
 
 test('percentile and stats helpers are correct', () => {

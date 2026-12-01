@@ -264,8 +264,8 @@ function limitations(result) {
   return [
     '### Baseline scope',
     '',
-    '- The accessible baseline is the legacy patrol (`src/tactical/scenarios.js`, 160 × 110 m, 14 Lusitanians vs 8 Romans) and the M1.2 prototype (`src/tactical/proto/session.js`, 160 × 110 m, 15 vs 13).',
-    '- **G1.5a O Vau (240 × 180 m, 35 Lusitanians vs 66 Romans) is not implemented in any accessible checkout.** No result in this report is a G1.5a result and no compatibility is claimed.',
+    '- The accessible baseline includes the legacy patrol (`src/tactical/scenarios.js`, 160 × 110 m, 14 Lusitanians vs 8 Romans), the M1.2 prototype (`src/tactical/proto/session.js`, 160 × 110 m, 15 vs 13) and G1.5a O Vau (240 × 180 m, 35 Lusitanians vs 66 Romans).',
+    '- G1.5b convoy is implemented on the Vau field: 3 carts, 6 bundles.',
     '- The legacy patrol has no Roman detection, reaction or AI. Detection and reaction metrics are reported as `unavailable`, never as zero.',
     '- The M1.2 prototype uses the provisional Roman stub (`proto/roman-stub.js`), not the final tactical AI.',
     '',
@@ -275,7 +275,7 @@ function limitations(result) {
     '- The seed range is a sample; results are deterministic for the listed seeds but not a proof about all seeds.',
     '- Wall time and RSS come from Node.js, not from a browser, GPU or Steam Deck. They are useful for relative comparisons only.',
     '- The legacy scenario has no terrain cover or line-of-sight model; the prototype uses the hand-drawn M1.2 field.',
-    '- Cargo, convoy objectives and tactical success grades are defined in the G1.5b interface but cannot be measured yet.',
+    '- Cargo and convoy metrics are measurable on the convoy-vau scenario via the G1.5b interface.',
   ].join('\n');
 }
 
@@ -345,9 +345,13 @@ export function buildReport(result) {
   lines.push('');
   const oVau = result.scenarios['o-vau'];
   if (oVau) {
-    lines.push(`- Expected: ${oVau.expected.description}.`);
-    lines.push(`- Available: **no**. ${oVau.reason}`);
-    lines.push('- The legacy patrol is 160 × 110 m with 14 Lusitanians and 8 Romans; it is not O Vau. The M1.2 prototype is also 160 × 110 m and is not O Vau.');
+    if (oVau.available) {
+      lines.push(`- Available: **yes**. Field ${oVau.field.w} × ${oVau.field.h} m, ${oVau.sides.lusitanos} Lusitanians vs ${oVau.sides.romanos} Romans.`);
+      lines.push('- This is the real O Vau scenario, separate from the legacy patrol and the M1.2 prototype.');
+    } else {
+      lines.push(`- Expected: ${oVau.expected?.description ?? 'G1.5a O Vau, 240 × 180 m, 66 Romans and 35 Lusitanians'}.`);
+      lines.push(`- Available: **no**. ${oVau.reason}`);
+    }
   } else {
     lines.push('- O Vau was not part of this run.');
   }
