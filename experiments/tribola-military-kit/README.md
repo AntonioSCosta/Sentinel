@@ -115,7 +115,7 @@ Comando: `-- --selftest`, exit 0.
 Resultado atual:
 
 ```text
-SELFTEST PASS failures=0
+SELFTEST PASS failures=0 checks=116
 ```
 
 O que foi medido, por guerreiro e por clip (`Idle_Shield`, `Walk`,
