@@ -23,3 +23,10 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 environment/volumetric_fog/volume_size=64
 environment/volumetric_fog/volume_depth=64
 textures/default_filters/anisotropic_filtering_level=2
+
+[shader_globals]
+
+lod_cam={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

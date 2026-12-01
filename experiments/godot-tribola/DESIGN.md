@@ -24,6 +24,8 @@ Pilares:
 - **T0, ambiente** (esta entrega): a garganta, com o relevo, o ribeiro e o vau, sobreiros, carvalhos, urze, caos de
   granito, luz rasante de manhã, névoa no fundo do vale, colinas ao longe, som ambiente espacial e câmara tática que
   desce ao nível do chão.
+- **T0.1, revisão do ambiente:** transições de LOD sem saltos, granito ao modo do Gerês, Alvão e Estrela (domos,
+  tors, blocos no sopé), detalhe do chão de perto e câmara mais fluida.
 - **T1, primeira emboscada:** soldados individuais, grupos posicionados livremente, coluna romana em marcha, uma única
   armadilha física (as 3 pedras soltas já colocadas na encosta), ataque, combate simples, objetivo (levar carga),
   retirada, reações romanas básicas e som essencial.

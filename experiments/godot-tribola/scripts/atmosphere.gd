@@ -40,7 +40,7 @@ func build(valley: Valley) -> void:
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.0022
 	env.volumetric_fog_albedo = Color(0.86, 0.88, 0.92)
-	env.volumetric_fog_anisotropy = 0.62
+	env.volumetric_fog_anisotropy = 0.45
 	env.volumetric_fog_length = 180.0
 	env.volumetric_fog_sky_affect = 0.25
 	env.volumetric_fog_temporal_reprojection_enabled = true

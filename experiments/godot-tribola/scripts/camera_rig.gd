@@ -14,7 +14,9 @@ const MARGIN := 25.0
 const CLEARANCE := 1.2
 const LOOK := 1.2
 const ZOOM_STEP := 0.0016
-const ZOOM_TAU := 0.08
+const ZOOM_TAU := 0.11
+const ROT_TAU := 0.09     # rotation and tilt follow their goals with this time constant (s)
+const PAN_TAU := 0.14     # keyboard pan accelerates and glides with this time constant (s)
 const PAN_BASE := 6.0
 const PAN_PER_DIST := 0.42
 
@@ -27,6 +29,9 @@ var dist := 120.0
 var yaw := 0.4
 var pitch := 0.85
 var goal_dist := 120.0
+var goal_yaw := 0.4
+var goal_pitch := 0.85
+var _vel := Vector2.ZERO
 var anchor = null
 var _grab = null
 
@@ -40,6 +45,7 @@ static func auto_pitch(d: float) -> float:
 func _clamp_state() -> void:
 	tx = clampf(tx, -MARGIN, w + MARGIN); ty = clampf(ty, -MARGIN, h + MARGIN)
 	dist = clampf(dist, MIN_DIST, MAX_DIST); pitch = clampf(pitch, MIN_PITCH, MAX_PITCH)
+	goal_pitch = clampf(goal_pitch, MIN_PITCH, MAX_PITCH)
 
 func target() -> Vector3:
 	return Vector3(tx, float(ground.call(tx, ty)) + LOOK, ty)
@@ -82,7 +88,8 @@ func pick(px: float, py: float, W: float, H: float):
 
 func _apply_dist(nd: float) -> void:
 	var old := dist; nd = clampf(nd, MIN_DIST, MAX_DIST)
-	pitch += auto_pitch(nd) - auto_pitch(old)
+	var dp := auto_pitch(nd) - auto_pitch(old)
+	pitch += dp; goal_pitch += dp
 	if anchor != null:
 		var k := nd / old
 		tx = anchor["x"] + (tx - anchor["x"]) * k; ty = anchor["y"] + (ty - anchor["y"]) * k
@@ -116,7 +123,13 @@ func grab_end() -> void:
 ## Jump to a framed view (used by the screenshot mode and the view keys).
 func frame(x: float, y: float, d: float, p_yaw: float, p_pitch: float) -> void:
 	tx = x; ty = y; dist = clampf(d, MIN_DIST, MAX_DIST); goal_dist = dist; yaw = p_yaw; pitch = p_pitch
+	goal_yaw = yaw; goal_pitch = pitch; _vel = Vector2.ZERO
 	anchor = null; _clamp_state()
+
+## Mouse rotation and tilt: move the goals; update() glides towards them.
+func turn(d_yaw: float, d_pitch: float) -> void:
+	goal_yaw += d_yaw
+	goal_pitch = clampf(goal_pitch + d_pitch, MIN_PITCH, MAX_PITCH)
 
 func update(dt: float, move := Vector2.ZERO, rot := 0.0, tilt := 0.0, fast := false) -> void:
 	if absf(log(goal_dist / dist)) > 5e-4:
@@ -124,9 +137,14 @@ func update(dt: float, move := Vector2.ZERO, rot := 0.0, tilt := 0.0, fast := fa
 	else:
 		if goal_dist != dist: _apply_dist(goal_dist)
 		anchor = null
-	if move != Vector2.ZERO:
-		var v := (PAN_BASE + PAN_PER_DIST * dist) * (2.0 if fast else 1.0) * dt
+	# keyboard pan with acceleration and glide (speed grows with distance)
+	var target := move.normalized() * (PAN_BASE + PAN_PER_DIST * dist) * (2.2 if fast else 1.0)
+	_vel = _vel.lerp(target, 1.0 - exp(-dt / PAN_TAU))
+	if _vel.length() > 0.01:
 		var c := cos(yaw); var s := sin(yaw)
-		tx += (move.x * c - move.y * s) * v; ty += (-move.x * s - move.y * c) * v; _clamp_state()
-	if rot != 0.0: yaw += rot * 1.6 * dt
-	if tilt != 0.0: pitch = clampf(pitch + tilt * 0.9 * dt, MIN_PITCH, MAX_PITCH)
+		tx += (_vel.x * c - _vel.y * s) * dt; ty += (-_vel.x * s - _vel.y * c) * dt; _clamp_state()
+	if rot != 0.0: goal_yaw += rot * 1.5 * dt
+	if tilt != 0.0: goal_pitch = clampf(goal_pitch + tilt * 0.8 * dt, MIN_PITCH, MAX_PITCH)
+	var k := 1.0 - exp(-dt / ROT_TAU)
+	yaw += (goal_yaw - yaw) * k
+	pitch = clampf(pitch + (goal_pitch - pitch) * k, MIN_PITCH, MAX_PITCH)

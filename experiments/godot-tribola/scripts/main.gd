@@ -2,7 +2,7 @@ extends Node3D
 ## Tribola T0 — the gorge, its light and its sound. Builds the scene in code (terrain, stream, vegetation, granite,
 ## atmosphere, ambience), drives the tactical camera and offers a screenshot/benchmark mode:
 ##   Godot --path experiments/godot-tribola -- --shots=<absolute dir>
-## Keys: WASD/arrows pan · Q/E rotate · R/F tilt · wheel zoom · left drag pan · right drag rotate/tilt
+## Keys: WASD/arrows pan · Q/E rotate · Z/X tilt · wheel zoom · left drag pan · right drag rotate/tilt
 ##       1–6 framed views · F2 quality preset · F3 performance · F12 screenshot · H help.
 
 const VIEWS := [
@@ -44,10 +44,14 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg == "--bench-only": _bench_only = true
+		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
+		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
-	if _shots_dir != "": _run_shots.call_deferred()
+	if _shots_dir != "": (_run_lodseq if _lodseq else _run_shots).call_deferred()
 
 var _bench_only := false
+var _lod_hard := false
+var _lodseq := false
 
 ## Profiling aid: hide layers by name prefix (trees, understory, grass, granite, terrain, water, fog).
 func _hide(what: PackedStringArray) -> void:
@@ -164,8 +168,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var mm := ev as InputEventMouseMotion
 		if _drag == "pan": rig.grab_move(mm.position.x, mm.position.y, vp.x, vp.y)
 		elif _drag == "rotate":
-			rig.yaw -= mm.relative.x * 0.006
-			rig.pitch = clampf(rig.pitch + mm.relative.y * 0.004, CameraRig.MIN_PITCH, CameraRig.MAX_PITCH)
+			rig.turn(-mm.relative.x * 0.006, mm.relative.y * 0.004)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
 		if key >= KEY_1 and key <= KEY_6: _frame_view(key - KEY_1)
@@ -179,10 +182,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _apply_quality(p: String) -> void:
 	atmosphere.apply_preset(p)
-	match p:
-		"low": vegetation.set_detail(35.0, 300.0, 0.0)
-		"medium": vegetation.set_detail(70.0, 420.0, 80.0)
-		"high": vegetation.set_detail(90.0, 560.0, 110.0)
+	vegetation.set_preset(p, _lod_hard)
 
 func _process(dt: float) -> void:
 	var mv := Vector2.ZERO
@@ -191,9 +191,10 @@ func _process(dt: float) -> void:
 	if _key(KEY_A) or _key(KEY_LEFT): mv.x -= 1
 	if _key(KEY_D) or _key(KEY_RIGHT): mv.x += 1
 	var rot := (1.0 if _key(KEY_Q) else 0.0) - (1.0 if _key(KEY_E) else 0.0)
-	var tilt := (1.0 if _key(KEY_R) else 0.0) - (1.0 if _key(KEY_F) else 0.0)
+	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_X) else 0.0)
 	rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT))
 	_place_camera()
+	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
 	_frames.append(dt * 1000.0)
 	if _frames.size() > 600: _frames = _frames.slice(_frames.size() - 600)
 	if hud_perf.visible and Engine.get_process_frames() % 15 == 0: hud_perf.text = _perf_text()
@@ -218,7 +219,7 @@ func _build_hud() -> void:
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
 	hud_help = Label.new()
-	hud_help.text = "T0 · a garganta\nRato: arrastar = mover · botão direito = rodar · roda = zoom\nWASD mover · Q/E rodar · R/F inclinar · 1–6 vistas\nF2 qualidade · F3 desempenho · F12 captura · H esconder"
+	hud_help.text = "T0.1 · a garganta\nRato: arrastar = mover · botão direito = rodar · roda = zoom\nWASD mover · Q/E rodar · Z/X inclinar · 1–6 vistas\nF2 qualidade · F3 desempenho · F12 captura · H esconder"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
 	hud_help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -276,4 +277,41 @@ func _run_shots() -> void:
 	f.store_string(JSON.stringify(report, "  "))
 	f.close()
 	print(JSON.stringify(report))
+	get_tree().quit()
+
+## LOD transition check. The view stays fixed on a grove and the wind is frozen; only the distance the LOD system
+## sees changes (a virtual camera walking in from 200 m in 1 m steps). Each frame is compared with the previous one
+## (mean absolute difference over a 320 x 180 downscale), so any change is the LOD transition itself: a hard switch
+## shows as one spike, the dither as many small steps.
+func _run_lodseq() -> void:
+	DirAccess.make_dir_recursive_absolute(_shots_dir)
+	for m in vegetation._mat_bands: (m as ShaderMaterial).set_shader_parameter("wind", 0.0)
+	rig.frame(70.0, 122.0, 45.0, 0.6, 0.18)
+	for f in 20: await get_tree().process_frame
+	var eye := cam.global_position
+	var dir := (eye - Vector3(70.0, eye.y, 122.0)).normalized()
+	var prev: Image = null
+	var diffs := []
+	for i in 180:
+		var back := 200.0 - i
+		RenderingServer.global_shader_parameter_set("lod_cam", eye + dir * back)
+		for f in 2: await get_tree().process_frame
+		var img := get_viewport().get_texture().get_image()
+		img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+		if prev != null:
+			var acc := 0.0
+			for y in 180:
+				for x in 320:
+					var a := img.get_pixel(x, y); var b := prev.get_pixel(x, y)
+					acc += absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+			diffs.append({"virtual_back_m": back, "diff": acc / (320.0 * 180.0 * 3.0)})
+		prev = img
+	var worst := 0.0
+	var total := 0.0
+	for e in diffs:
+		worst = maxf(worst, e["diff"]); total += e["diff"]
+	var f := FileAccess.open(_shots_dir.path_join("lodseq.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"mode": "hard-70m (T0)" if _lod_hard else "dither (T0.1)", "total": total, "worst_step": worst, "worst_share": worst / maxf(total, 1e-9), "frames": diffs}, "  "))
+	f.close()
+	print("lodseq total %.5f worst %.5f share %.2f" % [total, worst, worst / maxf(total, 1e-9)])
 	get_tree().quit()

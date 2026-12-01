@@ -21,9 +21,22 @@ var _patch := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 
 var _hills := FastNoiseLite.new()
+## Rounded granite domes and tors (as on the Gerês, Alvão and Estrela slopes): Vector4(x, z, radius, height).
+var domes: Array[Vector4] = []
 
 func _init(seed_v := 147) -> void:
 	_hills.seed = seed_v + 4; _hills.frequency = 0.004; _hills.fractal_octaves = 4
+	var r := RandomNumberGenerator.new(); r.seed = seed_v * 31 + 7
+	var x := -60.0
+	while x < W + 60.0:   # domes bulging out of the granite wall
+		var s := r.randf_range(5.0, 30.0)
+		domes.append(Vector4(x, foot(x) - s, r.randf_range(5.0, 11.0), r.randf_range(2.0, 6.5)))
+		x += r.randf_range(8.0, 15.0)
+	x = -40.0
+	while x < W + 40.0:   # smaller whalebacks on the heath slope: cover for an ambush
+		var n := r.randf_range(10.0, 55.0)
+		domes.append(Vector4(x, centre(x) + half_width(x) * 0.95 + n, r.randf_range(3.5, 7.0), r.randf_range(1.2, 3.2)))
+		x += r.randf_range(18.0, 34.0)
 	_relief.seed = seed_v; _relief.frequency = 0.018; _relief.fractal_octaves = 4
 	_ridge.seed = seed_v + 1; _ridge.frequency = 0.032; _ridge.fractal_octaves = 3
 	_patch.seed = seed_v + 2; _patch.frequency = 0.028; _patch.fractal_octaves = 3
@@ -56,12 +69,16 @@ func road_z(x: float) -> float:
 func _fordness(x: float) -> float:
 	return 1.0 - smoothstep(4.0, 11.0, absf(x - FORD_X))
 
+## Foot of the granite wall: an irregular line, never closer to the road than the valley floor's edge.
+func foot(x: float) -> float:
+	return centre(x) - half_width(x) - (1.4 + 1.2 * sin(x * 0.083 + 0.7) + 0.7 * sin(x * 0.21 + 2.0))
+
 ## Height of the south (granite) wall above the floor; also used as a mask for rock and outcrops.
 func wall(x: float, z: float) -> float:
-	var s := (centre(x) - half_width(x)) - z
+	var s := foot(x) - z
 	if s <= 0.0: return 0.0
 	var g := _gauss((x - GORGE_X) / 42.0)
-	var hs := 14.0 + 18.0 * g
+	var hs := 14.0 + 18.0 * g + 3.5 * sin(x * 0.047 + 1.0)
 	var ls := 24.0 - 8.0 * g
 	var t := clampf(s / ls, 0.0, 1.0)
 	var prof := hs * (1.0 - pow(1.0 - t, 2.2))
@@ -79,7 +96,34 @@ func heath_slope(x: float, z: float) -> float:
 
 ## Distance up-slope from the foot of the wall (negative on the valley floor).
 func wall_distance(x: float, z: float) -> float:
-	return (centre(x) - half_width(x)) - z
+	return foot(x) - z
+
+## 0 on the road and the stream, 1 a few metres away: keeps domes and crags off the tracks.
+func _clear_of_tracks(x: float, z: float) -> float:
+	return smoothstep(3.5, 7.0, absf(z - road_z(x))) * smoothstep(3.0, 6.0, absf(z - stream_z(x)))
+
+## Summed height of the granite domes at (x, z). Domes are bucketed by x (12 m bins, radius at most 11 m).
+func dome_height(x: float, z: float) -> float:
+	if _bins.is_empty():
+		for d in domes:
+			var k := int(floor(d.x / 12.0))
+			if not _bins.has(k): _bins[k] = []
+			_bins[k].append(d)
+	var h := 0.0
+	var k0 := int(floor(x / 12.0))
+	for k in [k0 - 1, k0, k0 + 1]:
+		if _bins.has(k): h += _dome_sum(_bins[k], x, z)
+	return h
+
+var _bins := {}
+
+func _dome_sum(list: Array, x: float, z: float) -> float:
+	var h := 0.0
+	for d: Vector4 in list:
+		var dx := x - d.x; var dz := z - d.y
+		var q := (dx * dx + dz * dz) / (d.z * d.z)
+		if q < 1.0: h += d.w * pow(1.0 - q, 1.5)
+	return h
 
 func height(x: float, z: float) -> float:
 	var fl := floor_height(x)
@@ -92,6 +136,7 @@ func height(x: float, z: float) -> float:
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
 	h += crag * 4.5 * wallness * (1.0 - clampf((wl - 26.0) / 10.0, 0.0, 1.0))
 	h += _detail.get_noise_2d(x, z) * 0.25 * calm
+	h += dome_height(x, z) * _clear_of_tracks(x, z)
 	# stream channel, shallow at the ford
 	var ds := absf(z - stream_z(x))
 	var depth := lerpf(1.5, 0.4, _fordness(x))
@@ -102,7 +147,7 @@ func height(x: float, z: float) -> float:
 	h = lerpf(h, level, (1.0 - smoothstep(2.2, 4.8, dr)) * 0.9)
 	# small ledges where the loose boulders sit
 	for spot in LOOSE:
-		var lz: float = centre(spot.x) - half_width(spot.x) - spot.y
+		var lz: float = foot(spot.x) - spot.y
 		var dl := Vector2(x - spot.x, z - lz).length()
 		if dl < 4.0:
 			var ledge := floor_height(spot.x) + wall(spot.x, lz) + 0.3
@@ -112,7 +157,7 @@ func height(x: float, z: float) -> float:
 ## World position of loose boulder `i` (centre of its ledge).
 func loose_position(i: int) -> Vector3:
 	var spot: Vector2 = LOOSE[i]
-	var z: float = centre(spot.x) - half_width(spot.x) - spot.y
+	var z: float = foot(spot.x) - spot.y
 	return Vector3(spot.x, height(spot.x, z), z)
 
 # ─────────── masks (0..1) ───────────
@@ -157,7 +202,8 @@ func rock(x: float, z: float) -> float:
 	var hs := 14.0 + 18.0 * g
 	var band := smoothstep(1.0, 4.0, wl) * (1.0 - smoothstep(hs - 3.0, hs + 2.0, wl))
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
-	return clampf(band * (0.45 + 0.8 * crag), 0.0, 1.0)
+	var dome := clampf(dome_height(x, z) / 1.2, 0.0, 1.0) * _clear_of_tracks(x, z)
+	return clampf(band * (0.12 + 0.95 * pow(crag, 1.4)) + dome, 0.0, 1.0)
 
 ## Dry ground (versus green grass): heath slopes, upper wall and patches on the floor.
 func dry(x: float, z: float) -> float:

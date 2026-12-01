@@ -15,7 +15,7 @@ uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.1;
 uniform vec3 grass_tint : source_color = vec3(0.80, 0.90, 0.56);
 uniform vec3 dry_tint : source_color = vec3(1.0, 0.88, 0.66);
-uniform vec3 rock_tint : source_color = vec3(0.60, 0.61, 0.62);
+uniform vec3 rock_tint : source_color = vec3(0.70, 0.69, 0.66);
 varying vec3 wpos;
 varying vec3 wnorm;
 varying vec4 wts;
@@ -32,7 +32,7 @@ void fragment() {
 	vec3 n = normalize(wnorm);
 	float macro = texture(noise_tex, wpos.xz / 70.0).r;
 	float meso = texture(noise_tex, wpos.xz / 9.0 + 0.3).r;
-	float steep = smoothstep(0.80, 0.55, n.y);
+	float steep = smoothstep(0.66, 0.42, n.y);
 	float w_r = clamp(wts.b + steep * (1.0 - wts.a), 0.0, 1.0);
 	float w_p = wts.a * (1.0 - w_r * 0.6);
 	float w_g = wts.r * (1.0 - w_r), w_d = wts.g * (1.0 - w_r);
@@ -52,9 +52,19 @@ void fragment() {
 		if (b.y > 0.05) { cr += texture(t_rock, wpos.xz / 3.4).rgb * b.y; nr += texture(n_rock, wpos.xz / 3.4).rgb * b.y; }
 		if (b.z > 0.05) { cr += texture(t_rock, wpos.xy / 3.4).rgb * b.z; nr += texture(n_rock, wpos.xy / 3.4).rgb * b.z; }
 		float lum = dot(cr, vec3(0.299, 0.587, 0.114));
-		cr = mix(cr, vec3(lum), 0.65) * rock_tint * (0.78 + 0.36 * texture(noise_tex, wpos.xz / 14.0 + wpos.y / 23.0).r);
+		cr = mix(cr, vec3(lum), 0.45) * rock_tint * (0.78 + 0.36 * texture(noise_tex, wpos.xz / 14.0 + wpos.y / 23.0).r);
+		float streak = texture(noise_tex, vec2(wpos.x * 0.09, wpos.y * 0.012 + wpos.z * 0.002)).r;   // rain staining down the faces
+		cr *= mix(1.0, 0.62 + 0.5 * smoothstep(0.3, 0.7, streak), steep * 0.8);
 		cr = mix(cr, cr * vec3(0.78, 0.86, 0.62), smoothstep(0.55, 0.75, texture(noise_tex, wpos.xz / 5.0 + wpos.y / 7.0).r) * 0.5);   // lichen
 		alb += cr * w_r; nm += nr * w_r;
+	}
+	// close-range detail: fine grit and pebbles under the camera, fading out by 30 m
+	float near = 1.0 - smoothstep(6.0, 30.0, length(VERTEX));
+	if (near > 0.01) {
+		vec3 grit = texture(t_road, p / 0.75).rgb;
+		float g = dot(grit, vec3(0.333)) / 0.42;
+		alb *= mix(1.0, clamp(g, 0.55, 1.45), near * (0.32 + 0.25 * w_r) * (1.0 - w_p * 0.5));
+		nm = mix(nm, texture(n_road, p / 0.75).rgb, near * 0.45 * (1.0 - w_r));
 	}
 	alb *= 0.82 + 0.34 * macro + 0.12 * (meso - 0.5);
 	alb = mix(alb, alb * vec3(0.55, 0.50, 0.40), extra.y * 0.6);
