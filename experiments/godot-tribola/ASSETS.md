@@ -30,3 +30,7 @@ caixa de `troops.js`, posta em runtime por cima do elmo do kit. Não houve produ
 
 Sons futuros: só CC0 (síntese própria, Kenney CC0 ou Freesound com filtro CC0), com URL, autor e licença de
 cada ficheiro registados nesta tabela. Não entram licenças CC-BY-NC nem ficheiros sem direito de redistribuição.
+
+T2V: Viriato (traje «chefe») leva também a caetra do mesmo kit (`KIT_LOADOUT` em `scripts/troops.gd`), para a defesa com
+escudo. Sem recursos novos; o penacho do centurião passou a ser um arco gerado em código (`Troops._crest_mesh`) e do
+montefortino deixou-se de fora o «botão» do kit (ver T2.0 no README).

@@ -3,9 +3,10 @@
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
-## Jogar a build Windows (T2.0)
-Abre `builds/Tribola-T2.0.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
-checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe` e `Tribola-T1.1.exe`.
+## Jogar a build Windows (T2V)
+Abre `builds/Tribola-T2V.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
+checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe` e `Tribola-T2.0.exe`.
+O T2V é o T2.0 mais **Viriato em terceira pessoa** (tecla V, ver «Estado T2V» no fim).
 
 1. **Preparação:** arrasta cada bando (clica num soldado e arrasta) para o mato, a urze ou o granito. O nome do bando
    aparece esbatido enquanto está escondido. Enter põe a coluna em marcha.
@@ -28,6 +29,7 @@ ou o centurião.
 | Mover / atacar / soltar pedra / levar carga | botão direito no chão / num romano / numa pedra / na carroça |
 | Sinal da emboscada | Espaço |
 | Retirar o bando | R |
+| Viriato em terceira pessoa / voltar à câmara tática | V (só na emboscada) |
 | Velocidade / pausa | T / P |
 | Mover a câmara | arrastar com o botão esquerdo, ou WASD / setas (Shift mais depressa) |
 | Câmara | arrastar com o botão esquerdo no chão, WASD; roda = zoom |
@@ -53,7 +55,7 @@ ou o centurião.
   nem indicadores.
 - Tropas e sons: `node tools/export-troops.mjs`, `node tools/gen-sfx.mjs` (precisa de `npm ci` na raiz).
 - Teste das transições de LOD: `-- --shots=<pasta> --lodseq` (e `--lod-hard` para reproduzir a troca brusca do T0).
-- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2.0.exe`.
+- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2V.exe`.
   Usa os modelos de exportação 4.7.2 na pasta normal do Godot (`%APPDATA%\Godot\export_templates\4.7.2.stable`).
   `builds/` não entra no Git.
 - Recursos copiados de outras branches: `tools/import-assets.sh`. Som ambiente: `node tools/gen-ambience.mjs`.
@@ -170,3 +172,76 @@ mesma semente em janela, sem gravar (semente 3, `perf/`), deu vitória com 2 far
 
 Desempenho na GTX 1060, 1600 × 900, preset médio, partida inteira: p50 de 15,0 ms e p95 de 16,7 ms (T1.1: 15,2 /
 16,7 ms).
+
+## Estado T2V (Viriato na emboscada)
+Protótipo pequeno para responder a uma pergunta: **é mais divertido viver a emboscada como Viriato do que comandá-la só
+pela câmara tática?** Não é um sistema de combate definitivo: um golpe, uma guarda, sem combos.
+
+**Como se joga.** Carrega em **V** durante a emboscada: a câmara passa para cima do ombro de Viriato e o rato fica
+preso à vista. A simulação não pára nem muda: os Lobos acompanham-no um pouco à frente (para lutarem diante da câmara),
+os outros bandos e os romanos continuam como no T2.0. V volta à câmara tática.
+
+| Em terceira pessoa | |
+|---|---|
+| Andar / correr | WASD / Shift (os romanos ouvem quem corre) |
+| Olhar | rato |
+| Golpe | botão esquerdo; segurar carrega o golpe (×0,8 a ×1,6) e largar desfere-o; carga cheia dá o golpe por cima |
+| Escudo | botão direito, segurado (bloqueia golpes de frente, ±75°) |
+| Sinal da emboscada | Espaço |
+| Outro bando ataca | 2 ou 3 para o escolher, C para o mandar atacar a unidade romana mais perto de Viriato |
+| Câmara tática | V |
+
+**Regras, em poucas linhas.**
+- Os golpes têm preparação, golpe e recuperação, lidos dos clips de espada do jogo (`Sword_Regular_A/B`, `Sword_Attack`);
+  acerta quem estiver a menos de 2,15 m e a ±70° da frente, e o golpe vira-se para o romano mais perto dentro dessa
+  abertura. Cada acerto dá um recuo, um atordoamento ao romano, uma micro-pausa e um abanão da câmara.
+- O escudo bloqueia golpes e dardos de frente e gasta fôlego (a barra clara). Levantá-lo mesmo antes do golpe (0,28 s) é
+  uma defesa perfeita: o romano fica atordoado e o fôlego quase não custa. Sem fôlego, a guarda cede e metade do golpe passa.
+- Um golpe romano que acerta Viriato tira-lhe 50 % do dano normal; sem escudo levanta-o do chão e interrompe o que
+  fazia. Afastar-se para lá de 2,2 m durante a preparação do romano é a esquiva. Uma pedra a rolar mata-o como a qualquer
+  outro: não fiques no percurso.
+- **Nunca mais de dois romanos a atacá-lo ao mesmo tempo**: os restantes rodeiam-no a 3 m e entram quando um cai ou
+  recua (regra do jogo anterior, `src/ai.js`).
+- Se Viriato cai, volta a câmara tática, os Lobos ficam desordenados e a emboscada continua.
+
+**De onde vem.** `PlayerController` (`scripts/player_controller.gd`) é um controlador que troca o `AIController` de
+Viriato no mesmo `Agent`; `ThirdPerson` (`scripts/third_person.gd`) é a câmara e a leitura do teclado e do rato.
+Reaproveitado do jogo anterior (`src/combat.js`, `src/ai.js`, `src/rig.js`, `src/swing.js`): os tempos de golpe, a carga
+até ×1,6, o bloqueio por ângulo, a janela de defesa, o fôlego, a regra de dois atacantes e as janelas dos clips. Do
+laboratório `experiment/godot-combat`: a entrada como «intenção» (campos que o jogador, um bot ou um teste escrevem da
+mesma maneira) e a câmara com braço que encurta junto ao chão. Não vieram a pose procedural nem o IK desse laboratório
+(presos a outro esqueleto). Viriato leva agora a caetra. As colisões com o terreno e o cenário são as da grelha de
+navegação que já travava os soldados.
+
+**Correções do T2.0 incluídas.**
+- *Deteção romana igual em janela e em headless:* a simulação passa a correr em passos fixos de 1/60 s e com o
+  gerador aleatório da semente (antes cada passo usava o tempo do fotograma e `randf()` global). A mesma semente dá a
+  mesma marcha, os mesmos avistamentos e a mesma pedra a 1 s de diferença na janela e em headless (semente 1:
+  pedra aos 80 e 79 s, sinal aos 153 e 153 s, carga aos 165 e 166 s). O resultado final ainda varia um pouco, porque o
+  bot decide por fotograma.
+- *Nenhum bando se mobiliza sem confirmação:* com fundibulários escolhidos, um clique na pedra só **propõe** os
+  guerreiros mais próximos e diz em quantos segundos a soltam; só um segundo clique (nos 6 s seguintes) os envia.
+- Um homem em retirada encostado de frente a um rochedo ficava parado para sempre (a regra de deslizar tomava «mesma
+  linha» por «eixo livre»); apareceu ao fixar a semente e foi corrigido, com um novo caminho a partir de onde está.
+
+**Como comparar as três formas de jogar** (mesma semente, `Enter` repete, `N` muda de semente):
+1. *Só tática:* nunca carregues V.
+2. *Só Viriato:* carrega V logo que a emboscada começa e não voltes.
+3. *Alternado:* tática para esconder, soltar a pedra e dar o sinal; V para o choque; V outra vez para levar a carga.
+
+Cada partida acrescenta uma linha a `%APPDATA%/Godot/app_userdata/Tribola (prototype)/t2v-log.jsonl` (fardos, baixas,
+segundos em cada câmara, golpes, defesas, defesas perfeitas, dano sofrido, se Viriato sobreviveu).
+
+**Questionário (depois das três partidas):**
+1. Qual das três quiseste repetir primeiro, e porquê?
+2. Nota de 0 a 10 de diversão em cada uma: só tática, só Viriato, alternada.
+3. Em terceira pessoa, o controlo de Viriato (andar, golpe, escudo, recuo) respondeu como esperavas? O que falhou?
+4. Ao jogar com Viriato, o que perdeste da tática (visão do conjunto, ordens aos outros bandos) e fez falta?
+5. Se só uma coisa pudesse crescer, seria o combate direto, a tática, ou a mistura das duas?
+
+Evidência em `production/qa/evidence/godot-tribola/t2v/`: `third/`, `mixed/` (capturas e `t2v-*.json` das partidas
+gravadas com um bot que envia a mesma entrada que o rato e o teclado), `frames-*` (fotogramas a 1 s e a 0,2 s dos
+vídeos), `determinismo/` e `regressao/` (resultados por semente).
+
+Desempenho do `Tribola-T2V.exe` na GTX 1060, 1600 × 900, preset médio, partida automática inteira (semente 3):
+p50 de 14,6 ms e p95 de 16,7 ms (T2.0: 15,0 / 16,7 ms). Resultado: 2 fardos, 17 de 18 fora, 1 baixa.

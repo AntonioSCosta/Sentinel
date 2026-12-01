@@ -47,6 +47,8 @@ func _ready() -> void:
 		elif arg.begins_with("--kitview="): _kit_dir = arg.substr(10)
 		elif arg.begins_with("--film="): _film = arg.substr(7)
 		elif arg.begins_with("--headview="): _head_dir = arg.substr(11)
+		elif arg.begins_with("--t2v="): _t2v_dir = arg.substr(6)
+		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
@@ -62,9 +64,12 @@ func _ready() -> void:
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
 	elif _head_dir != "": _run_headview.call_deferred()
+	elif _t2v_dir != "": _run_t2v.call_deferred()
 
 var _kit_dir := ""
 var _head_dir := ""
+var _t2v_dir := ""
+var _t2v_mode := "third"   # third | mixed
 var _film := ""      # march | melee: short clips for Movie Maker (--write-movie), no HUD or indicators
 var _bench_only := false
 var _lod_hard := false
@@ -176,8 +181,11 @@ func _process(dt: float) -> void:
 	if _key(KEY_D) or _key(KEY_RIGHT): mv.x += 1
 	var rot := (1.0 if _key(KEY_Q) else 0.0) - (1.0 if _key(KEY_E) else 0.0)
 	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_X) else 0.0)
-	rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT))
-	_place_camera()
+	if _third and tp.active:
+		tp.update(dt, cam, _key(KEY_W), _key(KEY_S), _key(KEY_A), _key(KEY_D), _key(KEY_SHIFT) or _bot_run)
+	else:
+		rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT))
+		_place_camera()
 	if _shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
 		_shake = maxf(0.0, _shake - dt * 1.6)
@@ -326,6 +334,9 @@ var _paused := false
 var _hint_t := 0.0
 var _say_text := ""
 var _say_t := 0.0
+var _pend_b: Boulder   # a proposed lever band awaiting the player's second click
+var _pend_sq: Squad
+var _pend_t := 0.0
 var _press_pos := Vector2.ZERO
 var _fake_mouse := Vector2(-1, -1)   # autoplay: where a player's cursor would be (hover tips in the recordings)
 var _auto_dir := ""
@@ -341,6 +352,8 @@ func _setup_t1(p_seed: int) -> void:
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
 	match_node.shook.connect(_on_shake)
+	match_node.hitstop.connect(_on_hitstop)
+	tp = ThirdPerson.new(terrain)
 	hud = Hud.new(); add_child(hud)
 	hud_help.visible = false
 	_new_match(p_seed)
@@ -349,6 +362,9 @@ func _on_shake(k: float, at: Vector3) -> void:
 	_shake = maxf(_shake, k * clampf(1.0 - cam.global_position.distance_to(at) / 140.0, 0.0, 1.0))
 
 func _new_match(p_seed: int) -> void:
+	if _third: _leave_third()
+	pc = PlayerController.new()
+	_secs_third = 0.0; _secs_tac = 0.0; _logged = false
 	_seed = p_seed
 	nav = NavGrid.new(valley, terrain, vegetation.blockers)
 	match_node.nav = nav
@@ -364,7 +380,73 @@ func _set_speed(k: float) -> void:
 	Engine.time_scale = 0.0 if _paused else k * _fast
 
 func _on_end(st: Dictionary) -> void:
+	if _third: _leave_third()
 	hud.show_end(st, _seed)
+	_log_match(st)
+
+# ─────────── T2V: Viriato in the player's hands ───────────
+
+var tp: ThirdPerson
+var pc: PlayerController
+var _third := false
+var _secs_third := 0.0
+var _secs_tac := 0.0
+var _logged := false
+var _hs_on := false
+var _bot_run := false       # the evidence bot's Shift
+
+func _hero() -> Agent:
+	for a in match_node.lus[0].members:
+		if a.role == "viriato": return a
+	return null
+
+func _toggle_third() -> void:
+	if _third: _leave_third(); return
+	var m := match_node
+	var hero := _hero()
+	if m.phase != "battle" or hero == null or not hero.alive or hero.gone: return
+	_third = true
+	tp.enter(hero, cam, pc)
+	var sq := hero.squad
+	if sq.order in ["move", "pry", "take", "hold"]:
+		m._cancel_task(sq)
+		sq.order = "hold"
+	sq.leader = hero.p2() + Vector2(sin(tp.yaw), cos(tp.yaw)) * 2.2
+	troops.set_xray(false)   # the through-cover silhouettes are for the map view: close up they only ghost the men
+	_say("Viriato: botão esquerdo golpeia (segura para mais força), botão direito levanta o escudo. V volta à câmara tática.", 6.0)
+
+func _leave_third() -> void:
+	_third = false
+	var hero := _hero()
+	tp.exit(cam)
+	if hero != null and hero.alive and not hero.gone:
+		rig.frame(hero.position.x, hero.position.z, 45.0, 0.35, 0.55)
+	hud.set_hero(false, 0.0, 0.0, 0.0, false)
+	troops.set_xray(indicators)
+
+## A blow freezes the game for a few hundredths of a second (real time), then it carries on.
+func _on_hitstop(sec: float) -> void:
+	if _hs_on or not _third or _paused: return
+	_hs_on = true
+	Engine.time_scale = 0.06
+	await get_tree().create_timer(sec, true, false, true).timeout
+	_hs_on = false
+	Engine.time_scale = 0.0 if _paused else _speed * _fast
+
+## One line per finished match in the user data folder (and in the evidence runs): whether it was more fun lived as
+## Viriato than commanded is for the player to say; this is what the game saw.
+func _log_match(st: Dictionary) -> void:
+	if _logged: return
+	_logged = true
+	var hero := _hero()
+	var rec := {"seed": _seed, "secured": st.get("secured", 0), "men_out": st.get("men_out", 0), "lus_dead": st.get("lus_dead", 0),
+		"rom_dead": st.get("rom_dead", 0), "time": st.get("time", 0.0), "secs_third_person": snappedf(_secs_third, 0.1),
+		"secs_tactical": snappedf(_secs_tac, 0.1), "viriato_alive": hero != null and hero.alive, "hero": pc.stats if pc != null else {}}
+	var path := (_auto_dir if _auto_dir != "" else OS.get_user_data_dir()).path_join("t2v-log.jsonl")
+	var f := FileAccess.open(path, FileAccess.READ_WRITE) if FileAccess.file_exists(path) else FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.seek_end(); f.store_line(JSON.stringify(rec)); f.close()
+	print("t2v ", JSON.stringify(rec))
 
 ## Screen-space pick of the nearest living agent (optionally of one side) under the cursor.
 func _pick_agent(mp: Vector2, side := "") -> Agent:
@@ -383,8 +465,20 @@ func _pick_point(mp: Vector2, at: Vector3, radius_px: float) -> bool:
 
 func _t1_input(ev: InputEvent) -> bool:
 	var m := match_node
+	if _third and tp.active and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
+		return tp.input(ev)   # in third person the mouse looks, strikes and guards: no orders, no picking
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
+		if key == KEY_V: _toggle_third(); return true
+		if key == KEY_C and _third:
+			# the other bands go for the Roman unit nearest Viriato (right click is his shield here)
+			var foe := m._nearest_roman_squad(tp.hero.p2())
+			if selected != null and selected != tp.hero.squad and selected.count() > 0 and foe != null:
+				m.order_attack(selected, foe); _say("Os %s atacam." % selected.name, 2.5)
+			else: _say("Escolhe outro bando (2 ou 3) e carrega em C.", 2.5)
+			return true
+		if key == KEY_R and _third and selected == tp.hero.squad:
+			_say("Para retirar os Lobos volta à câmara tática (V).", 3.0); return true
 		if key >= KEY_1 and key <= KEY_3:
 			var sq: Squad = m.lus[key - KEY_1]
 			if sq.count() > 0: selected = sq
@@ -467,21 +561,39 @@ func _t1_frame(dt: float) -> void:
 		for sq in m.lus:   # the chosen band is gone (fallen or out of the field): the next one that still stands
 			if sq.count() > 0: selected = sq; break
 	for a in m.agents:
-		a.ring.visible = indicators and a.alive and not a.gone and a.squad == selected
+		a.ring.visible = indicators and not _third and a.alive and not a.gone and a.squad == selected
+	if m.phase == "battle":
+		if _third: _secs_third += dt
+		else: _secs_tac += dt
+	if _third and tp.active:
+		var hero := tp.hero
+		if not hero.alive or hero.gone:
+			var sq := hero.squad
+			_leave_third()
+			for a in sq.alive_members(): a.disorder = maxf(a.disorder, 3.0)
+			_say("Viriato caiu. Os Lobos ficam desordenados; a emboscada continua.", 6.0)
+		elif hero.squad.order == "hold":
+			# his band keeps close, a little ahead of him so that it fights in front of the camera, not between it and him
+			hero.squad.leader = hero.p2() + Vector2(sin(tp.yaw), cos(tp.yaw)) * 2.2; hero.squad.heading = tp.yaw
 	var mp := _fake_mouse if _fake_mouse.x >= 0.0 else get_viewport().get_mouse_position()
-	var hover = _hover(mp)
+	var hover = null if _third else _hover(mp)
 	for b in m.boulders:
-		b.hint_level = 0 if (not indicators or m.phase == "end") else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
-	hud.place_tags(m, cam, selected, indicators, hover)
+		b.hint_level = 0 if (not indicators or m.phase == "end" or _third) else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
+	hud.place_tags(m, cam, selected, indicators and not _third, hover)
+	if _third and tp.active:
+		hud.set_hero(indicators, pc.hp_frac(), pc.stamina / PlayerController.STAMINA_MAX,
+			pc.charge if pc.state == PlayerController.S.WINDUP else 0.0, tp.hero.blocking)
 	_hint_t -= dt
 	_say_t -= dt
+	_pend_t -= dt
 	if _hint_t <= 0.0:
 		_hint_t = 0.25
 		hud.refresh(m, selected, _speed, _paused)
 		hud.set_objective(_objective() if indicators else "")
 		hud.set_orders(_orders() if indicators else "")
 		hud.set_hint(_say_text if _say_t > 0.0 and indicators else "")
-	_tip(mp, hover)
+	if not _third: _tip(mp, hover)
+	else: hud.show_tip(mp, "", "", "")
 
 ## What the cursor is over: a perched boulder, the cart, or a Roman (null when none, and never over the panels).
 func _hover(mp: Vector2):
@@ -513,8 +625,9 @@ func _tip(mp: Vector2, hover) -> void:
 	var cs := m.cart_status()
 	if hover is String and not cs.is_empty(): hud.show_tip(mp, "Carroça", "", "")
 
-## Right click or click on a boulder: the selected band if it can work it, else the nearest warrior band; and if
-## nobody can, a line that says why.
+## Right click or click on a boulder: the selected band works it if it can. If it cannot (slingers), the nearest
+## warrior band is only PROPOSED, with the time it needs, and nothing moves until the player clicks the boulder again
+## (the proposal lapses after six seconds). A band never goes off on its own because of someone else's click.
 func _pry(b: Boulder) -> void:
 	var m := match_node
 	if m.phase != "battle":
@@ -523,8 +636,16 @@ func _pry(b: Boulder) -> void:
 	if sq == null:
 		_say("Só os guerreiros movem uma pedra, e nenhum bando está livre."); return
 	if sq != selected:
-		_say("Os %s não movem pedras: os %s vão soltá-la." % [selected.name, sq.name])
-		selected = sq
+		if _pend_b == b and _pend_sq == sq and _pend_t > 0.0:
+			_pend_b = null; _pend_sq = null
+			selected = sq
+			m.order_pry(sq, b)
+			_say("Os %s vão soltar a pedra." % sq.name, 2.5)
+			return
+		_pend_b = b; _pend_sq = sq; _pend_t = 6.0
+		_say("Os %s não movem pedras. Os %s podem soltá-la (~%d s): clica na pedra outra vez para confirmar." % [
+			selected.name, sq.name, int(round(m.walk_time(sq, b.stand_point()) + Boulder.PRY_TIME))], 6.0)
+		return
 	m.order_pry(sq, b)
 
 func _say(t: String, secs := 3.5) -> void:
@@ -534,6 +655,9 @@ func _say(t: String, secs := 3.5) -> void:
 ## The one thing to do now.
 func _objective() -> String:
 	var m := match_node
+	if _third and m.phase == "battle":
+		if not m.signal_used: return "Aproxima-te da coluna e dá o sinal (Espaço)"
+		if m.rom_on_field() > 0: return "Abate os romanos com Viriato"
 	if m.phase == "place": return "Esconde os bandos no mato e no granito"
 	if m.phase == "end": return ""
 	if _carriers() > 0: return "Retira o bando com a carga"
@@ -552,6 +676,8 @@ func _objective() -> String:
 ## Only the orders the chosen band can give right now.
 func _orders() -> String:
 	var m := match_node
+	if _third and m.phase == "battle":
+		return "Botão esquerdo: golpe (segura: mais forte)     Botão direito: escudo     Shift: correr     Espaço: sinal     C: outro bando ataca     V: câmara tática"
 	if m.phase == "place": return "Arrasta um bando para o esconder  ·  Enter: a coluna avança"
 	if m.phase == "end" or selected == null or selected.count() == 0: return ""
 	var o := PackedStringArray(["mover", "atacar"])
@@ -560,7 +686,7 @@ func _orders() -> String:
 	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("levar carga")
 	var s := "Botão direito: " + " · ".join(o)
 	if not m.signal_used: s += "     Espaço: sinal"
-	s += "     R: retirar"
+	s += "     R: retirar     V: Viriato"
 	return s
 
 func _carriers() -> int:
@@ -617,7 +743,7 @@ func _run_autoplay() -> void:
 	rig.frame(bx, valley.road_z(bx) + 8.0, 70.0, 0.25, 0.6)
 	for f in 40: await get_tree().process_frame
 	_save_screenshot(_auto_dir.path_join("t2-a01-placement.jpg"))
-	if DisplayServer.get_name() == "headless": _fast = 3.0   # logic only, no frames to show: run it faster
+	if DisplayServer.get_name() == "headless" and "--trace" not in OS.get_cmdline_user_args(): _fast = 3.0   # logic only, no frames to show: run it faster
 	elif "--write-movie" in OS.get_cmdline_args(): _fast = 0.5   # recorded: game time = video time (the bot plays at ×2)
 	m.begin_battle()
 	_set_speed(2.0)
@@ -628,7 +754,7 @@ func _run_autoplay() -> void:
 	var signalled := -1.0
 	var lobos_x := lobos.centroid().x
 	var trace_t := 0.0
-	var headless := DisplayServer.get_name() == "headless"
+	var headless := DisplayServer.get_name() == "headless" or "--trace" in OS.get_cmdline_user_args()   # (trace: print the state every 5 s also in a window)
 	print("place lobos=%s ursos=%s funds=%s boulder=%s lobos_cover=%.2f" % [lobos.centroid(), ursos.centroid(), funds.centroid(), Vector2(bx, b.global_position.z), m._cover(lobos.centroid())])
 	while m.phase == "battle" and m.time < _auto_until and Time.get_ticks_msec() - t0 < 900000:
 		await get_tree().process_frame
@@ -640,6 +766,11 @@ func _run_autoplay() -> void:
 				e.count() if e else -1, e.order if e else "-", e.routed if e else false, lobos.count(), lobos.order, lobos.discovered, lobos.hidden,
 				ursos.count(), ursos.order, funds.count(), funds.order, b.state, m.rom_on_field(), _romans_near_cart(30.0)]
 			print(line)
+			if m.lus_on_field() <= 2:
+				for l in m.agents:
+					if l.side == "lus" and l.alive and not l.gone:
+						print("   last man %s sq=%s p=%s goal=%s hg=%s carry=%s disorder=%.1f order=%s leader=%s path=%d/%d reach=%s pass=%s spd=%.2f" % [l.role, l.squad.name, l.p2().round(), l.goal.round(), l.has_goal, l.carrying, l.disorder, l.squad.order, l.squad.leader.round(), l.squad.path_i, l.squad.path.size(), nav.reachable(l.p2().x, l.p2().y), nav.passable(l.p2().x, l.p2().y), l.speed_now])
+						print("      wind=%.2f cd=%.2f stuck=%.1f sf=%.2f west=%s east=%s north=%s south=%s run=%s crouch=%s tgt=%s oneshot=%s" % [l.windup, l.cooldown, l._stuck, nav.speed_factor(l.p2().x, l.p2().y), nav.passable(l.p2().x - 0.6, l.p2().y), nav.passable(l.p2().x + 0.6, l.p2().y), nav.passable(l.p2().x, l.p2().y - 0.6), nav.passable(l.p2().x, l.p2().y + 0.6), l.running, l.crouch, l.target, l._oneshot])
 			if ursos.count() > 0 and "--trace-ursos" in OS.get_cmdline_user_args():
 				var w := ursos.alive_members()[0]
 				print("   ursos lead=%s path=%d/%d end=%s detour=%s c=%s m0=%s goal=%s hg=%s tgt=%s reach=%s pass=%s" % [ursos.leader.round(), ursos.path_i, ursos.path.size(),
@@ -659,12 +790,15 @@ func _run_autoplay() -> void:
 			rig.frame(bx, b.global_position.z, 42.0, 0.35, 0.72)   # on the ledge itself, from above the road
 			selected = funds
 			_set_speed(1.0)
-			for f in 3: await get_tree().process_frame
+			await _wait_sim(0.1)
 			_fake_mouse = cam.unproject_position(b.global_position + Vector3(0, b.radius, 0))
-			for f in 40: await get_tree().process_frame
+			await _wait_sim(0.7)
 			_save_screenshot(_auto_dir.path_join("t2-01-hover.jpg"))
-			_pry(b); log.append([m.time, "pry (%s)" % selected.name])
-			for f in 20: await get_tree().process_frame
+			_pry(b)                       # the slingers cannot: the game proposes the Ursos
+			await _wait_sim(0.6)          # (game seconds: a frame count is a different time headless and in a window)
+			_pry(b)                       # the player confirms
+			log.append([m.time, "pry (%s)" % selected.name])
+			await _wait_sim(0.3)
 			_fake_mouse = Vector2(-1, -1)
 			_set_speed(2.0)
 		if b.state == "prying" and not done.has("pry_shot"):
@@ -742,6 +876,11 @@ func _run_autoplay() -> void:
 	fa.store_string(JSON.stringify(report, "  ")); fa.close()
 	print(JSON.stringify(report))
 	get_tree().quit()
+
+## Waits `sec` seconds of the match's own clock (frames are not seconds: headless runs at ×3 and a window at its refresh).
+func _wait_sim(sec: float) -> void:
+	var t0 := match_node.time
+	while match_node.time - t0 < sec and match_node.phase == "battle": await get_tree().process_frame
 
 ## Where two men of opposite sides are closest to each other (for the close-combat shot), or INF.
 func _melee_spot() -> Vector2:
@@ -889,4 +1028,89 @@ func _run_headview() -> void:
 				cam.look_at(head + Vector3(0, 0.1, 0), Vector3.UP)
 				for f in 3: await get_tree().process_frame
 				_save_screenshot(_head_dir.path_join("head-%s-%s-%s.jpg" % [outfits[i], pz[0], view[0]]))
+	get_tree().quit()
+
+# ─────────── T2V evidence: the same raid lived through Viriato (run with --write-movie; --t2v=<dir> [--t2v-mode=third|mixed]) ───
+
+## A bot that sends the same input a player would (move, run, aim, left and right button) into the PlayerController
+## through ThirdPerson: it walks Viriato at the nearest Roman, guards when a blow winds up, strikes (sometimes holding
+## the swing to charge it) when in reach. `mixed` plays the approach and the signal from the tactical camera, goes
+## into third person for the clash and comes back to give orders. HUD and indicators stay on, as a player sees them.
+func _run_t2v() -> void:
+	DirAccess.make_dir_recursive_absolute(_t2v_dir)
+	var m := match_node
+	var lobos: Squad = m.lus[0]
+	m.place_squad(lobos, Vector2(30.0, valley.road_z(30.0) + 11.0))
+	rig.frame(24.0, valley.road_z(24.0), 36.0, 0.9, 0.5)
+	for f in 10: await get_tree().process_frame
+	m.begin_battle()
+	_set_speed(1.0)
+	var hero := _hero()
+	tp.scripted = true
+	var until := _auto_until if _auto_until < 400.0 else 70.0
+	var guard_until := -1.0
+	var swing_until := -1.0
+	var swing_no := 0
+	var took := false
+	var back := false
+	var shots := {}
+	while m.phase == "battle" and m.time < until and hero.alive:
+		await get_tree().process_frame
+		var head := 0.0
+		for r in m.rom:
+			if not r.scouts and r.count() > 0: head = maxf(head, r.centroid().x)
+		if _t2v_mode == "mixed" and not took and head > 12.0 and not m.signal_used:
+			m.give_signal(); _say("Sinal dado da câmara tática.", 3.0)
+		if not took and ((_t2v_mode == "third" and head > 4.0) or (_t2v_mode == "mixed" and m.signal_used and m.time > 20.0)):
+			took = true
+			_toggle_third()
+			tp.yaw = hero.yaw
+		if not _third or not tp.active:
+			if took and not back and _t2v_mode == "mixed": pass
+			continue
+		if _t2v_mode == "mixed" and not back and pc.stats["kills"] >= 3 and m.time > 40.0:
+			back = true
+			_leave_third()                               # back to the map to order the other bands
+			selected = m.lus[1]
+			m.order_attack(m.lus[1], m._nearest_roman_squad(hero.p2()))
+			continue
+		var tgt: Agent = null
+		var bd := 70.0
+		for a in m.agents:
+			if a.side != "rom" or not a.alive or a.gone: continue
+			var d := a.p2().distance_to(hero.p2())
+			if d < bd: bd = d; tgt = a
+		if tgt == null: pc.move = Vector2.ZERO; _bot_run = false; pc.run = false; continue
+		var to := (tgt.p2() - hero.p2()).normalized()
+		tp.yaw = lerp_angle(tp.yaw, atan2(to.x, to.y), 1.0 - exp(-0.016 * 7.0 * 1.0))
+		pc.move = to if bd > 1.9 else Vector2.ZERO
+		pc.run = bd > 9.0; _bot_run = pc.run
+		if not m.signal_used and bd < 16.0: m.give_signal()
+		# guard against a blow that is winding up on him
+		var threat := false
+		for a in m.agents:
+			if a.side == "rom" and a.alive and a.windup > 0.05 and a.p2().distance_to(hero.p2()) < 2.8 and a.target == hero: threat = true
+		if threat and m.time > guard_until and pc.state == PlayerController.S.FREE and swing_until < 0.0:
+			guard_until = m.time + 0.55
+		pc.block_down = m.time < guard_until
+		# swing: tap or hold, alternately
+		if pc.block_down: pc.attack_down = false
+		elif bd < 2.3 and pc.state == PlayerController.S.FREE and swing_until < 0.0 and m.time > guard_until:
+			swing_no += 1
+			swing_until = m.time + (0.0 if swing_no % 3 != 0 else 1.1)
+			pc.attack_down = true
+		elif pc.attack_down and m.time >= swing_until:
+			pc.attack_down = false
+			swing_until = -1.0
+		elif pc.state != PlayerController.S.FREE and not pc.attack_down:
+			swing_until = -1.0
+		if m.time - float(shots.get("t", -9.0)) > 4.0 and bd < 4.0 and int(shots.get("n", 0)) < 8:
+			shots["t"] = m.time; shots["n"] = int(shots.get("n", 0)) + 1
+			_save_screenshot(_t2v_dir.path_join("t2v-%s-%02d.jpg" % [_t2v_mode, int(shots["n"])]))
+	pc.attack_down = false; pc.block_down = false
+	var rec := {"mode": _t2v_mode, "time": m.time, "hero_alive": hero.alive, "hero_hp": hero.hp, "secs_third": snappedf(_secs_third, 0.1),
+		"secs_tactical": snappedf(_secs_tac, 0.1), "stats": pc.stats, "rom_dead": m.stats["rom_dead"], "lus_dead": m.stats["lus_dead"]}
+	var f := FileAccess.open(_t2v_dir.path_join("t2v-%s.json" % _t2v_mode), FileAccess.WRITE)
+	f.store_string(JSON.stringify(rec, "  ")); f.close()
+	print("t2v-bot ", JSON.stringify(rec))
 	get_tree().quit()

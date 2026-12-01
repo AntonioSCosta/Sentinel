@@ -32,6 +32,12 @@ var tip_plate: PanelContainer
 var tip_title: Label
 var tip_reason: Label
 var overlay: Control         # holds the tags, under the panels
+var hero_box: Control        # third person: Viriato's health, stamina and the blow being charged
+var hero_hp: ColorRect
+var hero_st: ColorRect
+var hero_ch: ColorRect
+var hero_dot: ColorRect
+var hero_label: Label
 
 const GOLD := Color(1.0, 0.86, 0.42)
 const PAPER := Color(0.93, 0.89, 0.8)
@@ -124,6 +130,7 @@ func _ready() -> void:
 	help_plate.visible = false
 	add_child(help_plate)
 
+	_build_hero()
 	end_panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.08, 0.07, 0.05, 0.86); sb.set_corner_radius_all(6)
 	sb.content_margin_left = 34; sb.content_margin_right = 34; sb.content_margin_top = 24; sb.content_margin_bottom = 24
@@ -134,6 +141,43 @@ func _ready() -> void:
 	end_panel.add_child(end_text)
 	end_panel.visible = false
 	add_child(end_panel)
+
+## Third-person readout, bottom-centre: one bar for his health, a thinner one under it for the shield's stamina, a
+## gold line over them that fills while a blow is charged, and a point where he looks.
+func _build_hero() -> void:
+	hero_box = Control.new(); hero_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero_box.visible = false
+	add_child(hero_box)
+	var bar := func(y: float, h: float, col: Color) -> ColorRect:
+		var back := ColorRect.new(); back.color = Color(0, 0, 0, 0.45); back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back.anchor_left = 1.0; back.anchor_right = 1.0; back.anchor_top = 1.0; back.anchor_bottom = 1.0
+		back.offset_left = -300; back.offset_right = -40; back.offset_top = y; back.offset_bottom = y + h
+		hero_box.add_child(back)
+		var fill := ColorRect.new(); fill.color = col; fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.set_anchors_preset(Control.PRESET_FULL_RECT); fill.anchor_right = 1.0
+		back.add_child(fill)
+		return fill
+	hero_ch = bar.call(-62.0, 4.0, GOLD)
+	hero_hp = bar.call(-52.0, 10.0, Color(0.86, 0.34, 0.27))
+	hero_st = bar.call(-39.0, 5.0, Color(0.84, 0.82, 0.74))
+	hero_label = _label("Viriato", 16, PAPER); hero_label.add_theme_constant_override("outline_size", 4)
+	hero_label.anchor_left = 1.0; hero_label.anchor_right = 1.0; hero_label.anchor_top = 1.0; hero_label.anchor_bottom = 1.0
+	hero_label.offset_left = -300; hero_label.offset_top = -92; hero_label.offset_bottom = -68
+	hero_box.add_child(hero_label)
+	hero_dot = ColorRect.new(); hero_dot.color = Color(1, 0.92, 0.6, 0.55); hero_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero_dot.set_anchors_preset(Control.PRESET_CENTER); hero_dot.custom_minimum_size = Vector2(4, 4)
+	hero_dot.offset_left = -2; hero_dot.offset_right = 2; hero_dot.offset_top = -2; hero_dot.offset_bottom = 2
+	hero_box.add_child(hero_dot)
+
+func set_hero(on: bool, hp: float, stamina: float, charge: float, guarding: bool) -> void:
+	hero_box.visible = on
+	if not on: return
+	hero_hp.anchor_right = clampf(hp, 0.0, 1.0)
+	hero_st.anchor_right = clampf(stamina, 0.0, 1.0)
+	hero_ch.anchor_right = clampf(charge, 0.0, 1.0)
+	hero_st.color = Color(0.95, 0.9, 0.7) if guarding else Color(0.84, 0.82, 0.74)
+	hero_dot.color.a = 0.9 if guarding else 0.55
 
 func _label(t: String, size: int, col: Color, f: FontFile = null) -> Label:
 	var l := Label.new(); l.text = t

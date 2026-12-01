@@ -6,6 +6,7 @@ extends Node3D
 ## is instant.
 
 signal ended(stats: Dictionary)
+signal hitstop(sec: float)   # a blow lands: the player view freezes for a moment
 signal shook(strength: float, at: Vector3)
 
 const SIGHT := 38.0
@@ -232,7 +233,7 @@ func boulder_status(b: Boulder, sq: Squad) -> Array:
 	if lev == null: return ["Pedra solta", "só guerreiros a podem soltar, e não há nenhum bando livre", "busy"]
 	var t := int(round(walk_time(lev, b.stand_point()) + Boulder.PRY_TIME))
 	if lev != sq:
-		return ["Pedra solta", "fundibulários não a movem: os %s vão soltá-la (~%d s)" % [lev.name, t], "ok"]
+		return ["Pedra solta", "fundibulários não a movem; clica para propor aos %s (~%d s) e confirma" % [lev.name, t], "ok"]
 	return ["Pedra solta", "botão direito: os %s vão soltá-la (~%d s)" % [lev.name, t], "ok"]
 
 
@@ -358,6 +359,12 @@ func strike(a: Agent, t: Agent) -> void:
 	if a.p2().distance_to(t.p2()) > 2.2:
 		stats["far_" + a.side] = int(stats.get("far_" + a.side, 0)) + 1
 		return
+	if t.controller is PlayerController:
+		# Viriato under the player's hands: no dice. The blow lands unless he guards it or has stepped out of reach
+		# (the distance gate above is the dodge); the controller decides block, parry, damage and stagger.
+		(t.controller as PlayerController).receive(a, rng.randf_range(a.melee.x, a.melee.y))
+		_reveal(t.squad)
+		return
 	var chance := a.hit_base
 	var to_att := (a.p2() - t.p2()).normalized()
 	var facing := Vector2(sin(t.yaw), cos(t.yaw))
@@ -366,20 +373,41 @@ func strike(a: Agent, t: Agent) -> void:
 	elif dot < 0.4: chance += 0.1
 	elif t.shield: chance -= 0.15
 	if t.disorder > 0.0: chance += 0.3
-	var dmg := randf_range(a.melee.x, a.melee.y)
+	var dmg := rng.randf_range(a.melee.x, a.melee.y)
 	if t.side == "rom" and not t.squad.alerted:
 		chance += 0.35; dmg *= 1.4
 		_alert(t.squad, a.p2(), true)
 		for m in t.squad.alive_members(): m.disorder = maxf(m.disorder, 2.5)
-	if randf() < chance:
+	if rng.randf() < chance:
 		stats["hit_" + a.side] = int(stats.get("hit_" + a.side, 0)) + 1
 		t.hurt(dmg, a.p2())
 		sfx.play("thud", t.position + Vector3(0, 1.2, 0), -4.0)
-		if randf() < 0.5: sfx.play("clash%d" % (randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
+		if rng.randf() < 0.5: sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
 	else:
-		sfx.play("clash%d" % (randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -3.0)
+		sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -3.0)
 		if t.shield and t.windup <= 0.0: t.oneshot("Sword_Block", 0.4)
 	if t.side == "lus" and t.squad.hidden: _reveal(t.squad)
+
+## The player's blow on a Roman (from PlayerController): surprise bonus and alarm as for any ambush strike, damage,
+## a stagger and a knock back that grow with the charge, and the sound of it.
+func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
+	stats["hit_lus"] = int(stats.get("hit_lus", 0)) + 1
+	if t.side == "rom" and not t.squad.alerted:
+		dmg *= 1.4
+		_alert(t.squad, a.p2(), true)
+		for m in t.squad.alive_members(): m.disorder = maxf(m.disorder, 2.5)
+	t.hurt(dmg, a.p2())
+	var away := (t.p2() - a.p2()).normalized()
+	if t.alive:
+		t.disorder = maxf(t.disorder, 0.35 + 0.35 * power)   # staggered
+		t.windup = 0.0
+		t.cooldown = maxf(t.cooldown, 0.7)
+	t.push += away * (2.0 + 2.2 * power)
+	var at := t.position + Vector3(0, 1.2, 0)
+	sfx.play("thud", at, 0.0)
+	sfx.play("clash%d" % (rng.randi() % 3 + 1), at, -4.0)
+	shake(0.18 + 0.25 * (power - 0.8), t.position)
+	hitstop.emit(0.045 + 0.035 * (power - 0.8))
 
 func _throw_stone(a: Agent, t: Agent) -> void:
 	var from := a.position + Vector3(0, 1.7, 0)
@@ -411,8 +439,11 @@ func _throw_stone(a: Agent, t: Agent) -> void:
 		stone.queue_free()
 		if not t.alive or t.gone: return
 		var chance := 0.62 - d / 90.0 + (0.2 if t.disorder > 0.0 else 0.0)
-		if randf() < chance:
-			var dmg := randf_range(24.0, 34.0)
+		if rng.randf() < chance:
+			var dmg := rng.randf_range(24.0, 34.0)
+			if t.controller is PlayerController:
+				(t.controller as PlayerController).receive(a, dmg)   # the shield answers a javelin too
+				return
 			var facing := Vector2(sin(t.yaw), cos(t.yaw))
 			if t.shield and facing.dot((a.p2() - t.p2()).normalized()) > 0.3: dmg *= 0.4
 			t.hurt(dmg, a.p2())
@@ -477,7 +508,7 @@ func _alert(sq: Squad, threat: Vector2, horn: bool) -> void:
 		horn_played = true
 		sfx.play("horn_roman", _ground(sq.centroid()) + Vector3(0, 3, 0), 4.0, 0.0)
 		for r in rom:
-			if r != sq and not r.alerted: _chain.append([time + 1.2 + randf() * 0.8, r, threat])
+			if r != sq and not r.alerted: _chain.append([time + 1.2 + rng.randf() * 0.8, r, threat])
 
 func _sees(r: Agent, l: Agent) -> bool:
 	var d := r.p2().distance_to(l.p2())
@@ -605,11 +636,23 @@ func _rout(sq: Squad) -> void:
 
 # ─────────── frame ───────────
 
+## The simulation runs in fixed steps of 1/60 s whatever the frame time: the same seed and the same orders give the
+## same Roman perception, fights and result in a window at 60 fps, in a recording at 30 fps and headless at ×3
+## (T2.0 gave different detections in those, because every step took the frame's own dt).
+const STEP := 1.0 / 60.0
+var _acc := 0.0
+
 func _process(dt: float) -> void:
 	if phase == "place":
 		for sq in lus: sq.hidden = _cover(sq.centroid()) >= 0.3
 		return
 	if phase == "end": return
+	_acc = minf(_acc + dt, STEP * 24.0)
+	while _acc >= STEP and phase == "battle":
+		_acc -= STEP
+		_step(STEP)
+
+func _step(dt: float) -> void:
 	time += dt
 	_ai_t += dt
 	if _ai_t >= 0.25:

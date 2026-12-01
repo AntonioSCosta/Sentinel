@@ -1,0 +1,48 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "draw_calls": 0,
+  "frames": 3186,
+  "max_ms": 150.0,
+  "orders": [
+    [
+      73.0666666666638,
+      "pry (Ursos)"
+    ],
+    [
+      151.91666666668,
+      "strike on the escort"
+    ],
+    [
+      201.016666666719,
+      "take"
+    ],
+    [
+      271.916666666748,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 6.94444465637207,
+  "p95_ms": 137.5,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 2,
+  "stats": {
+    "cart_bundles_left": 2,
+    "cart_escaped": false,
+    "far_lus": 6,
+    "far_rom": 6,
+    "hit_lus": 40,
+    "hit_rom": 33,
+    "lus_dead": 6,
+    "lus_total": 18,
+    "men_out": 12,
+    "rom_dead": 18,
+    "rom_escaped": 10,
+    "rom_total": 28,
+    "secured": 1,
+    "sw_lus": 176,
+    "sw_rom": 117,
+    "time": 311.250000000046
+  }
+}

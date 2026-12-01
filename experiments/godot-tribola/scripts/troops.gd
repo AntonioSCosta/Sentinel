@@ -27,7 +27,7 @@ const KIT_LOADOUT := {
 	"espadeiro": {"sword": "falcata", "shield": "caetra"},
 	"guerreiro": {"pole": "spear", "sword": "falcata", "shield": "caetra"},
 	"fundeiro": {"sword": "falcata"},
-	"chefe": {"sword": "falcata"},
+	"chefe": {"sword": "falcata", "shield": "caetra"},
 	"legionario": {"pole": "pilum", "sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
 	"velite": {"javelin": "pilum", "sword": "gladius"},
 	"centuriao": {"sword": "gladius", "shield": "scutum", "helmet": "montefortino"},

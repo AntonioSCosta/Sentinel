@@ -1,0 +1,20 @@
+{
+  "hero_alive": false,
+  "hero_hp": -10.3951162338257,
+  "lus_dead": 5,
+  "mode": "mixed",
+  "rom_dead": 11,
+  "secs_tactical": 34.6,
+  "secs_third": 20.0,
+  "stats": {
+    "blocks": 1,
+    "damage_taken": 56.4716424942017,
+    "full_charges": 0,
+    "guard_breaks": 0,
+    "hits": 25,
+    "kills": 6,
+    "parries": 0,
+    "swings": 21
+  },
+  "time": 54.6333333333315
+}

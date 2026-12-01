@@ -13,7 +13,13 @@ func think(a: Agent, _dt: float) -> void:
 	match sq.order:
 		"retreat":
 			a.target = null
-			a.set_goal(_trail(a), true)   # in file behind the leader, along the path to the edge
+			var g := _trail(a)
+			if a._stuck > 2.5:
+				# wedged against rock: find the way from here (the leader's path was drawn from the band's centre)
+				var way := m.nav.find_path(a.p2(), sq.exit_point)
+				for q in way:
+					if q.distance_to(a.p2()) > 1.5: g = q; break
+			a.set_goal(g, true)   # in file behind the leader, along the path to the edge
 			if not m.on_field(a.p2()): a.leave()
 			return
 		"pry":
@@ -68,6 +74,12 @@ func _fight(a: Agent, foe: Agent) -> void:
 	foe = _spread(a, foe)
 	a.target = foe
 	var d := a.p2().distance_to(foe.p2())
+	# Viriato in the player's hands is fought by two at a time, as in the browser game: the rest circle at three
+	# metres and step in as one of the two falls or is knocked back
+	if foe.controller is PlayerController and a.windup <= 0.0 and d < 7.0 and _on(a, foe) >= 2:
+		a.target = null
+		a.set_goal(foe.p2() + Vector2.from_angle((a.p2() - foe.p2()).angle() + 0.55) * 3.4, false)
+		return
 	if a.wield == "pole" and d < 8.0: a.draw_sword()   # the spear or pilum is let fall before the clash
 	if d > 1.9:
 		# each man takes his own side of the foe (left, front, right by his place in the band), so a clash reads as
@@ -111,3 +123,10 @@ func _spread(a: Agent, foe: Agent) -> Agent:
 			if o.alive and not o.gone and o.side == a.side and o.target == e: busy += 1
 		if busy < 3: bd = d; best = e
 	return best
+
+## Friends of `a` already within sword's length of `foe` and set on him.
+func _on(a: Agent, foe: Agent) -> int:
+	var n := 0
+	for o in a.match_ref.agents:
+		if o != a and o.alive and not o.gone and o.side == a.side and o.target == foe and o.p2().distance_to(foe.p2()) < 2.6: n += 1
+	return n

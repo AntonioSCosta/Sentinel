@@ -6,7 +6,7 @@ extends Node3D
 const ROLE := {
 	# hp, walk m/s, run m/s, melee damage range, base hit chance, ranged, shield
 	"warrior": [110.0, 1.6, 3.6, Vector2(30, 42), 0.55, false, true],
-	"viriato": [230.0, 1.6, 3.8, Vector2(45, 60), 0.65, false, false],
+	"viriato": [230.0, 1.6, 3.8, Vector2(45, 60), 0.65, false, true],
 	"slinger": [70.0, 1.7, 3.8, Vector2(14, 22), 0.40, true, false],
 	"legionary": [105.0, 1.3, 3.0, Vector2(24, 34), 0.5, false, true],
 	"officer": [150.0, 1.3, 3.0, Vector2(30, 42), 0.58, false, true],
@@ -50,6 +50,9 @@ var ring: MeshInstance3D
 var body_mesh: MeshInstance3D
 var kit := {}                 # "pole" / "sword" / "javelin" / "shield" / "helmet" -> Node3D on the bones
 var wield := ""               # which hand weapon shows: pole, sword, javelin or nothing
+var face_override := NAN      # a PlayerController aims the body (camera direction while striking or guarding)
+var blocking := false         # shield up (player): the idle becomes the guard pose
+var push := Vector2.ZERO      # knockback, m/s, fading
 var _throw_t := -1.0          # javelin left the hand: shows again when this runs out
 
 func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
@@ -119,11 +122,19 @@ func _locomote(dt: float) -> void:
 			elif not running and dist > 3.0: sp *= 1.6   # catching up with its slot
 			v = d / dist * minf(sp, dist / maxf(dt, 0.001))
 	v += match_ref.separation(self) * 1.6
+	if push.length_squared() > 0.0004:
+		v += push
+		push *= exp(-dt * 7.0)
+	else:
+		push = Vector2.ZERO
 	var np := p + v * dt
 	# rock stops a step into it, never a step out of it (a man pushed onto a blocked cell walks off it freely)
 	if not match_ref.nav.passable(np.x, np.y) and match_ref.nav.passable(p.x, p.y):
-		if match_ref.nav.passable(np.x, p.y): np = Vector2(np.x, p.y)
-		elif match_ref.nav.passable(p.x, np.y): np = Vector2(p.x, np.y)
+		# slide along the rock on whichever axis still moves the man; a push straight into it (no sideways part to
+		# slide on) is not a slide: it waits out the two seconds below and then squeezes through (the old test took
+		# "same row" for a free axis and held a man at a cliff edge for good)
+		if match_ref.nav.passable(np.x, p.y) and absf(np.x - p.x) > 0.0005: np = Vector2(np.x, p.y)
+		elif match_ref.nav.passable(p.x, np.y) and absf(np.y - p.y) > 0.0005: np = Vector2(p.x, np.y)
 		elif _stuck < 2.0: np = p
 	# a soldier wedged against rock for two seconds squeezes through (never stays stuck for good)
 	_stuck = _stuck + dt if has_goal and np.distance_to(p) < 0.01 and goal.distance_to(p) > 1.0 else 0.0
@@ -135,6 +146,7 @@ func _locomote(dt: float) -> void:
 		if t.length() > 0.01: face = atan2(t.x, t.y)
 	elif speed_now > 0.25:
 		face = atan2(v.x, v.y)
+	if not is_nan(face_override): face = face_override
 	yaw = lerp_angle(yaw, face, 1.0 - exp(-dt * 9.0))
 	rotation.y = yaw
 
@@ -145,7 +157,7 @@ func _animate() -> void:
 	if speed_now > 2.6: clip = "Sprint" if speed_now > 3.3 else "Jog_Fwd"
 	elif speed_now > 0.25: clip = "Crouch_Fwd" if crouch else "Walk"
 	elif crouch: clip = "Crouch_Idle"
-	elif fighting: clip = "Idle_Shield" if shield else "Sword_Idle"
+	elif fighting or blocking: clip = "Idle_Shield" if shield else "Sword_Idle"
 	_play(clip, 0.25)
 	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
 		ap.speed_scale = clampf(speed_now / {"Walk": 1.4, "Jog_Fwd": 3.0, "Sprint": 4.2, "Crouch_Fwd": 1.0}[clip], 0.6, 1.6)
@@ -164,6 +176,18 @@ func oneshot(clip: String, dur := -1.0) -> void:
 	ap.play(clip, 0.1)
 	_oneshot = dur if dur > 0.0 else ap.get_animation(clip).length * 0.9
 
+## A PlayerController drives the clip itself (attack windows, guard) until `release_anim`.
+func hold_anim(clip: String, dur := 4.0) -> void:
+	if not ap.has_animation(clip): return
+	_clip = clip
+	ap.speed_scale = 1.0
+	ap.play(clip, 0.08)
+	_oneshot = dur
+
+func release_anim() -> void:
+	_oneshot = 0.0
+	_clip = ""
+
 ## Begin a melee swing or a sling throw at `t` (resolved by Match.strike when the wind-up ends).
 func attack(t: Agent) -> void:
 	if windup > 0.0 or cooldown > 0.0 or disorder > 0.0: return
@@ -172,12 +196,12 @@ func attack(t: Agent) -> void:
 		ranged = false   # out of missiles: fights with the sword
 	if ranged:
 		ammo -= 1
-		windup = 0.55; cooldown = randf_range(2.8, 3.6)
+		windup = 0.55; cooldown = match_ref.rng.randf_range(2.8, 3.6)
 		oneshot("OverhandThrow", 0.9)
 	else:
 		if wield != "sword": draw_sword()
-		windup = 0.42; cooldown = randf_range(1.0, 1.5)
-		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][randi() % 3], 0.85)
+		windup = 0.42; cooldown = match_ref.rng.randf_range(1.0, 1.5)
+		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][match_ref.rng.randi() % 3], 0.85)
 
 ## Shows one hand weapon (the kit has one weapon visible per hand).
 func _wield(mode: String) -> void:
@@ -204,7 +228,7 @@ func hurt(dmg: float, from: Vector2) -> void:
 	if hp <= 0.0:
 		die(from)
 	elif _oneshot <= 0.0 and windup <= 0.0:
-		oneshot("Hit_Chest" if randf() < 0.6 else "Hit_Head", 0.45)
+		oneshot("Hit_Chest" if match_ref.rng.randf() < 0.6 else "Hit_Head", 0.45)
 
 func die(from := Vector2.ZERO, knock := 0.0) -> void:
 	if not alive: return
