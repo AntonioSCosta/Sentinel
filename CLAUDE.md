@@ -110,3 +110,26 @@ elsewhere in the repo, so they are restated here rather than lost:
 - **Helpers in `.claude/scripts/` emit observations, never verdicts.** A script
   that scores or judges will eventually contradict a mode or override it cannot
   see. (Cited by `artifact-check.sh` and `adr-dep-graph.sh`.)
+
+## Graphify
+
+Permanent rules for every task, model, effort level and session. The aim is to
+spend fewer tokens and avoid re-exploring the repository, without lowering the
+quality of the work.
+
+- Before starting a task, consider whether Graphify would cut token use or make
+  the code easier to understand.
+- Query the existing graph before exploring the repository at length, above all
+  to understand architecture, dependencies, execution flows and how modules
+  relate. Use it to find the relevant files and skip reading code you do not need.
+- Keep the analysis to the scope of the current task, especially inside
+  `experiments/godot-tribola/`.
+- Reuse an existing graph while it is current. Do not rebuild the whole graph for
+  each task. Update it when structural changes have made it stale.
+- For small, local changes, prefer Grep, Glob and reading the files directly when
+  that is faster.
+- The graph never replaces reading the source you need to implement or validate
+  a change.
+- After a context compaction or a session restart, consider Graphify again to
+  recover the architectural context.
+- Do not commit Graphify output (`graphify-out/`) without a stated reason.
