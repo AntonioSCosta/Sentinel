@@ -624,11 +624,16 @@ func _ai_tick() -> void:
 			# sent the front half walking back through the rear: a whole unit about-turning at once)
 			# an attack that ends closes up in a block where the men stand (re-forming the column turned half of them round)
 			if sq.order == "attack": sq.order = "hold"; sq.leader = sq.centroid(); sq.column = false
-			elif sq.order == "march": sq.order = "hold"
+			elif sq.order == "march":
+				# Alerted by a noise or a horn but nobody in sight: there is nothing to stop for, so the column keeps
+				# its pace. (Freezing here put the whole column dead still where the noise reached it, right under the
+				# rock, which read as foreknowledge.)
+				pass
 			sq.calm_t += 0.25
 			if sq.calm_t > 22.0 and (cart == null or not cart.blocked):
 				sq.alerted = false; sq.calm_t = 0.0
-				sq.leader = sq.centroid(); sq.set_path(_road_path(sq.leader.x)); sq.order = "march"; sq.column = true
+				if sq.order != "march":   # a column already marching keeps its head (re-seating it would turn the front half round)
+					sq.leader = sq.centroid(); sq.set_path(_road_path(sq.leader.x)); sq.order = "march"; sq.column = true
 
 ## Attacking or taking a squad whose straight line to its target crosses rock (a band on the cliff top above the
 ## road, for one) walks the nav path instead: the leader follows find_path and the men keep their slots until they

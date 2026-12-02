@@ -71,6 +71,7 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void
 	var tr: Troops = match_ref.troops
 	if tr.side_material.has(side): body_mesh.material_override = tr.side_material[side]
 	kit = body.get_meta("kit", {})
+	if kit.has("shield"): _shield_rest = (kit["shield"] as Node3D).transform
 	if role == "velite": ammo = 3        # three javelins, then the sword
 	elif role == "slinger": ammo = 24
 	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") else ("" if ranged else "sword")))
@@ -160,6 +161,10 @@ func _locomote(dt: float) -> void:
 	yaw = lerp_angle(yaw, face, 1.0 - exp(-dt * 9.0))
 	rotation.y = yaw
 
+var _shield_rest := Transform3D.IDENTITY
+var _shield_lift := 0.0
+const SHIELD_RUN_LIFT := 0.17   # metres, in the model frame: the shield held still in the idle pose hangs at the thigh and the shin swings through it when running
+
 func _animate() -> void:
 	if _oneshot > 0.0: return
 	var clip := "Idle"
@@ -169,10 +174,18 @@ func _animate() -> void:
 	elif crouch: clip = "Crouch_Idle"
 	elif fighting or blocking: clip = "Idle_Shield" if shield else "Sword_Idle"
 	_play(clip, 0.25)
+	_lift_shield(clip in ["Jog_Fwd", "Sprint"])
 	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
 		ap.speed_scale = clampf(speed_now / {"Walk": 1.4, "Jog_Fwd": 3.0, "Sprint": 4.2, "Crouch_Fwd": 1.0}[clip], 0.6, 1.6)
 	else:
 		ap.speed_scale = 1.0
+
+## Raises the shield while running (and lowers it again), so legs and shield do not share the same space.
+func _lift_shield(running: bool) -> void:
+	if not kit.has("shield"): return
+	_shield_lift = move_toward(_shield_lift, 1.0 if running else 0.0, get_process_delta_time() * 6.0)
+	var n := kit["shield"] as Node3D
+	n.transform = Transform3D(_shield_rest.basis, _shield_rest.origin + _shield_rest.basis * Vector3(0, SHIELD_RUN_LIFT * _shield_lift, 0))
 
 func _play(clip: String, blend: float) -> void:
 	if clip == _clip or not ap.has_animation(clip): return

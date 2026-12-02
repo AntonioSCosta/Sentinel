@@ -1058,6 +1058,10 @@ func _run_kitview() -> void:
 			if mode == "pole" and not kitn.has("pole"): mode = "javelin" if kitn.has("javelin") else "sword"
 			for k in ["pole", "sword", "javelin"]:
 				if kitn.has(k): (kitn[k] as Node3D).visible = k == mode
+			if kitn.has("shield"):   # the shield is lifted when running, as Agent does in play
+				var sn := kitn["shield"] as Node3D
+				var rest: Transform3D = troops.shield_xform[String(sn.name)]
+				sn.transform = Transform3D(rest.basis, rest.origin + rest.basis * Vector3(0, Agent.SHIELD_RUN_LIFT if pz[0] == "run" else 0.0, 0)) 
 			var ap := man.get_node("Anim") as AnimationPlayer
 			ap.play(pz[1]); ap.seek(pz[2], true); ap.speed_scale = 0.0
 		var lus_c := x0 + 1.5; var rom_c := x0 + 6.0 * 1.5
