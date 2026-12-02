@@ -58,6 +58,8 @@ var _flip := false
 var _hit := {}
 var _power := 1.0
 var _saved := {}
+var kick := 0.0                   # camera punch to hand to ThirdPerson (0..1), read and cleared each frame
+var flash := 0.0                  # hurt flash for the screen edge (0..1), decays in main
 var stats := {"hits": 0, "kills": 0, "blocks": 0, "parries": 0, "damage_taken": 0.0, "guard_breaks": 0, "swings": 0, "full_charges": 0}
 
 func attach(a: Agent) -> void:
@@ -144,6 +146,7 @@ func _windup(a: Agent, dt: float) -> void:
 			a.hold_anim(_clip, 4.0)
 			a.ap.seek(float(CLIPS[_clip][0]), true)
 	a.ap.speed_scale = 1.35
+	a.push += Vector2(sin(a.yaw), cos(a.yaw)) * (1.4 + 1.4 * charge)   # his weight goes into the blow: half a step
 	state = S.STRIKE
 	a.match_ref.sfx.play("clash1", a.position + Vector3(0, 1.3, 0), -16.0)   # the air through the blade
 
@@ -170,6 +173,8 @@ func _strike(a: Agent, dt: float) -> void:
 		_hit[t] = true
 		var dmg := m.rng.randf_range(a.melee.x, a.melee.y) * _power
 		m.player_hit(a, t, dmg, _power)
+		Fx.burst(m, t.position + Vector3(0, 1.25, 0) - Vector3(to.x, 0, to.y) / d * 0.25, Fx.BLOOD_DARK if t.alive else Fx.DUST, 10 + int(8.0 * charge), 3.4, 0.2)
+		kick = maxf(kick, 0.3 + 0.5 * charge)
 		stats["hits"] += 1
 		if not t.alive: stats["kills"] += 1
 	if a.ap.current_animation_position >= float(w[1]):
@@ -237,6 +242,14 @@ func receive(att: Agent, raw: float) -> void:
 		_regen_wait = REGEN_DELAY
 		m.sfx.play("clash%d" % (m.rng.randi() % 3 + 1), a.position + Vector3(0, 1.3, 0), 0.0)
 		m.shake(0.35 if parry else 0.2, a.position)
+		var shield_at := a.position + Vector3(0, 1.2, 0) + Vector3(to_att.x, 0, to_att.y) * 0.5
+		if parry:
+			Fx.burst(m, shield_at, Fx.PARRY, 34, 6.5, 0.16, 0.45)
+			m.sfx.play("clash%d" % (m.rng.randi() % 3 + 1), shield_at, 4.0, 0.0)   # the ring of a blow turned back
+			kick = maxf(kick, 0.7)
+		else:
+			Fx.burst(m, shield_at, Fx.SPARK, 16, 4.5, 0.12)
+			kick = maxf(kick, 0.25)
 		a.push += -to_att * (1.2 if parry else 0.8)
 		if parry:
 			stats["parries"] += 1
@@ -256,6 +269,9 @@ func receive(att: Agent, raw: float) -> void:
 			if a.hp <= 0.0: a.die(att.p2())
 		return
 	stats["damage_taken"] += dmg
+	Fx.burst(m, a.position + Vector3(0, 1.25, 0) + Vector3(to_att.x, 0, to_att.y) * 0.2, Fx.BLOOD_DARK, 12, 3.0, 0.2)
+	flash = 1.0
+	kick = maxf(kick, 0.45)
 	m.sfx.play("thud", a.position + Vector3(0, 1.2, 0), 0.0)
 	m.shake(0.5, a.position)
 	m.hitstop.emit(0.05)

@@ -1,0 +1,272 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "diag": {
+    "events": [
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(135.0, 81.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(135.0, 80.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(134.0, 82.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(133.0, 81.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(132.0, 83.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        150.5,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(132.0, 82.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        171.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "viriato",
+        "(106.0, 89.0)",
+        "retreat",
+        "-",
+        2.6
+      ],
+      [
+        184.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(85.0, 57.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        184.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(85.0, 55.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        184.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(85.0, 54.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        184.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(85.0, 53.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        185.3,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(106.0, 96.0)",
+        "attack",
+        "-",
+        0.8
+      ],
+      [
+        191.0,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(81.0, 65.0)",
+        "attack",
+        "-",
+        2.6
+      ],
+      [
+        191.0,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(81.0, 63.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        191.0,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(82.0, 62.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        197.4,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(84.0, 58.0)",
+        "attack",
+        "-",
+        1.5
+      ],
+      [
+        200.2,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(84.0, 58.0)",
+        "attack",
+        "-",
+        2.9
+      ],
+      [
+        211.5,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(80.0, 62.0)",
+        "retreat",
+        "-",
+        2.7
+      ]
+    ],
+    "lus_crowd_pairs": 820,
+    "lus_moving_samples": 10247,
+    "lus_reversal": 12,
+    "lus_samples": 40127,
+    "lus_target_switch": 29,
+    "rom_crowd_pairs": 10,
+    "rom_moving_samples": 46276,
+    "rom_reversal": 6,
+    "rom_samples": 56022,
+    "rom_target_switch": 11
+  },
+  "draw_calls": 0,
+  "frames": 831,
+  "max_ms": 150.0,
+  "orders": [
+    [
+      82.2166666666633,
+      "pry (Ursos)"
+    ],
+    [
+      150.366666666678,
+      "strike on the escort"
+    ],
+    [
+      164.31666666669,
+      "take"
+    ],
+    [
+      171.316666666695,
+      "lobos retreat"
+    ],
+    [
+      202.250000000053,
+      "Ursos cover cart"
+    ],
+    [
+      202.250000000053,
+      "Fundibulários cover cart"
+    ],
+    [
+      211.40000000006,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 123.484664916992,
+  "p95_ms": 143.713333129883,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 3,
+  "stats": {
+    "cart_bundles_left": 1,
+    "cart_escaped": false,
+    "far_lus": 1,
+    "far_rom": 1,
+    "hit_lus": 20,
+    "hit_rom": 13,
+    "lus_dead": 1,
+    "lus_total": 18,
+    "men_out": 17,
+    "rom_dead": 10,
+    "rom_escaped": 18,
+    "rom_total": 28,
+    "secured": 2,
+    "sw_lus": 102,
+    "sw_rom": 49,
+    "time": 241.716666666751
+  }
+}

@@ -45,7 +45,7 @@ var speed_now := 0.0
 var ap: AnimationPlayer
 var _clip := ""
 var _oneshot := 0.0
-var _sack: MeshInstance3D
+var _sack: Node3D
 var ring: MeshInstance3D
 var body_mesh: MeshInstance3D
 var kit := {}                 # "pole" / "sword" / "javelin" / "shield" / "helmet" -> Node3D on the bones
@@ -53,6 +53,9 @@ var wield := ""               # which hand weapon shows: pole, sword, javelin or
 var face_override := NAN      # a PlayerController aims the body (camera direction while striking or guarding)
 var blocking := false         # shield up (player): the idle becomes the guard pose
 var push := Vector2.ZERO      # knockback, m/s, fading
+var slow_t := 0.0             # seconds spent wanting to go somewhere far while hardly moving (pushes do not reset it)
+var _tele: MeshInstance3D     # a red mark over a man winding up a blow on Viriato (player's hands only)
+var _tele_len := 0.0
 var _throw_t := -1.0          # javelin left the hand: shows again when this runs out
 
 func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
@@ -68,6 +71,7 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void
 	var tr: Troops = match_ref.troops
 	if tr.side_material.has(side): body_mesh.material_override = tr.side_material[side]
 	kit = body.get_meta("kit", {})
+	if kit.has("shield"): _shield_rest = (kit["shield"] as Node3D).transform
 	if role == "velite": ammo = 3        # three javelins, then the sword
 	elif role == "slinger": ammo = 24
 	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") else ("" if ranged else "sword")))
@@ -100,6 +104,12 @@ func tick(dt: float) -> void:
 		_throw_t -= dt
 		if _throw_t <= 0.0: _wield("javelin" if ranged and ammo > 0 else "sword")
 	_oneshot -= dt
+	if _tele != null and _tele.visible:
+		if windup <= 0.0 or disorder > 0.0: _tele.visible = false
+		else:
+			var k := 1.0 - windup / maxf(_tele_len, 0.01)
+			_tele.scale = Vector3.ONE * (0.55 + 0.65 * k)
+			(_tele.material_override as StandardMaterial3D).albedo_color.a = 0.45 + 0.55 * k
 	if windup > 0.0:
 		windup -= dt
 		if windup <= 0.0 and target != null: match_ref.strike(self, target)
@@ -139,6 +149,7 @@ func _locomote(dt: float) -> void:
 	# a soldier wedged against rock for two seconds squeezes through (never stays stuck for good)
 	_stuck = _stuck + dt if has_goal and np.distance_to(p) < 0.01 and goal.distance_to(p) > 1.0 else 0.0
 	speed_now = (np - p).length() / maxf(dt, 0.001)
+	slow_t = slow_t + dt if has_goal and speed_now < 0.25 and goal.distance_to(np) > 1.5 and windup <= 0.0 else 0.0
 	position = Vector3(np.x, match_ref.terrain.height_at(np.x, np.y), np.y)
 	var face := yaw
 	if target != null and target.alive and (windup > 0.0 or p.distance_to(target.p2()) < 3.0 or ranged):
@@ -150,6 +161,10 @@ func _locomote(dt: float) -> void:
 	yaw = lerp_angle(yaw, face, 1.0 - exp(-dt * 9.0))
 	rotation.y = yaw
 
+var _shield_rest := Transform3D.IDENTITY
+var _shield_lift := 0.0
+const SHIELD_RUN_LIFT := 0.17   # metres, in the model frame: the shield held still in the idle pose hangs at the thigh and the shin swings through it when running
+
 func _animate() -> void:
 	if _oneshot > 0.0: return
 	var clip := "Idle"
@@ -159,10 +174,18 @@ func _animate() -> void:
 	elif crouch: clip = "Crouch_Idle"
 	elif fighting or blocking: clip = "Idle_Shield" if shield else "Sword_Idle"
 	_play(clip, 0.25)
+	_lift_shield(clip in ["Jog_Fwd", "Sprint"])
 	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
 		ap.speed_scale = clampf(speed_now / {"Walk": 1.4, "Jog_Fwd": 3.0, "Sprint": 4.2, "Crouch_Fwd": 1.0}[clip], 0.6, 1.6)
 	else:
 		ap.speed_scale = 1.0
+
+## Raises the shield while running (and lowers it again), so legs and shield do not share the same space.
+func _lift_shield(running: bool) -> void:
+	if not kit.has("shield"): return
+	_shield_lift = move_toward(_shield_lift, 1.0 if running else 0.0, get_process_delta_time() * 6.0)
+	var n := kit["shield"] as Node3D
+	n.transform = Transform3D(_shield_rest.basis, _shield_rest.origin + _shield_rest.basis * Vector3(0, SHIELD_RUN_LIFT * _shield_lift, 0))
 
 func _play(clip: String, blend: float) -> void:
 	if clip == _clip or not ap.has_animation(clip): return
@@ -188,6 +211,27 @@ func release_anim() -> void:
 	_oneshot = 0.0
 	_clip = ""
 
+## The mark over his head: a downward wedge that grows and brightens as the blow comes, seen through the crowd.
+func _telegraph(length: float) -> void:
+	if _tele == null:
+		_tele = MeshInstance3D.new()
+		# a flat wedge pointing down, built as one triangle (a billboard keeps no flip or rotation of its own)
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v in [Vector3(-0.15, 0.13, 0), Vector3(0.15, 0.13, 0), Vector3(0, -0.13, 0)]: st.add_vertex(v)
+		_tele.mesh = st.commit()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.no_depth_test = true; mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; mat.render_priority = 4
+		mat.billboard_keep_scale = true   # else the growth below is ignored
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(1.0, 0.28, 0.16, 0.5)
+		_tele.material_override = mat; _tele.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tele.position.y = 2.35
+		add_child(_tele)
+	_tele_len = length
+	_tele.visible = true
+	_tele.scale = Vector3.ONE * 0.55
+
 ## Begin a melee swing or a sling throw at `t` (resolved by Match.strike when the wind-up ends).
 func attack(t: Agent) -> void:
 	if windup > 0.0 or cooldown > 0.0 or disorder > 0.0: return
@@ -201,6 +245,9 @@ func attack(t: Agent) -> void:
 	else:
 		if wield != "sword": draw_sword()
 		windup = 0.42; cooldown = match_ref.rng.randf_range(1.0, 1.5)
+		if t.controller is PlayerController and p2().distance_to(t.p2()) < 2.6:
+			windup = 0.58   # a blow on Viriato is drawn back a little longer, and shows: time to guard or step out
+			_telegraph(windup)
 		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][match_ref.rng.randi() % 3], 0.85)
 
 ## Shows one hand weapon (the kit has one weapon visible per hand).
@@ -232,6 +279,7 @@ func hurt(dmg: float, from: Vector2) -> void:
 
 func die(from := Vector2.ZERO, knock := 0.0) -> void:
 	if not alive: return
+	if _tele != null: _tele.visible = false
 	alive = false; windup = 0.0; has_goal = false
 	ring.visible = false
 	body_mesh.material_override = match_ref.troops.material   # the fallen lose their silhouette through cover
@@ -254,10 +302,7 @@ func leave() -> void:
 func set_carrying(on: bool) -> void:
 	carrying = on
 	if on and _sack == null:
-		_sack = MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3(0.45, 0.35, 0.3); _sack.mesh = bm
-		var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.62, 0.52, 0.36); mat.roughness = 1.0
-		_sack.material_override = mat
+		_sack = Props.bundle(Vector3(0.45, 0.35, 0.3))   # placeholder box until assets/props/bundle.glb exists
 		_sack.position = Vector3(0, 1.25, -0.25)
 		add_child(_sack)
 	if _sack: _sack.visible = on

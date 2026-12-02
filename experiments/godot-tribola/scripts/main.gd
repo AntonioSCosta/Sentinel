@@ -50,6 +50,7 @@ func _ready() -> void:
 		elif arg.begins_with("--headview="): _head_dir = arg.substr(11)
 		elif arg.begins_with("--t2v="): _t2v_dir = arg.substr(6)
 		elif arg.begins_with("--camtest="): _cam_dir = arg.substr(10)
+		elif arg.begins_with("--telecheck="): _tele_dir = arg.substr(12)
 		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
@@ -65,7 +66,7 @@ func _ready() -> void:
 	shell = shell_ui
 	shell.game = self
 	add_child(shell_ui)
-	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _bench_only or _lodseq or _lod_hard)
+	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _bench_only or _lodseq or _lod_hard)
 	shell.open_initial()
 	_setup_t1(seed_arg)
 	_place_camera()
@@ -76,11 +77,13 @@ func _ready() -> void:
 	elif _head_dir != "": _run_headview.call_deferred()
 	elif _t2v_dir != "": _run_t2v.call_deferred()
 	elif _cam_dir != "": _run_camtest.call_deferred()
+	elif _tele_dir != "": _run_telecheck.call_deferred()
 
 var _kit_dir := ""
 var _head_dir := ""
 var _t2v_dir := ""
 var _cam_dir := ""
+var _tele_dir := ""
 var _test_mv := Vector2.ZERO   # camtest: the keys a player would hold
 var _test_rot := 0.0
 var _test_fast := false
@@ -374,10 +377,12 @@ func _setup_t1(p_seed: int) -> void:
 	sfx = Sfx.new(); add_child(sfx)
 	troops = Troops.new()
 	match_node = Match.new(valley, terrain, null, troops, sfx)
+	match_node.diag_on = "--aidiag" in OS.get_cmdline_user_args()
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
 	match_node.shook.connect(_on_shake)
 	match_node.hitstop.connect(_on_hitstop)
+	Fx.prewarm(self)
 	tp = ThirdPerson.new(terrain)
 	hud = Hud.new(); add_child(hud)
 	hud_help.visible = false
@@ -452,7 +457,7 @@ func _toggle_third() -> void:
 	if sq.order in ["move", "pry", "take", "hold"]:
 		m._cancel_task(sq)
 		sq.order = "follow"
-	sq.follow_hero = hero; sq.follow_yaw = tp.yaw
+	sq.follow_hero = hero; sq.follow_yaw = hero.yaw
 	troops.set_xray(false)   # the through-cover silhouettes are for the map view: close up they only ghost the men
 	_say("Viriato: left button strikes (hold for more force), right button raises the shield. V returns to the tactical camera.", 6.0)
 
@@ -514,12 +519,14 @@ func _t1_input(ev: InputEvent) -> bool:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
 		if key == KEY_V: _toggle_third(); return true
-		if key == KEY_C and _third:
-			# the other bands go for the Roman unit nearest Viriato (right click is his shield here)
-			var foe := m._nearest_roman_squad(tp.hero.p2())
-			if selected != null and selected != tp.hero.squad and selected.count() > 0 and foe != null:
-				m.order_attack(selected, foe); _say("%s attack." % selected.name, 2.5)
-			else: _say("Choose another band (2 or 3) and charge with C.", 2.5)
+		if key >= KEY_1 and key <= KEY_3 and _third and m.phase == "battle":
+			_band_now(m.lus[key - KEY_1]); return true
+		if key == KEY_G and not _third and selected != null and m.phase == "battle":
+			if selected.prepared.is_empty(): _say("%s have no prepared order (Ctrl + right click to prepare one)." % selected.name, 3.0)
+			else:
+				var what := m.prepared_text(selected)
+				m.execute_prepared(selected)
+				_say("%s: %s, now." % [selected.name, what], 2.5)
 			return true
 		if key == KEY_R and _third and selected == tp.hero.squad:
 			_say("To withdraw, the band returns to the tactical camera (V).", 3.0); return true
@@ -564,11 +571,13 @@ func _t1_input(ev: InputEvent) -> bool:
 			_place_drag = null
 			return true
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and selected != null and selected.count() > 0:
-			if m.phase == "place":
-				var g = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
-				if g != null: m.place_squad(selected, g)
+			if m.phase == "end": return false
+			if m.phase == "place" or Input.is_key_pressed(KEY_CTRL):
+				if _prepare_at(mb.position, vp): return true
+				if m.phase == "place":
+					var g = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
+					if g != null: m.place_squad(selected, g)
 				return true
-			if m.phase != "battle": return false
 			var foe := _pick_agent(mb.position, "rom")
 			if foe != null:
 				m.order_attack(selected, foe.squad); return true
@@ -589,6 +598,115 @@ func _t1_input(ev: InputEvent) -> bool:
 		if g2 != null: m.place_squad(_place_drag, g2)
 		return true
 	return false
+
+## Ctrl + right click (or a right click on a target while placing): the selected band keeps an order for the signal.
+## Returns false when nothing under the cursor makes an order to prepare (a bare ground click while placing).
+func _prepare_at(mp: Vector2, vp: Vector2) -> bool:
+	var m := match_node
+	var sq := selected
+	var foe := _pick_agent(mp, "rom")
+	var own := _pick_agent(mp, "lus")
+	var bh := _boulder_at(mp)
+	if foe != null: m.prepare(sq, "attack", foe.squad)
+	elif bh != null:
+		if sq.worker() == null or sq.worker().ranged:
+			_say("Only warriors can move a rock: pick the Wolves or the Bears.", 3.5); return true
+		m.prepare(sq, "pry", bh)
+	elif m.cart != null and not m.cart.gone and _pick_point(mp, m.cart.position + Vector3(0, 1.0, 1.5), 60.0): m.prepare(sq, "take", m.cart)
+	elif own != null and own.squad == sq and Input.is_key_pressed(KEY_CTRL): m.prepare(sq, "stay")
+	elif Input.is_key_pressed(KEY_CTRL):
+		var p = rig.pick(mp.x, mp.y, vp.x, vp.y)
+		if p == null: return true
+		m.prepare(sq, "move", p, Input.is_key_pressed(KEY_SHIFT))
+	else:
+		return false
+	sfx.play("lever", _ground_at(sq.centroid()), -14.0)
+	_say("%s, on signal: %s.  (G: now · as Viriato: key %d)" % [sq.name, m.prepared_text(sq), sq.key], 4.0)
+	return true
+
+func _ground_at(p: Vector2) -> Vector3:
+	return Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
+
+## As Viriato, key 1-3: that band carries out its prepared order now; with none, it goes for what he is looking at (the
+## Roman unit nearest the point under the middle of the screen, the cart, or that ground). The Lobos at his side go
+## for a Roman there; without one they stay with him.
+func _band_now(sq: Squad) -> void:
+	var m := match_node
+	if sq.count() == 0: _say("%s are no longer in the field." % sq.name, 2.5); return
+	if sq.order == "retreat": _say("%s are retreating." % sq.name, 2.5); return
+	selected = sq
+	sfx.play("shout", _ground_at(sq.centroid()), -6.0)
+	if not sq.prepared.is_empty():
+		var what := m.prepared_text(sq)
+		var at := m.prepared_point(sq)
+		m.execute_prepared(sq)
+		_say("%d · %s: %s." % [sq.key, sq.name, what], 3.0)
+		if at != Vector3.INF: _ping(Vector2(at.x, at.z))
+		hud.flash_card(sq)
+		return
+	var aim := _aim_point()
+	var foe: Agent = null
+	var bd := 9.0
+	for a in m.agents:
+		if a.side == "rom" and a.alive and not a.gone and a.p2().distance_to(aim) < bd: bd = a.p2().distance_to(aim); foe = a
+	if foe != null:
+		m.order_attack(sq, foe.squad)
+		_say("%d · %s attack %s." % [sq.key, sq.name, foe.squad.name], 3.0)
+		_ping(foe.p2())
+	elif sq == tp.hero.squad:
+		sq.order = "follow"; sq.follow_hero = tp.hero
+		_say("1 · The Wolves stay with you.", 2.5)
+	elif m.cart != null and not m.cart.gone and m.cart.bundles > 0 and m.cart.p2().distance_to(aim) < 7.0:
+		m.order_take(sq, m.cart)
+		_say("%d · %s go to the cart." % [sq.key, sq.name], 3.0)
+		_ping(m.cart.p2())
+	else:
+		m.order_move(sq, aim, true)
+		_say("%d · %s run to where you look." % [sq.key, sq.name], 3.0)
+		_ping(aim)
+	hud.flash_card(sq)
+
+## The ground under the middle of the screen (where Viriato looks), up to 120 m.
+func _aim_point() -> Vector2:
+	var o := cam.global_position
+	var d := -cam.global_transform.basis.z
+	for i in 240:
+		var q := o + d * (0.5 * i)
+		if q.y <= terrain.height_at(q.x, q.z): return Vector2(q.x, q.z)
+	var far := o + d * 40.0
+	return Vector2(far.x, far.z)
+
+## The prepared orders on the map: a dashed line from each band to what it will go for.
+var _prep_lines := {}
+
+func _draw_prepared() -> void:
+	var m := match_node
+	for sq in m.lus:
+		if not _prep_lines.has(sq):
+			var mi := MeshInstance3D.new()
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.no_depth_test = true; mat.albedo_color = Color(1.0, 0.86, 0.42, 0.6); mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.render_priority = 2
+			mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi); _prep_lines[sq] = mi
+		var line: MeshInstance3D = _prep_lines[sq]
+		var to := m.prepared_point(sq)
+		line.visible = indicators and not _third and sq.count() > 0 and to != Vector3.INF
+		if not line.visible: continue
+		var a := sq.centroid(); var b := Vector2(to.x, to.z)
+		var n := int(clampf(a.distance_to(b) / 1.2, 2.0, 160.0))
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(0, n, 2):
+			var p0 := a.lerp(b, float(i) / n); var p1 := a.lerp(b, float(i + 1) / n)
+			var side := (b - a).normalized().orthogonal() * 0.18
+			var y0 := terrain.height_at(p0.x, p0.y) + 0.3; var y1 := terrain.height_at(p1.x, p1.y) + 0.3
+			var v0 := Vector3(p0.x - side.x, y0, p0.y - side.y); var v1 := Vector3(p0.x + side.x, y0, p0.y + side.y)
+			var v2 := Vector3(p1.x + side.x, y1, p1.y + side.y); var v3 := Vector3(p1.x - side.x, y1, p1.y - side.y)
+			for v in [v0, v1, v2, v0, v2, v3]: im.surface_add_vertex(v)
+		im.surface_end()
+		line.mesh = im
 
 ## A short-lived marker where a move order lands.
 func _ping(p: Vector2) -> void:
@@ -620,7 +738,9 @@ func _t1_frame(dt: float) -> void:
 			_say("Viriato fell. The band is disordered; the ambush continues.", 6.0)
 		else:
 			var sq2 := hero.squad
-			sq2.follow_yaw = tp.yaw
+			# his band takes its bearings from where he goes, smoothed, not from the camera (looking round with the mouse
+			# no longer sends the men running round him)
+			sq2.follow_yaw = lerp_angle(sq2.follow_yaw, hero.yaw, 1.0 - exp(-dt / 0.6))
 			# after a clash the band comes back to him (an attack whose target is gone, or an idle hold)
 			if sq2.order == "hold" or (sq2.order == "attack" and (sq2.target_squad == null or sq2.target_squad.count() == 0 or sq2.target_squad.routed)):
 				sq2.order = "follow"; sq2.follow_hero = hero
@@ -632,6 +752,12 @@ func _t1_frame(dt: float) -> void:
 	if _third and tp.active:
 		hud.set_hero(indicators, pc.hp_frac(), pc.stamina / PlayerController.STAMINA_MAX,
 			pc.charge if pc.state == PlayerController.S.WINDUP else 0.0, tp.hero.blocking)
+		tp.kick = maxf(tp.kick, pc.kick); pc.kick = 0.0
+		pc.flash = maxf(0.0, pc.flash - dt * 2.5)
+		var low := clampf((0.35 - pc.hp_frac()) / 0.35, 0.0, 1.0) * (0.45 + 0.2 * sin(m.time * 6.0))
+		hud.set_danger(maxf(low, pc.flash * 0.75) if indicators else 0.0)
+	else:
+		hud.set_danger(0.0)
 	_hint_t -= dt
 	_say_t -= dt
 	_pend_t -= dt
@@ -639,6 +765,7 @@ func _t1_frame(dt: float) -> void:
 		_hint_t = 0.25
 		hud.refresh(m, selected, _speed, _paused)
 		hud.set_objective(_objective() if indicators else "")
+		_draw_prepared()
 		hud.set_orders(_orders() if indicators else "")
 		hud.set_hint(_say_text if _say_t > 0.0 and indicators else "")
 	if not _third: _tip(mp, hover)
@@ -726,14 +853,16 @@ func _objective() -> String:
 func _orders() -> String:
 	var m := match_node
 	if _third and m.phase == "battle":
-		return "Left button: strike (hold: stronger)     Right button: shield     Shift: run     Space: signal     C: another band attacks     V: tactical camera"
-	if m.phase == "place": return "Drag a band to hide  ·  Enter: the column advances"
+		return "Left click: strike (hold: stronger)     Right click: shield     Shift: run     1–3: squad carries out its prepared order or attacks where you look     Space: signal     V: tactical camera"
+	if m.phase == "place": return "Drag a squad to hide it  ·  right click a Roman, a rock or the cart: order for the signal  ·  Enter: the column advances"
 	if m.phase == "end" or selected == null or selected.count() == 0: return ""
 	var o := PackedStringArray(["move", "attack"])
 	for b in m.boulders:
 		if b.state == "perched": o.append("drop boulder"); break
 	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("take load")
 	var s := "Right button: " + " · ".join(o)
+	s += "     Ctrl + right click: prepare an order for the signal"
+	if not selected.prepared.is_empty(): s += "     G: now"
 	if not m.signal_used: s += "     Space: signal"
 	s += "     R: withdraw     V: Viriato"
 	return s
@@ -920,7 +1049,7 @@ func _run_autoplay() -> void:
 	var report := {"adapter": RenderingServer.get_video_adapter_name(), "preset": atmosphere.preset, "frames": n,
 		"p50_ms": sorted[n / 2] if n > 0 else 0.0, "p95_ms": sorted[int(n * 0.95)] if n > 0 else 0.0,
 		"max_ms": sorted[n - 1] if n > 0 else 0.0, "agents": m.agents.size(), "stats": m.stats, "phase": m.phase,
-		"seed": _seed, "orders": log, "draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
+		"seed": _seed, "orders": log, "diag": m.diag, "draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
 	var fa := FileAccess.open(_auto_dir.path_join("autoplay.json"), FileAccess.WRITE)
 	fa.store_string(JSON.stringify(report, "  ")); fa.close()
 	print(JSON.stringify(report))
@@ -966,6 +1095,10 @@ func _run_kitview() -> void:
 			if mode == "pole" and not kitn.has("pole"): mode = "javelin" if kitn.has("javelin") else "sword"
 			for k in ["pole", "sword", "javelin"]:
 				if kitn.has(k): (kitn[k] as Node3D).visible = k == mode
+			if kitn.has("shield"):   # the shield is lifted when running, as Agent does in play
+				var sn := kitn["shield"] as Node3D
+				var rest: Transform3D = troops.shield_xform[String(sn.name)]
+				sn.transform = Transform3D(rest.basis, rest.origin + rest.basis * Vector3(0, Agent.SHIELD_RUN_LIFT if pz[0] == "run" else 0.0, 0))
 			var ap := man.get_node("Anim") as AnimationPlayer
 			ap.play(pz[1]); ap.seek(pz[2], true); ap.speed_scale = 0.0
 		var lus_c := x0 + 1.5; var rom_c := x0 + 6.0 * 1.5
@@ -1090,6 +1223,15 @@ func _run_t2v() -> void:
 	var m := match_node
 	var lobos: Squad = m.lus[0]
 	m.place_squad(lobos, Vector2(30.0, valley.road_z(30.0) + 11.0))
+	if _t2v_mode == "mixed":
+		# the plan, made on the map before the column comes: slingers on the escort at the signal, Ursos stay hidden
+		var esc := _escort()
+		if esc != null: m.prepare(m.lus[2], "attack", esc)
+		m.prepare(m.lus[1], "stay")
+		selected = m.lus[2]
+		rig.frame(60.0, valley.road_z(60.0) + 12.0, 120.0, 0.9, 0.85)
+		for f in 30: await get_tree().process_frame
+		_save_screenshot(_t2v_dir.path_join("t2v-mixed-plano.jpg"))
 	rig.frame(24.0, valley.road_z(24.0), 36.0, 0.9, 0.5)
 	for f in 10: await get_tree().process_frame
 	m.begin_battle()
@@ -1111,7 +1253,7 @@ func _run_t2v() -> void:
 			if not r.scouts and r.count() > 0: head = maxf(head, r.centroid().x)
 		if _t2v_mode == "mixed" and not took and head > 12.0 and not m.signal_used:
 			m.give_signal(); _say("Signal sent from the tactical camera.", 3.0)
-		if not took and ((_t2v_mode == "third" and head > 4.0) or (_t2v_mode == "mixed" and m.signal_used and m.time > 20.0)):
+		if not took and ((_t2v_mode == "third" and (head > 4.0 or m.time > 6.0 or lobos.discovered)) or (_t2v_mode == "mixed" and m.signal_used and m.time > 20.0)):
 			took = true
 			_toggle_third()
 			tp.yaw = hero.yaw
@@ -1148,7 +1290,10 @@ func _run_t2v() -> void:
 		tp.yaw = lerp_angle(tp.yaw, atan2(to.x, to.y), 1.0 - exp(-0.016 * 7.0 * 1.0))
 		pc.move = to if bd > 1.9 else Vector2.ZERO
 		pc.run = bd > 9.0; _bot_run = pc.run
-		if not m.signal_used and bd < 16.0: m.give_signal()
+		if not m.signal_used and bd < 16.0 and _t2v_mode == "third": m.give_signal()
+		if _t2v_mode == "mixed" and pc.stats["kills"] >= 2 and not shots.has("ursos"):
+			shots["ursos"] = true
+			_band_now(m.lus[1])   # key 2 as Viriato: the Ursos come where he looks
 		# guard against a blow that is winding up on him
 		var threat := false
 		for a in m.agents:
@@ -1172,7 +1317,7 @@ func _run_t2v() -> void:
 			_save_screenshot(_t2v_dir.path_join("t2v-%s-%02d.jpg" % [_t2v_mode, int(shots["n"])]))
 	pc.attack_down = false; pc.block_down = false
 	var rec := {"mode": _t2v_mode, "time": m.time, "hero_alive": hero.alive, "hero_hp": hero.hp, "secs_third": snappedf(_secs_third, 0.1),
-		"secs_tactical": snappedf(_secs_tac, 0.1), "stats": pc.stats, "rom_dead": m.stats["rom_dead"], "lus_dead": m.stats["lus_dead"],
+		"secs_tactical": snappedf(_secs_tac, 0.1), "stats": pc.stats, "rom_dead": m.stats["rom_dead"], "lus_dead": m.stats["lus_dead"], "diag": m.diag,
 		"followers": {"samples": fol["n"], "mean_m": snappedf(fol["sum"] / maxf(fol["n"], 1), 0.01), "min_m": snappedf(fol["min"], 0.01) if fol["n"] > 0 else -1.0,
 			"max_m": snappedf(fol["max"], 0.01), "between_camera_and_him": snappedf(float(fol["between"]) / maxf(fol["n"], 1), 0.001)}}
 	var f := FileAccess.open(_t2v_dir.path_join("t2v-%s.json" % _t2v_mode), FileAccess.WRITE)
@@ -1208,8 +1353,11 @@ func _run_camtest() -> void:
 		var x: float = sc["x"]
 		rig.frame(x, valley.road_z(x) + float(sc.get("dz", 0.0)), sc["dist"], sc["yaw"], sc["pitch"])
 		for f in 3: await get_tree().process_frame
-		var worst := {"jump_y": 0.0, "jump_pos": 0.0, "min_clear": INF, "frames_under": 0, "frames": 0}
+		var worst := {"jump_y": 0.0, "jump_pos": 0.0, "min_clear": INF, "frames_under": 0, "frames": 0, "wobbles": 0, "jerk_sum": 0.0, "pitch_wobbles": 0}
 		var prev := cam.global_position
+		var pdy := 0.0
+		var plook := -cam.global_transform.basis.z
+		var pdl := 0.0
 		var n := 240
 		for f in n:
 			var u := float(f) / n
@@ -1231,6 +1379,15 @@ func _run_camtest() -> void:
 			for o in [Vector2.ZERO, Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 0.8), Vector2(0, -0.8)]:
 				clear = minf(clear, p.y - terrain.height_at(p.x + o.x, p.z + o.y))
 			worst["jump_y"] = maxf(worst["jump_y"], absf(p.y - prev.y))
+			# tremor: the height going up then down (or the reverse) by more than 3 cm a frame, and its second difference
+			var dy := p.y - prev.y
+			if absf(dy) > 0.03 and absf(pdy) > 0.03 and signf(dy) != signf(pdy): worst["wobbles"] += 1
+			worst["jerk_sum"] += absf(dy - pdy)
+			pdy = dy
+			var look := -cam.global_transform.basis.z
+			var dl := look.y - plook.y
+			if absf(dl) > 0.002 and absf(pdl) > 0.002 and signf(dl) != signf(pdl): worst["pitch_wobbles"] += 1
+			pdl = dl; plook = look
 			worst["jump_pos"] = maxf(worst["jump_pos"], p.distance_to(prev))
 			worst["min_clear"] = minf(worst["min_clear"], clear)
 			if clear < 0.3: worst["frames_under"] += 1
@@ -1245,9 +1402,50 @@ func _run_camtest() -> void:
 		all_worst["min_clear"] = minf(all_worst["min_clear"], worst["min_clear"])
 		all_worst["frames_under"] += worst["frames_under"]
 		all_worst["frames"] += worst["frames"]
-		print("cam %02d %-6s d=%3d jump_y=%.2f jump_pos=%.2f min_clear=%.2f under=%d" % [i, sc["kind"], int(sc["dist"]), worst["jump_y"], worst["jump_pos"], worst["min_clear"], worst["frames_under"]])
+		all_worst["wobbles"] = int(all_worst.get("wobbles", 0)) + worst["wobbles"]
+		all_worst["pitch_wobbles"] = int(all_worst.get("pitch_wobbles", 0)) + worst["pitch_wobbles"]
+		all_worst["jerk_sum"] = float(all_worst.get("jerk_sum", 0.0)) + worst["jerk_sum"]
+		print("cam %02d %-6s d=%3d jump_y=%.2f jump_pos=%.2f min_clear=%.2f under=%d wob=%d pwob=%d jerk=%.1f" % [i, sc["kind"], int(sc["dist"]), worst["jump_y"], worst["jump_pos"], worst["min_clear"], worst["frames_under"], worst["wobbles"], worst["pitch_wobbles"], worst["jerk_sum"]])
 	out["worst"] = all_worst
 	var fa := FileAccess.open(_cam_dir.path_join("camtest.json"), FileAccess.WRITE)
 	fa.store_string(JSON.stringify(out, "  ")); fa.close()
 	print("camtest ", JSON.stringify(all_worst))
+	get_tree().quit()
+
+## A staged check of the combat feedback (T2.1a): Viriato in third person, a legionary set in front of him winds up a
+## blow (the red mark), then Viriato guards it (sparks) and strikes back (dust). One capture at each moment.
+func _run_telecheck() -> void:
+	DirAccess.make_dir_recursive_absolute(_tele_dir)
+	var m := match_node
+	m.begin_battle()
+	await _wait_sim(0.5)
+	var hero := _hero()
+	_toggle_third()
+	tp.scripted = true
+	var r: Agent = null
+	for a in m.agents:
+		if a.side == "rom" and a.role == "legionary": r = a; break
+	var fwd := Vector2(sin(hero.yaw), cos(hero.yaw))
+	for a in hero.squad.alive_members():   # his band waits well behind, out of the duel
+		if a != hero: a.position = m._ground(hero.p2() - fwd * 14.0)
+	hero.squad.order = "hold"; hero.squad.leader = hero.p2() - fwd * 14.0
+	r.position = m._ground(hero.p2() + fwd * 1.7)
+	r.squad.alerted = true
+	tp.yaw = hero.yaw
+	await _wait_sim(0.3)
+	r.cooldown = 0.0; r.windup = 0.0
+	r.attack(hero)
+	await _wait_sim(0.3)
+	_save_screenshot(_tele_dir.path_join("tele-1-aviso.jpg"))
+	pc.block_down = true
+	await _wait_sim(0.35)
+	_save_screenshot(_tele_dir.path_join("tele-2-bloqueio.jpg"))
+	pc.block_down = false
+	await _wait_sim(0.2)
+	pc.attack_down = true
+	await _wait_sim(0.12)
+	pc.attack_down = false
+	await _wait_sim(0.25)
+	_save_screenshot(_tele_dir.path_join("tele-3-golpe.jpg"))
+	print("telecheck blocks=%d hits=%d" % [pc.stats["blocks"], pc.stats["hits"]])
 	get_tree().quit()

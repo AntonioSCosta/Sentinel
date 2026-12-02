@@ -3,10 +3,10 @@
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
-## Jogar a build Windows (T2V.1)
-Abre `builds/Tribola-T2V.1.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
-checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe`, `Tribola-T2.0.exe` e
-`Tribola-T2V.exe`.
+## Jogar a build Windows (T2.1a)
+Abre `builds/Tribola-T2.1a.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
+checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe`, `Tribola-T2.0.exe`,
+`Tribola-T2V.exe` e `Tribola-T2V.1.exe`.
 O T2V é o T2.0 mais **Viriato em terceira pessoa** (tecla V, ver «Estado T2V» no fim).
 
 1. **Preparação:** arrasta cada bando (clica num soldado e arrasta) para o mato, a urze ou o granito. O nome do bando
@@ -31,6 +31,9 @@ ou o centurião.
 | Sinal da emboscada | Espaço |
 | Retirar o bando | R |
 | Viriato em terceira pessoa / voltar à câmara tática | V (só na emboscada) |
+| Preparar uma ordem para o sinal | Ctrl + botão direito (num romano, numa pedra, na carroça, no chão ou no próprio bando = ficar escondido); na preparação, basta o botão direito num romano, numa pedra ou na carroça |
+| Cumprir já a ordem preparada do bando escolhido | G |
+| Como Viriato: um bando cumpre a ordem preparada, ou ataca/vai para onde olhas | 1, 2, 3 |
 | Velocidade / pausa | T / P |
 | Mover a câmara | arrastar com o botão esquerdo, ou WASD / setas (Shift mais depressa) |
 | Câmara | arrastar com o botão esquerdo no chão, WASD; roda = zoom |
@@ -50,11 +53,14 @@ com o menu principal e o menu de pausa.
   `set_paused(p)`, `is_paused()`.
 - Menu principal: **Play** / **Quit**. **Play** arranca a emboscada com uma semente nova; **Quit** termina o jogo.
 - Pause: **Escape** ou **P** abre/fecha. Botões: **Resume**, **Restart**, **Return to Main Menu**, **Quit**.
-- Abandonar uma partida em curso pede confirmação («Abandon the ambush?» / **Abandon** / **Cancel**); no fim da partida o
-  **Return to Main Menu** vai direto ao menu.
+- **Restart**, **Return to Main Menu** e **Quit** pedem confirmação antes de abandonar uma partida em curso
+  («Abandon the ambush?» / **Abandon** / **Cancel**). No fim da partida, o menu de pausa permite regressar sem confirmação.
 - O shell não toca em combate, IA, navegação, terreno, câmara ou armadilhas: só lê o estado da shell e chama a API do jogo.
-- Modos automatizados (`--shots`, `--autoplay`, `--kitview`, `--film`, `--headview`, `--t2v`, `--camtest`, `--bench-only`,
-  `--lodseq`, `--lod-hard`) arrancam direto no jogo (`set_automated(true)`); o menu e o pause não aparecem.
+- Modos automatizados (`--autoplay`, `--kitview`, `--film`, `--headview`, `--t2v`, `--camtest`, `--telecheck`,
+  `--bench-only`, `--lodseq`, `--lod-hard`) arrancam direto no jogo (`set_automated(true)`); `--shots` também
+  ignora o shell. O menu e a pausa não aparecem.
+- Teste funcional: `Godot --headless --path experiments/godot-tribola --script res://tools/test_game_shell.gd`.
+  Para capturas reais, omitir `--headless` e passar `-- --evidence=<pasta absoluta>`.
 
 Fase 2 (não implementada): definições gráficas, resolução, modo de ecrã, volumes de master/ambiente/sons, sensibilidade
 do rato, controlos e persistência de preferências.
@@ -70,6 +76,10 @@ do rato, controlos e persistência de preferências.
 - Câmara tática nas encostas: `-- --camtest=<pasta>` (panorâmica, arrasto, zoom e rotação sobre as encostas e a
   falésia, a 10, 30 e 80 m; grava `camtest.json` com o maior salto por fotograma e a folga mínima sobre o terreno).
 - Viriato com um bot (mesma entrada do rato e do teclado): `-- --t2v=<pasta> --t2v-mode=third|mixed [--until=<s>]`.
+- Comportamento dos soldados: acrescentar `--aidiag` à partida automática ou ao bot conta, a cada 0,1 s de jogo,
+  inversões bruscas, soldados parados a querer andar, trocas de alvo, aglomeração e ordens que oscilam (em `diag` no
+  JSON, com os primeiros episódios e onde aconteceram).
+- Antecipação e feedback do combate encenados: `-- --telecheck=<pasta>` (aviso, bloqueio, golpe).
 - Elmos de perto: `-- --headview=<pasta>` (legionário, centurião, vélite e Viriato; de lado, de frente, a três
   quartos e de cima; em repouso, a andar e a golpear).
 - Kit militar de perto: `-- --kitview=<pasta>` (os oito trajes em idle, walk, ataque e corrida, mais a coluna em marcha).
@@ -77,7 +87,7 @@ do rato, controlos e persistência de preferências.
   nem indicadores.
 - Tropas e sons: `node tools/export-troops.mjs`, `node tools/gen-sfx.mjs` (precisa de `npm ci` na raiz).
 - Teste das transições de LOD: `-- --shots=<pasta> --lodseq` (e `--lod-hard` para reproduzir a troca brusca do T0).
-- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2V.1.exe`.
+- Build Windows: `Godot --headless --path experiments/godot-tribola --export-release "Windows Desktop" builds/Tribola-T2.1a.exe`.
   Usa os modelos de exportação 4.7.2 na pasta normal do Godot (`%APPDATA%\Godot\export_templates\4.7.2.stable`).
   `builds/` não entra no Git.
 - Recursos copiados de outras branches: `tools/import-assets.sh`. Som ambiente: `node tools/gen-ambience.mjs`.
@@ -105,6 +115,8 @@ Medido numa NVIDIA GTX 1060 6GB a 1600 × 900, sem vsync, na mesma órbita de 8 
 
 Transição de LOD com a vista fixa sobre um souto e só a distância do LOD a variar, em passos de 1 m (diferença média
 entre frames, relativa à mediana): T0 com salto de 5,4× aos 70 m; T0.1 com máximo de 1,5×, igual ao ruído de fundo.
+
+Nota: o bot de teste não é determinístico; a semente 2 deu 2 a 10 baixas lusitanas em cinco corridas, sempre com vitória e 2 fardos (variação do bot, não defeito da IA). Textos novos do jogo em inglês.
 
 Evidência em `production/qa/evidence/godot-tribola/`: `t0/`, `t0.1/` (mesmas vistas), `t0.1/compare/` (T0 à
 esquerda e T0.1 à direita) e `t0.1/lod-hard/` e `t0.1/lod-dither/` (`lodseq.json`). A build do T0 continua disponível
@@ -311,3 +323,65 @@ p50 de 14,6 ms e p95 de 16,7 ms (T2.0: 15,0 / 16,7 ms). Resultado: 2 fardos, 17 
 - **Desempenho** do `Tribola-T2V.1.exe` na GTX 1060, 1600 × 900, preset médio, numa partida inteira (semente 3): p50 de
   15,2 ms e p95 de 16,7 ms. Na mesma sessão, o `Tribola-T2V.exe` deu 15,3 / 18,1 ms. Uma primeira medição deu
   13,9 / 20,4 ms, com a máquina ocupada.
+
+## Estado T2.1a (comportamento dos soldados, câmara, comando híbrido e combate)
+**Soldados (P0).** Medidos com `--aidiag` em partidas automáticas e com Viriato. Problemas reais encontrados e
+corrigidos, sem reconstruir a IA:
+- **Unidade romana inteira a dar meia-volta** quando a coluna parava: o líder saltava da cabeça para o centro da coluna
+  e a metade da frente voltava para trás através da de trás. Agora a coluna para onde está. Um ataque que acaba
+  cerra-se em bloco onde os homens estão, e a coluna só se refaz quando a marcha recomeça.
+- **Perseguições de ida e volta.** Os romanos subiam à falésia atrás dos Ursos pelo desvio longo, perdiam-nos e
+  voltavam. Agora só atacam um bando a que chegam por um caminho razoável (até 1,8 vezes a linha reta, ou mais 25 m).
+  Um bando que desaparece atrás de uma crista continua a ser procurado durante 3 s antes de desistirem.
+- **Trocas de alvo constantes** (até 285 em 85 s à volta de Viriato): cada soldado mantém o adversário com quem já
+  luta, a não ser que outro esteja muito mais perto.
+- **Corpos uns dentro dos outros:** a separação é muito mais forte a menos de 0,6 m.
+- **Lugares de formação em rocha** (num ressalto estreito, todos iam para o mesmo ponto e empurravam-se durante
+  minutos): passam para o ponto livre mais próximo.
+- **Lobos a virar todos ao mesmo tempo** quando Viriato passava de andar a correr: uma só formação (em ponta, à
+  frente dele, de 25° a 65°), orientada pelo caminho dele e não pela câmara.
+- **Vélites sem dardos a "golpear" com a espada a 25 m:** agora sacam da espada e aproximam-se.
+- **Homens encravados:** um contador de "lento há muito tempo", que os empurrões não repõem, dá um caminho novo na
+  retirada e muda o lado de aproximação no ataque.
+
+**Câmara tática (P1).** Tremor medido com `--camtest`:
+
+| | T2V.1 | T2.1a |
+|---|---|---|
+| Inversões de altura | 64 | 24 |
+| Tremor acumulado | 511 | 321 |
+| Câmara no terreno | 0 | 0 (folga mínima 1,05 m) |
+
+  - O chão que a câmara segue olha 0,25 s e 0,5 s à frente e é suavizado; o limite rígido de 0,4 m mantém-se em cada
+    fotograma.
+  - A altura do alvo é a média de nove pontos com 0,05 s de suavização (com 0,12 s, o zoom subia e descia a cada passo
+    da roda).
+  - A correção do ponto sob o cursor no zoom é amortecida.
+  - A resposta aos controlos não mudou e a câmara em terceira pessoa não foi tocada.
+
+**Comando híbrido (P1, mecânica A).**
+- **Na vista tática:** Ctrl + botão direito guarda uma ordem para o sinal (atacar uma unidade, ir para um ponto, soltar
+  uma pedra, levar a carga, ficar escondido). Na preparação, basta o botão direito num romano, numa pedra ou na carroça.
+  - Uma linha tracejada liga o bando ao alvo, com «N · ao sinal» na ponta.
+  - O cartão do bando diz o que vai fazer.
+- **O sinal** (Espaço, ou o primeiro golpe de Viriato) cumpre as ordens preparadas; os outros bandos atacam como antes.
+  G cumpre já a ordem do bando escolhido.
+- **Como Viriato:** 1, 2 e 3 fazem o bando cumprir a sua ordem ou, sem ordem, atacar a unidade romana para onde Viriato
+  olha, ir à carroça ou correr para esse ponto. Há uma confirmação curta, um marcador no alvo e o cartão acende-se.
+
+**Combate (P1, mecânica B).** Sem combos nem sistema novo:
+- **Antecipação:** um triângulo vermelho por cima de quem prepara um golpe contra Viriato, que cresce até ao golpe. A
+  preparação desses golpes passou de 0,42 s para 0,58 s, para haver tempo de levantar o escudo ou sair do alcance.
+- **Feedback:** poeira onde a lâmina acerta, faíscas no escudo, uma rajada clara e um som mais forte na defesa perfeita.
+- **Peso:** Viriato avança meio passo ao golpear (mais com o golpe carregado) e a câmara dá um pequeno impulso.
+- **Perigo:** a borda do ecrã fica vermelha quando ele é atingido e pulsa com menos de 35 % de vida.
+- **Reações:** quem acabou de golpear e está colado ao adversário recua para a distância de espada.
+
+**Pontos de integração da arte provisória.** Os fardos (às costas e no chão) vêm de `Props.bundle()`
+(`scripts/props.gd`): basta pôr um modelo em `assets/props/bundle.glb` para substituir a caixa. A carroça e a carga já
+carregam os modelos de `assets/logistics/`. Os soldados V2 continuam a ser trabalho do Freebuff e não foram tocados.
+
+Evidência em `production/qa/evidence/godot-tribola/t2.1a/`: `third/` e `mixed/` (bot com Viriato e bot híbrido, com o
+plano na vista tática em `t2v-mixed-plano.jpg`), `combate/` (aviso, bloqueio e golpe encenados), `camtest/`,
+`diag/` (diagnóstico antes e depois), `perf/`. Vídeos em `builds/films/T2.1a-viriato.avi` e
+`T2.1a-alternado.avi` (fora do Git).
