@@ -1,0 +1,46 @@
+{
+  "adapter": "NVIDIA GeForce GTX 1060 6GB",
+  "agents": 46,
+  "diag": {},
+  "draw_calls": 485,
+  "frames": 13295,
+  "max_ms": 148.268997192383,
+  "orders": [
+    [
+      72.4999999999972,
+      "pry (Bears)"
+    ],
+    [
+      123.266666666661,
+      "strike on the escort"
+    ],
+    [
+      243.266666666752,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 15.277777671814,
+  "p95_ms": 23.4009990692139,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 2,
+  "stats": {
+    "cart_bundles_left": 3,
+    "cart_escaped": false,
+    "far_lus": 10,
+    "far_rom": 2,
+    "first_alert": 72.5,
+    "hit_lus": 32,
+    "hit_rom": 35,
+    "lus_dead": 7,
+    "lus_total": 18,
+    "men_out": 11,
+    "rom_dead": 18,
+    "rom_escaped": 10,
+    "rom_total": 28,
+    "secured": 0,
+    "sw_lus": 175,
+    "sw_rom": 111,
+    "time": 288.966666666733
+  }
+}

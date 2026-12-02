@@ -1,0 +1,27 @@
+{
+  "adapter": "NVIDIA GeForce GTX 1060 6GB",
+  "build_ms": 17016,
+  "presets": {
+    "medium": {
+      "draw_calls": 250,
+      "frames": 541,
+      "max_ms": 16.1700000762939,
+      "p50_ms": 14.8148145675659,
+      "p95_ms": 15.456000328064
+    }
+  },
+  "terrain": {
+    "triangles": 163840,
+    "vertices": 82497
+  },
+  "vegetation": {
+    "cork_oak": 658,
+    "fern": 2014,
+    "granite_boulder": 399,
+    "granite_outcrop": 317,
+    "grass_tufts": 19722,
+    "heather": 3745,
+    "iberian_oak": 686,
+    "pebbles": 1300
+  }
+}
