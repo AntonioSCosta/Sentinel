@@ -145,21 +145,37 @@ def ellipse_disc(kit, patch, w, h, nu, nv, depth=0.0, bulge=0.0, sign=1.0, centr
     """
     cx, cy, cz = centre
 
+    def snap(u, v):
+        r = math.hypot(u, v)
+        return (u / r, v / r) if r > 1.0 else (u, v)
+
     def pt(u, v, out=0.0):
-        # u, v in -1..1 inside the ellipse
+        # u, v in -1..1 inside the ellipse; anything outside is pulled back onto its edge,
+        # so the board is an ellipse and not a grid of squares with the corners cut off
+        u, v = snap(u, v)
         x = u * (w / 2 + out)
         y = v * (h / 2 + out)
         r2 = min(1.0, u * u + v * v)
         z = cz + sign * (bulge * (1 - r2) - depth * (1 - r2)) + curve * x * x
         return (cx + x, cy + y, z)
 
-    grid = [[pt(-1 + 2 * i / nu, -1 + 2 * j / nv, rim_out) for i in range(nu + 1)] for j in range(nv + 1)]
+    # polar rings: the outline of the board is the ellipse itself, not a staircase of grid cells
+    def ring(theta, r, out=0.0):
+        return pt(math.cos(theta) * r, math.sin(theta) * r, out)
+
+    centre_pt = pt(0.0, 0.0, rim_out)
     for j in range(nv):
+        r0, r1 = float(j) / nv, float(j + 1) / nv
         for i in range(nu):
-            pts = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
+            t0, t1 = math.tau * i / nu, math.tau * (i + 1) / nu
+            if j == 0:
+                pts = [centre_pt, ring(t1, r1, rim_out), ring(t0, r1, rim_out)]
+            else:
+                pts = [ring(t0, r0, rim_out), ring(t1, r0, rim_out), ring(t1, r1, rim_out), ring(t0, r1, rim_out)]
             uv = [patch.uv(p[0] - cx, p[1] - cy) for p in pts]
-            kit.quad(pts, uv, flip)
-    return grid
+            # the rings run clockwise seen from +Z: reverse them so a face with flip=False looks at +Z
+            kit.quad(pts[::-1], uv[::-1], flip)
+    return centre_pt
 
 
 def oval_band(kit, patch, w, h, nu, nv, z0=0.0, bend=0.0, out=0.0, centre=(0, 0, 0), flip=False):

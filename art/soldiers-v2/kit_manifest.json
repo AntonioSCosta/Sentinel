@@ -1,0 +1,324 @@
+{
+  "name": "Tribola soldiers v2 kit",
+  "version": 2,
+  "units": "metres",
+  "axes": "Y up, +Z forward; the helmet sits around the skull, the shields hang from the hand",
+  "generated_by": "art/blender/soldiers/src/soldiers_build.py",
+  "licence": "Original procedural geometry and textures; body and animations are Quaternius CC0.",
+  "body": "Quaternius Universal Base Characters (assets/chars/body.glb), 65 bones",
+  "head_fit": {
+    "width_m": 0.1813,
+    "depth_m": 0.2213,
+    "crown_m": 1.8101,
+    "chin_m": 1.5766
+  },
+  "sockets": {
+    "belt": {
+      "bone": "spine_01",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(spine_01) with Transform3D.IDENTITY"
+    },
+    "caetra": {
+      "bone": "hand_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "grip bar behind the boss; origin is on the hand",
+      "note": "attach to BoneAttachment3D(hand_l) with Transform3D.IDENTITY"
+    },
+    "cap": {
+      "bone": "Head",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(Head) with Transform3D.IDENTITY"
+    },
+    "cingulum": {
+      "bone": "spine_01",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(spine_01) with Transform3D.IDENTITY"
+    },
+    "falcata": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "grip at the site of the fist",
+      "note": "attach to BoneAttachment3D(hand_r) with Transform3D.IDENTITY"
+    },
+    "gladius": {
+      "bone": "hand_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "grip at the site of the fist",
+      "note": "attach to BoneAttachment3D(hand_r) with Transform3D.IDENTITY"
+    },
+    "montefortino": {
+      "bone": "Head",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(Head) with Transform3D.IDENTITY"
+    },
+    "ocrea": {
+      "bone": "calf_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(calf_l) with Transform3D.IDENTITY"
+    },
+    "puttee_l": {
+      "bone": "calf_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(calf_l) with Transform3D.IDENTITY"
+    },
+    "puttee_r": {
+      "bone": "calf_r",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "bone origin",
+      "note": "attach to BoneAttachment3D(calf_r) with Transform3D.IDENTITY"
+    },
+    "scutum": {
+      "bone": "hand_l",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_euler_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geometry": "bone-local: vertices are already in the bone's space, mount with an identity transform",
+      "grip": "grip bar at the site of the fist; origin is on the hand",
+      "note": "attach to BoneAttachment3D(hand_l) with Transform3D.IDENTITY"
+    }
+  },
+  "pieces": {
+    "cap": {
+      "file": "kit_v2/cap.glb",
+      "bone": "Head",
+      "triangles": 622,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "caetra": {
+      "file": "kit_v2/caetra.glb",
+      "bone": "hand_l",
+      "triangles": 3884,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "falcata": {
+      "file": "kit_v2/falcata.glb",
+      "bone": "hand_r",
+      "triangles": 128,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "belt": {
+      "file": "kit_v2/belt.glb",
+      "bone": "spine_01",
+      "triangles": 340,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "puttee_l": {
+      "file": "kit_v2/puttee_l.glb",
+      "bone": "calf_l",
+      "triangles": 224,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "puttee_r": {
+      "file": "kit_v2/puttee_r.glb",
+      "bone": "calf_r",
+      "triangles": 224,
+      "soldiers": [
+        "lusitano"
+      ]
+    },
+    "montefortino": {
+      "file": "kit_v2/montefortino.glb",
+      "bone": "Head",
+      "triangles": 1266,
+      "soldiers": [
+        "legionario"
+      ]
+    },
+    "scutum": {
+      "file": "kit_v2/scutum.glb",
+      "bone": "hand_l",
+      "triangles": 8638,
+      "soldiers": [
+        "legionario"
+      ]
+    },
+    "gladius": {
+      "file": "kit_v2/gladius.glb",
+      "bone": "hand_r",
+      "triangles": 68,
+      "soldiers": [
+        "legionario"
+      ]
+    },
+    "cingulum": {
+      "file": "kit_v2/cingulum.glb",
+      "bone": "spine_01",
+      "triangles": 976,
+      "soldiers": [
+        "legionario"
+      ]
+    },
+    "ocrea": {
+      "file": "kit_v2/ocrea.glb",
+      "bone": "calf_l",
+      "triangles": 120,
+      "soldiers": [
+        "legionario"
+      ]
+    }
+  },
+  "materials": [
+    {
+      "name": "M_soldado_atlas",
+      "textures": [
+        "soldado_atlas_color.jpg",
+        "soldado_atlas_normal.jpg",
+        "soldado_atlas_orm.jpg"
+      ],
+      "note": "one atlas, 1024 sq, embedded in every GLB"
+    }
+  ],
+  "soldiers": {
+    "lusitano": {
+      "triangles": 5422,
+      "pieces": [
+        "head_cap",
+        "hand_l_caetra",
+        "hand_r_falcata",
+        "spine_01_belt",
+        "calf_l_puttee_l",
+        "calf_r_puttee_r"
+      ]
+    },
+    "legionario": {
+      "triangles": 11068,
+      "pieces": [
+        "head_montefortino",
+        "hand_l_scutum",
+        "hand_r_gladius",
+        "spine_01_cingulum",
+        "calf_l_ocrea"
+      ]
+    }
+  },
+  "differences_from_v1": {
+    "helmet": "bowl built on the skull's ellipsis (0.181 x 0.221 m) with 10 mm of room, so no scale or lift is needed; the brim sits on the brow and the nape guard drops behind the neck",
+    "shields": "the board is hung from the grip: the inner face is 14 mm in front of the fist, so no camera-tuned offset",
+    "scutum": "the painted face is the outside; the spina and the grip are on the inside face",
+    "materials": "one atlas material and three textures for the whole kit instead of up to 9 materials per soldier",
+    "mounting": "one identity transform per bone: no SHIELD_OFFSET, no HELMET_XFORM"
+  }
+}
