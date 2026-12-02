@@ -56,11 +56,13 @@ def studio():
 
 
 def floor_and_wall(color=(0.30, 0.30, 0.31)):
-    # Remove any previously added floor/wall objects
+    """Floor plus a full cyclorama, so every camera has the same backdrop."""
     for ob in list(bpy.data.objects):
         if ob.name.startswith("studio_"):
             bpy.data.objects.remove(ob, do_unlink=True)
-    mat = bpy.data.materials.new("StudioFloor")
+    mat = bpy.data.materials.get("StudioFloor")
+    if mat is None:
+        mat = bpy.data.materials.new("StudioFloor")
     mat.use_nodes = True
     b = mat.node_tree.nodes.get("Principled BSDF")
     b.inputs["Base Color"].default_value = (*color, 1.0)
@@ -69,10 +71,13 @@ def floor_and_wall(color=(0.30, 0.30, 0.31)):
     fl = bpy.context.object
     fl.name = "studio_floor"
     fl.data.materials.append(mat)
-    bpy.ops.mesh.primitive_plane_add(size=60.0, location=(0.0, 6.0, 3.0))
+    # Open-ended cylinder around the set: no camera can see past it, so the
+    # profile and back views get the same neutral grey as the front.
+    bpy.ops.mesh.primitive_cylinder_add(
+        radius=16.0, depth=20.0, vertices=64, end_fill_type='NOTHING',
+        location=(0.0, 0.0, 7.0))
     wl = bpy.context.object
-    wl.name = "studio_wall"
-    wl.rotation_euler = (math.radians(90), 0.0, 0.0)
+    wl.name = "studio_cyc"
     wl.data.materials.append(mat)
     return fl, wl
 

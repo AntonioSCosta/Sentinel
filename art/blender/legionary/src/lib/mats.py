@@ -4,10 +4,12 @@ import bpy
 
 
 def _new(name):
+    # Reuse the datablock when it already exists.  Removing and recreating a
+    # material silently unassigns it from every object that uses it, which is
+    # how the lorica lost its iron slot when a later stage rebuilt the name.
     m = bpy.data.materials.get(name)
-    if m is not None:
-        bpy.data.materials.remove(m)
-    m = bpy.data.materials.new(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     for n in list(nt.nodes):

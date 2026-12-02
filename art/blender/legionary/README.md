@@ -29,13 +29,16 @@ está empacotado e verificado sem dependências externas (`tools/verify_blend.py
 | 02 | `02_profile_neutral.png` | perfil, 75 mm, (4,8; 0; 1,02) | neutra | visível |
 | 03 | `03_back_neutral.png` | costas, 75 mm, (0; 4,8; 1,02) | neutra | visível |
 | 04 | `04_threeq_neutral.png` | três quartos, 75 mm, (−3,4; −3,6; 1,18) | neutra | visível |
-| 05 | `05_close_equipment_neutral.png` | aproximação, 95 mm, (0,75; −1,85; 1,08) | neutra | visível |
+| 05 | `05_close_equipment_neutral.png` | aproximação, 85 mm, (−0,80; −1,70; 1,16) | neutra | visível |
 | 06 | `06_full_no_shield_neutral.png` | frente, 75 mm | neutra | oculto |
 | 07 | `07_front_tribola.png` | frente, 75 mm | Tribola | visível |
 | 08 | `08_threeq_tribola.png` | três quartos, 75 mm | Tribola | visível |
 | 09 | `09_thirdperson_neutral.png` | terceira pessoa, 58 mm, (0; −6,8; 1,55) | neutra | visível |
 
 Alvo de enquadramento em (0; 0; 0,94), salvo a vista de terceira pessoa (0; 0; 0,90).
+O fundo é um ciclorama (cilindro aberto de 16 m) sobre o chão, por isso todas as câmaras
+veem o mesmo cinza neutro.
+
 A luz neutra é um três pontos (key 300 W a 50°/38°, fill 130 W, rim 260 W, mundo 0,28); a luz
 Tribola é um sol ténue de fim de tarde (360 W a 42°/58°), céu frio de 95 W e bounce de 120 W,
 mundo 0,36/0,34/0,31. Cada render limpa as luzes anteriores, pelo que as energias não acumulam.
@@ -82,19 +85,23 @@ As etapas são independentes e cada uma abre o checkpoint anterior:
   próprios `.blend`, e por isso a entrega é reproduzível só com o repositório e o bundle CC0.
 - **Blender**: 4.2.9 LTS, GPL — apenas ferramenta de construção, não é redistribuído.
 
-## Limitações conhecidas desta entrega
+## Correções desta revisão
 
-Registadas para a revisão; **não corrigidas** porque a fase atual pede observação sem novas
-alterações artísticas.
+- **Material da cota de malha.** `lib/mats.py::_new()` reutiliza o datablock em vez de o remover,
+  que era o que desatribuía `MailIron` da `Lorica_Hamata` quando a etapa 3 recriava o nome.
+  A cota mantém o material em todas as etapas e a malha lê-se escura.
+- **Mão e scutum.** O escudo é agora posicionado a partir dos vértices medidos do braço: o punho
+  assenta na palma e o tabuleiro fica pelo menos 12 mm atrás da mão e do antebraço. O script
+  imprime `SHIELD_CLEARANCE` para provar a folga em cada construção.
+- **Caligae.** Sola centrada no pé (x ±0,211) e três tiras assentes na superfície superior do pé,
+  a alturas medidas, em vez de arcos a flutuar à frente dos dedos.
+- **Fundo.** Ciclorama aberto de 16 m em vez de uma parede única, pelo que perfil e costas têm o
+  mesmo fundo neutro da frente.
 
-- **`Lorica_Hamata` está sem slot de material** e renderiza com o cinza por omissão, o que faz o
-  torso ler como túnica branca em vez de cota de malha escura. Causa: `lib/mats.py::_new()`
-  remove o material com o mesmo nome, e a etapa 3 volta a criar `MailIron`, desatribuindo-o do
-  objeto criado na etapa 2. Correção de uma linha (guardar o material já existente em vez de o
-  remover) assim que houver autorização.
-- A mão esquerda atravessa a face do scutum: o escudo foi rodado 130° e transladado para a frente
-  do corpo, e a palma fica à frente do tabuleiro em vez de atrás dele.
-- O fundo do estúdio só cobre a câmara frontal; no perfil e nas costas o fundo sai preto.
-- As tiras das caligae não seguem o pé em perfil (ficam em blocos verticais).
-- Sem rig, sem UVs, sem LOD, sem animação. Os objetos de equipamento estão separados por peça,
-  prontos para *skinning* futuro com o esqueleto do Tribola.
+## Limitações restantes
+
+- Sem rig, sem UVs, sem LOD e sem animação. As peças de equipamento continuam separadas, prontas
+  para *skinning* com o esqueleto do Tribola.
+- Materiais procedurais: a malha lê como metal escuro a distância de jogo, mas não tem anéis
+  modelados nem mapa de normais.
+- As penas do elmo são planos finos e quase desaparecem em perfil.

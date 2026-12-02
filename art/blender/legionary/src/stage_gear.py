@@ -139,13 +139,39 @@ for i in range(12):
                         (-0.008, 0.088 * math.cos(a),
                          SHIELD_H * 0.5 + 0.088 * math.sin(a)),
                         material=bronze, bevel=0.003))
-# grip bar on the inner face, at the hand's height
-pieces.append(G.box("Scutum_Grip", (0.026, 0.150, 0.014),
-                    (0.020, 0.0, SHIELD_H * 0.5), material=leather,
-                    bevel=0.003))
-M = (Matrix.Translation((0.300, -0.090, 0.845))
-     @ Matrix.Rotation(math.radians(130.0), 4, 'Z')
-     @ Matrix.Translation((0.0, 0.0, -SHIELD_H * 0.5)))
+# Place the board so it clears the hand and forearm, with the grip bar in the
+# palm.  Both come from the measured body vertices, not from guessed numbers:
+# pushing the grip out of the hand also pushes the board away, so the loop
+# grows the grip mount until the closest arm vertex is 12 mm behind the face.
+body_pts = np.array([tuple(body.matrix_world @ v.co) for v in body.data.vertices])
+arm = body_pts[(body_pts[:, 0] > 0.255) &
+               (body_pts[:, 2] > 0.72) & (body_pts[:, 2] < 1.24)]
+palm = body_pts[(body_pts[:, 0] > 0.300) &
+                (body_pts[:, 2] > 0.780) &
+                (body_pts[:, 2] < 0.930)].mean(axis=0)
+rot = Matrix.Rotation(math.radians(130.0), 4, 'Z')
+rot_inv = rot.to_3x3().inverted()
+half_h = SHIELD_H * 0.5
+
+def shield_matrix(gx):
+    t = Vector((palm[0], palm[1], palm[2] - half_h)) - (rot @ Vector((gx, 0.0, 0.0)))
+    return Matrix.Translation(t) @ rot
+
+gx = 0.055
+clear = -1.0
+for _ in range(10):
+    M = shield_matrix(gx)
+    clear = min((rot_inv @ (Vector(p) - M.translation)).x for p in arm)
+    if clear >= 0.012:
+        break
+    gx += 0.012 - clear
+print("SHIELD_CLEARANCE %.4f GRIP_X %.3f" % (clear, gx))
+
+pieces.append(G.box("Scutum_GripMount", (max(gx - 0.006, 0.010), 0.150, 0.032),
+                    ((gx - 0.006) * 0.5, 0.0, half_h),
+                    material=wood, bevel=0.003))
+pieces.append(G.box("Scutum_Grip", (0.030, 0.150, 0.016),
+                    (gx, 0.0, half_h), material=leather, bevel=0.003))
 for ob in pieces:
     ob.matrix_world = M @ ob.matrix_world
 
@@ -197,24 +223,33 @@ G.lathe("Gladius_Pommel", [(1.112, 0.018), (1.122, 0.030), (1.136, 0.028),
 # ---------------------------------------------------------------------------
 # Caligae: sole, cross straps on the instep, ankle straps
 # ---------------------------------------------------------------------------
-for fx in (0.163, -0.163):
-    G.box("Caliga_Sole", (0.096, 0.250, 0.013), (fx, -0.035, 0.008),
-          material=leather, bevel=0.004)
-    # straps over the instep, following the foot's arch
-    for i, (y, zc, r) in enumerate(((-0.120, 0.038, 0.050),
-                                    (-0.080, 0.058, 0.052),
-                                    (-0.040, 0.070, 0.048))):
-        G.flared_arc("Caliga_Strap", fx, y, math.radians(-150), math.radians(-30),
-                     r, r * 0.92, zc - 0.006, zc + 0.006, 1, 10,
-                     material=leather, thickness=0.004)
-    # ankle straps and lacing
-    for zc in (0.105, 0.155):
-        G.lathe("Caliga_Ankle", [(zc - 0.006, 0.043), (zc + 0.006, 0.043)],
-                n=22, material=leather, offset=(fx, -0.005, 0.0))
+# Foot measurements from the posed body: the sole spans x 0.148..0.274 at the
+# ground and y -0.113..0.124; the ankle narrows to x 0.140..0.209, y 0.012..0.116.
+for side in (1.0, -1.0):
+    fx = 0.211 * side
+    G.box("Caliga_Sole", (0.122, 0.246, 0.012), (fx, 0.004, 0.007),
+          material=leather, bevel=0.003)
+    # Straps across the instep: each sits on the foot's top surface at its own
+    # height, so none of them floats in front of the toes.  The z values come
+    # from slicing the posed foot (top at 0.115 near the ankle, 0.060 at the toes).
+    for y, zc, tilt in ((0.055, 0.112, 10.0),
+                        (-0.005, 0.086, 24.0),
+                        (-0.065, 0.060, 34.0)):
+        G.box("Caliga_Strap", (0.134, 0.018, 0.011), (fx, y, zc),
+              rot=(math.radians(tilt), 0.0, 0.0), material=leather,
+              bevel=0.002)
+    # ankle bands centred on the measured ankle section, squashed to its oval
+    for zc in (0.100, 0.150):
+        band = G.lathe("Caliga_Ankle", [(zc - 0.007, 0.045),
+                                        (zc + 0.007, 0.045)],
+                       n=24, material=leather)
+        band.scale = (1.0, 1.24, 1.0)
+        band.location = (0.172 * side, 0.062, 0.0)
+    # lacing up the front of the ankle
     for k in (-1.0, 1.0):
-        G.box("Caliga_Lace", (0.010, 0.010, 0.070),
-              (fx + k * 0.012, 0.010, 0.130),
-              rot=(0.0, math.radians(10.0) * k, 0.0), material=leather,
+        G.box("Caliga_Lace", (0.009, 0.009, 0.062),
+              (0.172 * side + k * 0.011, 0.012, 0.128),
+              rot=(0.0, math.radians(9.0) * k, 0.0), material=leather,
               bevel=0.002)
 
 # ---------------------------------------------------------------------------

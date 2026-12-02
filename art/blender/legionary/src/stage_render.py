@@ -54,7 +54,7 @@ cams = {
     "profile":   make_cam("cam_profile",   (4.8,  0.0, 1.02),  centre, 75),
     "back":      make_cam("cam_back",      (0.0,  4.8, 1.02),  centre, 75),
     "threeq":    make_cam("cam_threeq",    (-3.4, -3.6, 1.18), centre, 75),
-    "close":     make_cam("cam_close",     (0.75, -1.85, 1.08), (0.06, 0.0, 1.00), 95),
+    "close":     make_cam("cam_close",     (-0.80, -1.70, 1.16), (-0.07, 0.0, 0.94), 85),
     "thirdperson": make_cam("cam_tp",      (0.0, -6.8, 1.55),  (0.0, 0.0, 0.90), 58),
 }
 
