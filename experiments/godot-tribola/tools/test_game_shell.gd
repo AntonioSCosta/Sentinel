@@ -29,6 +29,21 @@ func _count(node: Node, kind: String) -> int:
 	for child in node.get_children(): n += _count(child, kind)
 	return n
 
+func _click(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.position = at
+	press.global_position = at
+	press.pressed = true
+	root.push_input(press, true)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = at
+	release.global_position = at
+	release.pressed = false
+	root.push_input(release, true)
+
 func _shot(title: String) -> void:
 	if evidence == "": return
 	DirAccess.make_dir_recursive_absolute(evidence)
@@ -47,6 +62,19 @@ func _run() -> void:
 	var game = current_scene
 	var shell: GameShell = game.shell
 	var match_node: Match = game.match_node
+	if "--click-check" in OS.get_cmdline_user_args():
+		_click(_button(shell._menu, "Play"))
+		await process_frame
+		_check(shell.screen == GameShell.GAME and not game.is_paused(), "mouse click activates Play")
+		if failures == 0:
+			shell.open_pause()
+			await process_frame
+			_click(_button(shell._pause, "Resume"))
+			await process_frame
+			_check(shell.screen == GameShell.GAME and not game.is_paused(), "mouse click activates Resume")
+		print("SHELL RESULT ", "PASS" if failures == 0 else "FAIL")
+		quit(0 if failures == 0 else 1)
+		return
 	if "--quit-menu-check" in OS.get_cmdline_user_args():
 		print("SHELL checking Quit from Main Menu")
 		_button(shell._menu, "Quit").pressed.emit()
