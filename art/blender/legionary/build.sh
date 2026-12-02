@@ -4,6 +4,7 @@
 #   ./build.sh            # all stages, all nine approval renders
 #   ./build.sh stages     # stages 1-3 only (checkpoints + final .blend)
 #   ./build.sh renders    # stage 4 only, in three batches
+#   ./build.sh stylized   # the current stylized model + three views
 #
 # Environment:
 #   BLENDER             path to the 4.2.9 blender binary
@@ -27,6 +28,11 @@ run_stage() {
     echo "== $1"
     "$BLENDER" -b --factory-startup --python "$HERE/src/$1.py"
 }
+
+if [ "$WHAT" = "stylized" ]; then
+    run_stage stylized
+    exit 0
+fi
 
 if [ "$WHAT" = "all" ] || [ "$WHAT" = "stages" ]; then
     run_stage stage_body

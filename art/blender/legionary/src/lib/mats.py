@@ -1,6 +1,11 @@
 """Materials: plain, plausible surfaces with procedural micro-relief."""
 
+import os
+
 import bpy
+
+TEX = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "textures")
 
 
 def _new(name):
@@ -23,12 +28,12 @@ def _new(name):
 
 
 def skin():
+    """Warm, matte, stylised skin — no pores, no SSS-heavy look."""
     m, b, nt = _new("Skin")
-    b.inputs["Base Color"].default_value = (0.42, 0.29, 0.22, 1.0)
-    b.inputs["Roughness"].default_value = 0.58
+    b.inputs["Base Color"].default_value = (0.605, 0.425, 0.325, 1.0)
+    b.inputs["Roughness"].default_value = 0.62
     if "Subsurface Weight" in b.inputs:
-        b.inputs["Subsurface Weight"].default_value = 0.12
-        b.inputs["Subsurface Radius"].default_value = (0.018, 0.008, 0.005)
+        b.inputs["Subsurface Weight"].default_value = 0.05
     return m
 
 
@@ -86,11 +91,37 @@ def iron(name="Iron", color=(0.155, 0.150, 0.145)):
 
 
 def mail(name="MailIron"):
-    """Dark, dull iron rings with a little rust in the crevices."""
+    """Iron chainmail from a tiling colour + normal map, not ring geometry."""
     m, b, nt = _new(name)
-    b.inputs["Base Color"].default_value = (0.088, 0.082, 0.076, 1.0)
-    b.inputs["Metallic"].default_value = 0.90
-    b.inputs["Roughness"].default_value = 0.68
+    colour = os.path.join(TEX, "chainmail_colour.png")
+    normal = os.path.join(TEX, "chainmail_normal.png")
+    b.inputs["Metallic"].default_value = 0.72
+    b.inputs["Roughness"].default_value = 0.55
+    if not (os.path.exists(colour) and os.path.exists(normal)):
+        b.inputs["Base Color"].default_value = (0.10, 0.095, 0.09, 1.0)
+        b.inputs["Roughness"].default_value = 0.68
+        return m
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    tc.location = (-900, 200)
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.location = (-720, 200)
+    mp.inputs["Scale"].default_value = (18.0, 11.0, 1.0)
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+    ci = nt.nodes.new("ShaderNodeTexImage")
+    ci.location = (-540, 260)
+    ci.image = bpy.data.images.load(colour, check_existing=True)
+    ni = nt.nodes.new("ShaderNodeTexImage")
+    ni.location = (-540, -60)
+    ni.image = bpy.data.images.load(normal, check_existing=True)
+    ni.image.colorspace_settings.name = 'Non-Color'
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.location = (-330, -60)
+    nm.inputs["Strength"].default_value = 1.1
+    nt.links.new(mp.outputs["Vector"], ci.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], ni.inputs["Vector"])
+    nt.links.new(ci.outputs["Color"], b.inputs["Base Color"])
+    nt.links.new(ni.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
     return m
 
 
@@ -109,7 +140,7 @@ def leather(name="Leather", color=(0.26, 0.175, 0.115)):
     return m
 
 
-def wood(name="Wood", color=(0.36, 0.24, 0.14)):
+def wood(name="Wood", color=(0.215, 0.140, 0.082)):
     m, b, nt = _new(name)
     b.inputs["Base Color"].default_value = (*color, 1.0)
     b.inputs["Roughness"].default_value = 0.62
