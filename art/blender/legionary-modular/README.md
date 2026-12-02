@@ -94,12 +94,15 @@ feminino da base, cabelo comprido.
    densidade lê como capa, por isso ficou desligada.
 4. **Elmo**: Montefortino simplificado (calota, aro, guarda-nuca, botão, crista opcional); a guarda
    de nuca ainda se lê como "orelhas" de perfil.
-5. **Rostos**: a base é semi-realista, não estilizada como os *kits* comerciais. Dá diversidade
+5. **Cabelo e barba**: para não atravessar a calota, o cabelo é comprimido sob o elmo (nos
+   soldados com elmo quase não se vê); a barba da base assenta com pequenas falhas na cara. Num
+   kit final isto resolve-se com penteados próprios cortados para o elmo.
+6. **Rostos**: a base é semi-realista, não estilizada como os *kits* comerciais. Dá diversidade
    (dois corpos, quatro cabelos, barba, tons de pele) mas não a identidade caricatural pretendida.
-6. **Materiais**: cores chapadas, sem atlas nem texturas de tecido; a malha usa o tile de anéis em
+7. **Materiais**: cores chapadas, sem atlas nem texturas de tecido; a malha usa o tile de anéis em
    UV cilíndrico.
-7. **Sem LODs** construídos nem teste de instanciação em cena Godot (só importação).
-8. **Não testei** o comportamento em Android/low-end; os 24k tris por soldado são confortáveis para
+8. **Sem LODs** construídos nem teste de instanciação em cena Godot (só importação).
+9. **Não testei** o comportamento em Android/low-end; os 24k tris por soldado são confortáveis para
    dezenas de unidades, mas não medi 100 instâncias em GPU.
 
 ## 5. Ficheiros

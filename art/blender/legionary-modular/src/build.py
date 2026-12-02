@@ -402,6 +402,20 @@ def build_soldier(tag, base_glb, cfg):
                 hm.vertex_groups.remove(g)
             vg = hm.vertex_groups.new(name="Head")
             vg.add(range(len(hm.data.vertices)), 1.0, 'REPLACE')
+            # tuck hair/beard inside the helmet shell and against the skin
+            c = arm.matrix_world @ arm.data.bones["Head"].head_local
+            inv = hm.matrix_world.inverted()
+            crown = c.z + 0.115          # only tuck the part under the helmet
+            for v in hm.data.vertices:
+                w = hm.matrix_world @ v.co
+                if hname == "Hair" and w.z > crown:
+                    w.x = c.x + (w.x - c.x) * 0.80
+                    w.y = c.y + (w.y - c.y) * 0.80
+                    w.z = crown + (w.z - crown) * 0.62
+                elif hname == "Beard" and w.z < c.z + 0.055:
+                    w = c + (w - c) * 0.985
+                v.co = inv @ w
+            hm.data.update()
             hm.name = f"{hname}_{tag}"
             parts[hname] = hm
         if harm:
