@@ -271,9 +271,8 @@ func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 		(c["count"] as Label).text = "%d/%d" % [n, sq.start_count]
 		(c["fill"] as ColorRect).anchor_right = float(n) / maxf(sq.start_count, 1)
 		var state := "out of the field" if n == 0 and sq.order == "retreat" else ("lost" if n == 0 else _state(sq))
-		if carry > 0: state += " · %d carrying" % carry
-		if not sq.prepared.is_empty(): state += "
-on signal: " + m.prepared_text(sq)
+		if carry > 0: state += " · %d carrying the load" % carry
+		if not sq.prepared.is_empty(): state += "\non signal: " + m.prepared_text(sq)
 		if n > 0 and sq.winded: state += " · out of breath"
 		(c["state"] as Label).text = state
 		var gl := c["gait"] as Label

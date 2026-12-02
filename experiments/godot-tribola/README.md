@@ -48,6 +48,27 @@ ou o centurião.
 | Captura de ecrã (para a pasta de dados do utilizador) | F12 |
 | Ajuda (controlos) / sair | H / Esc |
 
+## Shell do jogo (Fase 1 — menu principal e pausa)
+
+`scripts/game_shell.gd` é a camada de interface da demo comercial planejada (`feature/tribola-game-shell`): um `CanvasLayer`
+com o menu principal e o menu de pausa.
+
+- O jogo (`scripts/main.gd`) cria o shell no `_ready` e expõe a API que o shell usa: `start_ambush(p_seed)`,
+  `set_paused(p)`, `is_paused()`.
+- Menu principal: **Play** / **Quit**. **Play** arranca a emboscada com uma semente nova; **Quit** termina o jogo.
+- Pause: **Escape** ou **P** abre/fecha. Botões: **Resume**, **Restart**, **Return to Main Menu**, **Quit**.
+- **Restart**, **Return to Main Menu** e **Quit** pedem confirmação antes de abandonar uma partida em curso
+  («Abandon the ambush?» / **Abandon** / **Cancel**). No fim da partida, o menu de pausa permite regressar sem confirmação.
+- O shell não toca em combate, IA, navegação, terreno, câmara ou armadilhas: só lê o estado da shell e chama a API do jogo.
+- Modos automatizados (`--autoplay`, `--kitview`, `--film`, `--headview`, `--t2v`, `--camtest`, `--telecheck`, `--t22check`,
+  `--bench-only`, `--lodseq`, `--lod-hard`) arrancam direto no jogo (`set_automated(true)`); `--shots` também
+  ignora o shell. O menu e a pausa não aparecem.
+- Teste funcional: `Godot --headless --path experiments/godot-tribola --script res://tools/test_game_shell.gd`.
+  Para capturas reais, omitir `--headless` e passar `-- --evidence=<pasta absoluta>`.
+
+Fase 2 (não implementada): definições gráficas, resolução, modo de ecrã, volumes de master/ambiente/sons, sensibilidade
+do rato, controlos e persistência de preferências.
+
 ## Desenvolvimento
 - Abrir o projeto: `Godot_v4.7.2-stable_win64.exe --path experiments/godot-tribola`. Renderer Forward+.
 - Capturas e benchmark: `Godot --path experiments/godot-tribola -- --shots=<pasta absoluta>`. Guarda as 6 vistas e
@@ -407,7 +428,6 @@ verificações de fôlego, dardos e bandos, mais capturas (janela). Passam todas
 
 **Limitações.**
 - A distância de ~0,3 m do escudo romano ao corpo durante algumas torções do tronco não foi corrigida.
-- As cadeias antigas em português do HUD passaram a inglês; os nomes das unidades (Lobos, Ursos, Fundibulários,
-  Vélites) mantêm-se.
+- As cadeias antigas em português do HUD e os nomes das unidades passaram a inglês nesta branch do Game Shell.
 - O equilíbrio por defeito mudou por o bando andar: as ordens de ataque dadas no mapa chegam mais devagar.
 - Não foi validado em maquinas sem GPU dedicada nem com comando.

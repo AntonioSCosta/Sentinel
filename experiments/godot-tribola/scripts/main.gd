@@ -26,6 +26,7 @@ var hud_perf: Label
 var _frames := PackedFloat32Array()
 var _drag := ""
 var _shots_dir := ""
+var shell: GameShell
 var build_ms := 0
 
 func _ready() -> void:
@@ -62,7 +63,15 @@ func _ready() -> void:
 	if _shots_dir != "":
 		(_run_lodseq if _lodseq else _run_shots).call_deferred()
 		return
+	var shell_ui := GameShell.new()
+	shell = shell_ui
+	shell.game = self
+	add_child(shell_ui)
+	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _bench_only or _lodseq or _lod_hard)
+	shell.open_initial()
 	_setup_t1(seed_arg)
+	_place_camera()
+	if not shell.is_automated(): set_paused(true)
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
@@ -157,6 +166,12 @@ func _frame_view(i: int) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
+	if _paused:
+		if shell != null and shell.screen == "pause" and ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode in [KEY_ESCAPE, KEY_P]:
+			shell.close_pause()
+		return
+	if shell != null and shell.screen != "game":
+		return                        # the shell owns the input on the menu / pause screens
 	if match_node != null and _t1_input(ev): return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
@@ -182,13 +197,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif key == KEY_H:
 			if hud != null: hud.toggle_help()
 			else: hud_help.visible = not hud_help.visible
-		elif key == KEY_ESCAPE: get_tree().quit()
+		elif key == KEY_ESCAPE:
+			if shell != null and not shell.is_automated(): shell.toggle_pause()
+			else: get_tree().quit()
 
 func _apply_quality(p: String) -> void:
 	atmosphere.apply_preset(p)
 	vegetation.set_preset(p, _lod_hard)
 
 func _process(dt: float) -> void:
+	if _paused: return
 	var mv := Vector2.ZERO
 	if _key(KEY_W) or _key(KEY_UP): mv.y += 1
 	if _key(KEY_S) or _key(KEY_DOWN): mv.y -= 1
@@ -230,14 +248,14 @@ func _build_hud() -> void:
 	var title_font := load("res://assets/fonts/cinzel-latin-700-normal.woff2") as FontFile
 	if _shots_dir == "":
 		hud_help = Label.new(); hud_help.visible = false
-	var title := Label.new(); title.text = "TRIBOLA"
+	var title := Label.new(); title.text = "SENTINEL"
 	if _shots_dir == "": title.visible = false
 	title.add_theme_font_override("font", title_font); title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(0.93, 0.86, 0.72)); title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
 	hud_help = Label.new()
-	hud_help.text = "T0.1 · a garganta\nRato: arrastar = mover · botão direito = rodar · roda = zoom\nWASD mover · Q/E rodar · Z/X inclinar · 1–6 vistas\nF2 qualidade · F3 desempenho · F12 captura · H esconder"
+	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nF2 quality · F3 performance · F12 screenshot · H hide"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
 	hud_help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -390,12 +408,30 @@ func _new_match(p_seed: int) -> void:
 	selected = match_node.lus[0]
 	_paused = false
 	_set_speed(1.0)
+	match_node.set_process(true)
 	hud.end_panel.visible = false
 	rig.frame(Valley.GORGE_X - 4.0, valley.centre(Valley.GORGE_X) + 6.0, 78.0, 0.2, 0.62)
 
 func _set_speed(k: float) -> void:
 	_speed = k
 	Engine.time_scale = 0.0 if _paused else k * _fast
+
+## Public API for the game shell (feature/tribola-game-shell): start a new ambush. The shell resets through here,
+## so a restart from the menus never builds a second world (no duplicated agents, audio or simulation).
+func start_ambush(p_seed: int) -> void:
+	_new_match(p_seed)
+	hud.visible = true
+
+func set_paused(p: bool) -> void:
+	_paused = p
+	_set_speed(_speed)
+	if match_node != null: match_node.set_process(not p)
+	if hud != null: hud.visible = shell == null or shell.screen != "menu"
+	if _third and tp.active:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
+
+func is_paused() -> bool:
+	return _paused
 
 func _on_end(st: Dictionary) -> void:
 	if _third: _leave_third()
@@ -484,6 +520,7 @@ func _pick_point(mp: Vector2, at: Vector3, radius_px: float) -> bool:
 	return not cam.is_position_behind(at) and cam.unproject_position(at).distance_to(mp) < radius_px
 
 func _t1_input(ev: InputEvent) -> bool:
+	if _paused: return false          # the pause menu owns the input while paused
 	var m := match_node
 	if _third and tp.active and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
 		return tp.input(ev)   # in third person the mouse looks, strikes and guards: no orders, no picking
@@ -506,7 +543,7 @@ func _t1_input(ev: InputEvent) -> bool:
 				_say("%s: %s, now." % [selected.name, what], 2.5)
 			return true
 		if key == KEY_R and _third and selected == tp.hero.squad:
-			_say("To withdraw the Lobos, go back to the tactical camera (V).", 3.0); return true
+			_say("To withdraw, the band returns to the tactical camera (V).", 3.0); return true
 		if key >= KEY_1 and key <= KEY_3:
 			var sq: Squad = m.lus[key - KEY_1]
 			if sq.count() > 0: selected = sq
@@ -520,7 +557,9 @@ func _t1_input(ev: InputEvent) -> bool:
 			KEY_T:
 				_set_speed(2.0 if _speed == 1.0 else (3.0 if _speed == 2.0 else 1.0)); return true
 			KEY_P:
-				_paused = not _paused; _set_speed(_speed); return true
+				if shell != null and not shell.is_automated(): shell.toggle_pause()
+				else: _paused = not _paused; _set_speed(_speed)
+				return true
 			KEY_ENTER, KEY_KP_ENTER:
 				if m.phase == "place": m.begin_battle()
 				elif m.phase == "end": _new_match(_seed)
@@ -585,7 +624,7 @@ func _prepare_at(mp: Vector2, vp: Vector2) -> bool:
 	if foe != null: m.prepare(sq, "attack", foe.squad, sq.wants_run(Input.is_key_pressed(KEY_SHIFT)))
 	elif bh != null:
 		if sq.worker() == null or sq.worker().ranged:
-			_say("Only warriors can move a rock: pick the Lobos or the Ursos.", 3.5); return true
+			_say("Only warriors can move a rock: pick the Wolves or the Bears.", 3.5); return true
 		m.prepare(sq, "pry", bh)
 	elif m.cart != null and not m.cart.gone and _pick_point(mp, m.cart.position + Vector3(0, 1.0, 1.5), 60.0): m.prepare(sq, "take", m.cart)
 	elif own != null and own.squad == sq and Input.is_key_pressed(KEY_CTRL): m.prepare(sq, "stay")
@@ -632,7 +671,7 @@ func _band_now(sq: Squad, shift := false) -> void:
 		_ping(foe.p2())
 	elif sq == tp.hero.squad:
 		sq.order = "follow"; sq.follow_hero = tp.hero
-		_say("1 · The Lobos stay with you.", 2.5)
+		_say("1 · The Wolves stay with you.", 2.5)
 	elif m.cart != null and not m.cart.gone and m.cart.bundles > 0 and m.cart.p2().distance_to(aim) < 7.0:
 		m.order_take(sq, m.cart)
 		_say("%d · %s go to the cart." % [sq.key, sq.name], 3.0)
@@ -741,7 +780,7 @@ func _t1_frame(dt: float) -> void:
 			var sq := hero.squad
 			_leave_third()
 			for a in sq.alive_members(): a.disorder = maxf(a.disorder, 3.0)
-			_say("Viriato caiu. Os Lobos ficam desordenados; a emboscada continua.", 6.0)
+			_say("Viriato fell. The band is disordered; the ambush continues.", 6.0)
 		else:
 			var sq2 := hero.squad
 			# his band takes its bearings from where he goes, smoothed, not from the camera (looking round with the mouse
@@ -1107,7 +1146,7 @@ func _run_kitview() -> void:
 			if kitn.has("shield"):   # the shield is lifted when running, as Agent does in play
 				var sn := kitn["shield"] as Node3D
 				var rest: Transform3D = troops.shield_xform[String(sn.name)]
-				sn.transform = Transform3D(rest.basis, rest.origin + rest.basis * Vector3(0, Agent.SHIELD_RUN_LIFT if pz[0] == "run" else 0.0, 0)) 
+				sn.transform = Transform3D(rest.basis, rest.origin + rest.basis * Vector3(0, Agent.SHIELD_RUN_LIFT if pz[0] == "run" else 0.0, 0))
 			var ap := man.get_node("Anim") as AnimationPlayer
 			ap.play(pz[1]); ap.seek(pz[2], true); ap.speed_scale = 0.0
 		var lus_c := x0 + 1.5; var rom_c := x0 + 6.0 * 1.5
@@ -1125,7 +1164,7 @@ func _run_kitview() -> void:
 		await get_tree().process_frame
 		var sq: Squad = null
 		for r in match_node.rom:
-			if r.name == "Primeira": sq = r
+			if r.name == "First Cohort": sq = r
 		if sq == null: break
 		var c := sq.centroid()
 		if c.x > 40.0 + shots * 14.0:
@@ -1260,7 +1299,9 @@ func _run_t2v() -> void:
 		var head := 0.0
 		for r in m.rom:
 			if not r.scouts and r.count() > 0: head = maxf(head, r.centroid().x)
-		if not took and (head > 4.0 or m.time > 6.0 or lobos.discovered):
+		if _t2v_mode == "mixed" and not took and head > 12.0 and not m.signal_used:
+			m.give_signal(); _say("Signal sent from the tactical camera.", 3.0)
+		if not took and ((_t2v_mode == "third" and (head > 4.0 or m.time > 6.0 or lobos.discovered)) or (_t2v_mode == "mixed" and m.signal_used and m.time > 20.0)):
 			took = true
 			_toggle_third()
 			tp.yaw = hero.yaw
