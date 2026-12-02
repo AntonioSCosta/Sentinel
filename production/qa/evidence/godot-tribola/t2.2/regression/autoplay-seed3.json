@@ -1,0 +1,53 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "diag": {},
+  "draw_calls": 0,
+  "frames": 820,
+  "max_ms": 149.682006835938,
+  "orders": [
+    [
+      82.1999999999966,
+      "pry (Ursos)"
+    ],
+    [
+      125.899999999994,
+      "strike on the escort"
+    ],
+    [
+      138.766666666669,
+      "take"
+    ],
+    [
+      145.766666666675,
+      "lobos retreat"
+    ],
+    [
+      192.533333333379,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 123.904335021973,
+  "p95_ms": 141.66667175293,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 3,
+  "stats": {
+    "cart_bundles_left": 1,
+    "cart_escaped": false,
+    "far_lus": 4,
+    "first_alert": 82.4,
+    "hit_lus": 18,
+    "hit_rom": 9,
+    "lus_dead": 0,
+    "lus_total": 18,
+    "men_out": 18,
+    "rom_dead": 10,
+    "rom_escaped": 18,
+    "rom_total": 28,
+    "secured": 2,
+    "sw_lus": 86,
+    "sw_rom": 39,
+    "time": 220.933333333401
+  }
+}

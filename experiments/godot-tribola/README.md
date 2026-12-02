@@ -3,10 +3,10 @@
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
-## Jogar a build Windows (T2.1a)
-Abre `builds/Tribola-T2.1a.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
+## Jogar a build Windows (T2.2)
+Abre `builds/Tribola-T2.2.exe` com duplo clique. Não precisa de instalação. As builds anteriores ficam ao lado, como
 checkpoints: `Tribola-T0.exe`, `Tribola-T0.1.exe`, `Tribola-T1.exe`, `Tribola-T1.1.exe`, `Tribola-T2.0.exe`,
-`Tribola-T2V.exe` e `Tribola-T2V.1.exe`.
+`Tribola-T2V.exe`, `Tribola-T2V.1.exe` e `Tribola-T2.1a.exe`.
 O T2V é o T2.0 mais **Viriato em terceira pessoa** (tecla V, ver «Estado T2V» no fim).
 
 1. **Preparação:** arrasta cada bando (clica num soldado e arrasta) para o mato, a urze ou o granito. O nome do bando
@@ -34,6 +34,10 @@ ou o centurião.
 | Preparar uma ordem para o sinal | Ctrl + botão direito (num romano, numa pedra, na carroça, no chão ou no próprio bando = ficar escondido); na preparação, basta o botão direito num romano, numa pedra ou na carroça |
 | Cumprir já a ordem preparada do bando escolhido | G |
 | Como Viriato: um bando cumpre a ordem preparada, ou ataca/vai para onde olhas | 1, 2, 3 |
+| Andar / correr do bando escolhido | X |
+| Como Viriato: bando cumpre a ordem a correr | Shift + 1, 2, 3 |
+| Como Viriato: dardo (pontaria) / lançar / voltar à espada | Q / botão esquerdo / Q ou botão direito |
+| Inclinar a câmara tática | C (antes Z/X) |
 | Velocidade / pausa | T / P |
 | Mover a câmara | arrastar com o botão esquerdo, ou WASD / setas (Shift mais depressa) |
 | Câmara | arrastar com o botão esquerdo no chão, WASD; roda = zoom |
@@ -364,3 +368,46 @@ Evidência em `production/qa/evidence/godot-tribola/t2.1a/`: `third/` e `mixed/`
 plano na vista tática em `t2v-mixed-plano.jpg`), `combate/` (aviso, bloqueio e golpe encenados), `camtest/`,
 `diag/` (diagnóstico antes e depois), `perf/`. Vídeos em `builds/films/T2.1a-viriato.avi` e
 `T2.1a-alternado.avi` (fora do Git).
+
+## Estado T2.2 (profundidade de jogo)
+Texto novo para o jogador só em inglês; o título da janela passa a «SENTINEL».
+
+**P0 (commit `d17da85`).** A coluna romana parava antes da primeira pedra: o ruído de quem soltava a pedra acionava o
+alarme e as secções alertadas sem inimigo à vista passavam de marcha a «manter» durante 22 s. Agora um esquadrão
+alertado sem alvo continua a marchar. Selecionar, preparar ou ver a trajetória de uma pedra não alerta os romanos
+(primeiro alarme aos 95–98 s nas três sementes, contra 80 s quando se solta mesmo a pedra). Equipamento: escudo
+levantado a correr sem atravessar o corpo; defesa com a animação `Shield_OneShot` (o escudo fica à frente);
+cada tropa leva o conjunto de armas do seu papel.
+
+**Andar e correr dos bandos.** Cada bando começa a andar. **X** alterna o bando escolhido; o cartão mostra
+`WALK`/`RUN`. Shift + 1–3 (como Viriato) faz o bando cumprir a ordem a correr. Correr gasta fôlego do bando
+(`BREATH_DRAIN` 4,5/s; andar 3,0 de recuperação/s; parado 6,0/s), mas só enquanto o bando se desloca. Sem fôlego o
+bando passa a andar sozinho, mostra «out of breath» e só volta a correr aos 35 %. Correr mantém o ruído (os romanos
+ouvem). Uma ordem preparada a correr guarda-se como corrida e cumpre-se assim mais tarde em terceira pessoa.
+Uma ordem de ataque dada pelo jogador anda por omissão; o bando carrega sozinho a menos de 14 m.
+
+**Fôlego de Viriato.** 100 pontos. Custos: correr 8/s, golpe 7, golpe carregado 12/s, bloquear 16 por impacto,
+lançar 8. Recupera 22/s após 0,8 s. Três níveis:
+- **Alto:** normal.
+- **Baixo** (< 35): intervalo maior entre golpes (até 0,4 s a zero).
+- **Esgotado:** sem correr nem golpes carregados, mas pode golpear simples, defender e andar. Termina com 30 de
+  fôlego, depois de 1 s parado.
+
+A guarda continua a partir-se com o fôlego a zero. Não se penaliza velocidade e dano ao mesmo tempo. HUD discreto:
+barra por baixo da vida e «out of breath».
+
+**Dardos.** Dois por partida. **Q** saca o dardo e mostra a trajetória; **botão esquerdo** lança; **Q** ou
+**botão direito** voltam à espada e ao escudo. A pontaria segue a câmara, sem escolha automática de alvo (balística
+com compensação da queda; alcance 46 m). O dardo está na mão até ao fotograma de largada (0,5 s) e some nesse
+instante. Dano e acertos passam por `Match.javelin_hit`. Contador «Javelins N» ao lado da vida.
+
+**Validação.** `--t22check=<pasta>` conduz o jogador real (tratador de teclas e campos do controlador, sem o bot): 36
+verificações de fôlego, dardos e bandos, mais capturas (janela). Passam todas em janela e em headless. Regressão com
+`--autoplay` nas sementes 1–3 e `--t2v`. Evidência em `production/qa/evidence/godot-tribola/t2.2/`.
+
+**Limitações.**
+- A distância de ~0,3 m do escudo romano ao corpo durante algumas torções do tronco não foi corrigida.
+- As cadeias antigas em português do HUD passaram a inglês; os nomes das unidades (Lobos, Ursos, Fundibulários,
+  Vélites) mantêm-se.
+- O equilíbrio por defeito mudou por o bando andar: as ordens de ataque dadas no mapa chegam mais devagar.
+- Não foi validado em maquinas sem GPU dedicada nem com comando.

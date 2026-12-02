@@ -1,0 +1,196 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "name": "third person entered",
+      "pass": true
+    },
+    {
+      "detail": "exhausted after 12.5 s, top speed 5.4 m/s, low tier at 8.2 s",
+      "name": "running drains the wind and ends exhausted",
+      "pass": true
+    },
+    {
+      "detail": "speed 3.1 m/s while holding Shift",
+      "name": "exhausted: running is refused (walks on)",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "exhausted: HUD tier says so",
+      "pass": true
+    },
+    {
+      "detail": "1.3 s to run again",
+      "name": "exhaustion ends in a couple of seconds at rest",
+      "pass": true
+    },
+    {
+      "detail": "full after 3.6 s",
+      "name": "wind comes back in a few seconds",
+      "pass": true
+    },
+    {
+      "detail": "2 blow(s) in 1.3 s held",
+      "name": "exhausted: a plain blow still comes out",
+      "pass": true
+    },
+    {
+      "detail": "charge reached 0.00",
+      "name": "exhausted: a blow cannot be charged",
+      "pass": true
+    },
+    {
+      "detail": "gap 0.38 s",
+      "name": "low wind: next blow waits a little",
+      "pass": true
+    },
+    {
+      "detail": "gap 0.00",
+      "name": "high wind: no extra wait",
+      "pass": true
+    },
+    {
+      "detail": "guard breaks 1",
+      "name": "guard break kept: a block on empty wind breaks the guard",
+      "pass": true
+    },
+    {
+      "detail": "jav=2",
+      "name": "starts with two javelins",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "sword in hand, javelin not shown",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "Q: javelin in hand, aiming",
+      "pass": true
+    },
+    {
+      "detail": "0.57 m off the chest",
+      "name": "the aim ray follows the camera (lands on the target)",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "right button: back to sword and shield",
+      "pass": true
+    },
+    {
+      "detail": "released 0.52 s into the throw",
+      "name": "left button throws: one javelin gone, released mid-clip",
+      "pass": true
+    },
+    {
+      "detail": "wield at release: ''",
+      "name": "javelin leaves the hand at release",
+      "pass": true
+    },
+    {
+      "detail": "hp 150 -> 129; aim point 0.59 m from chest, last flight pos 0.59 m from aim point, hits 1",
+      "name": "the javelin hit a Roman at the aim point (within 3 m)",
+      "pass": true
+    },
+    {
+      "detail": "wield 'sword'",
+      "name": "back to the sword after the throw",
+      "pass": true
+    },
+    {
+      "detail": "jav=0, thrown 2",
+      "name": "second throw leaves none",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "no third javelin: Q does nothing",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "bands start on Walk",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "X toggles the selected band to Run",
+      "pass": true
+    },
+    {
+      "detail": "RUN",
+      "name": "the card says RUN",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "X again: back to Walk",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "run order: the band runs",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "running keeps its noise (men flagged as running)",
+      "pass": true
+    },
+    {
+      "detail": "winded after 22.3 s, wind 0",
+      "name": "a running band loses its wind and drops to a walk",
+      "pass": true
+    },
+    {
+      "detail": "moving · out of breath",
+      "name": "the card says out of breath",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "winded: a run order is refused (walks)",
+      "pass": true
+    },
+    {
+      "detail": "6.7 s",
+      "name": "wind returns while resting",
+      "pass": true
+    },
+    {
+      "detail": "run there",
+      "name": "prepared run is described as a run",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "prepared run kept: the plain key runs it",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "prepared walk kept: the plain key walks it",
+      "pass": true
+    },
+    {
+      "detail": "",
+      "name": "Shift + key turns a prepared walk into a run",
+      "pass": true
+    }
+  ],
+  "stats": {
+    "blocks": 1,
+    "damage_taken": 21.2689323425293,
+    "exhausted": 1,
+    "full_charges": 0,
+    "guard_breaks": 1,
+    "hits": 0,
+    "javelins": 2,
+    "kills": 0,
+    "parries": 0,
+    "swings": 4
+  }
+}

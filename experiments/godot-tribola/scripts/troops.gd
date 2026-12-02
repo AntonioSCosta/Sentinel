@@ -27,7 +27,7 @@ const KIT_LOADOUT := {
 	"espadeiro": {"sword": "falcata", "shield": "caetra"},
 	"guerreiro": {"pole": "spear", "sword": "falcata", "shield": "caetra"},
 	"fundeiro": {"sword": "falcata"},
-	"chefe": {"sword": "falcata", "shield": "caetra"},
+	"chefe": {"sword": "falcata", "shield": "caetra", "javelin": "pilum"},   # Viriato's two javelins (T2.2); only he wears this outfit
 	"legionario": {"pole": "pilum", "sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
 	"velite": {"javelin": "pilum", "sword": "gladius"},
 	"centuriao": {"sword": "gladius", "shield": "scutum", "helmet": "montefortino"},
