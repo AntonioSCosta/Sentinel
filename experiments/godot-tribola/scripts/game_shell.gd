@@ -108,14 +108,12 @@ func _set_screen(s: String) -> void:
 
 func open_pause() -> void:
 	var m: Match = game.get_node("Match") as Match
-	if screen != GAME or m.phase == "end": return
-	screen = PAUSE
-	_pause.visible = true
+	if screen != GAME or m == null: return
+	_set_screen(PAUSE)
 	game.call("set_paused", true)
 
 func close_pause() -> void:
-	screen = GAME
-	_pause.visible = false
+	_set_screen(GAME)
 	game.call("set_paused", false)
 
 func toggle_pause() -> void:
@@ -133,6 +131,7 @@ func resume() -> void:
 	game.call("set_paused", false)
 
 func restart() -> void:
+	_pending = ""
 	_set_screen(GAME)
 	game.call("start_ambush", seed)
 
@@ -164,6 +163,10 @@ func _on_resume() -> void:
 	resume()
 
 func _on_restart() -> void:
+	if _needs_confirm():
+		_pending = "restart"
+		_set_screen("confirm")
+		return
 	restart()
 
 func _on_return_to_menu() -> void:
@@ -178,15 +181,22 @@ func _on_quit_from_menu() -> void:
 	quit_game()
 
 func _on_quit_from_pause() -> void:
+	if _needs_confirm():
+		_pending = "quit"
+		_set_screen("confirm")
+		return
 	quit_game()
 
 func _on_confirm_yes() -> void:
 	if _pending == "return":
 		_do_return_to_menu()
+	elif _pending == "restart":
+		restart()
 	else:
 		_do_quit()
 
 func _on_confirm_no() -> void:
+	_pending = ""
 	_set_screen(PAUSE)
 
 func _label(t: String, size: int, f: FontFile = null, col: Color = PAPER) -> Label:

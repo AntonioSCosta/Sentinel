@@ -68,6 +68,8 @@ func _ready() -> void:
 	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _bench_only or _lodseq or _lod_hard)
 	shell.open_initial()
 	_setup_t1(seed_arg)
+	_place_camera()
+	if not shell.is_automated(): set_paused(true)
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
@@ -156,9 +158,8 @@ func _frame_view(i: int) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if _paused:
-		if ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode == KEY_ESCAPE:
-			if shell != null: shell.toggle_pause()
-			else: get_tree().quit()    # no shell (should not happen): leave the game
+		if shell != null and shell.screen == "pause" and ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode in [KEY_ESCAPE, KEY_P]:
+			shell.close_pause()
 		return
 	if shell != null and shell.screen != "game":
 		return                        # the shell owns the input on the menu / pause screens
@@ -196,6 +197,7 @@ func _apply_quality(p: String) -> void:
 	vegetation.set_preset(p, _lod_hard)
 
 func _process(dt: float) -> void:
+	if _paused: return
 	var mv := Vector2.ZERO
 	if _key(KEY_W) or _key(KEY_UP): mv.y += 1
 	if _key(KEY_S) or _key(KEY_DOWN): mv.y -= 1
@@ -406,11 +408,14 @@ func _set_speed(k: float) -> void:
 ## so a restart from the menus never builds a second world (no duplicated agents, audio or simulation).
 func start_ambush(p_seed: int) -> void:
 	_new_match(p_seed)
+	hud.visible = true
 
 func set_paused(p: bool) -> void:
 	_paused = p
 	_set_speed(_speed)
-	if _third and p: _leave_third()   # pausing hands the camera back; resuming keeps it released
+	if hud != null: hud.visible = shell == null or shell.screen != "menu"
+	if _third and tp.active:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
 
 func is_paused() -> bool:
 	return _paused
@@ -978,7 +983,7 @@ func _run_kitview() -> void:
 		await get_tree().process_frame
 		var sq: Squad = null
 		for r in match_node.rom:
-			if r.name == "Primeira": sq = r
+			if r.name == "First Cohort": sq = r
 		if sq == null: break
 		var c := sq.centroid()
 		if c.x > 40.0 + shots * 14.0:

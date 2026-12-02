@@ -81,9 +81,9 @@ func _agent(side: String, role: String, outfit: String, at: Vector2, sq: Squad) 
 func _spawn_band() -> void:
 	var g := Valley.GORGE_X
 	var defs := [
-		["Lobos", 1, Vector2(g - 8.0, valley.stream_z(g - 8.0) + 13.0), ["warrior", "warrior", "warrior", "warrior", "warrior", "warrior"], true],
-		["Ursos", 2, Vector2(g + 4.0, valley.foot(g + 4.0) - 30.0), ["warrior", "warrior", "warrior", "warrior", "warrior", "warrior"], false],
-		["Fundibulários", 3, Vector2(g + 14.0, valley.stream_z(g + 14.0) + 22.0), ["slinger", "slinger", "slinger", "slinger", "slinger"], false],
+		["Wolves", 1, Vector2(g - 8.0, valley.stream_z(g - 8.0) + 13.0), ["warrior", "warrior", "warrior", "warrior", "warrior", "warrior"], true],
+		["Bears", 2, Vector2(g + 4.0, valley.foot(g + 4.0) - 30.0), ["warrior", "warrior", "warrior", "warrior", "warrior", "warrior"], false],
+		["Slingers", 3, Vector2(g + 14.0, valley.stream_z(g + 14.0) + 22.0), ["slinger", "slinger", "slinger", "slinger", "slinger"], false],
 	]
 	for d in defs:
 		var sq := Squad.new(); sq.name = d[0]; sq.side = "lus"; sq.key = d[1]; sq.speed = 1.6
@@ -104,16 +104,16 @@ func _spawn_column() -> void:
 	var layout: Array = orders[rng.randi() % orders.size()]
 	var x := head
 	# scouts ahead of everything
-	var sc := _roman_squad("Batedores", x + 30.0, ["velite", "velite"], "velite")
+	var sc := _roman_squad("Scouts", x + 30.0, ["velite", "velite"], "velite")
 	sc.scouts = true
 	for k in layout:
 		match k:
-			"P": _roman_squad("Primeira", x, ["officer"] + _n("legionary", 8), "legionario"); x -= 13.0
-			"S": _roman_squad("Segunda", x, _n("legionary", 8), "legionario"); x -= 12.0
-			"V": _roman_squad("Vélites", x, _n("velite", 6), "velite"); x -= 10.0
+			"P": _roman_squad("First Cohort", x, ["officer"] + _n("legionary", 8), "legionario"); x -= 13.0
+			"S": _roman_squad("Second Cohort", x, _n("legionary", 8), "legionario"); x -= 12.0
+			"V": _roman_squad("Velites", x, _n("velite", 6), "velite"); x -= 10.0
 			"C":
 				cart = Cart.new(); add_child(cart); cart.setup(self, x); cart.speed = COLUMN_SPEED
-				var esc := _roman_squad("Escolta", x - 5.0, _n("legionary", 3), "legionario")
+				var esc := _roman_squad("Escort", x - 5.0, _n("legionary", 3), "legionario")
 				esc.escort = true; cart.escort = esc
 				x -= 14.0
 	stats["rom_total"] = agents.size() - int(stats["lus_total"])
