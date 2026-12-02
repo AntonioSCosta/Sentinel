@@ -68,7 +68,8 @@ func _run() -> void:
 		_check(shell.screen == GameShell.GAME and not game.is_paused(), "mouse click activates Play")
 		if failures == 0:
 			shell.open_pause()
-			await process_frame
+			for i in 4: await process_frame
+			_check(shell.screen == GameShell.PAUSE and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "pause menu accepts pointer input")
 			_click(_button(shell._pause, "Resume"))
 			await process_frame
 			_check(shell.screen == GameShell.GAME and not game.is_paused(), "mouse click activates Resume")
@@ -119,6 +120,9 @@ func _run() -> void:
 	for i in 3: await process_frame
 	var order: String = match_node.lus[0].order
 	var hero = game.tp.hero
+	var breath: float = match_node.lus[0].breath
+	var stamina: float = game.pc.stamina
+	var javelins: int = game.pc.jav
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
@@ -128,11 +132,13 @@ func _run() -> void:
 	var frozen_at := match_node.time
 	for i in 3: await process_frame
 	_check(is_equal_approx(match_node.time, frozen_at) and match_node.lus[1].prepared == prepared, "pause preserves match time and prepared orders")
+	_check(is_equal_approx(match_node.lus[0].breath, breath) and is_equal_approx(game.pc.stamina, stamina) and game.pc.jav == javelins, "pause preserves breath, stamina and javelins")
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "cursor visible on pause")
 	await _shot("02-pause")
 	_button(shell._pause, "Resume").pressed.emit()
 	_check(shell.screen == GameShell.GAME and not game.is_paused() and game._third, "Resume restores third person")
 	_check(match_node.lus[0].order == order and match_node.lus[1].prepared == prepared, "Resume preserves orders")
+	_check(is_equal_approx(match_node.lus[0].breath, breath) and game.pc.jav == javelins, "Resume preserves T2.2 resources")
 	if DisplayServer.get_name() != "headless":
 		_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Resume captures cursor")
 
@@ -148,6 +154,7 @@ func _run() -> void:
 	for i in 3: await process_frame
 	_check(shell.screen == GameShell.GAME and match_node.agents.size() == agents, "Restart resets without duplicating agents")
 	_check(_count(game, "Match") == 1 and _count(game, "AudioStreamPlayer3D") == audio, "Restart preserves match and audio counts")
+	_check(game.pc.jav == PlayerController.JAVELINS and is_equal_approx(match_node.lus[0].breath, 100.0), "Restart resets T2.2 resources")
 
 	shell.open_pause()
 	_check(shell.screen == GameShell.PAUSE and game.is_paused() and not game._third, "tactical pause freezes the match")
