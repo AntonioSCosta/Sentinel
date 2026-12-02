@@ -9,7 +9,10 @@ var key := 0                       # 1..3 for Lusitanian selection keys
 var members: Array[Agent] = []
 var order := "hold"                # hold | move | march | attack | retreat | pry | take | guard | follow
 var follow_hero: Agent             # follow: the man the band keeps around (Viriato in the player's hands)
-var follow_yaw := 0.0              # follow: where the player's camera looks (the band spreads ahead of it)
+var follow_yaw := 0.0              # follow: Viriato's heading, smoothed (the band keeps to his flanks)
+var lost_t := 0.0                  # Roman: seconds since the attacked band was last seen (attack is kept a while)
+var reach := {}                    # Roman: target squad -> [time checked, reachable by a sensible path]
+var prepared := {}                 # Lusitanian: the order kept for the signal {"kind", "target", "run"} (T2.1a)
 var path := PackedVector2Array()
 var path_i := 0
 var leader := Vector2.ZERO
@@ -77,6 +80,18 @@ func slot(i: int) -> Vector2:
 		var a := float(i) * 2.39996
 		off = right * cos(a) * r + fwd * sin(a) * r * 0.8
 	return leader + off
+
+## Slot `i`, moved off rock: the nearest open ground within 3 m that the leader can walk to in a straight line, else a
+## place close round the leader (a band hidden on a narrow ledge used to pile every man whose slot was rock on the
+## leader's own spot, where they shoved each other for minutes).
+func walk_slot(i: int, nav: NavGrid) -> Vector2:
+	var s := slot(i)
+	if nav.passable(s.x, s.y): return s
+	for r in [0.8, 1.6, 2.4, 3.2]:
+		for k in 8:
+			var q: Vector2 = s + Vector2.from_angle(k * TAU / 8.0 + float(i)) * float(r)
+			if nav.passable(q.x, q.y) and nav._clear_line(leader, q): return q
+	return leader + Vector2.from_angle(float(i) * 2.39996) * 0.9
 
 func exit_for(a: Agent) -> Vector2:
 	return exit_point + (a.p2() - leader) * 0.3

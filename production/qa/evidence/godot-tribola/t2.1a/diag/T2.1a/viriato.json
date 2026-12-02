@@ -1,0 +1,195 @@
+{
+  "diag": {
+    "events": [
+      [
+        0.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(129.0, 45.0)",
+        "attack",
+        "-",
+        3.5
+      ],
+      [
+        0.6,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(128.0, 46.0)",
+        "attack",
+        "-",
+        3.4
+      ],
+      [
+        6.0,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(-5.0, 72.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        6.0,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(-7.0, 73.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        7.7,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(137.0, 106.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        7.8,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(137.0, 106.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        7.8,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(136.0, 108.0)",
+        "attack",
+        "-",
+        2.7
+      ],
+      [
+        11.8,
+        "reversal",
+        "rom",
+        "Primeira",
+        "legionary",
+        "(32.0, 69.0)",
+        "attack",
+        "Lobos",
+        2.8
+      ],
+      [
+        11.8,
+        "reversal",
+        "rom",
+        "Primeira",
+        "legionary",
+        "(31.0, 69.0)",
+        "attack",
+        "Lobos",
+        4.5
+      ],
+      [
+        11.9,
+        "reversal",
+        "rom",
+        "Primeira",
+        "legionary",
+        "(34.0, 69.0)",
+        "attack",
+        "-",
+        1.3
+      ],
+      [
+        37.0,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(9.0, 68.0)",
+        "follow",
+        "-",
+        3.4
+      ],
+      [
+        38.7,
+        "reversal",
+        "lus",
+        "Lobos",
+        "viriato",
+        "(-2.0, 68.0)",
+        "follow",
+        "-",
+        1.0
+      ],
+      [
+        45.4,
+        "reversal",
+        "rom",
+        "Escolta",
+        "legionary",
+        "(-15.0, 65.0)",
+        "attack",
+        "Lobos",
+        2.1
+      ],
+      [
+        45.9,
+        "reversal",
+        "rom",
+        "Escolta",
+        "legionary",
+        "(-15.0, 64.0)",
+        "retreat",
+        "Lobos",
+        2.4
+      ]
+    ],
+    "lus_crowd_pairs": 54,
+    "lus_moving_samples": 5127,
+    "lus_reversal": 7,
+    "lus_samples": 14599,
+    "lus_target_switch": 36,
+    "rom_crowd_pairs": 22,
+    "rom_moving_samples": 4021,
+    "rom_reversal": 7,
+    "rom_samples": 8546,
+    "rom_target_switch": 42
+  },
+  "followers": {
+    "between_camera_and_him": 0.028,
+    "max_m": 7.67,
+    "mean_m": 2.71,
+    "min_m": 0.52,
+    "samples": 843
+  },
+  "hero_alive": true,
+  "hero_hp": 48.0783967971802,
+  "lus_dead": 1,
+  "mode": "third",
+  "rom_dead": 21,
+  "secs_tactical": 0.3,
+  "secs_third": 84.7,
+  "stats": {
+    "blocks": 7,
+    "damage_taken": 181.92160320282,
+    "full_charges": 24,
+    "guard_breaks": 0,
+    "hits": 37,
+    "kills": 14,
+    "parries": 1,
+    "swings": 51
+  },
+  "time": 85.0166666666631
+}

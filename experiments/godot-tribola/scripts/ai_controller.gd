@@ -14,7 +14,7 @@ func think(a: Agent, _dt: float) -> void:
 		"retreat":
 			a.target = null
 			var g := _trail(a)
-			if a._stuck > 2.5:
+			if a._stuck > 2.5 or a.slow_t > 2.5:
 				# wedged against rock: find the way from here (the leader's path was drawn from the band's centre)
 				var way := m.nav.find_path(a.p2(), sq.exit_point)
 				for q in way:
@@ -47,15 +47,15 @@ func think(a: Agent, _dt: float) -> void:
 					return
 				a.target = null
 				var spot := _follow_spot(a, hero)
-				a.set_goal(spot, hero.speed_now > 3.0 or a.p2().distance_to(spot) > 6.0)
+				a.set_goal(spot, hero.speed_now > 2.8 or a.p2().distance_to(spot) > 4.0)
 				return
 		"attack":
 			var foe := m.nearest_enemy(a, 2.8)   # whoever is already at sword's length comes first
 			if foe == null: foe = a.target if a.target != null and a.target.alive and not a.target.gone else null
 			if foe == null or a.p2().distance_to(foe.p2()) > 6.0:
 				foe = m.nearest_enemy(a, 60.0, sq.target_squad)
-			if foe != null and a.side == "rom" and absf(foe.position.z - m.valley.road_z(foe.position.x)) > 34.0:
-				foe = null   # Romans do not follow into the scrub
+			if foe != null and a.side == "rom" and absf(foe.position.z - m.valley.road_z(foe.position.x)) > (38.0 if foe == a.target else 34.0):
+				foe = null   # Romans do not follow into the scrub (a man already on him goes 4 m further: no dithering at the edge)
 			if foe != null and sq.detour and a.p2().distance_to(foe.p2()) > 3.0:
 				a.target = null
 				a.set_goal(_trail(a), true)   # no straight way: in file behind the leader, along its path
@@ -64,7 +64,7 @@ func think(a: Agent, _dt: float) -> void:
 				_fight(a, foe)
 				return
 	# formation keeping (move, march, hold, guard), defending itself when an enemy is in its face
-	a.set_goal(sq.slot(a.index), sq.running)
+	a.set_goal(sq.walk_slot(a.index, m.nav), sq.running)
 	if not sq.hidden:
 		var close := m.nearest_enemy(a, 2.6 if not a.ranged else 26.0)
 		if close != null and (sq.order != "move" or a.ranged):
@@ -82,6 +82,12 @@ func _trail(a: Agent) -> Vector2:
 func _fight(a: Agent, foe: Agent) -> void:
 	if a.ranged:
 		_throw(a, foe); return
+	# keep the man he is already fighting unless another is much closer: switching every frame to whoever is nearest
+	# made soldiers turn back and forth in a crowd
+	var cur := a.target
+	if cur != null and cur != foe and cur.alive and not cur.gone and not (a.side == "rom" and cur.squad.hidden):
+		var dc := a.p2().distance_to(cur.p2())
+		if dc < 3.2 and a.p2().distance_to(foe.p2()) > dc * 0.6: foe = cur
 	foe = _spread(a, foe)
 	a.target = foe
 	var d := a.p2().distance_to(foe.p2())
@@ -95,14 +101,22 @@ func _fight(a: Agent, foe: Agent) -> void:
 	if d > 1.9:
 		# each man takes his own side of the foe (left, front, right by his place in the band), so a clash reads as
 		# separate duels instead of a knot of bodies on one point
-		var side := float((a.index % 3) - 1) * 0.85
-		var dir := (a.p2() - foe.p2()).normalized().rotated(side if d < 6.0 else 0.0)
+		var side := float((a.index % 3) - 1) * 0.85 * clampf((8.0 - d) / 4.0, 0.0, 1.0)   # eased in from 8 to 4 m
+		if a.slow_t > 3.0: side += 1.1 if a.index % 2 == 0 else -1.1   # blocked on this side for a while: go round
+		var dir := (a.p2() - foe.p2()).normalized().rotated(side)
 		a.set_goal(foe.p2() + dir * 1.35, d > 6.0)
+	elif a.cooldown > 0.5 and d < 1.5:
+		# just struck and in his face: a step back to sword's length (fighters breathe in and out, not hug)
+		a.set_goal(foe.p2() + (a.p2() - foe.p2()).normalized() * 1.9, false)
 	else:
 		a.has_goal = false
 		a.attack(foe)
 
 func _throw(a: Agent, foe: Agent) -> void:
+	if a.ammo <= 0:
+		# out of javelins or stones: draw the sword and close in (before, a velite "swung" his sword from 25 m away)
+		a.ranged = false
+		_fight(a, foe); return
 	a.target = foe
 	var d := a.p2().distance_to(foe.p2())
 	var threat := a.match_ref.nearest_enemy(a, 6.0)
@@ -152,22 +166,19 @@ func _follow_spot(a: Agent, hero: Agent) -> Vector2:
 	var men := sq.alive_members()
 	men.erase(hero)
 	var k := maxi(men.find(a), 0)
-	var n := maxi(men.size(), 1)
 	var h := hero.p2()
 	var fwd := Vector2(sin(sq.follow_yaw), cos(sq.follow_yaw))
 	var cands: Array[Vector2] = []
-	if hero.speed_now > 3.0:
-		var hv := Vector2(sin(hero.yaw), cos(hero.yaw))
-		var side := Vector2(hv.y, -hv.x) * (1.4 if k % 2 == 0 else -1.4)
-		cands.append(h - hv * (1.6 + 1.3 * float(k / 2)) + side)
-		cands.append(h - hv * (1.2 + 1.0 * float(k)))
-	else:
-		var ang := lerpf(-1.75, 1.75, (float(k) + 0.5) / float(n))
-		var r := 2.6 + 0.9 * float(k % 2)
-		var dir := fwd.rotated(-ang)
-		cands.append(h + dir * r)
-		cands.append(h + dir * 1.7)
-		cands.append(h - fwd * (1.5 + 0.8 * float(k)))
+	# one shape walking or running (T2V.1 swapped a fan ahead for a file behind, and the men turned round together):
+	# ahead of him on both sides, alternately right and left, from 25° to 65° off his heading: a loose spearhead the camera
+	# sees past him (wider places put men big in the bottom corners of the view)
+	var row := k / 2
+	var ang := deg_to_rad(25.0 + 20.0 * float(row % 3)) * (1.0 if k % 2 == 0 else -1.0)
+	var r := 3.0 + 0.6 * float(row / 3)
+	var dir := fwd.rotated(-ang)
+	cands.append(h + dir * r)
+	cands.append(h + dir * 1.6)
+	cands.append(h - fwd * (1.4 + 0.7 * float(k)) + dir * 0.8)
 	for c in cands:
 		if nav.passable(c.x, c.y) and nav._clear_line(h, c): return c
 	return h - fwd * 1.2

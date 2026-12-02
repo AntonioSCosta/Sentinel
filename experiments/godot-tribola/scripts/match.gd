@@ -48,6 +48,7 @@ func _init(p_valley: Valley, p_terrain: Terrain, p_nav: NavGrid, p_troops: Troop
 # ─────────── setup ───────────
 
 func start_new(p_seed: int) -> void:
+	diag = {}; _dg = {}; _dsq = {}; _diag_k = 0
 	for c in get_children(): c.queue_free()
 	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
 	seed_v = p_seed; rng.seed = p_seed
@@ -173,7 +174,8 @@ func separation(a: Agent) -> Vector2:
 		var d := p - o.p2()
 		var l := d.length()
 		var r := 0.85 if o.side == a.side else 1.2   # foes keep a sword's length: the duel stays readable
-		if l < r and l > 0.001: push += d / l * (r - l)
+		# bodies nearly on top of each other push apart hard (the soft push let men stand inside one another)
+		if l < r and l > 0.001: push += d / l * ((r - l) + maxf(0.0, 0.6 - l) * 3.0)
 	return push
 
 func nearest_enemy(a: Agent, radius: float, prefer: Squad = null) -> Agent:
@@ -196,6 +198,53 @@ func road_blocked(x: float) -> bool:
 	return false
 
 # ─────────── player commands ───────────
+
+## Prepared orders (T2.1a): what a band will do on the signal, or when the player fires it (G on the map, 1-3 as
+## Viriato). Attack a Roman unit, move to a point, work a boulder, take the load, or stay hidden. One per band; a new
+## one replaces it.
+func prepare(sq: Squad, kind: String, target = null, run := false) -> void:
+	sq.prepared = {"kind": kind, "target": target, "run": run}
+
+func prepared_text(sq: Squad) -> String:
+	if sq.prepared.is_empty(): return ""
+	var t = sq.prepared["target"]
+	match sq.prepared["kind"]:
+		"attack": return "attack %s" % (t as Squad).name if t != null else "attack"
+		"move": return "run there" if sq.prepared["run"] else "go there"
+		"pry": return "release the rock"
+		"take": return "take the load"
+		"stay": return "stay hidden"
+	return ""
+
+## Where a prepared order points (for the line and the tag on the map), or INF.
+func prepared_point(sq: Squad) -> Vector3:
+	if sq.prepared.is_empty(): return Vector3.INF
+	var t = sq.prepared["target"]
+	match sq.prepared["kind"]:
+		"attack": return _ground((t as Squad).centroid()) if t != null and (t as Squad).count() > 0 else Vector3.INF
+		"move": return _ground(t)
+		"pry": return (t as Boulder).global_position if t != null and (t as Boulder).state == "perched" else Vector3.INF
+		"take": return cart.position if cart != null and not cart.gone else Vector3.INF
+	return Vector3.INF
+
+## Carry out a band's prepared order now; false if it had none. A target that is gone falls back to the sensible thing
+## (the nearest Roman unit; a boulder already fallen is dropped).
+func execute_prepared(sq: Squad) -> bool:
+	if sq.prepared.is_empty() or sq.count() == 0: return false
+	var p: Dictionary = sq.prepared
+	sq.prepared = {}
+	var t = p["target"]
+	match p["kind"]:
+		"attack":
+			var foe: Squad = t if t != null and (t as Squad).count() > 0 and not (t as Squad).routed else _nearest_roman_squad(sq.centroid())
+			if foe != null: order_attack(sq, foe)
+		"move": order_move(sq, t, p["run"])
+		"pry":
+			if t != null and (t as Boulder).state == "perched": order_pry(sq, t)
+		"take":
+			if cart != null and not cart.gone: order_take(sq, cart)
+		"stay": pass
+	return true
 
 ## The band that can work a boulder best: the nearest living warrior band that is not withdrawing (slingers cannot
 ## move a block). Used when the selected band cannot, so the click still does something sensible.
@@ -313,8 +362,9 @@ func give_signal() -> void:
 	for sq in lus:
 		if sq.count() == 0 or sq.order == "retreat": continue
 		c += _ground(sq.centroid()); n += 1
+		if execute_prepared(sq): continue   # a band with a prepared order does that, not the default charge
 		var foe := _nearest_roman_squad(sq.centroid())
-		if foe != null and sq.order != "take": order_attack(sq, foe)
+		if foe != null and sq.order != "take" and sq.order != "follow": order_attack(sq, foe)
 	if n > 0: c /= n
 	sfx.play("signal", c + Vector3(0, 6, 0), 4.0, 0.0)
 	sfx.play("shout", c, 2.0)
@@ -342,9 +392,7 @@ func place_squad(sq: Squad, at: Vector2) -> void:
 	if phase != "place": return
 	sq.leader = _valid_spot(at)
 	for a in sq.members:
-		var s := sq.slot(a.index)
-		if not nav.passable(s.x, s.y): s = sq.leader
-		a.position = _ground(s)
+		a.position = _ground(sq.walk_slot(a.index, nav))
 
 func begin_battle() -> void:
 	if phase == "place": phase = "battle"; _march.play()
@@ -381,6 +429,7 @@ func strike(a: Agent, t: Agent) -> void:
 	if rng.randf() < chance:
 		stats["hit_" + a.side] = int(stats.get("hit_" + a.side, 0)) + 1
 		t.hurt(dmg, a.p2())
+		Fx.burst(self, t.position + Vector3(0, 1.2, 0), Fx.DUST, 7, 2.4, 0.16)
 		sfx.play("thud", t.position + Vector3(0, 1.2, 0), -4.0)
 		if rng.randf() < 0.5: sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
 	else:
@@ -391,6 +440,7 @@ func strike(a: Agent, t: Agent) -> void:
 ## The player's blow on a Roman (from PlayerController): surprise bonus and alarm as for any ambush strike, damage,
 ## a stagger and a knock back that grow with the charge, and the sound of it.
 func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
+	if not signal_used and phase == "battle": give_signal()   # Viriato's first blow is the signal
 	stats["hit_lus"] = int(stats.get("hit_lus", 0)) + 1
 	if t.side == "rom" and not t.squad.alerted:
 		dmg *= 1.4
@@ -466,9 +516,7 @@ func drop_weapon(a: Agent, held: Node3D) -> void:
 
 func drop_bundle(a: Agent) -> void:
 	a.set_carrying(false)
-	var b := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.35, 0.35); b.mesh = bm
-	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.62, 0.52, 0.36); b.material_override = mat
+	var b := Props.bundle()
 	add_child(b)
 	b.position = a.position + Vector3(0, 0.18, 0)
 	loose_bundles.append(b)
@@ -556,6 +604,7 @@ func _ai_tick() -> void:
 			if sq.order != "march": sq.order = "march"
 			continue
 		var foe := _visible_foe(sq, 50.0)
+		if foe != null and not _can_reach(sq, foe.squad): foe = null   # seen up on the cliff: not worth the long way round
 		if sq.escort and cart != null and not cart.gone:
 			var near := _foe_near(cart.p2(), 12.0)
 			if near != null: sq.order = "attack"; sq.target_squad = near.squad
@@ -567,14 +616,19 @@ func _ai_tick() -> void:
 				sq.leader = sq.centroid(); sq.set_path(nav.find_path(sq.leader, lead.leader - Vector2(4, 0)), true); sq.order = "move"
 			continue
 		if foe != null:
-			sq.order = "attack"; sq.target_squad = foe.squad; sq.calm_t = 0.0
+			sq.order = "attack"; sq.target_squad = foe.squad; sq.calm_t = 0.0; sq.lost_t = 0.0
+		elif sq.order == "attack" and sq.lost_t < 3.0 and sq.target_squad != null and sq.target_squad.count() > 0:
+			sq.lost_t += 0.25   # out of sight for a moment (a crest, a tree): keep at it for three seconds
 		else:
-			if sq.order == "attack" or sq.order == "march":
-				sq.order = "hold"; sq.leader = sq.centroid()
+			# a marching column that halts keeps its head where it is (the leader jumping to the middle of the column
+			# sent the front half walking back through the rear: a whole unit about-turning at once)
+			# an attack that ends closes up in a block where the men stand (re-forming the column turned half of them round)
+			if sq.order == "attack": sq.order = "hold"; sq.leader = sq.centroid(); sq.column = false
+			elif sq.order == "march": sq.order = "hold"
 			sq.calm_t += 0.25
 			if sq.calm_t > 22.0 and (cart == null or not cart.blocked):
 				sq.alerted = false; sq.calm_t = 0.0
-				sq.leader = sq.centroid(); sq.set_path(_road_path(sq.leader.x)); sq.order = "march"
+				sq.leader = sq.centroid(); sq.set_path(_road_path(sq.leader.x)); sq.order = "march"; sq.column = true
 
 ## Attacking or taking a squad whose straight line to its target crosses rock (a band on the cliff top above the
 ## road, for one) walks the nav path instead: the leader follows find_path and the men keep their slots until they
@@ -595,6 +649,23 @@ func _detours() -> void:
 			sq.set_path(nav.find_path(sq.leader, goal), true)
 			sq.detour_t = 3.0
 		sq.detour = blocked
+
+## Whether a Roman unit can get at a band by a sensible path (at most 1.8 times the straight line, or 25 m more): a band
+## seen on the cliff top above the road is not chased round by the long way, which sent whole units up the slope and
+## back down again as they lost and found it. Checked every two seconds per pair.
+func _can_reach(sq: Squad, target: Squad) -> bool:
+	var rec: Array = sq.reach.get(target, [-99.0, true])
+	if time - float(rec[0]) < 2.0: return rec[1]
+	var a := sq.centroid(); var b := target.centroid()
+	var path := nav.find_path(a, b)
+	var d := 0.0
+	var prev := a
+	for q in path:
+		d += prev.distance_to(q); prev = q
+	var straight := a.distance_to(b)
+	var ok := path.size() > 0 and prev.distance_to(b) < 6.0 and d <= maxf(straight * 1.8, straight + 25.0)
+	sq.reach[target] = [time, ok]
+	return ok
 
 ## Romans keep to the road: they chase what they see, but not beyond 32 m into the scrub.
 func _visible_foe(sq: Squad, radius: float) -> Agent:
@@ -654,6 +725,9 @@ func _process(dt: float) -> void:
 
 func _step(dt: float) -> void:
 	time += dt
+	if diag_on:
+		_diag_k += 1
+		if _diag_k % 6 == 0: _diag_sample()
 	_ai_t += dt
 	if _ai_t >= 0.25:
 		_ai_t = 0.0
@@ -765,3 +839,62 @@ func _check_end() -> void:
 		stats["time"] = time
 		stats["cart_bundles_left"] = cart.bundles if cart != null else 0
 		ended.emit(stats)
+
+# ─────────── behaviour diagnostics (--aidiag): what a playtester would call "strange" ───────────
+
+var diag_on := false
+var diag := {}
+var _dg := {}      # agent -> last sample
+var _dsq := {}     # squad -> [[time, order], ...]
+var _diag_k := 0
+
+func _dinc(k: String) -> void:
+	diag[k] = int(diag.get(k, 0)) + 1
+
+func _dev(kind: String, a: Agent) -> void:
+	var ev: Array = diag.get("events", [])
+	if ev.size() >= 120 or a == null: return
+	ev.append([snappedf(time, 0.1), kind, a.side, a.squad.name, a.role, a.p2().round(), a.squad.order,
+		a.target.squad.name if a.target != null else "-", snappedf(a.speed_now, 0.1)])
+	diag["events"] = ev
+
+## Every 0.1 s of game time, for every living soldier: abrupt reversals, standing still while wanting to go
+## somewhere, switching between two living foes, "aimless" (alerted, nothing to do, far from his place, still),
+## crowding (same side closer than 0.5 m), and squads whose order flips back within 4 s.
+func _diag_sample() -> void:
+	var dt := STEP * 6.0
+	for a in agents:
+		if not a.alive or a.gone: continue
+		var sd := a.side + "_"
+		var st: Dictionary = _dg.get(a, {"p": a.p2(), "v": Vector2.ZERO, "still": 0.0, "tgt": null, "idle": 0.0})
+		var v: Vector2 = (a.p2() - (st["p"] as Vector2)) / dt
+		var pv: Vector2 = st["v"]
+		if v.length() > 0.8 and pv.length() > 0.8 and v.normalized().dot(pv.normalized()) < -0.5:
+			_dinc(sd + "reversal"); _dev("reversal", a)
+		var wants := a.has_goal and a.goal.distance_to(a.p2()) > 1.5 and a.windup <= 0.0 and a.disorder <= 0.0 and a.controller is AIController
+		st["still"] = float(st["still"]) + dt if wants and v.length() < 0.15 else 0.0
+		if float(st["still"]) >= 2.5 and float(st["still"]) < 2.5 + dt * 1.01: _dinc(sd + "stuck"); _dev("stuck", a)
+		var pt = st["tgt"]
+		if a.target != pt and a.target != null and pt != null and is_instance_valid(pt) and (pt as Agent).alive and not (pt as Agent).gone:
+			_dinc(sd + "target_switch")
+		var idle := a.squad.alerted and a.target == null and v.length() < 0.15 and a.p2().distance_to(a.squad.slot(a.index)) > 4.0 and a.controller is AIController
+		st["idle"] = float(st["idle"]) + dt if idle else 0.0
+		if float(st["idle"]) >= 5.0 and float(st["idle"]) < 5.0 + dt * 1.01: _dinc(sd + "aimless"); _dev("aimless", a)
+		if v.length() > 0.25: diag[sd + "moving_samples"] = int(diag.get(sd + "moving_samples", 0)) + 1
+		diag[sd + "samples"] = int(diag.get(sd + "samples", 0)) + 1
+		st["p"] = a.p2(); st["v"] = v; st["tgt"] = a.target
+		_dg[a] = st
+	for i in agents.size():
+		var a := agents[i]
+		if not a.alive or a.gone: continue
+		for j in range(i + 1, agents.size()):
+			var b := agents[j]
+			if b.side == a.side and b.alive and not b.gone and a.p2().distance_to(b.p2()) < 0.5: _dinc(a.side + "_crowd_pairs")
+	for sq in lus + rom:
+		var h: Array = _dsq.get(sq, [])
+		if h.is_empty() or h[h.size() - 1][1] != sq.order:
+			h.append([time, sq.order])
+			if h.size() >= 3 and h[h.size() - 1][1] == h[h.size() - 3][1] and time - float(h[h.size() - 3][0]) < 4.0:
+				_dinc(sq.side + "_order_flip")
+				if sq.count() > 0: _dev("order_flip %s>%s" % [h[h.size() - 3][1], h[h.size() - 2][1]], sq.alive_members()[0])
+		_dsq[sq] = h

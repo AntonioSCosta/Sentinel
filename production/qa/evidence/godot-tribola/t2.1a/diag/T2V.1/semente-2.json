@@ -1,0 +1,541 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "diag": {
+    "events": [
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(83.0, 83.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(84.0, 81.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(82.0, 82.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(82.0, 81.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(80.0, 82.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(81.0, 80.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(79.0, 81.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        75.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(79.0, 80.0)",
+        "hold",
+        "-",
+        1.3
+      ],
+      [
+        105.3,
+        "order_flip hold>move",
+        "rom",
+        "Batedores",
+        "velite",
+        "(72.0, 79.0)",
+        "hold",
+        "-",
+        0.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(151.0, 71.0)",
+        "attack",
+        "Lobos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(150.0, 70.0)",
+        "attack",
+        "Ursos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(150.0, 72.0)",
+        "attack",
+        "Lobos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(149.0, 71.0)",
+        "attack",
+        "Ursos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(148.0, 73.0)",
+        "attack",
+        "Lobos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(147.0, 71.0)",
+        "attack",
+        "Ursos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(147.0, 74.0)",
+        "attack",
+        "Lobos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(146.0, 72.0)",
+        "attack",
+        "Ursos",
+        3.0
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(132.0, 83.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(132.0, 81.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        152.1,
+        "reversal",
+        "rom",
+        "Vélites",
+        "velite",
+        "(131.0, 84.0)",
+        "attack",
+        "Lobos",
+        3.4
+      ],
+      [
+        152.4,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(148.0, 73.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        152.4,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(147.0, 71.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        152.4,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(147.0, 74.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        152.4,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(146.0, 72.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        161.7,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(133.0, 89.0)",
+        "attack",
+        "-",
+        1.6
+      ],
+      [
+        161.7,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(134.0, 89.0)",
+        "attack",
+        "-",
+        1.6
+      ],
+      [
+        161.7,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(134.0, 88.0)",
+        "attack",
+        "-",
+        1.0
+      ],
+      [
+        164.4,
+        "reversal",
+        "rom",
+        "Escolta",
+        "legionary",
+        "(106.0, 91.0)",
+        "guard",
+        "-",
+        1.9
+      ],
+      [
+        164.4,
+        "reversal",
+        "rom",
+        "Escolta",
+        "legionary",
+        "(107.0, 90.0)",
+        "guard",
+        "-",
+        2.0
+      ],
+      [
+        172.4,
+        "stuck",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(132.0, 90.0)",
+        "attack",
+        "Lobos",
+        0.1
+      ],
+      [
+        172.5,
+        "stuck",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(132.0, 90.0)",
+        "attack",
+        "Lobos",
+        0.1
+      ],
+      [
+        181.7,
+        "reversal",
+        "lus",
+        "Lobos",
+        "viriato",
+        "(135.0, 95.0)",
+        "attack",
+        "-",
+        3.8
+      ],
+      [
+        182.5,
+        "reversal",
+        "lus",
+        "Lobos",
+        "viriato",
+        "(134.0, 94.0)",
+        "attack",
+        "Segunda",
+        2.4
+      ],
+      [
+        183.0,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(136.0, 94.0)",
+        "attack",
+        "-",
+        3.6
+      ],
+      [
+        183.3,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(136.0, 94.0)",
+        "attack",
+        "Segunda",
+        4.1
+      ],
+      [
+        183.6,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(136.0, 94.0)",
+        "attack",
+        "-",
+        2.8
+      ],
+      [
+        185.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(135.0, 94.0)",
+        "attack",
+        "Segunda",
+        3.6
+      ],
+      [
+        196.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(174.0, 94.0)",
+        "take",
+        "Segunda",
+        3.5
+      ],
+      [
+        205.0,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(114.0, 97.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        205.0,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(115.0, 96.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        205.0,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(113.0, 97.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        205.0,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(115.0, 97.0)",
+        "attack",
+        "-",
+        2.3
+      ],
+      [
+        205.0,
+        "reversal",
+        "lus",
+        "Fundibulários",
+        "slinger",
+        "(116.0, 97.0)",
+        "attack",
+        "-",
+        2.3
+      ]
+    ],
+    "lus_crowd_pairs": 137,
+    "lus_moving_samples": 9862,
+    "lus_reversal": 12,
+    "lus_samples": 44240,
+    "lus_target_switch": 66,
+    "rom_crowd_pairs": 327,
+    "rom_moving_samples": 42092,
+    "rom_order_flip": 1,
+    "rom_reversal": 28,
+    "rom_samples": 53816,
+    "rom_stuck": 2,
+    "rom_target_switch": 40
+  },
+  "draw_calls": 0,
+  "frames": 2793,
+  "max_ms": 150.0,
+  "orders": [
+    [
+      73.1499999999971,
+      "pry (Ursos)"
+    ],
+    [
+      151.96666666668,
+      "strike on the escort"
+    ],
+    [
+      196.316666666715,
+      "take"
+    ],
+    [
+      204.016666666721,
+      "lobos retreat"
+    ],
+    [
+      244.58333333342,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 6.94444465637207,
+  "p95_ms": 135.686660766602,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 2,
+  "stats": {
+    "cart_bundles_left": 1,
+    "cart_escaped": false,
+    "far_lus": 5,
+    "far_rom": 2,
+    "hit_lus": 38,
+    "hit_rom": 26,
+    "lus_dead": 4,
+    "lus_total": 18,
+    "men_out": 14,
+    "rom_dead": 17,
+    "rom_escaped": 11,
+    "rom_total": 28,
+    "secured": 2,
+    "sw_lus": 166,
+    "sw_rom": 92,
+    "time": 283.866666666737
+  }
+}

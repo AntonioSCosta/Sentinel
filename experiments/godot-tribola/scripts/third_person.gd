@@ -24,6 +24,7 @@ var pc: PlayerController
 var terrain: Terrain
 var _fov_saved := 0.0
 var _dist := DIST
+var kick := 0.0                   # a blow given or taken: the view punches in a few degrees and settles
 
 func _init(p_terrain: Terrain) -> void:
 	terrain = p_terrain
@@ -90,3 +91,5 @@ func place(dt: float, cam: Camera3D) -> void:
 	pos.y = maxf(pos.y, terrain.height_at(pos.x, pos.z) + 0.4)
 	cam.global_position = pos
 	cam.look_at(pivot + look * 12.0, Vector3.UP)
+	cam.fov = FOV - kick * 4.0
+	kick = move_toward(kick, 0.0, dt * 3.5)

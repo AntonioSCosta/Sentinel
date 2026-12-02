@@ -24,6 +24,7 @@ var help_plate: PanelContainer
 var end_panel: PanelContainer
 var end_text: Label
 var tags := {}               # Squad -> Label: the band's key and name over its men, constant size on screen
+var prep_tags := {}          # Squad -> Label at the end of its prepared-order line ("2 · on signal")
 var boulder_tags := {}       # Boulder -> {box, title, bar, fill}
 var cart_tag: VBoxContainer
 var cart_state: Label
@@ -170,6 +171,22 @@ func _build_hero() -> void:
 	hero_dot.offset_left = -2; hero_dot.offset_right = 2; hero_dot.offset_top = -2; hero_dot.offset_bottom = 2
 	hero_box.add_child(hero_dot)
 
+var danger: ColorRect
+
+## The screen edge reddens when Viriato is struck and pulses while his life is low (0..1).
+func set_danger(v: float) -> void:
+	if danger == null:
+		if v <= 0.01: return
+		danger = ColorRect.new(); danger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		danger.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\nuniform float strength = 0.0;\nvoid fragment() {\n\tvec2 q = (UV - 0.5) * vec2(1.0, 0.8);\n\tfloat v = smoothstep(0.3, 0.72, length(q));\n\tCOLOR = vec4(0.5, 0.04, 0.02, v * strength);\n}"
+		var sm := ShaderMaterial.new(); sm.shader = sh
+		danger.material = sm
+		overlay.add_child(danger); overlay.move_child(danger, 0)
+	danger.visible = v > 0.01
+	(danger.material as ShaderMaterial).set_shader_parameter("strength", clampf(v, 0.0, 0.85))
+
 func set_hero(on: bool, hp: float, stamina: float, charge: float, guarding: bool) -> void:
 	hero_box.visible = on
 	if not on: return
@@ -223,6 +240,7 @@ func _style_card(c: Dictionary, selected: bool) -> void:
 	(c["panel"] as PanelContainer).modulate.a = 1.0 if selected else 0.8
 
 func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
+	orders_plate.offset_bottom = -(card_row.size.y + 30.0)   # the strip sits on the cards, however tall they grow
 	var t := int(m.time)
 	clock.text = "%d:%02d%s%s" % [t / 60, t % 60, "" if speed == 1.0 else "  ×%d" % int(speed), "  · pausa" if paused else ""]
 	for sq in m.lus:
@@ -238,9 +256,11 @@ func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 		(c["fill"] as ColorRect).anchor_right = float(n) / maxf(sq.start_count, 1)
 		var state := "fora do campo" if n == 0 and sq.order == "retreat" else ("perdido" if n == 0 else _state(sq))
 		if carry > 0: state += " · %d com carga" % carry
+		if not sq.prepared.is_empty(): state += "
+on signal: " + m.prepared_text(sq)
 		(c["state"] as Label).text = state
 		(c["name"] as Label).add_theme_color_override("font_color", GOLD if is_sel else PAPER)
-		(c["state"] as Label).visible = is_sel or n == 0 or sq.order != "hold"
+		(c["state"] as Label).visible = is_sel or n == 0 or sq.order != "hold" or not sq.prepared.is_empty()
 
 ## Screen-space tags, placed every frame: each band's key and name a little above its men (fixed size on screen,
 ## faded while the band is hidden, gold when selected), the loose boulders with their lever bar, and over the cart
@@ -265,6 +285,17 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = nu
 		l.add_theme_color_override("font_color", col)
 		l.reset_size()
 		l.position = cam.unproject_position(at) - Vector2(l.size.x * 0.5, l.size.y)
+	for sq in m.lus:
+		if not prep_tags.has(sq):
+			var pl := _label("", 14, GOLD, title_font); pl.add_theme_constant_override("outline_size", 5)
+			overlay.add_child(pl); prep_tags[sq] = pl
+		var pt: Label = prep_tags[sq]
+		var to := m.prepared_point(sq)
+		pt.visible = show and to != Vector3.INF and sq.count() > 0 and not cam.is_position_behind(to + Vector3(0, 2.0, 0))
+		if pt.visible:
+			pt.text = "%d · on signal" % sq.key
+			pt.reset_size()
+			pt.position = cam.unproject_position(to + Vector3(0, 2.0, 0)) - Vector2(pt.size.x * 0.5, pt.size.y)
 	for b in m.boulders:
 		if not boulder_tags.has(b):
 			var box := VBoxContainer.new(); box.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_theme_constant_override("separation", 1)
@@ -309,6 +340,14 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = nu
 	cart_reason.add_theme_color_override("font_color", c2)
 	cart_tag.reset_size()
 	cart_tag.position = cam.unproject_position(cart_at) - Vector2(cart_tag.size.x * 0.5, cart_tag.size.y)
+
+## A band that has just been given an order: its card glows for a moment.
+func flash_card(sq: Squad) -> void:
+	if not cards.has(sq): return
+	var panel := cards[sq]["panel"] as PanelContainer
+	var tw := panel.create_tween()
+	panel.modulate = Color(1.6, 1.4, 0.9, 1.0)
+	tw.tween_property(panel, "modulate", Color(1, 1, 1, 1), 0.7)
 
 ## The tip next to the cursor, or nothing.
 func show_tip(at: Vector2, title: String, reason: String, colour: String) -> void:

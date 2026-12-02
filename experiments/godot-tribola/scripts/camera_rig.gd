@@ -19,10 +19,12 @@ const ROT_TAU := 0.09     # rotation and tilt follow their goals with this time 
 const PAN_TAU := 0.14     # keyboard pan accelerates and glides with this time constant (s)
 const PAN_BASE := 6.0
 const PAN_PER_DIST := 0.42
-const TARGET_TAU := 0.12  # the look-at height follows the ground with this time constant (s): no step over every rock
+const TARGET_TAU := 0.05  # the look-at height follows the (already averaged) ground this fast: a longer lag made a
+                          # wheel zoom bob, the distance changing at once and the height catching up after
 const LIFT_UP := 0.12     # the extra height to see over a rise grows this fast (s)...
 const LIFT_DOWN := 0.5    # ...and falls back this slowly, so it does not bounce on every crest
-const FLOOR := 1.0        # the camera stays at least this far over the ground around it, every frame
+const FLOOR := 1.0        # the camera rides this far over the ground around it and a little ahead of where it goes
+const HARD := 0.4         # and never comes closer than this to the ground right under it, in any frame
 
 var ground: Callable
 var w := 240.0
@@ -40,6 +42,9 @@ var anchor = null
 var _grab = null
 var _th := NAN            # smoothed ground height under the target
 var _lift := 0.0          # smoothed extra height so the line of sight clears the relief
+var _floor_s := NAN       # smoothed floor (ground around and ahead of the camera + FLOOR)
+var _prev_orb := Vector3.INF
+var _cvel := Vector2.ZERO # camera ground speed, for looking ahead
 
 func _init(p_ground: Callable, p_w := 240.0, p_h := 160.0) -> void:
 	ground = p_ground; w = p_w; h = p_h
@@ -56,9 +61,9 @@ func _clamp_state() -> void:
 ## The ground height under the target: the mean of the point and four around it, so one rock is not a step.
 func _ground_avg(x: float, z: float) -> float:
 	var sum := float(ground.call(x, z)) * 2.0
-	for o in [Vector2(3.5, 0), Vector2(-3.5, 0), Vector2(0, 3.5), Vector2(0, -3.5)]:
+	for o in [Vector2(3.5, 0), Vector2(-3.5, 0), Vector2(0, 3.5), Vector2(0, -3.5), Vector2(3.5, 3.5), Vector2(-3.5, 3.5), Vector2(3.5, -3.5), Vector2(-3.5, -3.5)]:
 		sum += float(ground.call(x + o.x, z + o.y))
-	return sum / 6.0
+	return sum / 10.0
 
 func target() -> Vector3:
 	var h := _th if not is_nan(_th) else _ground_avg(tx, ty)
@@ -79,20 +84,34 @@ func _sight_need(t: Vector3, c: Vector3) -> float:
 		need = maxf(need, t.y + (float(ground.call(x, z)) + CLEARANCE - t.y) / u)
 	return need
 
-## The ground around the camera (wider when far, so a fast pan over a cliff edge sees it coming).
-func _floor(c: Vector3) -> float:
-	var r := 1.2 + dist * 0.04
-	var f := float(ground.call(c.x, c.z))
+## Highest ground on a ring around a point (wider when far).
+func _ring_max(x: float, z: float, r: float) -> float:
+	var f := float(ground.call(x, z))
 	for k in 8:
 		var a := k * TAU / 8.0
-		f = maxf(f, float(ground.call(c.x + cos(a) * r, c.z + sin(a) * r)))
+		f = maxf(f, float(ground.call(x + cos(a) * r, z + sin(a) * r)))
+	return f
+
+## The floor the camera rides: the ground around it and where it will be in a quarter and half a second (T2V.1 took
+## the ring under the camera only and applied it raw, so panning low over the hill climbed in steps of 2-3 m).
+func _floor_target(c: Vector3) -> float:
+	var r := 1.2 + dist * 0.04
+	var f := _ring_max(c.x, c.z, r)
+	for ahead in [0.25, 0.5]:
+		var q: Vector2 = Vector2(c.x, c.z) + _cvel * float(ahead)
+		f = maxf(f, _ring_max(q.x, q.y, r))
 	return f + FLOOR
 
-## Orbit position: the smoothed lift over the relief, then a hard floor applied every frame (never inside the hill).
+## The ground right under and around the camera: the line no frame crosses.
+func _hard(c: Vector3) -> float:
+	return _ring_max(c.x, c.z, 0.6) + HARD
+
+## Orbit position: the smoothed lift over the relief and the smoothed floor, then the hard limit (never in the hill).
 func position() -> Vector3:
 	var c := _orbit()
 	c.y += _lift
-	c.y = maxf(c.y, _floor(c))
+	var fs := _floor_s if not is_nan(_floor_s) else _floor_target(c)
+	c.y = maxf(c.y, maxf(fs, _hard(c)))
 	return c
 
 func ray(px: float, py: float, W: float, H: float) -> Array:
@@ -142,10 +161,9 @@ func _apply_dist(nd: float) -> void:
 		tx = anchor["x"] + (tx - anchor["x"]) * k; ty = anchor["y"] + (ty - anchor["y"]) * k
 	dist = nd; _clamp_state()
 	if anchor != null:
-		for i in 3:
-			var p = _plane_hit(anchor["px"], anchor["py"], anchor["W"], anchor["H"], anchor["h"])
-			if p == null: break
-			_step(anchor["x"] - p.x, anchor["y"] - p.y, 2.0 + dist * 0.1)
+		# one damped correction a frame: three full ones a frame overshot against the lift and the view bobbed
+		var p = _plane_hit(anchor["px"], anchor["py"], anchor["W"], anchor["H"], anchor["h"])
+		if p != null: _step((anchor["x"] - p.x) * 0.5, (anchor["y"] - p.y) * 0.5, 2.0 + dist * 0.1)
 
 ## Mouse wheel: `delta_y` > 0 zooms out. The ground point under the cursor stays under the cursor (unless it is a far,
 ## grazing point on a hillside: then the zoom goes to the centre of the view).
@@ -181,6 +199,8 @@ func frame(x: float, y: float, d: float, p_yaw: float, p_pitch: float) -> void:
 	_th = _ground_avg(tx, ty)
 	var o := _orbit()
 	_lift = maxf(0.0, _sight_need(target(), o) - o.y)
+	_cvel = Vector2.ZERO; _prev_orb = Vector3.INF
+	_floor_s = _floor_target(o)
 
 ## Mouse rotation and tilt: move the goals; update() glides towards them.
 func turn(d_yaw: float, d_pitch: float) -> void:
@@ -210,3 +230,9 @@ func update(dt: float, move := Vector2.ZERO, rot := 0.0, tilt := 0.0, fast := fa
 	var orb := _orbit()
 	var want := maxf(0.0, _sight_need(target(), orb) - orb.y)
 	_lift += (want - _lift) * (1.0 - exp(-dt / (LIFT_UP if want > _lift else LIFT_DOWN)))
+	if _prev_orb != Vector3.INF and dt > 0.0:
+		var v := Vector2(orb.x - _prev_orb.x, orb.z - _prev_orb.z) / dt
+		_cvel = _cvel.lerp(v, 1.0 - exp(-dt / 0.1))
+	_prev_orb = orb
+	var ft := _floor_target(orb)
+	_floor_s = ft if is_nan(_floor_s) else _floor_s + (ft - _floor_s) * (1.0 - exp(-dt / (0.07 if ft > _floor_s else 0.35)))

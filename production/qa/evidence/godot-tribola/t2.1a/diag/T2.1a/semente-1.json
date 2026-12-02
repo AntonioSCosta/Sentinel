@@ -1,0 +1,140 @@
+{
+  "adapter": "",
+  "agents": 46,
+  "diag": {
+    "events": [
+      [
+        95.3,
+        "reversal",
+        "rom",
+        "Batedores",
+        "velite",
+        "(121.0, 85.0)",
+        "move",
+        "-",
+        3.3
+      ],
+      [
+        148.4,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(128.0, 65.0)",
+        "attack",
+        "-",
+        0.4
+      ],
+      [
+        163.3,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(104.0, 40.0)",
+        "attack",
+        "-",
+        1.9
+      ],
+      [
+        199.5,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(80.0, 81.0)",
+        "attack",
+        "-",
+        3.9
+      ],
+      [
+        199.5,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(82.0, 81.0)",
+        "attack",
+        "-",
+        3.7
+      ],
+      [
+        199.5,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(83.0, 81.0)",
+        "attack",
+        "-",
+        3.6
+      ]
+    ],
+    "lus_crowd_pairs": 188,
+    "lus_moving_samples": 9421,
+    "lus_reversal": 5,
+    "lus_samples": 38898,
+    "lus_target_switch": 29,
+    "rom_crowd_pairs": 11,
+    "rom_moving_samples": 45728,
+    "rom_reversal": 1,
+    "rom_samples": 57148,
+    "rom_target_switch": 9
+  },
+  "draw_calls": 0,
+  "frames": 580,
+  "max_ms": 150.0,
+  "orders": [
+    [
+      79.9666666666634,
+      "pry (Ursos)"
+    ],
+    [
+      148.133333333343,
+      "strike on the escort"
+    ],
+    [
+      162.950000000022,
+      "take"
+    ],
+    [
+      162.950000000022,
+      "Ursos cover cart"
+    ],
+    [
+      162.950000000022,
+      "Fundibulários cover cart"
+    ],
+    [
+      168.78333333336,
+      "lobos retreat"
+    ],
+    [
+      205.766666666723,
+      "all retreat"
+    ]
+  ],
+  "p50_ms": 132.214660644531,
+  "p95_ms": 144.963333129883,
+  "phase": "end",
+  "preset": "medium",
+  "seed": 1,
+  "stats": {
+    "cart_bundles_left": 1,
+    "cart_escaped": false,
+    "far_lus": 3,
+    "far_rom": 1,
+    "hit_lus": 21,
+    "hit_rom": 22,
+    "lus_dead": 3,
+    "lus_total": 18,
+    "men_out": 15,
+    "rom_dead": 10,
+    "rom_escaped": 10,
+    "rom_total": 28,
+    "secured": 2,
+    "sw_lus": 117,
+    "sw_rom": 66,
+    "time": 239.233333333416
+  }
+}

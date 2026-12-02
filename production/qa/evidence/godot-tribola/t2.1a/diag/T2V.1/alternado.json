@@ -1,0 +1,217 @@
+{
+  "diag": {
+    "events": [
+      [
+        3.8,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(129.0, 45.0)",
+        "attack",
+        "-",
+        3.5
+      ],
+      [
+        3.8,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(128.0, 46.0)",
+        "attack",
+        "-",
+        3.4
+      ],
+      [
+        13.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "viriato",
+        "(43.0, 65.0)",
+        "attack",
+        "-",
+        3.7
+      ],
+      [
+        13.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(40.0, 66.0)",
+        "attack",
+        "-",
+        3.6
+      ],
+      [
+        13.4,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(50.0, 64.0)",
+        "attack",
+        "-",
+        3.6
+      ],
+      [
+        23.2,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(41.0, 66.0)",
+        "attack",
+        "Lobos",
+        1.3
+      ],
+      [
+        24.3,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(41.0, 66.0)",
+        "attack",
+        "Lobos",
+        1.3
+      ],
+      [
+        26.0,
+        "reversal",
+        "rom",
+        "Segunda",
+        "legionary",
+        "(41.0, 66.0)",
+        "attack",
+        "Lobos",
+        1.3
+      ],
+      [
+        30.5,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(44.0, 66.0)",
+        "follow",
+        "-",
+        3.2
+      ],
+      [
+        30.5,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(44.0, 66.0)",
+        "follow",
+        "-",
+        3.4
+      ],
+      [
+        40.4,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(72.0, 50.0)",
+        "attack",
+        "-",
+        2.9
+      ],
+      [
+        49.1,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(82.0, 40.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        49.3,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(84.0, 43.0)",
+        "attack",
+        "-",
+        2.9
+      ],
+      [
+        49.4,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(83.0, 38.0)",
+        "attack",
+        "-",
+        2.9
+      ],
+      [
+        51.8,
+        "reversal",
+        "lus",
+        "Ursos",
+        "warrior",
+        "(84.0, 45.0)",
+        "attack",
+        "-",
+        3.0
+      ],
+      [
+        64.5,
+        "reversal",
+        "lus",
+        "Lobos",
+        "warrior",
+        "(14.0, 69.0)",
+        "hold",
+        "-",
+        3.4
+      ]
+    ],
+    "lus_crowd_pairs": 318,
+    "lus_moving_samples": 5103,
+    "lus_reversal": 13,
+    "lus_samples": 12440,
+    "lus_target_switch": 56,
+    "rom_crowd_pairs": 168,
+    "rom_moving_samples": 6533,
+    "rom_reversal": 3,
+    "rom_samples": 11466,
+    "rom_target_switch": 285
+  },
+  "followers": {
+    "between_camera_and_him": 0.05,
+    "max_m": 4.29,
+    "mean_m": 2.11,
+    "min_m": 0.36,
+    "samples": 80
+  },
+  "hero_alive": true,
+  "hero_hp": 46.5812606811523,
+  "lus_dead": 5,
+  "mode": "mixed",
+  "rom_dead": 20,
+  "secs_tactical": 65.0,
+  "secs_third": 20.0,
+  "stats": {
+    "blocks": 2,
+    "damage_taken": 41.257963180542,
+    "full_charges": 0,
+    "guard_breaks": 0,
+    "hits": 29,
+    "kills": 12,
+    "parries": 1,
+    "swings": 15
+  },
+  "time": 85.0166666666631
+}
