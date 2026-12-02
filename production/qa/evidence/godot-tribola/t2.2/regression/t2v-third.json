@@ -1,0 +1,30 @@
+{
+  "diag": {},
+  "followers": {
+    "between_camera_and_him": 0.062,
+    "max_m": 15.44,
+    "mean_m": 2.82,
+    "min_m": 0.46,
+    "samples": 629
+  },
+  "hero_alive": true,
+  "hero_hp": 54.2444734573364,
+  "lus_dead": 3,
+  "mode": "third",
+  "rom_dead": 25,
+  "secs_tactical": 0.3,
+  "secs_third": 69.8,
+  "stats": {
+    "blocks": 5,
+    "damage_taken": 175.755526542664,
+    "exhausted": 3,
+    "full_charges": 0,
+    "guard_breaks": 1,
+    "hits": 43,
+    "javelins": 0,
+    "kills": 21,
+    "parries": 1,
+    "swings": 19
+  },
+  "time": 70.016666666664
+}

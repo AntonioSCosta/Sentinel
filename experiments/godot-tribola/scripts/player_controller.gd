@@ -11,10 +11,10 @@ extends AgentController
 ##
 ## Input is written into the public fields by ThirdPerson (or by a bot) and read by `think`.
 
-enum S { FREE, WINDUP, STRIKE, RECOVER, STAGGER }
+enum S { FREE, WINDUP, STRIKE, RECOVER, STAGGER, THROW }
 
 # tuning
-const WALK := 2.6                 # m/s (the tactical Viriato walks at 1.6: too slow to steer)
+const WALK := 3.2                 # m/s (the tactical Viriato walks at 1.6: too slow to steer; run is 5.2)
 const RUN := 5.2
 const REACH := 2.15               # m from Viriato to the foe's centre
 const ARC_COS := 0.34             # ±70° in front
@@ -29,6 +29,20 @@ const STAMINA_MAX := 100.0
 const BLOCK_COST := 16.0
 const REGEN := 22.0
 const REGEN_DELAY := 0.8
+# wind (T2.2). High: nothing changes. Low (below LOW): the gap between blows grows with the shortage. Exhausted (it hit
+# zero, until EXHAUST_RECOVER): no running and no charged blows; walking, plain blows and the shield stay available.
+const RUN_COST := 8.0             # per second at a run
+const SWING_COST := 7.0
+const CHARGE_COST := 12.0         # per second while a blow is held
+const THROW_COST := 8.0
+const USE_DELAY := 0.5            # s after spending before the wind comes back
+const LOW := 35.0
+const LOW_GAP := 0.4              # s of extra wait before the next blow, at zero wind
+const EXHAUST_RECOVER := 30.0
+const EXHAUST_WAIT := 1.0         # s of nothing at all after the wind hits zero
+const JAVELINS := 2
+const THROW_RELEASE := 0.5        # s into the throw clip when the javelin leaves the hand
+const THROW_END := 0.9
 const HERO_TAKEN := 0.5           # damage taken from Roman swords (he is the hero: about ten blows unguarded)
 const ASSIST_RANGE := 3.6         # a swing turns toward the nearest foe within this, inside ±70° of the aim
 # clip windows, seconds into the clip: [wind-up ends, strike ends, recovery ends]
@@ -49,6 +63,13 @@ var aim_yaw := 0.0                # the camera's heading: where a swing or the s
 var agent: Agent
 var state := S.FREE
 var stamina := STAMINA_MAX
+var exhausted := false
+var jav := JAVELINS               # javelins left (two a match)
+var aiming := false               # a javelin in hand, aiming (Q)
+var aim_point := Vector3.ZERO     # where the aim ray lands (ThirdPerson writes it every frame while aiming)
+var _gap_t := 0.0
+var _throw_clock := 0.0
+var _released := false
 var charge := 0.0                 # 0..1 while a swing is held
 var block_t := 0.0                # seconds the shield has been up
 var stagger_t := 0.0
@@ -60,7 +81,7 @@ var _power := 1.0
 var _saved := {}
 var kick := 0.0                   # camera punch to hand to ThirdPerson (0..1), read and cleared each frame
 var flash := 0.0                  # hurt flash for the screen edge (0..1), decays in main
-var stats := {"hits": 0, "kills": 0, "blocks": 0, "parries": 0, "damage_taken": 0.0, "guard_breaks": 0, "swings": 0, "full_charges": 0}
+var stats := {"hits": 0, "kills": 0, "blocks": 0, "parries": 0, "damage_taken": 0.0, "guard_breaks": 0, "swings": 0, "full_charges": 0, "javelins": 0, "exhausted": 0}
 
 func attach(a: Agent) -> void:
 	agent = a
@@ -76,7 +97,62 @@ func detach() -> void:
 	agent.controller = _saved["controller"]
 	agent.face_override = NAN; agent.blocking = false; agent.release_anim()
 	agent.has_goal = false
+	if aiming and agent.alive: agent._wield("sword")
+	aiming = false
 	agent = null
+
+## Wind spent (running, blows, a throw). At zero Viriato is exhausted until he has got some back.
+func _spend(x: float) -> void:
+	stamina = maxf(0.0, stamina - x)
+	_regen_wait = maxf(_regen_wait, USE_DELAY)
+	if stamina <= 0.0 and not exhausted:
+		exhausted = true
+		_regen_wait = EXHAUST_WAIT
+		stats["exhausted"] += 1
+
+## 0 high, 1 low, 2 exhausted: what the HUD shows.
+func tier() -> int:
+	return 2 if exhausted else (1 if stamina < LOW else 0)
+
+## Q: take a javelin in hand and aim, or put it away (back to sword and shield).
+func toggle_aim(a: Agent) -> void:
+	if aiming: aiming = false; a._wield("sword"); return
+	if state != S.FREE or jav <= 0 or not a.kit.has("javelin"): return
+	aiming = true; a.blocking = false
+	a._wield("javelin")
+
+## Aiming: walking pace, facing the aim; left button throws, right button puts the javelin away.
+func _aim(a: Agent) -> void:
+	a.blocking = false
+	if block_down:
+		aiming = false; a._wield("sword"); return
+	_steer(a, 0.5, false)
+	if attack_down and _gap_t <= 0.0:
+		state = S.THROW; _throw_clock = 0.0; _released = false
+		a.has_goal = false
+		a.hold_anim("OverhandThrow", 1.2)
+		a.ap.speed_scale = 1.0
+
+func _throw(a: Agent, dt: float) -> void:
+	_throw_clock += dt
+	a.has_goal = false
+	a.face_override = aim_yaw
+	if not _released and _throw_clock >= THROW_RELEASE:
+		_released = true
+		var from := a.position + Vector3(0, 1.65, 0) + Vector3(sin(aim_yaw), 0.0, cos(aim_yaw)) * 0.4
+		var v := Javelin.launch_velocity(from, aim_point)
+		if v.length() < 1.0: v = Vector3(sin(aim_yaw), 0.12, cos(aim_yaw)) * Javelin.SPEED
+		a.match_ref.throw_javelin(a, from, v)
+		jav -= 1; stats["javelins"] += 1
+		_spend(THROW_COST)
+		aiming = false
+		a.release_javelin()
+		kick = maxf(kick, 0.25)
+	if _throw_clock >= THROW_END:
+		state = S.FREE
+		a.release_anim()
+		a.face_override = NAN
+		_gap_t = 0.25
 
 func hp_frac() -> float:
 	return clampf(agent.hp / agent.max_hp, 0.0, 1.0) if agent != null else 0.0
@@ -85,29 +161,35 @@ func think(a: Agent, dt: float) -> void:
 	a.crouch = false
 	a.windup = 0.0   # the swing is run here, not by Agent.attack
 	_regen_wait -= dt
-	if stamina < STAMINA_MAX and _regen_wait <= 0.0 and not a.blocking:
-		stamina = minf(STAMINA_MAX, stamina + REGEN * dt)
+	_gap_t -= dt
+	if a.running and a.speed_now > 3.0 and not a.blocking:
+		_spend(RUN_COST * dt)
+	elif stamina < STAMINA_MAX and _regen_wait <= 0.0 and not a.blocking:
+		stamina = minf(STAMINA_MAX, stamina + REGEN * (1.4 if state == S.FREE and a.speed_now < 0.3 else 1.0) * dt)
+	if exhausted and stamina >= EXHAUST_RECOVER: exhausted = false
 	match state:
 		S.FREE: _free(a, dt)
 		S.WINDUP: _windup(a, dt)
 		S.STRIKE: _strike(a, dt)
 		S.RECOVER: _recover(a, dt)
 		S.STAGGER: _stagger(a, dt)
+		S.THROW: _throw(a, dt)
 
 ## Moving, or guarding; a click starts a swing.
 func _free(a: Agent, dt: float) -> void:
+	if aiming: _aim(a); return
 	var guarding := block_down and stamina > 4.0
 	if guarding and not a.blocking: block_t = 0.0
 	a.blocking = guarding
 	if guarding: block_t += dt
-	if attack_down and not guarding:
+	if attack_down and not guarding and _gap_t <= 0.0:
 		_begin_swing(a); return
 	_steer(a, 1.0, guarding)
 
 ## Walk or run toward `move`; guarding slows and keeps the shield toward the aim.
 func _steer(a: Agent, speed_k: float, guarding: bool) -> void:
 	if move.length() > 0.1:
-		a.set_goal(a.p2() + move.normalized() * 8.0, run and not guarding and speed_k >= 1.0)
+		a.set_goal(a.p2() + move.normalized() * 8.0, run and not guarding and speed_k >= 1.0 and not exhausted)
 		if speed_k < 1.0: a.running = false
 	else:
 		a.has_goal = false
@@ -116,6 +198,7 @@ func _steer(a: Agent, speed_k: float, guarding: bool) -> void:
 
 func _begin_swing(a: Agent) -> void:
 	_assist(a)
+	if not exhausted: _spend(SWING_COST)
 	_flip = not _flip
 	_clip = "Sword_Regular_A" if _flip else "Sword_Regular_B"
 	_hit.clear(); charge = 0.0
@@ -134,9 +217,10 @@ func _windup(a: Agent, dt: float) -> void:
 	if pos < float(w[0]) - 0.01:
 		return
 	# the blade is back: hold to charge, release to strike
-	if attack_down and charge < 1.0 and not block_down:
+	if attack_down and charge < 1.0 and not block_down and not exhausted:
 		a.ap.speed_scale = 0.0
 		charge = minf(1.0, charge + dt / HOLD_MAX)
+		_spend(CHARGE_COST * dt)
 		return
 	_power = POWER_MIN + (POWER_MAX - POWER_MIN) * charge
 	if charge >= 1.0:
@@ -156,7 +240,7 @@ func _steer_slow(a: Agent) -> void:
 	else: a.has_goal = false
 	a.running = false
 	a.face_override = aim_yaw if _assisted == INF else _assisted
-	a.walk_speed = WALK * 0.55
+	a.walk_speed = WALK * 0.7
 
 func _strike(a: Agent, dt: float) -> void:
 	var w: Array = CLIPS[_clip]
@@ -192,6 +276,7 @@ func _recover(a: Agent, _dt: float) -> void:
 
 func _end_swing(a: Agent) -> void:
 	state = S.FREE
+	_gap_t = LOW_GAP * clampf(1.0 - stamina / LOW, 0.0, 1.0)   # low wind: the next blow waits a little
 	a.walk_speed = WALK
 	a.release_anim()
 	_assisted = INF
@@ -256,12 +341,12 @@ func receive(att: Agent, raw: float) -> void:
 			att.windup = 0.0; att.cooldown = maxf(att.cooldown, 1.2)
 			att.disorder = maxf(att.disorder, 0.9)   # staggered by the turned blow
 			att.push += to_att * 2.0
-			a.oneshot("Sword_Block", 0.3)
+			a.oneshot("Shield_OneShot", 0.3)   # the shield stays in front (Sword_Block flung the shield arm out)
 			m.hitstop.emit(0.06)
 		if stamina <= 0.0:
 			# guard break: the shield arm gives way, half the blow comes through
 			stats["guard_breaks"] += 1
-			stamina = 0.0
+			stamina = 0.0; exhausted = true
 			_regen_wait = 1.6
 			state = S.STAGGER; stagger_t = STAGGER_BREAK; a.blocking = false
 			a.hp -= dmg * 0.5; stats["damage_taken"] += dmg * 0.5
@@ -269,6 +354,7 @@ func receive(att: Agent, raw: float) -> void:
 			if a.hp <= 0.0: a.die(att.p2())
 		return
 	stats["damage_taken"] += dmg
+	if aiming or state == S.THROW: aiming = false; a._wield("sword")   # struck with a javelin in hand: it is not lost, the aim is
 	Fx.burst(m, a.position + Vector3(0, 1.25, 0) + Vector3(to_att.x, 0, to_att.y) * 0.2, Fx.BLOOD_DARK, 12, 3.0, 0.2)
 	flash = 1.0
 	kick = maxf(kick, 0.45)

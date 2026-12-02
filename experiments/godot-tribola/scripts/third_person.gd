@@ -72,6 +72,8 @@ func update(dt: float, cam: Camera3D, w: bool, s: bool, a: bool, d: bool, shift:
 		pc.run = shift
 	pc.aim_yaw = yaw
 	place(dt, cam)
+	if pc.aiming or pc.state == PlayerController.S.THROW:
+		pc.aim_point = Javelin.aim_point(cam, hero.match_ref, hero)
 
 ## The boom: from the pivot back along the look direction, shortened where the ground would be in the way.
 func place(dt: float, cam: Camera3D) -> void:

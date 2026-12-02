@@ -39,6 +39,7 @@ var hero_st: ColorRect
 var hero_ch: ColorRect
 var hero_dot: ColorRect
 var hero_label: Label
+var hero_jav: Label
 
 const GOLD := Color(1.0, 0.86, 0.42)
 const PAPER := Color(0.93, 0.89, 0.8)
@@ -123,7 +124,7 @@ func _ready() -> void:
 
 	# help: only on H
 	help_plate = _plate(0.78, Vector2(18, 12))
-	help = _label("1–3 choose band · right button: move (Shift run), attack, drop boulder, take load\nSpace: signal the ambush · R: withdraw band · T: speed · P: pause\nMouse: drag = camera · right-drag = turn · wheel = zoom · Q/E turn · Z/X tilt\nF2 quality · F3 performance · H hides this help", 16, Color(0.9, 0.86, 0.78))
+	help = _label("1–3 select a squad · right click: move, attack, release a rock, take the load · X: walk / run · Shift: run this order\nCtrl + right click: prepare an order for the signal · G: carry it out now · Space: signal · R: withdraw the squad\nMouse: drag = camera · right drag = rotate · wheel = zoom · Q/E rotate · Z/C tilt · T: speed · P: pause\nV: Viriato · F2 quality · F3 performance · H hides this help", 16, Color(0.9, 0.86, 0.78))
 	help.add_theme_constant_override("outline_size", 0)
 	help_plate.add_child(help)
 	help_plate.anchor_left = 1.0; help_plate.anchor_right = 1.0; help_plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -166,6 +167,10 @@ func _build_hero() -> void:
 	hero_label.anchor_left = 1.0; hero_label.anchor_right = 1.0; hero_label.anchor_top = 1.0; hero_label.anchor_bottom = 1.0
 	hero_label.offset_left = -300; hero_label.offset_top = -92; hero_label.offset_bottom = -68
 	hero_box.add_child(hero_label)
+	hero_jav = _label("", 14, Color(0.84, 0.82, 0.74)); hero_jav.add_theme_constant_override("outline_size", 3)
+	hero_jav.anchor_left = 1.0; hero_jav.anchor_right = 1.0; hero_jav.anchor_top = 1.0; hero_jav.anchor_bottom = 1.0
+	hero_jav.offset_left = -300; hero_jav.offset_top = -34; hero_jav.offset_bottom = -12
+	hero_box.add_child(hero_jav)
 	hero_dot = ColorRect.new(); hero_dot.color = Color(1, 0.92, 0.6, 0.55); hero_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hero_dot.set_anchors_preset(Control.PRESET_CENTER); hero_dot.custom_minimum_size = Vector2(4, 4)
 	hero_dot.offset_left = -2; hero_dot.offset_right = 2; hero_dot.offset_top = -2; hero_dot.offset_bottom = 2
@@ -187,14 +192,20 @@ func set_danger(v: float) -> void:
 	danger.visible = v > 0.01
 	(danger.material as ShaderMaterial).set_shader_parameter("strength", clampf(v, 0.0, 0.85))
 
-func set_hero(on: bool, hp: float, stamina: float, charge: float, guarding: bool) -> void:
+## `tier`: 0 wind high, 1 low, 2 exhausted. `jav`: javelins left; `aiming`: one is in his hand.
+func set_hero(on: bool, hp: float, stamina: float, charge: float, guarding: bool, tier := 0, jav := 0, aiming := false) -> void:
 	hero_box.visible = on
 	if not on: return
 	hero_hp.anchor_right = clampf(hp, 0.0, 1.0)
 	hero_st.anchor_right = clampf(stamina, 0.0, 1.0)
 	hero_ch.anchor_right = clampf(charge, 0.0, 1.0)
-	hero_st.color = Color(0.95, 0.9, 0.7) if guarding else Color(0.84, 0.82, 0.74)
-	hero_dot.color.a = 0.9 if guarding else 0.55
+	hero_st.color = [Color(0.95, 0.9, 0.7) if guarding else Color(0.84, 0.82, 0.74), Color(0.93, 0.72, 0.3), Color(0.86, 0.34, 0.27)][tier]
+	hero_label.text = "Viriato" if tier < 2 else "Viriato · out of breath"
+	hero_jav.text = ("Javelin ready  ·  %d" % jav) if aiming else ("Javelins  %d" % jav)
+	hero_jav.modulate.a = 1.0 if aiming else (0.55 if jav > 0 else 0.3)
+	hero_dot.color = Color(1, 0.8, 0.3, 0.95) if aiming else Color(1, 0.92, 0.6, 0.9 if guarding else 0.55)
+	var ds := 5.0 if aiming else 2.0
+	hero_dot.offset_left = -ds; hero_dot.offset_right = ds; hero_dot.offset_top = -ds; hero_dot.offset_bottom = ds
 
 func _label(t: String, size: int, col: Color, f: FontFile = null) -> Label:
 	var l := Label.new(); l.text = t
@@ -217,16 +228,21 @@ func _make_card(sq: Squad) -> Dictionary:
 	var nm := _label(sq.name, 19, PAPER); nm.add_theme_constant_override("outline_size", 0)
 	var cnt := _label("", 18, PAPER); cnt.add_theme_constant_override("outline_size", 0)
 	cnt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top.add_child(key); top.add_child(nm); top.add_child(cnt)
+	var gait := _label("", 13, Color(0.78, 0.74, 0.62)); gait.add_theme_constant_override("outline_size", 0)
+	top.add_child(key); top.add_child(nm); top.add_child(gait); top.add_child(cnt)
 	var bar := ColorRect.new(); bar.custom_minimum_size = Vector2(0, 4); bar.color = Color(1, 1, 1, 0.12); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := ColorRect.new(); fill.color = GOLD; fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fill.set_anchors_preset(Control.PRESET_FULL_RECT); fill.anchor_right = 1.0
 	bar.add_child(fill)
+	var wind := ColorRect.new(); wind.custom_minimum_size = Vector2(0, 2); wind.color = Color(1, 1, 1, 0.08); wind.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wfill := ColorRect.new(); wfill.color = Color(0.62, 0.74, 0.8); wfill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wfill.set_anchors_preset(Control.PRESET_FULL_RECT); wfill.anchor_right = 1.0
+	wind.add_child(wfill)
 	var st := _label("", 16, Color(0.86, 0.82, 0.74)); st.add_theme_constant_override("outline_size", 0)
-	v.add_child(top); v.add_child(bar); v.add_child(st)
+	v.add_child(top); v.add_child(bar); v.add_child(wind); v.add_child(st)
 	panel.add_child(v)
 	card_row.add_child(panel)
-	return {"panel": panel, "key": key, "name": nm, "count": cnt, "state": st, "fill": fill}
+	return {"panel": panel, "key": key, "name": nm, "count": cnt, "state": st, "fill": fill, "gait": gait, "wind": wfill}
 
 func _style_card(c: Dictionary, selected: bool) -> void:
 	var sb := StyleBoxFlat.new()
@@ -257,7 +273,14 @@ func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 		var state := "out of the field" if n == 0 and sq.order == "retreat" else ("lost" if n == 0 else _state(sq))
 		if carry > 0: state += " · %d carrying the load" % carry
 		if not sq.prepared.is_empty(): state += "\non signal: " + m.prepared_text(sq)
+		if n > 0 and sq.winded: state += " · out of breath"
 		(c["state"] as Label).text = state
+		var gl := c["gait"] as Label
+		gl.text = "" if n == 0 else ("RUN" if sq.gait_run else "WALK")
+		gl.add_theme_color_override("font_color", Color(0.95, 0.78, 0.4) if sq.gait_run and not sq.winded else Color(0.78, 0.74, 0.62))
+		var wf := c["wind"] as ColorRect
+		wf.anchor_right = clampf(sq.breath / 100.0, 0.0, 1.0)
+		wf.color = Color(0.9, 0.5, 0.35) if sq.winded else Color(0.62, 0.74, 0.8)
 		(c["name"] as Label).add_theme_color_override("font_color", GOLD if is_sel else PAPER)
 		(c["state"] as Label).visible = is_sel or n == 0 or sq.order != "hold" or not sq.prepared.is_empty()
 
@@ -314,7 +337,7 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = nu
 		(bt["box"] as VBoxContainer).visible = vis
 		if not vis: continue
 		var prying: bool = b.state == "prying"
-		(bt["title"] as Label).text = "Boulder ready" if not prying else "Releasing"
+		(bt["title"] as Label).text = "Loose rock" if not prying else "Prying…"
 		var emph: bool = (hover is Boulder and hover == b) or prying
 		(bt["box"] as VBoxContainer).modulate.a = 1.0 if emph else clampf(1.15 - dist / 120.0, 0.45, 0.9)
 		(bt["bar"] as ColorRect).visible = prying
@@ -380,16 +403,16 @@ func _state(sq: Squad) -> String:
 	match sq.order:
 		"retreat": return "withdrawing"
 		"attack": return "attacking"
-		"pry": return "to drop the boulder"
-		"take": return "to take the load"
-		"move": return "hidden, marching" if sq.hidden else "marching"
+		"pry": return "prying the rock"
+		"take": return "taking the load"
+		"move": return "hidden, moving" if sq.hidden else "moving"
 		"follow": return "with Viriato"
-	return "hidden" if sq.hidden else ("discovered" if sq.discovered else "sighted")
+	return "hidden" if sq.hidden else ("discovered" if sq.discovered else "in sight")
 
 func show_end(s: Dictionary, seed_v: int) -> void:
 	var t := int(s.get("time", 0.0))
-	var verdict := "The load is yours." if s["secured"] > 0 else ("The band slipped away empty-handed." if s["men_out"] > 0 else "The band did not come back.")
-	end_text.text = "Ambush ended - %s\n\nLoad brought: %d\nMen escaped: %d of %d\nLusitanian losses: %d\nRomans killed: %d of %d · fled or passed: %d\nCart %s\nDuration: %d:%02d · seed %d\n\nEnter: repeat · N: new seed" % [
+	var verdict := "The load is yours." if s["secured"] > 0 else ("The band got away empty-handed." if s["men_out"] > 0 else "The band did not come back.")
+	end_text.text = "Ambush over — %s\n\nBundles brought out: %d\nMen who got out: %d of %d\nLusitanian losses: %d\nRomans killed: %d of %d · fled or passed: %d\nCart %s\nDuration: %d:%02d · seed %d\n\nEnter: again · N: new seed" % [
 		verdict, s["secured"], s["men_out"], s["lus_total"], s["lus_dead"], s["rom_dead"], s["rom_total"], s["rom_escaped"],
-		"crossed the gorge" if s["cart_escaped"] else "stuck in the gorge", t / 60, t % 60, seed_v]
+		"got through the gorge" if s["cart_escaped"] else "stayed in the gorge", t / 60, t % 60, seed_v]
 	end_panel.visible = true

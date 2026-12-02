@@ -30,6 +30,7 @@ var agents: Array[Agent] = []
 var lus: Array[Squad] = []
 var rom: Array[Squad] = []
 var boulders: Array[Boulder] = []
+var javelins: Array[Javelin] = []     # Viriato's javelins in flight or stuck in the ground
 var cart: Cart
 var loose_bundles: Array[Node3D] = []
 var signal_used := false
@@ -50,7 +51,7 @@ func _init(p_valley: Valley, p_terrain: Terrain, p_nav: NavGrid, p_troops: Troop
 func start_new(p_seed: int) -> void:
 	diag = {}; _dg = {}; _dsq = {}; _diag_k = 0
 	for c in get_children(): c.queue_free()
-	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
+	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
 	seed_v = p_seed; rng.seed = p_seed
 	phase = "place"; time = 0.0; signal_used = false; officer_dead = false; horn_played = false
 	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
@@ -209,8 +210,8 @@ func prepared_text(sq: Squad) -> String:
 	if sq.prepared.is_empty(): return ""
 	var t = sq.prepared["target"]
 	match sq.prepared["kind"]:
-		"attack": return "attack %s" % (t as Squad).name if t != null else "attack"
-		"move": return "run there" if sq.prepared["run"] else "go there"
+		"attack": return ("attack %s" % (t as Squad).name if t != null else "attack") + (" (run)" if sq.prepared["run"] else " (walk)")
+		"move": return "run there" if sq.prepared["run"] else "walk there"
 		"pry": return "release the rock"
 		"take": return "take the load"
 		"stay": return "stay hidden"
@@ -237,7 +238,7 @@ func execute_prepared(sq: Squad) -> bool:
 	match p["kind"]:
 		"attack":
 			var foe: Squad = t if t != null and (t as Squad).count() > 0 and not (t as Squad).routed else _nearest_roman_squad(sq.centroid())
-			if foe != null: order_attack(sq, foe)
+			if foe != null: order_attack(sq, foe, bool(p["run"]))
 		"move": order_move(sq, t, p["run"])
 		"pry":
 			if t != null and (t as Boulder).state == "perched": order_pry(sq, t)
@@ -270,34 +271,36 @@ func walk_time(sq: Squad, to: Vector2) -> float:
 ## What a boulder says about itself, and why a click on it would or would not work right now: [title, reason, colour key].
 func boulder_status(b: Boulder, sq: Squad) -> Array:
 	match b.state:
-		"rolling": return ["Boulder rolling", "", "busy"]
-		"rest": return ["Boulder fell", "stays on the road: the Romans must go around it", "done"]
-		"prying": return ["Releasing", "", "ok"]
+		"rolling": return ["Rolling rock", "", "busy"]
+		"rest": return ["Fallen rock", "it stays on the road: the Romans have to go round it", "done"]
+		"prying": return ["Prying the rock", "", "ok"]
 	if phase == "place":
-		return ["Boulder loose", "when the column arrives, a band of warriors can drop it on the road", "busy"]
-	if phase != "battle": return ["Boulder loose", "", "busy"]
-	if sq == null or sq.count() == 0: return ["Boulder loose", "choose a band (1-3)", "busy"]
-	if sq.order == "retreat": return ["Boulder loose", "that band is withdrawing", "busy"]
+		return ["Loose rock", "when the column arrives, a band of warriors can release it onto the road", "busy"]
+	if phase != "battle": return ["Loose rock", "", "busy"]
+	if sq == null or sq.count() == 0: return ["Loose rock", "pick a squad (1–3)", "busy"]
+	if sq.order == "retreat": return ["Loose rock", "this squad is withdrawing", "busy"]
 	var lev := lever_squad(b, sq)
-	if lev == null: return ["Boulder loose", "only warriors can drop it, and no band is free", "busy"]
+	if lev == null: return ["Loose rock", "only warriors can release it, and no squad is free", "busy"]
 	var t := int(round(walk_time(lev, b.stand_point()) + Boulder.PRY_TIME))
 	if lev != sq:
-		return ["Boulder loose", "the slingers cannot move it; click to propose to %s (~%d s) and confirm" % [lev.name, t], "ok"]
-	return ["Boulder loose", "right button: %s will drop it (~%d s)" % [lev.name, t], "ok"]
+		return ["Loose rock", "slingers cannot move it; click to propose it to %s (~%d s) and confirm" % [lev.name, t], "ok"]
+	return ["Loose rock", "right click: %s will release it (~%d s)" % [lev.name, t], "ok"]
 
 
 func order_move(sq: Squad, to: Vector2, run: bool) -> void:
 	if sq.order == "retreat" or sq.count() == 0: return
+	run = run and not sq.winded
 	_cancel_task(sq)
 	sq.leader = sq.centroid()
 	sq.set_path(nav.find_path(sq.leader, to), run)
 	sq.order = "move"
 	if run: _reveal(sq)
 
-func order_attack(sq: Squad, enemy: Squad) -> void:
+## `run`: the approach is at a run (a band charges the last stretch whatever its gait, see `_breath`).
+func order_attack(sq: Squad, enemy: Squad, run := true) -> void:
 	if sq.order == "retreat" or sq.count() == 0: return
 	_cancel_task(sq)
-	sq.order = "attack"; sq.target_squad = enemy; sq.running = true
+	sq.order = "attack"; sq.target_squad = enemy; sq.running = run and not sq.winded
 	_reveal(sq)
 	sfx.play("shout", _ground(sq.centroid()), -4.0)
 
@@ -434,7 +437,7 @@ func strike(a: Agent, t: Agent) -> void:
 		if rng.randf() < 0.5: sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
 	else:
 		sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -3.0)
-		if t.shield and t.windup <= 0.0: t.oneshot("Sword_Block", 0.4)
+		if t.shield and t.windup <= 0.0: t.oneshot("Shield_OneShot", 0.4)   # (Sword_Block throws the shield arm out to the side)
 	if t.side == "lus" and t.squad.hidden: _reveal(t.squad)
 
 ## The player's blow on a Roman (from PlayerController): surprise bonus and alarm as for any ambush strike, damage,
@@ -458,6 +461,33 @@ func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
 	sfx.play("clash%d" % (rng.randi() % 3 + 1), at, -4.0)
 	shake(0.18 + 0.25 * (power - 0.8), t.position)
 	hitstop.emit(0.045 + 0.035 * (power - 0.8))
+
+## Viriato's javelin leaves his hand along `vel` (see Javelin.launch_velocity). Throwing is noise: it shows where he is.
+func throw_javelin(a: Agent, from: Vector3, vel: Vector3) -> void:
+	var j := Javelin.new()
+	var model := troops.piece_node("pilum")
+	j.add_child(model)
+	add_child(j)
+	j.match_ref = self; j.thrower = a; j.vel = vel
+	j.position = from
+	javelins.append(j)
+	stats["jav_thrown"] = int(stats.get("jav_thrown", 0)) + 1
+	sfx.play("sling", from, -2.0)
+	if a.squad.hidden: _reveal(a.squad)
+
+## A javelin meets a Roman. A shield turned toward the thrower takes half of it.
+func javelin_hit(a: Agent, t: Agent, at: Vector3) -> void:
+	var dmg := rng.randf_range(38.0, 52.0)
+	var facing := Vector2(sin(t.yaw), cos(t.yaw))
+	var from2 := Vector2(a.position.x, a.position.z) if a != null else t.p2()
+	var shielded: bool = t.shield and facing.dot((from2 - t.p2()).normalized()) > 0.3
+	if shielded: dmg *= 0.5
+	stats["jav_hits"] = int(stats.get("jav_hits", 0)) + 1
+	Fx.burst(self, at, Fx.SPARK if shielded else Fx.BLOOD_DARK, 12, 3.2, 0.14)
+	sfx.play("stone_hit" if not shielded else "clash1", at, 0.0)
+	shake(0.3, t.position)
+	t.hurt(dmg, from2)
+	if t.alive and not t.squad.alerted: _alert(t.squad, from2, true)
 
 func _throw_stone(a: Agent, t: Agent) -> void:
 	var from := a.position + Vector3(0, 1.7, 0)
@@ -552,6 +582,7 @@ func shake(k: float, at: Vector3) -> void:
 func _alert(sq: Squad, threat: Vector2, horn: bool) -> void:
 	if sq.alerted: return
 	sq.alerted = true; sq.calm_t = 0.0
+	if not stats.has("first_alert"): stats["first_alert"] = snappedf(time, 0.1)
 	if horn and not horn_played:
 		horn_played = true
 		sfx.play("horn_roman", _ground(sq.centroid()) + Vector3(0, 3, 0), 4.0, 0.0)
@@ -737,7 +768,9 @@ func _step(dt: float) -> void:
 	if _ai_t >= 0.25:
 		_ai_t = 0.0
 		_ai_tick()
-	for sq in lus: sq.update(dt, nav)
+	for sq in lus:
+		sq.update(dt, nav)
+		_breath(sq, dt)
 	for sq in rom:
 		if sq.escort and sq.order == "march" and cart != null and not cart.gone:
 			sq.leader = Vector2(cart.station - 5.0, valley.road_z(cart.station - 5.0))
@@ -748,10 +781,40 @@ func _step(dt: float) -> void:
 			for a in sq.alive_members(): a.leave()
 	for a in agents: a.tick(dt)
 	for b in boulders: b.tick(dt)
+	for j in javelins: j.step(dt)
+	javelins = javelins.filter(func(j: Javelin) -> bool: return not j.done)
 	if cart != null: cart.tick(dt)
 	_tasks(dt)
 	_update_march_sound()
 	_check_end()
+
+## A band's wind (T2.2). Running drains it, walking gives a little back, standing still gives it back fast. At zero the band
+## drops to a walk and stays there until it has some wind again. A band closing on its target charges the last stretch
+## whatever its gait (it costs wind like any run). Bands following Viriato are paced by him, not by this.
+const BREATH_DRAIN := 4.5
+const BREATH_WALK := 3.0
+const BREATH_REST := 6.0
+const BREATH_RECOVER := 35.0
+const CHARGE_RANGE := 14.0
+
+func _breath(sq: Squad, dt: float) -> void:
+	var al := sq.alive_members()
+	if al.is_empty() or sq.order == "follow": return
+	if sq.order == "hold": sq.running = false   # standing still is quiet again (a stale run kept bands from hiding)
+	var spd := 0.0
+	for a in al: spd += a.speed_now
+	spd /= al.size()
+	if sq.order == "attack" and not sq.winded and not sq.running and sq.target_squad != null and sq.target_squad.count() > 0 \
+			and sq.centroid().distance_to(sq.target_squad.centroid()) < CHARGE_RANGE:
+		sq.running = true
+	var on_the_move: bool = spd > 2.2 or (sq.order in ["move", "retreat", "take", "pry"] and sq.path_i < sq.path.size() and spd > 0.5)
+	if sq.running and on_the_move: sq.breath = maxf(0.0, sq.breath - BREATH_DRAIN * dt)
+	elif spd > 0.3: sq.breath = minf(100.0, sq.breath + BREATH_WALK * dt)
+	else: sq.breath = minf(100.0, sq.breath + BREATH_REST * dt)
+	if not sq.winded and sq.breath <= 0.0:
+		sq.winded = true; sq.running = false
+	elif sq.winded and sq.breath >= BREATH_RECOVER:
+		sq.winded = false
 
 func _tasks(dt: float) -> void:
 	for sq in lus:
@@ -794,17 +857,17 @@ func _tasks(dt: float) -> void:
 ## cart and by the hint line.
 func cart_status() -> Array:
 	if cart == null or cart.gone: return []
-	if cart.bundles <= 0: return ["empty", "there is no load", "done"]
+	if cart.bundles <= 0: return ["empty", "there is no load left", "done"]
 	var guards := romans_near(cart.p2(), CART_GUARD_RADIUS)
 	var loading := 0.0
 	for sq in _loot: loading = maxf(loading, float(_loot[sq]) / LOOT_TIME)
 	if cart.moving:
-		return ["%d bundles · on the march" % cart.bundles, "to block it: kill the oxen or block the road with a boulder", "busy"]
+		return ["%d bundles · moving" % cart.bundles, "to stop it: kill the oxen or block the road with a rock", "busy"]
 	if guards > 0:
-		return ["%d bundles · secured" % cart.bundles, "%d roman%s within %d m — move them away or kill them first" % [guards, "" if guards == 1 else "s", int(CART_GUARD_RADIUS)], "busy"]
+		return ["%d bundles · guarded" % cart.bundles, "%d Roman%s within %d m — drive them off or cut them down first" % [guards, "" if guards == 1 else "s", int(CART_GUARD_RADIUS)], "busy"]
 	if loading > 0.0:
-		return ["%d bundles · loading" % cart.bundles, "carrying %d%% of the load" % int(loading * 100.0), "ok"]
-	return ["%d bundles · free" % cart.bundles, "right button on the cart to take the load", "ok"]
+		return ["%d bundles · loading" % cart.bundles, "bundle on the back in %d%%" % int(loading * 100.0), "ok"]
+	return ["%d bundles · free" % cart.bundles, "right click the cart to take the load", "ok"]
 
 ## Living Romans on the field within `r` metres of `p`.
 func romans_near(p: Vector2, r: float) -> int:

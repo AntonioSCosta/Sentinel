@@ -74,7 +74,7 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void
 	if kit.has("shield"): _shield_rest = (kit["shield"] as Node3D).transform
 	if role == "velite": ammo = 3        # three javelins, then the sword
 	elif role == "slinger": ammo = 24
-	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") else ("" if ranged else "sword")))
+	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") and ranged else ("" if ranged else "sword")))
 	controller = AIController.new()
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new(); tm.inner_radius = 0.40; tm.outer_radius = 0.52; tm.rings = 20; tm.ring_segments = 6
@@ -129,7 +129,7 @@ func _locomote(dt: float) -> void:
 			if carrying: sp *= 0.7
 			if disorder > 0.0: sp *= 0.5
 			if crouch and not running: sp *= 0.65
-			elif not running and dist > 3.0: sp *= 1.6   # catching up with its slot
+			elif not running and dist > 3.0 and not (controller is PlayerController): sp *= 1.6   # catching up with its slot (not Viriato: his walk is his walk)
 			v = d / dist * minf(sp, dist / maxf(dt, 0.001))
 	v += match_ref.separation(self) * 1.6
 	if push.length_squared() > 0.0004:

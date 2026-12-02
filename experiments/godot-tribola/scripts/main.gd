@@ -51,6 +51,7 @@ func _ready() -> void:
 		elif arg.begins_with("--t2v="): _t2v_dir = arg.substr(6)
 		elif arg.begins_with("--camtest="): _cam_dir = arg.substr(10)
 		elif arg.begins_with("--telecheck="): _tele_dir = arg.substr(12)
+		elif arg.begins_with("--t22check="): _t22_dir = arg.substr(11)
 		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
@@ -66,7 +67,7 @@ func _ready() -> void:
 	shell = shell_ui
 	shell.game = self
 	add_child(shell_ui)
-	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _bench_only or _lodseq or _lod_hard)
+	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _bench_only or _lodseq or _lod_hard)
 	shell.open_initial()
 	_setup_t1(seed_arg)
 	_place_camera()
@@ -77,6 +78,9 @@ func _ready() -> void:
 	elif _head_dir != "": _run_headview.call_deferred()
 	elif _t2v_dir != "": _run_t2v.call_deferred()
 	elif _cam_dir != "": _run_camtest.call_deferred()
+	elif _t22_dir != "":
+		_t22 = T22Check.new()
+		_t22.run.call_deferred(self, _t22_dir)
 	elif _tele_dir != "": _run_telecheck.call_deferred()
 
 var _kit_dir := ""
@@ -87,6 +91,8 @@ var _tele_dir := ""
 var _test_mv := Vector2.ZERO   # camtest: the keys a player would hold
 var _test_rot := 0.0
 var _test_fast := false
+var _t22_dir := ""
+var _t22: T22Check
 var _t2v_mode := "third"   # third | mixed
 var _film := ""      # march | melee: short clips for Movie Maker (--write-movie), no HUD or indicators
 var _bench_only := false
@@ -207,7 +213,7 @@ func _process(dt: float) -> void:
 	if _key(KEY_A) or _key(KEY_LEFT): mv.x -= 1
 	if _key(KEY_D) or _key(KEY_RIGHT): mv.x += 1
 	var rot := (1.0 if _key(KEY_Q) else 0.0) - (1.0 if _key(KEY_E) else 0.0)
-	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_X) else 0.0)
+	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_C) else 0.0)
 	mv += _test_mv; rot += _test_rot
 	if _third and tp.active:
 		tp.update(dt, cam, _key(KEY_W), _key(KEY_S), _key(KEY_A), _key(KEY_D), _key(KEY_SHIFT) or _bot_run)
@@ -461,7 +467,7 @@ func _toggle_third() -> void:
 		sq.order = "follow"
 	sq.follow_hero = hero; sq.follow_yaw = hero.yaw
 	troops.set_xray(false)   # the through-cover silhouettes are for the map view: close up they only ghost the men
-	_say("Viriato: left button strikes (hold for more force), right button raises the shield. V returns to the tactical camera.", 6.0)
+	_say("Viriato: left click strikes (hold for more force), right click raises the shield, Q the javelin, V back to the tactical camera.", 6.0)
 
 func _leave_third() -> void:
 	_third = false
@@ -521,8 +527,14 @@ func _t1_input(ev: InputEvent) -> bool:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
 		if key == KEY_V: _toggle_third(); return true
+		if key == KEY_Q and _third and tp.active and m.phase == "battle": pc.toggle_aim(tp.hero); return true
 		if key >= KEY_1 and key <= KEY_3 and _third and m.phase == "battle":
-			_band_now(m.lus[key - KEY_1]); return true
+			_band_now(m.lus[key - KEY_1], (ev as InputEventKey).shift_pressed); return true
+		if key == KEY_X and not _third and selected != null and selected.count() > 0:
+			selected.gait_run = not selected.gait_run
+			_say("%s: %s." % [selected.name, "run" if selected.gait_run else "walk"], 1.8)
+			sfx.play("lever", _ground_at(selected.centroid()), -16.0)
+			return true
 		if key == KEY_G and not _third and selected != null and m.phase == "battle":
 			if selected.prepared.is_empty(): _say("%s have no prepared order (Ctrl + right click to prepare one)." % selected.name, 3.0)
 			else:
@@ -582,7 +594,7 @@ func _t1_input(ev: InputEvent) -> bool:
 				return true
 			var foe := _pick_agent(mb.position, "rom")
 			if foe != null:
-				m.order_attack(selected, foe.squad); return true
+				m.order_attack(selected, foe.squad, selected.wants_run(Input.is_key_pressed(KEY_SHIFT))); return true
 			var bh := _boulder_at(mb.position)
 			if bh != null:
 				_pry(bh); return true
@@ -590,7 +602,7 @@ func _t1_input(ev: InputEvent) -> bool:
 				m.order_take(selected, m.cart); return true
 			var p = rig.pick(mb.position.x, mb.position.y, vp.x, vp.y)
 			if p != null:
-				m.order_move(selected, p, Input.is_key_pressed(KEY_SHIFT))
+				m.order_move(selected, p, selected.wants_run(Input.is_key_pressed(KEY_SHIFT)))
 				_ping(p)
 			return true
 	if ev is InputEventMouseMotion and _place_drag != null:
@@ -609,7 +621,7 @@ func _prepare_at(mp: Vector2, vp: Vector2) -> bool:
 	var foe := _pick_agent(mp, "rom")
 	var own := _pick_agent(mp, "lus")
 	var bh := _boulder_at(mp)
-	if foe != null: m.prepare(sq, "attack", foe.squad)
+	if foe != null: m.prepare(sq, "attack", foe.squad, sq.wants_run(Input.is_key_pressed(KEY_SHIFT)))
 	elif bh != null:
 		if sq.worker() == null or sq.worker().ranged:
 			_say("Only warriors can move a rock: pick the Wolves or the Bears.", 3.5); return true
@@ -619,7 +631,7 @@ func _prepare_at(mp: Vector2, vp: Vector2) -> bool:
 	elif Input.is_key_pressed(KEY_CTRL):
 		var p = rig.pick(mp.x, mp.y, vp.x, vp.y)
 		if p == null: return true
-		m.prepare(sq, "move", p, Input.is_key_pressed(KEY_SHIFT))
+		m.prepare(sq, "move", p, sq.wants_run(Input.is_key_pressed(KEY_SHIFT)))
 	else:
 		return false
 	sfx.play("lever", _ground_at(sq.centroid()), -14.0)
@@ -632,13 +644,15 @@ func _ground_at(p: Vector2) -> Vector3:
 ## As Viriato, key 1-3: that band carries out its prepared order now; with none, it goes for what he is looking at (the
 ## Roman unit nearest the point under the middle of the screen, the cart, or that ground). The Lobos at his side go
 ## for a Roman there; without one they stay with him.
-func _band_now(sq: Squad) -> void:
+## `shift`: Shift held with the key, the band runs whatever its gait.
+func _band_now(sq: Squad, shift := false) -> void:
 	var m := match_node
 	if sq.count() == 0: _say("%s are no longer in the field." % sq.name, 2.5); return
 	if sq.order == "retreat": _say("%s are retreating." % sq.name, 2.5); return
 	selected = sq
 	sfx.play("shout", _ground_at(sq.centroid()), -6.0)
 	if not sq.prepared.is_empty():
+		if shift: sq.prepared["run"] = true   # a prepared walk can still be turned into a run at the moment of the order
 		var what := m.prepared_text(sq)
 		var at := m.prepared_point(sq)
 		m.execute_prepared(sq)
@@ -652,7 +666,7 @@ func _band_now(sq: Squad) -> void:
 	for a in m.agents:
 		if a.side == "rom" and a.alive and not a.gone and a.p2().distance_to(aim) < bd: bd = a.p2().distance_to(aim); foe = a
 	if foe != null:
-		m.order_attack(sq, foe.squad)
+		m.order_attack(sq, foe.squad, sq.wants_run(shift))
 		_say("%d · %s attack %s." % [sq.key, sq.name, foe.squad.name], 3.0)
 		_ping(foe.p2())
 	elif sq == tp.hero.squad:
@@ -663,10 +677,39 @@ func _band_now(sq: Squad) -> void:
 		_say("%d · %s go to the cart." % [sq.key, sq.name], 3.0)
 		_ping(m.cart.p2())
 	else:
-		m.order_move(sq, aim, true)
-		_say("%d · %s run to where you look." % [sq.key, sq.name], 3.0)
+		var run := sq.wants_run(shift)
+		m.order_move(sq, aim, run)
+		_say("%d · %s %s to where you look." % [sq.key, sq.name, "run" if run else "walk"], 3.0)
 		_ping(aim)
 	hud.flash_card(sq)
+
+var _jav_line: MeshInstance3D
+var _jav_mark: MeshInstance3D
+
+## The dotted flight path of the javelin in hand and a small mark where it will land (only while aiming).
+func _update_jav_preview(on: bool) -> void:
+	if _jav_line == null:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.albedo_color = Color(1.0, 0.88, 0.5, 0.85)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.no_depth_test = true
+		_jav_line = MeshInstance3D.new(); _jav_line.mesh = ImmediateMesh.new(); _jav_line.material_override = mat
+		_jav_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_jav_line)
+		_jav_mark = MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.14; sm.height = 0.28; _jav_mark.mesh = sm
+		_jav_mark.material_override = mat; _jav_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_jav_mark)
+	_jav_line.visible = on; _jav_mark.visible = on
+	if not on: return
+	var h := tp.hero
+	var from := h.position + Vector3(0, 1.65, 0) + Vector3(sin(tp.yaw), 0.0, cos(tp.yaw)) * 0.4
+	var pts := Javelin.path(from, Javelin.launch_velocity(from, pc.aim_point), match_node)
+	var im := _jav_line.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in range(0, pts.size() - 1, 2):
+		im.surface_add_vertex(pts[i]); im.surface_add_vertex(pts[i + 1])
+	im.surface_end()
+	_jav_mark.global_position = pts[pts.size() - 1]
 
 ## The ground under the middle of the screen (where Viriato looks), up to 120 m.
 func _aim_point() -> Vector2:
@@ -749,17 +792,19 @@ func _t1_frame(dt: float) -> void:
 	var mp := _fake_mouse if _fake_mouse.x >= 0.0 else get_viewport().get_mouse_position()
 	var hover = null if _third else _hover(mp)
 	for b in m.boulders:
-		b.hint_level = 0 if (not indicators or m.phase == "end" or _third) else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
+		b.hint_level = 2 if "--hint-all" in OS.get_cmdline_user_args() else 0 if (not indicators or m.phase == "end" or _third) else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
 	hud.place_tags(m, cam, selected, indicators and not _third, hover)
 	if _third and tp.active:
 		hud.set_hero(indicators, pc.hp_frac(), pc.stamina / PlayerController.STAMINA_MAX,
-			pc.charge if pc.state == PlayerController.S.WINDUP else 0.0, tp.hero.blocking)
+			pc.charge if pc.state == PlayerController.S.WINDUP else 0.0, tp.hero.blocking, pc.tier(), pc.jav, pc.aiming)
+		_update_jav_preview(pc.aiming and indicators)
 		tp.kick = maxf(tp.kick, pc.kick); pc.kick = 0.0
 		pc.flash = maxf(0.0, pc.flash - dt * 2.5)
 		var low := clampf((0.35 - pc.hp_frac()) / 0.35, 0.0, 1.0) * (0.45 + 0.2 * sin(m.time * 6.0))
 		hud.set_danger(maxf(low, pc.flash * 0.75) if indicators else 0.0)
 	else:
 		hud.set_danger(0.0)
+		if _jav_line != null: _update_jav_preview(false)
 	_hint_t -= dt
 	_say_t -= dt
 	_pend_t -= dt
@@ -799,7 +844,7 @@ func _tip(mp: Vector2, hover) -> void:
 		hud.show_tip(mp, st[0], st[1], st[2]); return
 	if hover is Agent:
 		var ok := m.phase == "battle" and selected != null and selected.count() > 0 and selected.order != "retreat"
-		hud.show_tip(mp, "Romans · %s" % hover.squad.name, ("right button: %s attack" % selected.name) if ok else "", "ok"); return
+		hud.show_tip(mp, "Romans · %s" % hover.squad.name, ("right click: %s attack" % selected.name) if ok else "", "ok"); return
 	var cs := m.cart_status()
 	if hover is String and not cs.is_empty(): hud.show_tip(mp, "Cart", "", "")
 
@@ -809,19 +854,19 @@ func _tip(mp: Vector2, hover) -> void:
 func _pry(b: Boulder) -> void:
 	var m := match_node
 	if m.phase != "battle":
-		_say("The boulder lets go during the ambush, when the column arrives."); return
+		_say("The rock is released during the ambush, when the column arrives."); return
 	var sq := m.lever_squad(b, selected)
 	if sq == null:
-		_say("Only warriors move a boulder, and no band is free."); return
+		_say("Only warriors can move a rock, and no squad is free."); return
 	if sq != selected:
 		if _pend_b == b and _pend_sq == sq and _pend_t > 0.0:
 			_pend_b = null; _pend_sq = null
 			selected = sq
 			m.order_pry(sq, b)
-			_say("%s will drop the boulder." % sq.name, 2.5)
+			_say("%s will release the rock." % sq.name, 2.5)
 			return
 		_pend_b = b; _pend_sq = sq; _pend_t = 6.0
-		_say("%s will not move boulders. %s can drop it (~%d s): click the boulder again to confirm." % [
+		_say("%s cannot move rocks. %s can release it (~%d s): click the rock again to confirm." % [
 			selected.name, sq.name, int(round(m.walk_time(sq, b.stand_point()) + Boulder.PRY_TIME))], 6.0)
 		return
 	m.order_pry(sq, b)
@@ -834,35 +879,36 @@ func _say(t: String, secs := 3.5) -> void:
 func _objective() -> String:
 	var m := match_node
 	if _third and m.phase == "battle":
-		if not m.signal_used: return "Move up to the column and signal (Space)"
-		if m.rom_on_field() > 0: return "Attack the Romans with Viriato"
-	if m.phase == "place": return "Hide the bands in the bush and the granite"
+		if not m.signal_used: return "Close in on the column and give the signal (Space)"
+		if m.rom_on_field() > 0: return "Cut the Romans down as Viriato"
+	if m.phase == "place": return "Hide the squads in the scrub and the granite"
 	if m.phase == "end": return ""
-	if _carriers() > 0: return "Pull the band carrying the load out"
-	if m.rom_on_field() == 0: return "Take the remaining load and withdraw"
+	if _carriers() > 0: return "Withdraw the squad with the load"
+	if m.rom_on_field() == 0: return "Take the load that is left and withdraw"
 	var fighting := m.signal_used
 	for sq in m.lus:
 		if sq.order in ["attack", "take", "retreat"]: fighting = true
 	if fighting:
 		var st := m.cart_status()
-		if not st.is_empty() and st[2] != "done": return "Take the load off the cart"
-		return "Pull the bands out"
+		if not st.is_empty() and st[2] != "done": return "Take the load from the cart"
+		return "Withdraw the squads"
 	for b in m.boulders:
-		if b.state != "perched": return "The boulder fell: signal (Space) and it will crush the escort"
-	return "Drop a boulder on the column and signal"
+		if b.state != "perched": return "The rock has fallen: give the signal (Space) and fall on the escort"
+	return "Release a rock on the column and give the signal"
 
 ## Only the orders the chosen band can give right now.
 func _orders() -> String:
 	var m := match_node
 	if _third and m.phase == "battle":
-		return "Left click: strike (hold: stronger)     Right click: shield     Shift: run     1–3: squad carries out its prepared order or attacks where you look     Space: signal     V: tactical camera"
+		return "Left click: strike (hold: stronger)     Right click: shield     Shift: run     Q: javelin     1–3: squad carries out its order (Shift: at a run)     Space: signal     V: tactical camera"
 	if m.phase == "place": return "Drag a squad to hide it  ·  right click a Roman, a rock or the cart: order for the signal  ·  Enter: the column advances"
 	if m.phase == "end" or selected == null or selected.count() == 0: return ""
 	var o := PackedStringArray(["move", "attack"])
 	for b in m.boulders:
-		if b.state == "perched": o.append("drop boulder"); break
+		if b.state == "perched": o.append("release rock"); break
 	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("take load")
-	var s := "Right button: " + " · ".join(o)
+	var s := "Right click: " + " · ".join(o)
+	s += "     X: " + ("walk" if selected.gait_run else "run")
 	s += "     Ctrl + right click: prepare an order for the signal"
 	if not selected.prepared.is_empty(): s += "     G: now"
 	if not m.signal_used: s += "     Space: signal"
@@ -965,7 +1011,7 @@ func _run_autoplay() -> void:
 			for f in 6: await get_tree().process_frame
 			_save_screenshot(_auto_dir.path_join("t2-a02-column.jpg"))
 		# lever: when the cart is 30 m short of the boulder, so the boulder lands ahead of it
-		if b.state == "perched" and ursos.order != "pry" and cx > bx - 30.0 and signalled < 0.0:
+		if b.state == "perched" and ursos.order != "pry" and cx > bx - 30.0 and signalled < 0.0 and "--no-pry" not in OS.get_cmdline_user_args():
 			# as a player would: the slingers happen to be selected, the cursor rests on the block, then a click
 			rig.frame(bx, b.global_position.z, 42.0, 0.35, 0.72)   # on the ledge itself, from above the road
 			selected = funds
@@ -1088,7 +1134,7 @@ func _run_kitview() -> void:
 		var z := valley.road_z(x)
 		man.position = Vector3(x, terrain.height_at(x, z), z)   # facing +Z, as exported
 		men.append(man)
-	var poses := [["idle", "Idle_Shield", 0.4, "pole"], ["walk", "Walk", 0.3, "pole"], ["attack", "Sword_Attack", 0.38, "sword"], ["run", "Jog_Fwd", 0.2, "pole"]]
+	var poses := [["idle", "Idle_Shield", 0.4, "pole"], ["walk", "Walk", 0.3, "pole"], ["attack", "Sword_Attack", 0.38, "sword"], ["run", "Jog_Fwd", 0.2, "pole"], ["block", "Shield_OneShot", 0.25, "sword"]]
 	var mid := x0 + 3.5 * 1.5
 	for pz in poses:
 		for man in men:

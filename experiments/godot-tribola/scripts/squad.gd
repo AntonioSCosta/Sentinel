@@ -19,6 +19,9 @@ var leader := Vector2.ZERO
 var heading := 0.0                 # radians, 0 = +Z
 var speed := 1.3
 var running := false
+var gait_run := false              # the gait the player chose (X): move and attack orders follow it, Shift forces a run
+var breath := 100.0                # the band's wind: it drains while running, and a winded band walks until it has recovered
+var winded := false
 var column := false
 var target_squad: Squad
 var target_obj = null              # Boulder or Cart
@@ -34,6 +37,10 @@ var exit_point := Vector2.ZERO
 var detour := false                # no straight walk to the target: the men follow the leader along a nav path
 var detour_t := 0.0
 var crumbs := PackedVector2Array() # where the leader has walked, every metre: the file follows these footprints                # seconds until the detour path may be recomputed (the target keeps moving)
+
+## Whether an order given now runs: the chosen gait or Shift, unless the band is winded.
+func wants_run(shift := false) -> bool:
+	return (shift or gait_run) and not winded
 
 func alive_members() -> Array[Agent]:
 	var out: Array[Agent] = []
