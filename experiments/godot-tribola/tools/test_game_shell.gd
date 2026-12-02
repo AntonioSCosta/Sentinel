@@ -47,6 +47,27 @@ func _run() -> void:
 	var game = current_scene
 	var shell: GameShell = game.shell
 	var match_node: Match = game.match_node
+	if "--quit-menu-check" in OS.get_cmdline_user_args():
+		print("SHELL checking Quit from Main Menu")
+		_button(shell._menu, "Quit").pressed.emit()
+		await create_timer(1.0).timeout
+		_check(false, "Quit from Main Menu exits")
+		quit(1)
+		return
+	if "--quit-match-check" in OS.get_cmdline_user_args():
+		_button(shell._menu, "Play").pressed.emit()
+		shell.open_pause()
+		_button(shell._pause, "Quit").pressed.emit()
+		_check(shell.screen == "confirm", "Quit during a match requires confirmation")
+		if failures > 0:
+			quit(1)
+			return
+		print("SHELL checking confirmed Quit")
+		_button(shell._confirm, "Abandon").pressed.emit()
+		await create_timer(1.0).timeout
+		_check(false, "confirmed Quit exits")
+		quit(1)
+		return
 	if "--bench-only" in OS.get_cmdline_user_args():
 		_check(shell.screen == GameShell.GAME and not game.is_paused() and Engine.time_scale > 0.0, "automated mode skips menus")
 		print("SHELL RESULT ", "PASS" if failures == 0 else "FAIL")
@@ -64,6 +85,8 @@ func _run() -> void:
 	_check(agents > 0 and _count(game, "Match") == 1, "one match with agents")
 
 	match_node.begin_battle()
+	match_node.prepare(match_node.lus[1], "stay")
+	var prepared := match_node.lus[1].prepared.duplicate(true)
 	game._toggle_third()
 	for i in 3: await process_frame
 	var order: String = match_node.lus[0].order
@@ -74,11 +97,14 @@ func _run() -> void:
 	game._unhandled_input(escape)
 	_check(shell.screen == GameShell.PAUSE and game.is_paused() and game._third and game.tp.active, "third-person pause preserves perspective")
 	_check(match_node.lus[0].order == order and game.tp.hero == hero, "pause preserves orders and hero")
+	var frozen_at := match_node.time
+	for i in 3: await process_frame
+	_check(is_equal_approx(match_node.time, frozen_at) and match_node.lus[1].prepared == prepared, "pause preserves match time and prepared orders")
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "cursor visible on pause")
 	await _shot("02-pause")
 	_button(shell._pause, "Resume").pressed.emit()
 	_check(shell.screen == GameShell.GAME and not game.is_paused() and game._third, "Resume restores third person")
-	_check(match_node.lus[0].order == order, "Resume preserves orders")
+	_check(match_node.lus[0].order == order and match_node.lus[1].prepared == prepared, "Resume preserves orders")
 	if DisplayServer.get_name() != "headless":
 		_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Resume captures cursor")
 

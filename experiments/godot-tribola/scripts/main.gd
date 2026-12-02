@@ -402,6 +402,7 @@ func _new_match(p_seed: int) -> void:
 	selected = match_node.lus[0]
 	_paused = false
 	_set_speed(1.0)
+	match_node.set_process(true)
 	hud.end_panel.visible = false
 	rig.frame(Valley.GORGE_X - 4.0, valley.centre(Valley.GORGE_X) + 6.0, 78.0, 0.2, 0.62)
 
@@ -418,6 +419,7 @@ func start_ambush(p_seed: int) -> void:
 func set_paused(p: bool) -> void:
 	_paused = p
 	_set_speed(_speed)
+	if match_node != null: match_node.set_process(not p)
 	if hud != null: hud.visible = shell == null or shell.screen != "menu"
 	if _third and tp.active:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
