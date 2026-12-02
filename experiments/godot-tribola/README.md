@@ -41,6 +41,24 @@ ou o centurião.
 | Captura de ecrã (para a pasta de dados do utilizador) | F12 |
 | Ajuda (controlos) / sair | H / Esc |
 
+## Shell do jogo (Fase 1 — menu principal e pausa)
+
+`scripts/game_shell.gd` é a camada de interface da demo comercial planejada (`feature/tribola-game-shell`): um `CanvasLayer`
+com o menu principal e o menu de pausa.
+
+- O jogo (`scripts/main.gd`) cria o shell no `_ready` e expõe a API que o shell usa: `start_ambush(p_seed)`,
+  `set_paused(p)`, `is_paused()`.
+- Menu principal: **Play** / **Quit**. **Play** arranca a emboscada com uma semente nova; **Quit** termina o jogo.
+- Pause: **Escape** ou **P** abre/fecha. Botões: **Resume**, **Restart**, **Return to Main Menu**, **Quit**.
+- Abandonar uma partida em curso pede confirmação («Abandon the ambush?» / **Abandon** / **Cancel**); no fim da partida o
+  **Return to Main Menu** vai direto ao menu.
+- O shell não toca em combate, IA, navegação, terreno, câmara ou armadilhas: só lê o estado da shell e chama a API do jogo.
+- Modos automatizados (`--shots`, `--autoplay`, `--kitview`, `--film`, `--headview`, `--t2v`, `--camtest`, `--bench-only`,
+  `--lodseq`, `--lod-hard`) arrancam direto no jogo (`set_automated(true)`); o menu e o pause não aparecem.
+
+Fase 2 (não implementada): definições gráficas, resolução, modo de ecrã, volumes de master/ambiente/sons, sensibilidade
+do rato, controlos e persistência de preferências.
+
 ## Desenvolvimento
 - Abrir o projeto: `Godot_v4.7.2-stable_win64.exe --path experiments/godot-tribola`. Renderer Forward+.
 - Capturas e benchmark: `Godot --path experiments/godot-tribola -- --shots=<pasta absoluta>`. Guarda as 6 vistas e

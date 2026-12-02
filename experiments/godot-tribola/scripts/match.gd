@@ -221,20 +221,20 @@ func walk_time(sq: Squad, to: Vector2) -> float:
 ## What a boulder says about itself, and why a click on it would or would not work right now: [title, reason, colour key].
 func boulder_status(b: Boulder, sq: Squad) -> Array:
 	match b.state:
-		"rolling": return ["Pedra a rolar", "", "busy"]
-		"rest": return ["Pedra caída", "fica na estrada: os romanos têm de a contornar", "done"]
-		"prying": return ["A soltar a pedra", "", "ok"]
+		"rolling": return ["Boulder rolling", "", "busy"]
+		"rest": return ["Boulder fell", "stays on the road: the Romans must go around it", "done"]
+		"prying": return ["Releasing", "", "ok"]
 	if phase == "place":
-		return ["Pedra solta", "quando a coluna chegar, um bando de guerreiros pode soltá-la sobre a estrada", "busy"]
-	if phase != "battle": return ["Pedra solta", "", "busy"]
-	if sq == null or sq.count() == 0: return ["Pedra solta", "escolhe um bando (1–3)", "busy"]
-	if sq.order == "retreat": return ["Pedra solta", "este bando está em retirada", "busy"]
+		return ["Boulder loose", "when the column arrives, a band of warriors can drop it on the road", "busy"]
+	if phase != "battle": return ["Boulder loose", "", "busy"]
+	if sq == null or sq.count() == 0: return ["Boulder loose", "choose a band (1-3)", "busy"]
+	if sq.order == "retreat": return ["Boulder loose", "that band is withdrawing", "busy"]
 	var lev := lever_squad(b, sq)
-	if lev == null: return ["Pedra solta", "só guerreiros a podem soltar, e não há nenhum bando livre", "busy"]
+	if lev == null: return ["Boulder loose", "only warriors can drop it, and no band is free", "busy"]
 	var t := int(round(walk_time(lev, b.stand_point()) + Boulder.PRY_TIME))
 	if lev != sq:
-		return ["Pedra solta", "fundibulários não a movem; clica para propor aos %s (~%d s) e confirma" % [lev.name, t], "ok"]
-	return ["Pedra solta", "botão direito: os %s vão soltá-la (~%d s)" % [lev.name, t], "ok"]
+		return ["Boulder loose", "the slingers cannot move it; click to propose to %s (~%d s) and confirm" % [lev.name, t], "ok"]
+	return ["Boulder loose", "right button: %s will drop it (~%d s)" % [lev.name, t], "ok"]
 
 
 func order_move(sq: Squad, to: Vector2, run: bool) -> void:
@@ -715,17 +715,17 @@ func _tasks(dt: float) -> void:
 ## cart and by the hint line.
 func cart_status() -> Array:
 	if cart == null or cart.gone: return []
-	if cart.bundles <= 0: return ["vazia", "já não há carga", "done"]
+	if cart.bundles <= 0: return ["empty", "there is no load", "done"]
 	var guards := romans_near(cart.p2(), CART_GUARD_RADIUS)
 	var loading := 0.0
 	for sq in _loot: loading = maxf(loading, float(_loot[sq]) / LOOT_TIME)
 	if cart.moving:
-		return ["%d fardos · em marcha" % cart.bundles, "para a travar: mata os bois ou bloqueia a estrada com uma pedra", "busy"]
+		return ["%d bundles · on the march" % cart.bundles, "to block it: kill the oxen or block the road with a boulder", "busy"]
 	if guards > 0:
-		return ["%d fardos · guardada" % cart.bundles, "%d romano%s a menos de %d m — afasta-os ou abate-os primeiro" % [guards, "" if guards == 1 else "s", int(CART_GUARD_RADIUS)], "busy"]
+		return ["%d bundles · secured" % cart.bundles, "%d roman%s within %d m — move them away or kill them first" % [guards, "" if guards == 1 else "s", int(CART_GUARD_RADIUS)], "busy"]
 	if loading > 0.0:
-		return ["%d fardos · a carregar" % cart.bundles, "fardo às costas em %d%%" % int(loading * 100.0), "ok"]
-	return ["%d fardos · livre" % cart.bundles, "botão direito sobre a carroça para levar a carga", "ok"]
+		return ["%d bundles · loading" % cart.bundles, "carrying %d%% of the load" % int(loading * 100.0), "ok"]
+	return ["%d bundles · free" % cart.bundles, "right button on the cart to take the load", "ok"]
 
 ## Living Romans on the field within `r` metres of `p`.
 func romans_near(p: Vector2, r: float) -> int:

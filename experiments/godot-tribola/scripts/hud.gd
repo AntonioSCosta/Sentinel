@@ -122,7 +122,7 @@ func _ready() -> void:
 
 	# help: only on H
 	help_plate = _plate(0.78, Vector2(18, 12))
-	help = _label("1–3 escolher bando · botão direito: mover (Shift a correr), atacar, soltar pedra, levar carga\nEspaço: sinal da emboscada · R: retirar o bando · T: velocidade · P: pausa\nRato: arrastar = câmara · botão direito arrastado = rodar · roda = zoom · Q/E rodar · Z/X inclinar\nF2 qualidade · F3 desempenho · H esconde esta ajuda", 16, Color(0.9, 0.86, 0.78))
+	help = _label("1–3 choose band · right button: move (Shift run), attack, drop boulder, take load\nSpace: signal the ambush · R: withdraw band · T: speed · P: pause\nMouse: drag = camera · right-drag = turn · wheel = zoom · Q/E turn · Z/X tilt\nF2 quality · F3 performance · H hides this help", 16, Color(0.9, 0.86, 0.78))
 	help.add_theme_constant_override("outline_size", 0)
 	help_plate.add_child(help)
 	help_plate.anchor_left = 1.0; help_plate.anchor_right = 1.0; help_plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -224,7 +224,7 @@ func _style_card(c: Dictionary, selected: bool) -> void:
 
 func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 	var t := int(m.time)
-	clock.text = "%d:%02d%s%s" % [t / 60, t % 60, "" if speed == 1.0 else "  ×%d" % int(speed), "  · pausa" if paused else ""]
+	clock.text = "%d:%02d%s%s" % [t / 60, t % 60, "" if speed == 1.0 else "  ×%d" % int(speed), "  · paused" if paused else ""]
 	for sq in m.lus:
 		if not cards.has(sq): cards[sq] = _make_card(sq)
 		var c: Dictionary = cards[sq]
@@ -236,8 +236,8 @@ func refresh(m: Match, selected: Squad, speed: float, paused: bool) -> void:
 		var n := sq.count()
 		(c["count"] as Label).text = "%d/%d" % [n, sq.start_count]
 		(c["fill"] as ColorRect).anchor_right = float(n) / maxf(sq.start_count, 1)
-		var state := "fora do campo" if n == 0 and sq.order == "retreat" else ("perdido" if n == 0 else _state(sq))
-		if carry > 0: state += " · %d com carga" % carry
+		var state := "out of the field" if n == 0 and sq.order == "retreat" else ("lost" if n == 0 else _state(sq))
+		if carry > 0: state += " · %d carrying the load" % carry
 		(c["state"] as Label).text = state
 		(c["name"] as Label).add_theme_color_override("font_color", GOLD if is_sel else PAPER)
 		(c["state"] as Label).visible = is_sel or n == 0 or sq.order != "hold"
@@ -284,7 +284,7 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = nu
 		(bt["box"] as VBoxContainer).visible = vis
 		if not vis: continue
 		var prying: bool = b.state == "prying"
-		(bt["title"] as Label).text = "Pedra solta" if not prying else "A soltar…"
+		(bt["title"] as Label).text = "Boulder ready" if not prying else "Releasing"
 		var emph: bool = (hover is Boulder and hover == b) or prying
 		(bt["box"] as VBoxContainer).modulate.a = 1.0 if emph else clampf(1.15 - dist / 120.0, 0.45, 0.9)
 		(bt["bar"] as ColorRect).visible = prying
@@ -301,7 +301,7 @@ func place_tags(m: Match, cam: Camera3D, selected: Squad, show: bool, hover = nu
 	cart_tag.visible = show and m.phase == "battle" and not st.is_empty() and not cam.is_position_behind(cart_at) \
 		and dist_c < (170.0 if (taking or str(hover) == "cart") else 70.0)
 	if not cart_tag.visible: return
-	cart_state.text = "Carroça · " + st[0]
+	cart_state.text = "Cart · " + st[0]
 	var detail := taking or str(hover) == "cart"
 	cart_reason.visible = detail
 	cart_reason.text = st[1]
@@ -340,18 +340,18 @@ func set_hint(t: String) -> void:
 
 func _state(sq: Squad) -> String:
 	match sq.order:
-		"retreat": return "em retirada"
-		"attack": return "ao ataque"
-		"pry": return "a soltar a pedra"
-		"take": return "a levar a carga"
-		"move": return "escondido, em marcha" if sq.hidden else "em marcha"
-		"follow": return "com Viriato"
-	return "escondido" if sq.hidden else ("descoberto" if sq.discovered else "à vista")
+		"retreat": return "withdrawing"
+		"attack": return "attacking"
+		"pry": return "to drop the boulder"
+		"take": return "to take the load"
+		"move": return "hidden, marching" if sq.hidden else "marching"
+		"follow": return "with Viriato"
+	return "hidden" if sq.hidden else ("discovered" if sq.discovered else "sighted")
 
 func show_end(s: Dictionary, seed_v: int) -> void:
 	var t := int(s.get("time", 0.0))
-	var verdict := "A carga é vossa." if s["secured"] > 0 else ("O bando escapou de mãos vazias." if s["men_out"] > 0 else "O bando não voltou.")
-	end_text.text = "Emboscada terminada — %s\n\nFardos trazidos: %d\nHomens que saíram: %d de %d\nBaixas lusitanas: %d\nRomanos mortos: %d de %d · fugiram ou passaram: %d\nCarroça %s\nDuração: %d:%02d · semente %d\n\nEnter: repetir · N: nova semente" % [
+	var verdict := "The load is yours." if s["secured"] > 0 else ("The band slipped away empty-handed." if s["men_out"] > 0 else "The band did not come back.")
+	end_text.text = "Ambush ended - %s\n\nLoad brought: %d\nMen escaped: %d of %d\nLusitanian losses: %d\nRomans killed: %d of %d · fled or passed: %d\nCart %s\nDuration: %d:%02d · seed %d\n\nEnter: repeat · N: new seed" % [
 		verdict, s["secured"], s["men_out"], s["lus_total"], s["lus_dead"], s["rom_dead"], s["rom_total"], s["rom_escaped"],
-		"passou o desfiladeiro" if s["cart_escaped"] else "ficou no desfiladeiro", t / 60, t % 60, seed_v]
+		"crossed the gorge" if s["cart_escaped"] else "stuck in the gorge", t / 60, t % 60, seed_v]
 	end_panel.visible = true

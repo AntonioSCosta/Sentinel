@@ -26,6 +26,7 @@ var hud_perf: Label
 var _frames := PackedFloat32Array()
 var _drag := ""
 var _shots_dir := ""
+var shell: GameShell
 var build_ms := 0
 
 func _ready() -> void:
@@ -60,6 +61,12 @@ func _ready() -> void:
 	if _shots_dir != "":
 		(_run_lodseq if _lodseq else _run_shots).call_deferred()
 		return
+	var shell_ui := GameShell.new()
+	shell = shell_ui
+	shell.game = self
+	add_child(shell_ui)
+	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _bench_only or _lodseq or _lod_hard)
+	shell.open_initial()
 	_setup_t1(seed_arg)
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
@@ -148,6 +155,13 @@ func _frame_view(i: int) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
+	if _paused:
+		if ev is InputEventKey and (ev as InputEventKey).pressed and not (ev as InputEventKey).echo and (ev as InputEventKey).keycode == KEY_ESCAPE:
+			if shell != null: shell.toggle_pause()
+			else: get_tree().quit()    # no shell (should not happen): leave the game
+		return
+	if shell != null and shell.screen != "game":
+		return                        # the shell owns the input on the menu / pause screens
 	if match_node != null and _t1_input(ev): return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
@@ -173,7 +187,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif key == KEY_H:
 			if hud != null: hud.toggle_help()
 			else: hud_help.visible = not hud_help.visible
-		elif key == KEY_ESCAPE: get_tree().quit()
+		elif key == KEY_ESCAPE:
+			if shell != null and not shell.is_automated(): shell.toggle_pause()
+			else: get_tree().quit()
 
 func _apply_quality(p: String) -> void:
 	atmosphere.apply_preset(p)
@@ -221,14 +237,14 @@ func _build_hud() -> void:
 	var title_font := load("res://assets/fonts/cinzel-latin-700-normal.woff2") as FontFile
 	if _shots_dir == "":
 		hud_help = Label.new(); hud_help.visible = false
-	var title := Label.new(); title.text = "TRIBOLA"
+	var title := Label.new(); title.text = "SENTINEL"
 	if _shots_dir == "": title.visible = false
 	title.add_theme_font_override("font", title_font); title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(0.93, 0.86, 0.72)); title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
 	hud_help = Label.new()
-	hud_help.text = "T0.1 · a garganta\nRato: arrastar = mover · botão direito = rodar · roda = zoom\nWASD mover · Q/E rodar · Z/X inclinar · 1–6 vistas\nF2 qualidade · F3 desempenho · F12 captura · H esconder"
+	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nF2 quality · F3 performance · F12 screenshot · H hide"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
 	hud_help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -386,6 +402,19 @@ func _set_speed(k: float) -> void:
 	_speed = k
 	Engine.time_scale = 0.0 if _paused else k * _fast
 
+## Public API for the game shell (feature/tribola-game-shell): start a new ambush. The shell resets through here,
+## so a restart from the menus never builds a second world (no duplicated agents, audio or simulation).
+func start_ambush(p_seed: int) -> void:
+	_new_match(p_seed)
+
+func set_paused(p: bool) -> void:
+	_paused = p
+	_set_speed(_speed)
+	if _third and p: _leave_third()   # pausing hands the camera back; resuming keeps it released
+
+func is_paused() -> bool:
+	return _paused
+
 func _on_end(st: Dictionary) -> void:
 	if _third: _leave_third()
 	hud.show_end(st, _seed)
@@ -420,7 +449,7 @@ func _toggle_third() -> void:
 		sq.order = "follow"
 	sq.follow_hero = hero; sq.follow_yaw = tp.yaw
 	troops.set_xray(false)   # the through-cover silhouettes are for the map view: close up they only ghost the men
-	_say("Viriato: botão esquerdo golpeia (segura para mais força), botão direito levanta o escudo. V volta à câmara tática.", 6.0)
+	_say("Viriato: left button strikes (hold for more force), right button raises the shield. V returns to the tactical camera.", 6.0)
 
 func _leave_third() -> void:
 	_third = false
@@ -473,6 +502,7 @@ func _pick_point(mp: Vector2, at: Vector3, radius_px: float) -> bool:
 	return not cam.is_position_behind(at) and cam.unproject_position(at).distance_to(mp) < radius_px
 
 func _t1_input(ev: InputEvent) -> bool:
+	if _paused: return false          # the pause menu owns the input while paused
 	var m := match_node
 	if _third and tp.active and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
 		return tp.input(ev)   # in third person the mouse looks, strikes and guards: no orders, no picking
@@ -483,11 +513,11 @@ func _t1_input(ev: InputEvent) -> bool:
 			# the other bands go for the Roman unit nearest Viriato (right click is his shield here)
 			var foe := m._nearest_roman_squad(tp.hero.p2())
 			if selected != null and selected != tp.hero.squad and selected.count() > 0 and foe != null:
-				m.order_attack(selected, foe); _say("Os %s atacam." % selected.name, 2.5)
-			else: _say("Escolhe outro bando (2 ou 3) e carrega em C.", 2.5)
+				m.order_attack(selected, foe); _say("%s attack." % selected.name, 2.5)
+			else: _say("Choose another band (2 or 3) and charge with C.", 2.5)
 			return true
 		if key == KEY_R and _third and selected == tp.hero.squad:
-			_say("Para retirar os Lobos volta à câmara tática (V).", 3.0); return true
+			_say("To withdraw, the band returns to the tactical camera (V).", 3.0); return true
 		if key >= KEY_1 and key <= KEY_3:
 			var sq: Squad = m.lus[key - KEY_1]
 			if sq.count() > 0: selected = sq
@@ -501,7 +531,9 @@ func _t1_input(ev: InputEvent) -> bool:
 			KEY_T:
 				_set_speed(2.0 if _speed == 1.0 else (3.0 if _speed == 2.0 else 1.0)); return true
 			KEY_P:
-				_paused = not _paused; _set_speed(_speed); return true
+				if shell != null and not shell.is_automated(): shell.toggle_pause()
+				else: _paused = not _paused; _set_speed(_speed)
+				return true
 			KEY_ENTER, KEY_KP_ENTER:
 				if m.phase == "place": m.begin_battle()
 				elif m.phase == "end": _new_match(_seed)
@@ -580,7 +612,7 @@ func _t1_frame(dt: float) -> void:
 			var sq := hero.squad
 			_leave_third()
 			for a in sq.alive_members(): a.disorder = maxf(a.disorder, 3.0)
-			_say("Viriato caiu. Os Lobos ficam desordenados; a emboscada continua.", 6.0)
+			_say("Viriato fell. The band is disordered; the ambush continues.", 6.0)
 		else:
 			var sq2 := hero.squad
 			sq2.follow_yaw = tp.yaw
@@ -633,9 +665,9 @@ func _tip(mp: Vector2, hover) -> void:
 		hud.show_tip(mp, st[0], st[1], st[2]); return
 	if hover is Agent:
 		var ok := m.phase == "battle" and selected != null and selected.count() > 0 and selected.order != "retreat"
-		hud.show_tip(mp, "Romanos · %s" % hover.squad.name, ("botão direito: os %s atacam" % selected.name) if ok else "", "ok"); return
+		hud.show_tip(mp, "Romans · %s" % hover.squad.name, ("right button: %s attack" % selected.name) if ok else "", "ok"); return
 	var cs := m.cart_status()
-	if hover is String and not cs.is_empty(): hud.show_tip(mp, "Carroça", "", "")
+	if hover is String and not cs.is_empty(): hud.show_tip(mp, "Cart", "", "")
 
 ## Right click or click on a boulder: the selected band works it if it can. If it cannot (slingers), the nearest
 ## warrior band is only PROPOSED, with the time it needs, and nothing moves until the player clicks the boulder again
@@ -643,19 +675,19 @@ func _tip(mp: Vector2, hover) -> void:
 func _pry(b: Boulder) -> void:
 	var m := match_node
 	if m.phase != "battle":
-		_say("A pedra solta-se na emboscada, quando a coluna chegar."); return
+		_say("The boulder lets go during the ambush, when the column arrives."); return
 	var sq := m.lever_squad(b, selected)
 	if sq == null:
-		_say("Só os guerreiros movem uma pedra, e nenhum bando está livre."); return
+		_say("Only warriors move a boulder, and no band is free."); return
 	if sq != selected:
 		if _pend_b == b and _pend_sq == sq and _pend_t > 0.0:
 			_pend_b = null; _pend_sq = null
 			selected = sq
 			m.order_pry(sq, b)
-			_say("Os %s vão soltar a pedra." % sq.name, 2.5)
+			_say("%s will drop the boulder." % sq.name, 2.5)
 			return
 		_pend_b = b; _pend_sq = sq; _pend_t = 6.0
-		_say("Os %s não movem pedras. Os %s podem soltá-la (~%d s): clica na pedra outra vez para confirmar." % [
+		_say("%s will not move boulders. %s can drop it (~%d s): click the boulder again to confirm." % [
 			selected.name, sq.name, int(round(m.walk_time(sq, b.stand_point()) + Boulder.PRY_TIME))], 6.0)
 		return
 	m.order_pry(sq, b)
@@ -668,37 +700,37 @@ func _say(t: String, secs := 3.5) -> void:
 func _objective() -> String:
 	var m := match_node
 	if _third and m.phase == "battle":
-		if not m.signal_used: return "Aproxima-te da coluna e dá o sinal (Espaço)"
-		if m.rom_on_field() > 0: return "Abate os romanos com Viriato"
-	if m.phase == "place": return "Esconde os bandos no mato e no granito"
+		if not m.signal_used: return "Move up to the column and signal (Space)"
+		if m.rom_on_field() > 0: return "Attack the Romans with Viriato"
+	if m.phase == "place": return "Hide the bands in the bush and the granite"
 	if m.phase == "end": return ""
-	if _carriers() > 0: return "Retira o bando com a carga"
-	if m.rom_on_field() == 0: return "Leva a carga que ficou e retira"
+	if _carriers() > 0: return "Pull the band carrying the load out"
+	if m.rom_on_field() == 0: return "Take the remaining load and withdraw"
 	var fighting := m.signal_used
 	for sq in m.lus:
 		if sq.order in ["attack", "take", "retreat"]: fighting = true
 	if fighting:
 		var st := m.cart_status()
-		if not st.is_empty() and st[2] != "done": return "Leva a carga da carroça"
-		return "Retira os bandos"
+		if not st.is_empty() and st[2] != "done": return "Take the load off the cart"
+		return "Pull the bands out"
 	for b in m.boulders:
-		if b.state != "perched": return "A pedra caiu: dá o sinal (Espaço) e cai sobre a escolta"
-	return "Solta uma pedra sobre a coluna e dá o sinal"
+		if b.state != "perched": return "The boulder fell: signal (Space) and it will crush the escort"
+	return "Drop a boulder on the column and signal"
 
 ## Only the orders the chosen band can give right now.
 func _orders() -> String:
 	var m := match_node
 	if _third and m.phase == "battle":
-		return "Botão esquerdo: golpe (segura: mais forte)     Botão direito: escudo     Shift: correr     Espaço: sinal     C: outro bando ataca     V: câmara tática"
-	if m.phase == "place": return "Arrasta um bando para o esconder  ·  Enter: a coluna avança"
+		return "Left button: strike (hold: stronger)     Right button: shield     Shift: run     Space: signal     C: another band attacks     V: tactical camera"
+	if m.phase == "place": return "Drag a band to hide  ·  Enter: the column advances"
 	if m.phase == "end" or selected == null or selected.count() == 0: return ""
-	var o := PackedStringArray(["mover", "atacar"])
+	var o := PackedStringArray(["move", "attack"])
 	for b in m.boulders:
-		if b.state == "perched": o.append("soltar pedra"); break
-	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("levar carga")
-	var s := "Botão direito: " + " · ".join(o)
-	if not m.signal_used: s += "     Espaço: sinal"
-	s += "     R: retirar     V: Viriato"
+		if b.state == "perched": o.append("drop boulder"); break
+	if m.cart != null and not m.cart.gone and m.cart.bundles > 0: o.append("take load")
+	var s := "Right button: " + " · ".join(o)
+	if not m.signal_used: s += "     Space: signal"
+	s += "     R: withdraw     V: Viriato"
 	return s
 
 func _carriers() -> int:
@@ -1073,7 +1105,7 @@ func _run_t2v() -> void:
 		for r in m.rom:
 			if not r.scouts and r.count() > 0: head = maxf(head, r.centroid().x)
 		if _t2v_mode == "mixed" and not took and head > 12.0 and not m.signal_used:
-			m.give_signal(); _say("Sinal dado da câmara tática.", 3.0)
+			m.give_signal(); _say("Signal sent from the tactical camera.", 3.0)
 		if not took and ((_t2v_mode == "third" and head > 4.0) or (_t2v_mode == "mixed" and m.signal_used and m.time > 20.0)):
 			took = true
 			_toggle_third()
