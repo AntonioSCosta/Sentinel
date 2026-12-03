@@ -8,7 +8,7 @@ const ORIGIN_X := Valley.GORGE_X - 12.0
 const WALK_SPEED := 0.97 # Character Lab measurement for walking_2_inplace.
 const RUN_SPEED := 4.62 # Character Lab measurement for Running.
 
-enum Review { M41D, M41C, M41B, M41, M40 }
+enum Review { M41E, M41D, M41C, M41B, M41, M40 }
 
 var valley := Valley.new()
 var terrain: Terrain
@@ -16,7 +16,7 @@ var camera := Camera3D.new()
 var soldier: Presenter
 var lusitanian: Presenter
 var visual: Legionary
-var version := Review.M41D
+var version := Review.M41E
 var combat_mode := false
 var tactical := false
 var close_up := false
@@ -81,13 +81,13 @@ func _spawn_soldier(where: Vector3, yaw: float) -> void:
 	soldier.position = where
 	soldier.rotation.y = yaw
 	visual = Legionary.new()
-	var refined := version in [Review.M41D, Review.M41C]
-	visual.setup(soldier, version != Review.M40, refined or version == Review.M41B, refined)
+	var refined := version in [Review.M41E, Review.M41D, Review.M41C]
+	visual.setup(soldier, version != Review.M40, refined or version == Review.M41B, refined, version == Review.M41E)
 	if visual.posture != null:
 		visual.posture.combat_mode = combat_mode
 		visual.posture.set_ground(terrain.height_at)
 	if visual.refinement != null:
-		visual.refinement.sword_run_swing = version == Review.M41D
+		visual.refinement.sword_run_swing = version in [Review.M41E, Review.M41D]
 		visual.refinement.set_shield_scale(Refinement.SHIELD_SCALES[_shield_size_index], true)
 	_show_equipment()
 
@@ -247,7 +247,7 @@ func _make_ui() -> void:
 
 
 func _update_status() -> void:
-	var review: String = ["M4.1D", "M4.1C", "M4.1B", "M4.1", "M4.0"][version]
+	var review: String = ["M4.1E", "M4.1D", "M4.1C", "M4.1B", "M4.1", "M4.0"][version]
 	if soldier.used_fallback or (version != Review.M40 and visual.pose == null):
 		review += " · " + ("reference" if _english else "referência")
 	var armed_mode := combat_mode or visual.striking() or visual.state == &"block"
@@ -274,26 +274,21 @@ func _update_status() -> void:
 func _capture(folder: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	_shield_size_index = Refinement.SHIELD_SCALES.find(Refinement.PREFERRED_SCALE)
-	for revision in [Review.M41C, Review.M41D]:
-		version = revision
-		var prefix := "m41c" if revision == Review.M41C else "m41d"
-		for combat in [false, true]:
-			var mode := "combat" if combat else "carry"
-			_prepare_capture(true, combat, &"run", 0.96)
-			_heading = PI * 0.52
-			var frames := roundi(visual.actor.player.current_animation_length * 30.0)
-			for index in frames:
-				var path := "%s-%s-%02d.png" % [prefix, mode, index]
-				if not await _save_capture(folder.path_join(path)):
-					return
-				_review_steps(1.0 / 30.0)
-			_prepare_capture(true, combat, &"run", 0.96)
-			_heading = PI - 0.35
-			if not await _save_capture(folder.path_join("%s-%s-front.png" % [prefix, mode])):
+	var samples := [["unarmed", Review.M41D, false], ["m41d", Review.M41D, true], ["m41e", Review.M41E, true]]
+	for sample in samples:
+		var prefix: String = sample[0]
+		version = sample[1]
+		_prepare_capture(sample[2], false, &"run", 0.96)
+		_heading = PI * 0.52
+		var frames := roundi(visual.actor.player.current_animation_length * 30.0)
+		for index in frames:
+			var path := "%s-%02d.png" % [prefix, index]
+			if not await _save_capture(folder.path_join(path)):
 				return
-		_prepare_capture(false, false, &"walk", 0.49)
-		_heading = PI - 0.09
-		if not await _save_capture(folder.path_join("%s-unarmed-walk.png" % prefix)):
+			_review_steps(1.0 / 30.0)
+		_prepare_capture(sample[2], false, &"run", 0.66)
+		_heading = PI - 0.35
+		if not await _save_capture(folder.path_join(prefix + "-front.png")):
 			return
 	get_tree().quit()
 

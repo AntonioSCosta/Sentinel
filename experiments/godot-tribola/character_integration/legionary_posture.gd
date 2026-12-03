@@ -123,12 +123,7 @@ func _relax_free_arm(chain: PackedInt32Array, chest: Transform3D, slot: StringNa
 	var forearm := _world(chain[1])
 	var upper_dir := (forearm.origin - arm.origin).normalized()
 	var side := 1.0 if chain[0] == left[0] else -1.0
-	var swing := upper_dir.dot(chest.basis.z)
-	var wide := 0.17 if slot == &"run" else 0.13
-	var gain := _walk_swing_gain if slot == &"walk" else 0.87
-	var forward := clampf(swing * gain, -0.59, 0.61) if slot != &"guard" else -0.04
-	var ease := weight * (0.53 if slot == &"run" else 0.79)
-	var aim := upper_dir.slerp((chest.basis * Vector3(side * wide, -0.96, forward)).normalized(), ease)
+	var aim := _relaxed_upper_direction(upper_dir, side, chest.basis, slot, weight)
 	_set_world_rotation(chain[0], Basis(Quaternion(upper_dir, aim)) * arm.basis)
 	if slot == &"guard":
 		# The recovered idle still holds its right elbow partly bent. Release it
@@ -141,6 +136,15 @@ func _relax_free_arm(chain: PackedInt32Array, chest: Transform3D, slot: StringNa
 	var neutral := (_world(chain[1]).basis * skeleton.get_bone_rest(chain[2]).basis).get_rotation_quaternion()
 	var soften := 0.54 * weight
 	_set_world_rotation(chain[2], Basis(hand.slerp(neutral, soften)))
+
+
+func _relaxed_upper_direction(upper_dir: Vector3, side: float, chest: Basis, slot: StringName, weight: float) -> Vector3:
+	var swing := upper_dir.dot(chest.z)
+	var wide := 0.17 if slot == &"run" else 0.13
+	var gain := _walk_swing_gain if slot == &"walk" else 0.87
+	var forward := clampf(swing * gain, -0.59, 0.61) if slot != &"guard" else -0.04
+	var ease := weight * (0.53 if slot == &"run" else 0.79)
+	return upper_dir.slerp((chest * Vector3(side * wide, -0.96, forward)).normalized(), ease)
 
 
 func _arm_swing(chain: PackedInt32Array, chest: Transform3D, slot: StringName) -> float:
@@ -159,7 +163,7 @@ func _pose_shield(chest: Transform3D, slot: StringName, delta: float) -> void:
 		hand = _combat_shield_hand(chest, pole, delta)
 	else:
 		var carry_angles := CARRY_SHIELD_ANGLES + Vector3(0.0, (CARRY_SHIELD.z + swing) * 62.0, 0.0)
-		var carry_item := chest * Transform3D(Basis.from_euler(carry_angles * (PI / 180.0)), offset)
+		var carry_item := _carry_shield_item(chest, offset, carry_angles)
 		hand = carry_item * _shield_socket
 		if guard_blend > 0.001:
 			hand = hand.interpolate_with(_combat_shield_hand(chest, chest.basis * SHIELD_ELBOW, delta), guard_blend)
@@ -167,6 +171,10 @@ func _pose_shield(chest: Transform3D, slot: StringName, delta: float) -> void:
 			_clearance = _clearance.lerp(Vector3.ZERO, 1.0 - exp(-27.0 * delta))
 		hand = _carry_shield_clearance(hand, chest, pole, delta)
 	_solve_arm(left, hand, pole, _guard_weight)
+
+
+func _carry_shield_item(chest: Transform3D, offset: Vector3, angles: Vector3) -> Transform3D:
+	return chest * Transform3D(Basis.from_euler(angles * (PI / 180.0)), offset)
 
 
 func _carry_shield_clearance(hand: Transform3D, chest: Transform3D, pole: Vector3, delta: float) -> Transform3D:

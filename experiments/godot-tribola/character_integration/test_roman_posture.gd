@@ -39,11 +39,11 @@ func _check(condition: bool, label: String) -> void:
 		printerr("FAIL | ", label)
 
 
-func _spawn(demo: Node3D, catalog: Catalog, refine: bool) -> Legionary:
+func _spawn(demo: Node3D, catalog: Catalog, refine: bool, charge := false) -> Legionary:
 	var actor: Node3D = demo._make_actor(catalog, "rom", "legionary", "legionario")
 	actor.position = demo._origin
 	var visual := Legionary.new()
-	visual.setup(actor, true, true, refine)
+	visual.setup(actor, true, true, refine, charge)
 	if visual.posture != null:
 		visual.posture.set_ground(demo.terrain.height_at)
 	return visual
@@ -305,15 +305,188 @@ func _running_sample(visual: Legionary, audit: Audit, equipped: bool) -> Diction
 	return sample
 
 
+func _drawn_run_cycle(demo: Node3D, catalog: Catalog) -> void:
+	var unarmed := _spawn(demo, catalog, true)
+	var reference := _spawn(demo, catalog, true)
+	var candidate := _spawn(demo, catalog, true, true)
+	if not _validate_assets(unarmed, candidate) or candidate.drawn_run == null or reference.refinement == null:
+		_check(false, "drawn running variant uses the staged Grip assets")
+		for visual in [unarmed, reference, candidate]:
+			visual.actor.free()
+		return
+	var versions := [unarmed, reference, candidate]
+	var audits: Array[Audit] = []
+	for visual: Legionary in versions:
+		visual.refinement.sword_run_swing = true
+		visual.refinement.set_shield_scale(0.95, true)
+		_set_case(visual, ["drawn", &"run", visual != unarmed, false])
+		audits.append(Audit.new(visual.actor, demo.terrain.height_at))
+	var length := reference.actor.player.current_animation_length
+	var frames := roundi(length / STEP)
+	var phases := []
+	var rows := [[], [], []]
+	var head_error := 0.0
+	for frame in frames * 3:
+		var x: float = demo._origin.x + frame * STEP * demo.RUN_SPEED
+		var z: float = demo.valley.road_z(x) + 0.22
+		var heading := atan2(0.1, demo.valley.road_z(x + 0.1) - demo.valley.road_z(x))
+		for visual: Legionary in versions:
+			visual.actor.position = demo._ground(x, z)
+			visual.actor.rotation.y = heading
+			visual.step(STEP)
+		await process_frame
+		_match_feet(reference, candidate)
+		_match_feet(unarmed, candidate)
+		if frame < frames * 2:
+			continue
+		var phase := reference.actor.player.current_animation_position / length
+		phases.append(phase)
+		for index in versions.size():
+			var visual: Legionary = versions[index]
+			var sample := _running_sample(visual, audits[index], index > 0)
+			sample.merge(_arm_angles(visual))
+			rows[index].append(sample)
+		var before := reference.pose.world("Head").basis.orthonormalized().get_rotation_quaternion()
+		var after := candidate.pose.world("Head").basis.orthonormalized().get_rotation_quaternion()
+		head_error = maxf(head_error, rad_to_deg(before.angle_to(after)))
+
+	var before_fields := BODY_FIELDS + ["shoulder_deg", "elbow_deg", "wrist_deg", "thigh_deg", "elbow_behind_mm", "thorax_yaw_deg"]
+	var armed_fields := before_fields + KIT_FIELDS + ["blade_pitch_deg", "blade_body_overlap_mm", "blade_shield_hit"]
+	var unarmed_stats := _summarize(rows[0], before_fields)
+	var old_stats := _summarize(rows[1], armed_fields)
+	var new_stats := _summarize(rows[2], armed_fields)
+	var shoulder_sync := _correlation(rows[0], "shoulder_deg", rows[2], "shoulder_deg")
+	var leg_sync := _correlation(rows[2], "thigh_deg", rows[2], "shoulder_deg")
+	_check(shoulder_sync > 0.95 and leg_sync < -0.75, "drawn shoulder follows the unarmed cycle and opposes its leg")
+	var span: float = new_stats.shoulder_deg.max - new_stats.shoulder_deg.min
+	_check(span > 55.0 and span < 90.0 and new_stats.elbow_behind_mm.max > 90.0, "wide shoulder arc and deliberate elbow drive")
+	_check(new_stats.elbow_deg.min >= 50.0 and new_stats.elbow_deg.max <= 70.0, "running elbow flexion")
+	_check(new_stats.wrist_deg.max < 13.0 and new_stats.wrist_deg.max - new_stats.wrist_deg.min < 0.15,
+		"wrist stays firm in forearm space")
+	_check(head_error < 0.13 and new_stats.trunk_lean_deg.mean > old_stats.trunk_lean_deg.mean + 2.0,
+		"gaze preserved with extra torso lean")
+	_check(new_stats.blade_pitch_deg.max > 22.0 and new_stats.blade_shield_hit.max == 0.0
+		and new_stats.blade_body_overlap_mm.max < 3.0 and new_stats.sword_overlap_mm.max < 3.0
+		and new_stats.sword_ground_mm.min > 0.0, "gladius stays clear and rises during the forward drive")
+	_check(new_stats.leg_overlap_mm.max < 3.0 and new_stats.arm_overlap_mm.max < 3.0
+		and new_stats.grip_error_mm.max < 0.25, "carry shield and original grips")
+	var matched_phases := []
+	for target in [0.0, 0.25, 0.50, 0.75]:
+		var best := 0
+		for index in phases.size():
+			if absf(phases[index] - target) < absf(phases[best] - target):
+				best = index
+		var measurements := []
+		for row in rows:
+			var sample: Dictionary = row[best]
+			measurements.append(Vector3(sample.shoulder_deg, sample.elbow_deg, sample.wrist_deg))
+		matched_phases.append({"phase": phases[best], "angles": measurements.map(func(a: Vector3) -> Array: return [a.x, a.y, a.z])})
+	var preservation := await _outside_drawn_run(reference, candidate, audits[1], audits[2])
+	_report["drawn_run"] = {
+		"unarmed_m41d": unarmed_stats, "drawn_m41d": old_stats, "drawn_m41e": new_stats,
+		"right_shoulder_sync": shoulder_sync, "right_thigh_opposition": leg_sync, "head_delta_deg": head_error,
+		"matched_phases": matched_phases, "outside_drawn_run": preservation,
+	}
+	print("Drawn run | shoulder %.2f..%.2f | elbow %.2f..%.2f | wrist %.2f..%.2f | thigh correlation %.3f" % [
+		new_stats.shoulder_deg.min, new_stats.shoulder_deg.max, new_stats.elbow_deg.min, new_stats.elbow_deg.max,
+		new_stats.wrist_deg.min, new_stats.wrist_deg.max, leg_sync])
+	for visual: Legionary in versions:
+		visual.actor.free()
+
+
+func _match_feet(reference: Legionary, candidate: Legionary) -> void:
+	for foot in ["LeftFoot", "RightFoot"]:
+		_foot_delta = maxf(_foot_delta, reference.pose.world(foot).origin.distance_to(candidate.pose.world(foot).origin))
+
+
+func _arm_angles(visual: Legionary) -> Dictionary:
+	var pose := visual.pose
+	var arm := pose.world("RightArm")
+	var fore := pose.world("RightForeArm")
+	var hand := pose.world("RightHand")
+	var forward := visual.actor.global_basis.z
+	var upper := arm.origin.direction_to(fore.origin)
+	var elbow := fore.origin.direction_to(hand.origin)
+	var thigh := pose.world("RightUpLeg").origin.direction_to(pose.world("RightLeg").origin)
+	var wrist := fore.basis.orthonormalized().inverse() * hand.basis.orthonormalized()
+	var rest := pose.skeleton.get_bone_rest(pose.bones.RightHand).basis
+	var chest_rest := pose.skeleton.get_bone_global_rest(pose.bones.Spine2).basis
+	var chest := pose.world("Spine2").basis.orthonormalized() * chest_rest.inverse()
+	return {
+		"shoulder_deg": rad_to_deg(atan2(upper.dot(forward), -upper.y)),
+		"elbow_deg": rad_to_deg(upper.angle_to(elbow)),
+		"wrist_deg": rad_to_deg(rest.get_rotation_quaternion().angle_to(wrist.get_rotation_quaternion())),
+		"thigh_deg": rad_to_deg(atan2(thigh.dot(forward), -thigh.y)),
+		"elbow_behind_mm": (pose.world("Hips").origin - fore.origin).dot(forward) * 1000.0,
+		"thorax_yaw_deg": rad_to_deg(forward.signed_angle_to(chest.z.slide(Vector3.UP), Vector3.UP)),
+	}
+
+
+func _correlation(first: Array, axis: String, second: Array, other_axis: String) -> float:
+	var x := 0.0
+	var y := 0.0
+	var xx := 0.0
+	var yy := 0.0
+	var xy := 0.0
+	for index in first.size():
+		var a: float = first[index][axis]
+		var b: float = second[index][other_axis]
+		x += a
+		y += b
+		xx += a * a
+		yy += b * b
+		xy += a * b
+	var n := float(first.size())
+	return (n * xy - x * y) / sqrt(maxf(0.001, (n * xx - x * x) * (n * yy - y * y)))
+
+
+func _outside_drawn_run(reference: Legionary, candidate: Legionary, old_audit: Audit, new_audit: Audit) -> Dictionary:
+	var modes := [["walk", &"walk", true, false], ["idle", &"guard", true, false],
+		["block", &"block", true, true], ["attack", &"attack", true, true],
+		["combat_run", &"run", true, true], ["unarmed_run", &"run", false, false]]
+	var report := {}
+	for mode in modes:
+		_set_case(reference, mode)
+		_set_case(candidate, mode)
+		var pose_delta := 0.0
+		var cover_delta := 0.0
+		var guard_cover := 0.0
+		var counted := 0
+		for frame in 92:
+			reference.step(STEP)
+			candidate.step(STEP)
+			await process_frame
+			if frame < 35:
+				continue
+			for joint in reference.actor.skeleton.get_bone_count():
+				var q1 := reference.actor.skeleton.get_bone_pose_rotation(joint)
+				var q2 := candidate.actor.skeleton.get_bone_pose_rotation(joint)
+				pose_delta = maxf(pose_delta, rad_to_deg(q1.angle_to(q2)))
+			if mode[0] == "combat_run":
+				var before := old_audit.sample()
+				var after := new_audit.sample()
+				cover_delta = maxf(cover_delta, absf(before.torso_cover_pct - after.torso_cover_pct))
+				guard_cover += after.torso_cover_pct
+				counted += 1
+		var name_: String = mode[0]
+		_check(pose_delta < 0.13 and cover_delta < 0.01, name_ + " retains the M4.1D pose")
+		report[name_] = {"max_bone_rotation_delta_deg": pose_delta, "max_torso_cover_delta_pct": cover_delta,
+			"guard_cover_mean_pct": guard_cover / maxi(1, counted)}
+	return report
+
+
 func _run() -> void:
 	var demo := Demo.instantiate()
 	root.add_child(demo)
 	demo.set_physics_process(false)
 	var catalog := Catalog.new()
-	if not "--sword-run-only" in OS.get_cmdline_user_args():
-		for scale in Refinement.SHIELD_SCALES:
-			await _cycles(demo, catalog, scale)
-	await _sword_run(demo, catalog)
+	var options := OS.get_cmdline_user_args()
+	if not "--drawn-run-only" in options:
+		if not "--sword-run-only" in options:
+			for scale in Refinement.SHIELD_SCALES:
+				await _cycles(demo, catalog, scale)
+		await _sword_run(demo, catalog)
+	await _drawn_run_cycle(demo, catalog)
 	demo.free()
 	_check(_foot_delta < 0.001, "leg and foot trajectories match M4.1B")
 	_report["max_foot_delta_mm"] = _foot_delta * 1000.0

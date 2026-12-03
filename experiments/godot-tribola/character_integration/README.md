@@ -1,4 +1,4 @@
-# Tribola M4.1D · Legionary presentation demo
+# Tribola M4.1E · Legionary presentation demo
 
 The scene runs on the existing Tribola Valley, Terrain, Water, Vegetation and Atmosphere builders. Roman Heavy and Lusitanian Light are presentation instances. The regular entry point remains `scenes/main.tscn`. The branch is based on `experiment/godot-tribola` at `2e064a4`. Owner Codex.
 
@@ -16,12 +16,12 @@ godot --path . --scene res://character_integration/character_demo.tscn
 |---|---|
 | WASD, Shift | Walk relative to the camera, hold Shift to run |
 | G | Switch relaxed carry and combat guard |
-| H | Cycle the scutum through 95%, 90% and 100% in M4.1D and M4.1C |
+| H | Cycle the scutum through 95%, 90% and 100% in M4.1E, M4.1D and M4.1C |
 | Left mouse button | One visual gladius strike, then return to the selected posture |
 | Hold right mouse button | Raise the scutum into an active block |
 | C, left/right arrows or middle drag | Tactical or third-person view, camera orbit |
 | V | Toggle a close view of the hands, wrists and shoulders |
-| B | Cycle M4.1D, M4.1C, M4.1B, M4.1 and M4.0 on the Roman |
+| B | Cycle M4.1E, M4.1D, M4.1C, M4.1B, M4.1 and M4.0 on the Roman |
 | E, R, Esc | Toggle Roman equipment, reset position, exit |
 
 The Grip GLB and the measured `profiles.mixamo28_grip` are staged privately in `local/`, together with the recovered M2.2 library. They are checked against the handoff's SHA-256 roster. Without the handoff, the demo uses the M4.0 references or the original Tribola soldiers. The Lusitanian stays on its M4.0 setup with the existing Posture V6 idle.
@@ -34,6 +34,7 @@ The Grip GLB and the measured `profiles.mixamo28_grip` are staged privately in `
 - `LegionaryPosture` shares the shield solver, separates relaxed and combat movement, and fits the right forearm and wrist to the existing Grip morph and the M3.5 gladius. See the [M4.1B posture diagnosis and implementation](M4.1B-POSTURE.md).
 - `RomanPostureRefinement` releases the clavicles and steadies the running gaze. Its scutum presets scale about the existing hand attachment and calibrate the carry and guard targets. See the [M4.1C diagnosis and review](M4.1C-ROMAN-POSTURE.md).
 - M4.1D releases the clavicles slightly further and samples the original right upper-arm swing before the equipped solve. The sampled phase drives the elbow and wrist through a downward carry arc in relaxed run and a shorter ready arc in combat run.
+- M4.1E uses the M4.1D unarmed shoulder arc for the relaxed drawn run shown in the playtest. Chest lean and twist lead the shoulder, then elbow and wrist rotations carry the rigid gladius attachment. The scutum follows the original hip rise and counters the chest turn. The M4.1D wrist solve remains the presentation layer for the rest of the state machine.
 - The draft contains code and metadata. The meshes, PBR textures and animation files are staged from previously approved sources for the private executable.
 
 ## Verification and release
@@ -42,7 +43,7 @@ The Grip GLB and the measured `profiles.mixamo28_grip` are staged privately in `
 godot --headless --path . --script res://character_integration/test_presenter.gd -- --require-local --report=<absolute-json-path>
 godot --headless --path . --script res://character_integration/test_roman_posture.gd -- --report=<absolute-json-path>
 godot --path . --scene res://character_integration/character_demo.tscn -- --capture=<absolute-capture-directory>
-python character_integration/export_demo.py --godot <godot-console.exe> --template <windows_release_x86_64.exe> --output <SENTINEL-Tribola-Character-Demo-M4.1D.exe>
+python character_integration/export_demo.py --godot <godot-console.exe> --template <windows_release_x86_64.exe> --output <SENTINEL-Tribola-Character-Demo-M4.1E.exe>
 ```
 
-The tests compare the same gait cycles and sample the side carry, guard, attack, recovery, block and the switch between shield sizes against the actual Tribola road height. Use `--sword-run-only` for the latest equipped and unequipped running comparisons. Limb intersections are estimated with capsules. Forward+ captures show a full running cycle at matched phases for the two recent builds. The export stages a temporary copy with the review scene as its startup scene.
+The tests compare the same gait cycles and sample the side carry, guard, attack, recovery, block and the switch between shield sizes against the actual Tribola road height. Use `--drawn-run-only` for the matched shoulder, elbow and wrist measurements and the unaffected states. Limb intersections are estimated with capsules. Forward+ captures compare the three arm poses at the same gait phase. The export stages a temporary copy with the review scene as its startup scene.

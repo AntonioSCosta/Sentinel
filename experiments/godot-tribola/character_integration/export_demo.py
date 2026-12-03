@@ -37,7 +37,7 @@ def main():
             'include_filter="assets/troops/*,character_integration/data/*.json,character_integration/local/attachment-profiles.json"')
         content = content.replace('custom_template/release=""', f'custom_template/release="{template.as_posix()}"')
         content = content.replace('debug/export_console_wrapper=1', 'debug/export_console_wrapper=0')
-        content = content.replace('application/product_name="SENTINEL"', 'application/product_name="SENTINEL Tribola Character Demo M4.1D"')
+        content = content.replace('application/product_name="SENTINEL"', 'application/product_name="SENTINEL Tribola Character Demo M4.1E"')
         preset.write_text(content, encoding="utf-8")
         command = [str(godot), "--headless", "--path", str(stage)]
         subprocess.run([*command, "--editor", "--import"], check=True)
