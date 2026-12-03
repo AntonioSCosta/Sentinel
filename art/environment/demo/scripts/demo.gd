@@ -18,6 +18,7 @@ const GRASS_TINT := Color("#b4cc80")                       # o tom do terreno em
 const EYE := 1.70
 
 var repo := ""                 ## raiz do repositório, a partir de res:// (o demo vive em art/environment/demo)
+var packed := false           ## exportação autónoma: os assets seguem no .pck, em res://assets
 var sources := {}              ## nome do nó do GLB -> MeshInstance3D de origem (malha partilhada)
 var lod0: Array[Node3D] = []
 var lod1: Array[Node3D] = []
@@ -31,6 +32,7 @@ var use_lod1 := false
 
 func _ready() -> void:
     repo = ProjectSettings.globalize_path("res://").path_join("../../..").simplify_path()
+    packed = not DirAccess.dir_exists_absolute(repo.path_join("assets"))   # Build Windows: lê res://assets
     _build_world()
     _build_ground()
     _build_pieces()
@@ -53,7 +55,7 @@ func _auto_capture(path: String) -> void:
 
 
 func _repo_path(relative: String) -> String:
-    return repo.path_join(relative)
+    return "res://" + relative if packed else repo.path_join(relative)
 
 
 func _build_world() -> void:
