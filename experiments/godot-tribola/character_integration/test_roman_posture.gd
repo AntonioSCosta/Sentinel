@@ -210,13 +210,110 @@ func _scale_transition(visual: Legionary, audit: Audit) -> void:
 	}
 
 
+func _sword_run(demo: Node3D, catalog: Catalog) -> void:
+	var modes := [
+		["unarmed", false, false, 0.95],
+		["relaxed", true, false, 0.95],
+		["combat", true, true, 0.95],
+		["combat_100", true, true, 1.0],
+		["combat_90", true, true, 0.90],
+	]
+	var results := {}
+	var fields := BODY_FIELDS + KIT_FIELDS + ["right_hand_forward_mm", "blade_pitch_deg", "blade_body_overlap_mm", "blade_shield_hit"]
+	for mode in modes:
+		var baseline := _spawn(demo, catalog, true)
+		var candidate := _spawn(demo, catalog, true)
+		if baseline.refinement == null or candidate.refinement == null:
+			_check(false, "running comparison uses the staged Grip assets")
+			baseline.actor.free()
+			candidate.actor.free()
+			return
+		candidate.refinement.sword_run_swing = true
+		for visual in [baseline, candidate]:
+			visual.refinement.set_shield_scale(mode[3], true)
+			_set_case(visual, [mode[0], &"run", mode[1], mode[2]])
+		var audits := [Audit.new(baseline.actor, demo.terrain.height_at), Audit.new(candidate.actor, demo.terrain.height_at)]
+		var rows := [[], []]
+		var frames := ceili((baseline.actor.player.current_animation_length * 2.0 + 0.65) / STEP)
+		for frame in frames:
+			var x: float = demo._origin.x + frame * STEP * demo.RUN_SPEED
+			var z: float = demo.valley.road_z(x) + 0.22
+			var heading := atan2(0.1, demo.valley.road_z(x + 0.1) - demo.valley.road_z(x))
+			for visual in [baseline, candidate]:
+				visual.actor.position = demo._ground(x, z)
+				visual.actor.rotation.y = heading
+				visual.step(STEP)
+			await process_frame
+			for foot in ["LeftFoot", "RightFoot"]:
+				_foot_delta = maxf(_foot_delta, baseline.pose.world(foot).origin.distance_to(candidate.pose.world(foot).origin))
+			if frame < 39:
+				continue
+			rows[0].append(_running_sample(baseline, audits[0], mode[1]))
+			rows[1].append(_running_sample(candidate, audits[1], mode[1]))
+		var used_fields := fields if mode[1] else BODY_FIELDS + ["right_hand_forward_mm"]
+		var before := _summarize(rows[0], used_fields)
+		var after := _summarize(rows[1], used_fields)
+		var label: String = mode[0]
+		var before_span: float = before.right_hand_forward_mm.max - before.right_hand_forward_mm.min
+		var span: float = after.right_hand_forward_mm.max - after.right_hand_forward_mm.min
+		var head_delta := 0.0
+		for index in rows[0].size():
+			head_delta = maxf(head_delta, absf(rows[0][index].head_pitch_deg - rows[1][index].head_pitch_deg))
+		_check(head_delta < 0.1, label + " retains the approved running gaze")
+		if mode[1]:
+			var min_span := 70.0 if mode[2] else 135.0
+			_check(span > min_span and span < 229.0 and span > before_span + 45.0, label + " stride-driven right arm")
+			_check(after.wrist_deviation_deg.max < 25.0 and after.grip_error_mm.max < 0.25, label + " wrist and mount")
+			_check(after.blade_body_overlap_mm.max < 3.0 and after.sword_overlap_mm.max < 3.0
+				and after.sword_ground_mm.min > 0.0 and after.blade_shield_hit.max == 0.0, label + " blade clearance")
+			if mode[2]:
+				_check(after.torso_cover_pct.mean >= before.torso_cover_pct.mean - 4.0
+					and after.vision_open_pct.min >= 96.0 and after.leg_overlap_mm.max < 10.0
+					and after.arm_overlap_mm.max < 5.0, label + " keeps the scutum guard")
+			else:
+				_check(after.blade_pitch_deg.max < -25.0 and after.torso_cover_pct.max <= 24.0, label + " downward carry")
+		results[label] = {"m41c": before, "m41d": after, "hand_range_mm": span, "reference_range_mm": before_span, "head_delta_deg": head_delta}
+		print("M4.1D ", label, " | right hand swing ", snappedf(before_span, 0.01), " → ", snappedf(span, 0.01),
+			" mm | cover ", after.get("torso_cover_pct", {}).get("mean", "-"), " | max wrist ",
+			after.get("wrist_deviation_deg", {}).get("max", "-"))
+		baseline.actor.free()
+		candidate.actor.free()
+	_check(results.combat.hand_range_mm < results.relaxed.hand_range_mm * 0.85, "combat swing is more compact than relaxed carry")
+	_report["sword_run"] = results
+
+
+func _running_sample(visual: Legionary, audit: Audit, equipped: bool) -> Dictionary:
+	var sample := audit.sample_posture()
+	var chest := visual.pose._chest(visual.actor.global_basis.z)
+	sample["right_hand_forward_mm"] = (chest.affine_inverse() * visual.pose.world("RightHand").origin).z * 1000.0
+	if not equipped:
+		return sample
+	sample.merge(audit.sample())
+	var to_shield := audit.shield.global_transform.affine_inverse() * audit.sword.global_transform
+	var hits := false
+	for x in [-0.015, 0.0, 0.015]:
+		hits = hits or audit._ray(to_shield * Vector3(x, 0.075, 0), to_shield * Vector3(x, 0.687, 0))
+	var hips := visual.pose.world("Hips").origin
+	var body := [[hips - Vector3.UP * 0.12, visual.pose.world("Spine").origin, 0.17],
+		[visual.pose.world("Spine").origin, visual.pose.world("Neck").origin, 0.17]]
+	var overlap := 0.0
+	for point in audit.sword_points:
+		if point.y > 0.075:
+			overlap = maxf(overlap, Audit._overlap(audit.sword.global_transform * point, body))
+	sample["blade_body_overlap_mm"] = overlap * 1000.0
+	sample["blade_shield_hit"] = float(hits)
+	return sample
+
+
 func _run() -> void:
 	var demo := Demo.instantiate()
 	root.add_child(demo)
 	demo.set_physics_process(false)
 	var catalog := Catalog.new()
-	for scale in Refinement.SHIELD_SCALES:
-		await _cycles(demo, catalog, scale)
+	if not "--sword-run-only" in OS.get_cmdline_user_args():
+		for scale in Refinement.SHIELD_SCALES:
+			await _cycles(demo, catalog, scale)
+	await _sword_run(demo, catalog)
 	demo.free()
 	_check(_foot_delta < 0.001, "leg and foot trajectories match M4.1B")
 	_report["max_foot_delta_mm"] = _foot_delta * 1000.0
@@ -225,5 +322,5 @@ func _run() -> void:
 			var report := FileAccess.open(argument.trim_prefix("--report="), FileAccess.WRITE)
 			if report != null:
 				report.store_string(JSON.stringify(_report, "\t") + "\n")
-	print("M4.1C roman posture | ", "FAIL" if _failed else "PASS")
+	print("Roman posture | ", "FAIL" if _failed else "PASS")
 	quit(1 if _failed else 0)

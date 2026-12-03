@@ -8,7 +8,7 @@ const ORIGIN_X := Valley.GORGE_X - 12.0
 const WALK_SPEED := 0.97 # Character Lab measurement for walking_2_inplace.
 const RUN_SPEED := 4.62 # Character Lab measurement for Running.
 
-enum Review { M41C, M41B, M41, M40 }
+enum Review { M41D, M41C, M41B, M41, M40 }
 
 var valley := Valley.new()
 var terrain: Terrain
@@ -16,7 +16,7 @@ var camera := Camera3D.new()
 var soldier: Presenter
 var lusitanian: Presenter
 var visual: Legionary
-var version := Review.M41C
+var version := Review.M41D
 var combat_mode := false
 var tactical := false
 var close_up := false
@@ -81,11 +81,13 @@ func _spawn_soldier(where: Vector3, yaw: float) -> void:
 	soldier.position = where
 	soldier.rotation.y = yaw
 	visual = Legionary.new()
-	visual.setup(soldier, version != Review.M40, version in [Review.M41C, Review.M41B], version == Review.M41C)
+	var refined := version in [Review.M41D, Review.M41C]
+	visual.setup(soldier, version != Review.M40, refined or version == Review.M41B, refined)
 	if visual.posture != null:
 		visual.posture.combat_mode = combat_mode
 		visual.posture.set_ground(terrain.height_at)
 	if visual.refinement != null:
+		visual.refinement.sword_run_swing = version == Review.M41D
 		visual.refinement.set_shield_scale(Refinement.SHIELD_SCALES[_shield_size_index], true)
 	_show_equipment()
 
@@ -245,7 +247,7 @@ func _make_ui() -> void:
 
 
 func _update_status() -> void:
-	var review: String = ["M4.1C", "M4.1B", "M4.1", "M4.0"][version]
+	var review: String = ["M4.1D", "M4.1C", "M4.1B", "M4.1", "M4.0"][version]
 	if soldier.used_fallback or (version != Review.M40 and visual.pose == null):
 		review += " · " + ("reference" if _english else "referência")
 	var armed_mode := combat_mode or visual.striking() or visual.state == &"block"
@@ -271,41 +273,28 @@ func _update_status() -> void:
 
 func _capture(folder: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
-	var views := {"front": PI - 0.09, "side": PI * 0.5}
-	var kits := [["unarmed", false, false], ["carry", true, false], ["combat", true, true]]
-	# Compare the posture independently of the size change, at the same gait phase.
-	_shield_size_index = Refinement.SHIELD_SCALES.find(1.0)
-	for revision in [Review.M41B, Review.M41C]:
+	_shield_size_index = Refinement.SHIELD_SCALES.find(Refinement.PREFERRED_SCALE)
+	for revision in [Review.M41C, Review.M41D]:
 		version = revision
-		var prefix := "m41b" if revision == Review.M41B else "m41c"
-		for kit in kits:
-			for action: StringName in [&"walk", &"run"]:
-				_prepare_capture(kit[1], kit[2], action, 0.49 if action == &"walk" else 0.42)
-				for view in views:
-					_heading = views[view]
-					var path := "%s-%s-%s-%s.png" % [prefix, kit[0], action, view]
-					if not await _save_capture(folder.path_join(path)):
-						return
-				if action == &"run" and kit[0] in ["unarmed", "combat"]:
-					close_up = true
-					var path := "%s-%s-run-detail.png" % [prefix, kit[0]]
-					if not await _save_capture(folder.path_join(path)):
-						return
-	version = Review.M41C
-	var cases := [
-		["carry", false, &"walk", 0.49, -2.13],
-		["combat", true, &"run", 0.42, views.front],
-		["block", true, &"block", 0.50, views.front],
-		["attack", true, &"attack", 0.54, views.front],
-	]
-	for index in Refinement.SHIELD_SCALES.size():
-		_shield_size_index = index
-		var percent := roundi(Refinement.SHIELD_SCALES[index] * 100.0)
-		for sample in cases:
-			_prepare_capture(true, sample[1], sample[2], sample[3])
-			_heading = sample[4]
-			if not await _save_capture(folder.path_join("scutum-%d-%s.png" % [percent, sample[0]])):
+		var prefix := "m41c" if revision == Review.M41C else "m41d"
+		for combat in [false, true]:
+			var mode := "combat" if combat else "carry"
+			_prepare_capture(true, combat, &"run", 0.96)
+			_heading = PI * 0.52
+			var frames := roundi(visual.actor.player.current_animation_length * 30.0)
+			for index in frames:
+				var path := "%s-%s-%02d.png" % [prefix, mode, index]
+				if not await _save_capture(folder.path_join(path)):
+					return
+				_review_steps(1.0 / 30.0)
+			_prepare_capture(true, combat, &"run", 0.96)
+			_heading = PI - 0.35
+			if not await _save_capture(folder.path_join("%s-%s-front.png" % [prefix, mode])):
 				return
+		_prepare_capture(false, false, &"walk", 0.49)
+		_heading = PI - 0.09
+		if not await _save_capture(folder.path_join("%s-unarmed-walk.png" % prefix)):
+			return
 	get_tree().quit()
 
 

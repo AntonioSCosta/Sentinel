@@ -38,6 +38,8 @@ var _rest_front: Vector3
 var _sword_tip := Vector3.ZERO
 var _ground_height: Callable
 var _roll := 0.0
+var _sword_stride := 0.0
+var _sword_stride_blend := 0.0
 
 
 func setup(rig: Skeleton3D, shield_pivot: Node3D, sword_pivot: Node3D) -> bool:
@@ -188,12 +190,22 @@ func _pose_sword(chest: Transform3D, slot: StringName, delta: float) -> void:
 	var carry := Vector3(-0.28, -0.309, 0.067 + swing) if run else Vector3(-0.275, -0.32, 0.035 + swing)
 	_carry_wrist = _carry_wrist.lerp(carry, 1.0 - exp(-20.0 * delta))
 	_ready_wrist = _ready_wrist.lerp(READY_WRIST[slot], 1.0 - exp(-13.0 * delta))
-	var wrist := chest * _carry_wrist.lerp(_ready_wrist, guard_blend)
+	var wrist := _carry_wrist.lerp(_ready_wrist, guard_blend)
 	var lowered := (Vector3(-0.24, -0.81, 0.59 + swing) if run else Vector3(-0.24, -0.86, 0.48 + swing)).normalized()
 	var ready := Vector3(-0.23, 0.32 if slot == &"guard" else 0.24, 1.0).normalized()
-	var blade := chest.basis * lowered.slerp(ready, guard_blend)
-	var pole := chest.basis * CARRY_SWORD_ELBOW.lerp(GUARD_SWORD_ELBOW, guard_blend)
-	_aim_arm(right, wrist, pole)
+	var blade := lowered.slerp(ready, guard_blend)
+	var pole := CARRY_SWORD_ELBOW.lerp(GUARD_SWORD_ELBOW, guard_blend)
+	if _sword_stride_blend > 0.001:
+		var stride := _sword_stride
+		var carrying := _carry_wrist + Vector3(-0.018, 0.014 + 0.031 * stride, 0.089 * stride)
+		var running_guard := Vector3(-0.297, -0.178 + 0.026 * stride, 0.151 + 0.063 * stride)
+		wrist = wrist.lerp(carrying.lerp(running_guard, guard_blend), _sword_stride_blend)
+		var low_blade := Vector3(-0.34, -0.80 + 0.14 * stride, 0.66).normalized()
+		var guard_blade := Vector3(-0.36, 0.19 + 0.12 * stride, 1.0).normalized()
+		blade = blade.slerp(low_blade.slerp(guard_blade, guard_blend), _sword_stride_blend)
+		pole.z += (lerpf(-0.12, -0.07, guard_blend) + lerpf(0.20, 0.11, guard_blend) * stride) * _sword_stride_blend
+	blade = chest.basis * blade
+	_aim_arm(right, chest * wrist, chest.basis * pole)
 	var elbow := _world(right[1]).origin
 	var upper := (_world(right[1]).origin - _world(right[0]).origin).normalized()
 	var forearm := (_world(right[2]).origin - elbow).normalized()

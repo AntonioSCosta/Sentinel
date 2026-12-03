@@ -8,6 +8,7 @@ const RUN_SMALL_SHIELD_OFFSET := Vector3(-0.053, 0.040, 0.040)
 
 var shield_scale := PREFERRED_SCALE
 var visual_scale := 1.0
+var sword_run_swing := false
 var _shield_model: Node3D
 var _unscaled_model: Transform3D
 var _unscaled_points := PackedVector3Array()
@@ -94,6 +95,18 @@ func _pose_torso(delta: float, state: StringName, slot: StringName, facing: Vect
 		_release_clavicles()
 	if _running_weight > 0.002:
 		_run_gaze(forward, side)
+	if sword_run_swing:
+		_drive_running_arm(delta, running, forward)
+
+
+func _drive_running_arm(delta: float, running: bool, facing: Vector3) -> void:
+	# Read the animated upper arm before the equipped solve. Its phase is
+	# already synced to the gait, including speed changes and clip blends.
+	var upper := world("RightArm").origin.direction_to(world("RightForeArm").origin)
+	var stride := clampf((upper.dot(facing) + 0.35) / 0.57, -1.0, 1.0)
+	_sword_stride = lerpf(_sword_stride, stride, 1.0 - exp(-27.0 * delta))
+	var equipped_run := running and sword.visible
+	_sword_stride_blend = lerpf(_sword_stride_blend, float(equipped_run), 1.0 - exp(-16.0 * delta))
 
 
 func _fit_running_shield(weight: float) -> void:
@@ -130,8 +143,9 @@ func _combat_shield_hand(chest: Transform3D, pole: Vector3, delta: float) -> Tra
 func _release_clavicles() -> void:
 	var chest_rest := skeleton.get_bone_global_rest(bones.Spine2).basis
 	var frame := world("Spine2").basis.orthonormalized() * chest_rest.inverse()
-	var neutral_front := deg_to_rad(lerpf(5.5, 9.0, guard_blend))
-	var elevation_cap := deg_to_rad(lerpf(1.0, 4.5, guard_blend))
+	var eased := float(sword_run_swing)
+	var neutral_front := deg_to_rad(lerpf(5.5, 9.0, guard_blend) - 1.2 * eased)
+	var elevation_cap := deg_to_rad(lerpf(1.0, 4.5, guard_blend) - 1.6 * eased)
 	for side in ["Left", "Right"]:
 		var id: int = bones[side + "Shoulder"]
 		var joint := _world(id)
@@ -140,7 +154,7 @@ func _release_clavicles() -> void:
 		var local := frame.inverse() * axis
 		var forward := atan2(local.z, absf(local.x))
 		var rise := asin(clampf(local.y, -1.0, 1.0))
-		var release := minf(0.76 * maxf(0.0, forward - neutral_front), deg_to_rad(16.0))
+		var release := minf(0.76 * maxf(0.0, forward - neutral_front), deg_to_rad(16.0 + 1.4 * eased))
 		var lower := minf(0.62 * maxf(0.0, rise - elevation_cap), deg_to_rad(10.0))
 		forward -= release * _shoulder_weight
 		rise -= lower * _shoulder_weight
