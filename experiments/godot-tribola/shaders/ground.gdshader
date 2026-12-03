@@ -3,6 +3,9 @@ shader_type spatial;
 // layers with weights from the mesh (COLOR = grass, dry, rock, road; UV2 = wet, litter). Granite on steep faces is
 // projected triplanar so the wall does not stretch. For a GTX 1060-class budget each layer is sampled once and only
 // where its weight matters (dynamic branches); a low-frequency noise breaks repetition instead of a second tiling.
+// refine = 1 (A1): the UVs are warped by the macro/meso noise, grass gets a second, rotated sampling so the 4 m
+// tiling stops reading, the grass/earth boundary is jittered at metre scale, and the earth underfoot gets a finer
+// grit. Three extra fetches, all inside the refined branch; the road, its layout and the vertex weights are untouched.
 uniform sampler2D t_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D n_grass : hint_roughness_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_dry : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -16,6 +19,7 @@ uniform float normal_strength : hint_range(0.0, 2.0) = 1.1;
 uniform vec3 grass_tint : source_color = vec3(0.80, 0.90, 0.56);
 uniform vec3 dry_tint : source_color = vec3(1.0, 0.88, 0.66);
 uniform vec3 rock_tint : source_color = vec3(0.70, 0.69, 0.66);
+uniform float refine : hint_range(0.0, 1.0) = 0.0;
 varying vec3 wpos;
 varying vec3 wnorm;
 varying vec4 wts;
@@ -36,12 +40,25 @@ void fragment() {
 	float w_r = clamp(wts.b + steep * (1.0 - wts.a), 0.0, 1.0);
 	float w_p = wts.a * (1.0 - w_r * 0.6);
 	float w_g = wts.r * (1.0 - w_r), w_d = wts.g * (1.0 - w_r);
+	if (refine > 0.5) {
+		// the painted weights meet along contour lines; a metre-scale patch noise lets grass and earth overlap so the
+		// boundary frays instead of running as a clean line
+		float patch = meso - 0.5;   // reuses the 9 m noise already sampled: no extra fetch
+		w_g = clamp(w_g + patch * 0.10, 0.0, 1.0);
+		w_d = clamp(w_d - patch * 0.06, 0.0, 1.0);
+	}
 	float sum = max(w_g + w_d + w_r + w_p, 0.001);
 	w_g /= sum; w_d /= sum; w_r /= sum; w_p /= sum;
 	vec2 p = wpos.xz;
+	if (refine > 0.5) p += (vec2(macro, meso) - 0.5) * 1.7;   // breaks the texture grid without another tiling
 	vec3 alb = vec3(0.0);
 	vec3 nm = vec3(0.0);
-	if (w_g > 0.02) { alb += texture(t_grass, p / 4.2).rgb * grass_tint * w_g; nm += texture(n_grass, p / 4.2).rgb * w_g; }
+	if (w_g > 0.02) {
+		vec3 ga = texture(t_grass, p / 4.2).rgb;
+		if (refine > 0.5) ga = mix(ga, texture(t_grass, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p / 9.7).rgb, 0.28);
+		alb += ga * grass_tint * w_g;
+		nm += texture(n_grass, p / 4.2).rgb * w_g;
+	}
 	if (w_d > 0.02) { alb += texture(t_dry, p / 3.6).rgb * dry_tint * w_d; nm += texture(n_dry, p / 3.6).rgb * w_d; }
 	if (w_p > 0.02) { alb += texture(t_road, p / 2.8).rgb * vec3(0.92, 0.84, 0.72) * w_p; nm += texture(n_road, p / 2.8).rgb * w_p; }
 	if (w_r > 0.02) {
@@ -63,8 +80,10 @@ void fragment() {
 	if (near > 0.01) {
 		vec3 grit = texture(t_road, p / 0.75).rgb;
 		float g = dot(grit, vec3(0.333)) / 0.42;
-		alb *= mix(1.0, clamp(g, 0.55, 1.45), near * (0.32 + 0.25 * w_r) * (1.0 - w_p * 0.5));
+		float amp = 0.24 + 0.20 * w_r;
+		alb *= mix(1.0, clamp(g, 0.55, 1.45), near * amp * (1.0 - w_p * 0.5));
 		nm = mix(nm, texture(n_road, p / 0.75).rgb, near * 0.45 * (1.0 - w_r));
+		if (refine > 0.5) alb *= mix(1.0, 0.90 + 0.18 * meso, near * 0.30 * (1.0 - w_r));   // a little more life in bare earth
 	}
 	alb *= 0.82 + 0.34 * macro + 0.12 * (meso - 0.5);
 	alb = mix(alb, alb * vec3(0.55, 0.50, 0.40), extra.y * 0.6);

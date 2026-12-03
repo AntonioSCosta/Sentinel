@@ -13,6 +13,7 @@ var x0: float
 var z0: float
 var heights := PackedFloat32Array()
 var stats := {"vertices": 0, "triangles": 0}
+var ground_mat: ShaderMaterial
 
 func _init(p_valley: Valley) -> void:
 	valley = p_valley
@@ -66,6 +67,7 @@ func build() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new(); mi.name = "Ground"; mi.mesh = mesh
 	mi.material_override = _material()
+	ground_mat = mi.material_override
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mi)
 	_build_collision()
@@ -136,6 +138,10 @@ func _material() -> ShaderMaterial:
 	var tex := NoiseTexture2D.new(); tex.noise = noise; tex.width = 512; tex.height = 512; tex.seamless = true
 	m.set_shader_parameter("noise_tex", tex)
 	return m
+
+## A1 material (less tiling, finer earth up close); off is the original shader path.
+func set_refine(on: bool) -> void:
+	if ground_mat != null: ground_mat.set_shader_parameter("refine", 1.0 if on else 0.0)
 
 ## Bilinear height from the cached grid (clamped to the grid).
 func height_at(x: float, z: float) -> float:

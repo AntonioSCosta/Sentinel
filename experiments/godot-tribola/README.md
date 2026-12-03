@@ -43,6 +43,8 @@ ou o centurião.
 | Câmara | arrastar com o botão esquerdo no chão, WASD; roda = zoom |
 | Rodar e inclinar | arrastar com o botão direito, ou Q/E (rodar) e Z/X (inclinar), com inércia |
 | Zoom (até ao nível do chão) | roda do rato |
+| Comparar ambiente original / refinamento A1 | O |
+| Variante de geometria da erva (A1) | F4 |
 | Qualidade (baixa / média / alta) | F2 |
 | Desempenho | F3 |
 | Captura de ecrã (para a pasta de dados do utilizador) | F12 |
@@ -73,6 +75,9 @@ do rato, controlos e persistência de preferências.
 - Abrir o projeto: `Godot_v4.7.2-stable_win64.exe --path experiments/godot-tribola`. Renderer Forward+.
 - Capturas e benchmark: `Godot --path experiments/godot-tribola -- --shots=<pasta absoluta>`. Guarda as 6 vistas e
   um `perf.json` com p50, p95 e máximo por preset. Opções de perfil: `--bench-only` e `--hide=terrain,trees,…`.
+- Comparação A1: `Godot --path experiments/godot-tribola -- --a1=<pasta absoluta>`. Guarda as seis vistas no
+  ambiente original e na A1, as quatro variantes de erva e `a1.json` com frame times, draw calls, triângulos e
+  objetos dos dois modos (vsync desligado, 1600x900, preset medium). Em jogo, `O` alterna os dois ambientes.
 - Partida automática (evidência, objetivo e desempenho): `-- --autoplay=<pasta> [--seed=N]` joga uma emboscada só com
   as ordens do jogador (colocação, pedra, ataque à escolta, levar a carga, retirar), guarda capturas e
   `autoplay.json` (tempos por frame com tudo ativo, ordens dadas e resultado). Em `--headless` corre ×3 e imprime o

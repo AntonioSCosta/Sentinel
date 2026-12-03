@@ -9,6 +9,11 @@ func _init(p_valley: Valley) -> void:
 	valley = p_valley
 	name = "Stream"
 
+## A1 water (softer sheen, no glow, wider shore blend); off is the original shader path.
+func set_refine(on: bool) -> void:
+	var mat := material_override as ShaderMaterial
+	if mat != null: mat.set_shader_parameter("refine", 1.0 if on else 0.0)
+
 func build() -> void:
 	var v := PackedVector3Array(); var c := PackedColorArray(); var n := PackedVector3Array(); var idx := PackedInt32Array()
 	var x := -Valley.MARGIN
@@ -35,5 +40,6 @@ func build() -> void:
 	var noise := FastNoiseLite.new(); noise.frequency = 0.03; noise.seed = 11; noise.fractal_octaves = 4
 	var tex := NoiseTexture2D.new(); tex.noise = noise; tex.width = 512; tex.height = 512; tex.seamless = true; tex.as_normal_map = true
 	mat.set_shader_parameter("ripple", tex)
+	mat.set_shader_parameter("refine", 0.0)
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

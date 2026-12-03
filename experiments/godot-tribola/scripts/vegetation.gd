@@ -21,6 +21,12 @@ var stats := {}
 ## Granite that blocks walking: Vector3(x, z, radius) for every tor block and boulder (not pebbles).
 var blockers: Array[Vector3] = []
 var preset := "medium"
+## A1: refined grass and the geometry variant used for it (0 = the T0.1 tuft, 1..3 = the candidates).
+const A1_GRASS := 1
+var refine := false
+var grass_variant := A1_GRASS
+var _tufts: Array[MultiMeshInstance3D] = []
+var _grass_mat: ShaderMaterial
 var _mats := {}            # cache key -> ShaderMaterial
 var _mat_bands := {}       # ShaderMaterial -> band name
 var _rng := RandomNumberGenerator.new()
@@ -213,8 +219,10 @@ func _build_grass(lo: Vector2, hi: Vector2) -> void:
 				Vector3(x, terrain.height_at(x, z), z)), Color(0.9, 1.0, 0.75).lerp(Color(1.3, 1.1, 0.7), dry)])
 			count += 1
 	stats["grass_tufts"] = count
-	var mesh := _tuft_mesh()
+	var mesh := _tuft_mesh(grass_variant)
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/grass_tuft.gdshader")
+	mat.set_shader_parameter("refine", 1.0 if refine else 0.0)
+	_grass_mat = mat
 	for key in tiles:
 		var arr: Array = tiles[key]
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = mesh
@@ -226,24 +234,72 @@ func _build_grass(lo: Vector2, hi: Vector2) -> void:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 85.0; mmi.visibility_range_end_margin = 10.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-		add_child(mmi)
+		add_child(mmi); _tufts.append(mmi)
 
-func _tuft_mesh() -> ArrayMesh:
+## Grass geometry candidates. Variant 0 is the T0.1 tuft exactly (nine broad blades, 9 triangles): the A/B baseline.
+## 1: twelve fine blades, shorter and more upright (12 tris). 2: nine blades bent over two segments (27 tris).
+## 3: twenty very thin short blades in a wider clump, a mat rather than a plant (20 tris).
+func _tuft_mesh(variant := 0) -> ArrayMesh:
 	var v := PackedVector3Array(); var c := PackedColorArray(); var n := PackedVector3Array(); var idx := PackedInt32Array()
-	var blades := 9
-	for b in blades:
-		var a := TAU * b / blades + b * 0.37
-		var h := 0.30 + 0.20 * ((b * 7) % 5) / 4.0
-		var lean := 0.10 + 0.05 * (b % 3)
-		var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * 0.028
-		var base := v.size()
-		v.append_array([dir * 0.03 - side, dir * 0.03 + side, dir * (0.03 + lean) + Vector3(0, h, 0)])
-		for k in 3: n.append(Vector3.UP)
-		c.append_array([Color(0.10, 0.13, 0.05), Color(0.10, 0.13, 0.05), Color(0.42, 0.44, 0.20)])
-		idx.append_array([base, base + 2, base + 1])
+	if variant == 0:
+		var blades := 9
+		for b in blades:
+			var a := TAU * b / blades + b * 0.37
+			var h := 0.30 + 0.20 * ((b * 7) % 5) / 4.0
+			var lean := 0.10 + 0.05 * (b % 3)
+			var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * 0.028
+			var base := v.size()
+			v.append_array([dir * 0.03 - side, dir * 0.03 + side, dir * (0.03 + lean) + Vector3(0, h, 0)])
+			for k in 3: n.append(Vector3.UP)
+			c.append_array([Color(0.10, 0.13, 0.05), Color(0.10, 0.13, 0.05), Color(0.42, 0.44, 0.20)])
+			idx.append_array([base, base + 2, base + 1])
+	else:
+		var blades := 12 if variant == 1 else (9 if variant == 2 else 20)
+		var half: float = [0.0, 0.008, 0.010, 0.006][variant]
+		var radius: float = [0.0, 0.022, 0.030, 0.065][variant]
+		var h_lo: float = [0.0, 0.15, 0.18, 0.10][variant]
+		var h_span: float = [0.0, 0.19, 0.22, 0.19][variant]
+		var tip := Color(0.44, 0.45, 0.22)
+		var root := Color(0.09, 0.12, 0.05)
+		for b in blades:
+			var a := TAU * b / blades + b * 0.61
+			var h := h_lo + h_span * float((b * 7) % 5) / 4.0
+			var lean := 0.06 + 0.05 * (b % 3)
+			var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * half
+			var base := v.size()
+			if variant == 2:
+				# two segments: the blade rises, then bends away from the clump
+				var mid := dir * (radius + lean * 0.45) + Vector3(0, h * 0.62, 0)
+				var end := dir * (radius + lean * 1.5) + Vector3(0, h * 0.86, 0)
+				v.append_array([dir * radius - side, dir * radius + side, mid - side * 0.7, mid + side * 0.7, end])
+				for k in 5: n.append(Vector3.UP)
+				c.append_array([root, root, root.lerp(tip, 0.55), root.lerp(tip, 0.55), tip])
+				idx.append_array([base, base + 2, base + 1, base + 1, base + 2, base + 3, base + 2, base + 4, base + 3])
+			else:
+				v.append_array([dir * radius - side, dir * radius + side, dir * (radius + lean) + Vector3(0, h, 0)])
+				for k in 3: n.append(Vector3.UP)
+				c.append_array([root, root, tip])
+				idx.append_array([base, base + 2, base + 1])
 	var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = v; arrays[Mesh.ARRAY_COLOR] = c; arrays[Mesh.ARRAY_NORMAL] = n; arrays[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays); return m
+
+## Swaps the grass geometry without touching a single instance transform (same count, same placement).
+func set_grass_variant(v: int) -> void:
+	grass_variant = clampi(v, 0, 3)
+	var mesh := _tuft_mesh(grass_variant)
+	for mmi in _tufts:
+		if mmi.multimesh != null: mmi.multimesh.mesh = mesh
+
+## Triangles a tuft of this variant costs (for the per-instance cost of 19 722 tufts).
+func tuft_triangles(v: int) -> int:
+	return _tuft_mesh(v).surface_get_array_index_len(0) / 3
+
+## A1 grass: the refined shader and the chosen geometry; switching this off restores the original tuft and look.
+func set_refine(on: bool) -> void:
+	refine = on
+	if _grass_mat != null: _grass_mat.set_shader_parameter("refine", 1.0 if on else 0.0)
+	set_grass_variant(A1_GRASS if on else 0)
 
 ## Quality preset: dither bands, visibility ranges and grass distance. `hard` reproduces the T0 hard switch at 70 m
 ## (for A/B comparisons only).
