@@ -24,6 +24,7 @@ const SWORD_TARGET := {
 }
 const SPINE_SHARE := [0.40, 0.35, 0.25]
 const NECK_SHARE := 0.28
+const SHIELD_ELBOW := Vector3(0.61, -1.0, -0.37)
 ## Clearance candidates (left shift m, forward shift m, extra forward-rim tilt °).
 const CLEARANCE_ADJUST := [
 	Vector3(0.0, 0.04, 12.0), Vector3(0.03, 0.08, 21.0),
@@ -96,6 +97,19 @@ func restore_animation() -> void:
 
 
 func apply(delta: float, state: StringName, facing: Vector3, attack_phase: float) -> void:
+	var slot := _update_targets(delta, state, attack_phase)
+	if _guard_weight > 0.002:
+		_level_spine(facing, _extension * _guard_weight)
+	var chest := _chest(facing)
+	if _sword_weight > 0.002:
+		_sword_arm(chest, slot)
+	if _guard_weight > 0.002:
+		var pole := chest.basis * SHIELD_ELBOW
+		_solve_arm(left, _combat_shield_hand(chest, pole, delta), pole, _guard_weight)
+	skeleton.force_update_all_bone_transforms()
+
+
+func _update_targets(delta: float, state: StringName, attack_phase: float) -> StringName:
 	var attack := state == &"attack"
 	var slot := &"guard" if attack else state
 	var response := 1.0 - exp(-13.0 * delta)
@@ -110,14 +124,7 @@ func apply(delta: float, state: StringName, facing: Vector3, attack_phase: float
 	var extension := 4.0 if state == &"guard" or state == &"block" else 0.0
 	_extension = lerpf(_extension, extension, response)
 	_eye_clearance = lerpf(_eye_clearance, 0.088 if attack else lerpf(0.128, 0.105, _block), response)
-	if _guard_weight > 0.002:
-		_level_spine(facing, _extension * _guard_weight)
-	var chest := _chest(facing)
-	if _sword_weight > 0.002:
-		_sword_arm(chest, slot)
-	if _guard_weight > 0.002:
-		_shield_arm(chest, delta)
-	skeleton.force_update_all_bone_transforms()
+	return slot
 
 
 static func _strike_opening(phase: float) -> float:
@@ -153,10 +160,9 @@ func _level_spine(facing: Vector3, degrees_: float) -> void:
 		_set_world_rotation(bone, Basis(axis, deg_to_rad(degrees_ * NECK_SHARE)) * _world(bone).basis)
 
 
-func _shield_arm(chest: Transform3D, delta: float) -> void:
+func _combat_shield_hand(chest: Transform3D, pole: Vector3, delta: float) -> Transform3D:
 	var angles := _shield_angles.lerp(SHIELD_ANGLES.open, _opening)
 	var offset := _shield_position.lerp(SHIELD_TARGET.open, _opening)
-	var pole := chest.basis * Vector3(0.61, -1.0, -0.37)
 	var limbs := _clearance_segments()
 	var best := Vector3.ZERO
 	var hand := _shield_hand(chest, offset, angles, best)
@@ -170,8 +176,7 @@ func _shield_arm(chest: Transform3D, delta: float) -> void:
 				best = adjustment
 				minimum = score
 	_clearance = _clearance.lerp(best, 1.0 - exp(-27.0 * delta))
-	hand = _shield_hand(chest, offset, angles, _clearance)
-	_solve_arm(left, hand, pole, _guard_weight)
+	return _shield_hand(chest, offset, angles, _clearance)
 
 
 func _shield_hand(chest: Transform3D, offset: Vector3, angles: Vector3, adjust: Vector3) -> Transform3D:
@@ -268,21 +273,29 @@ func _arm_positions(chain: PackedInt32Array, target: Vector3, pole: Vector3) -> 
 
 
 func _solve_arm(chain: PackedInt32Array, target: Transform3D, pole: Vector3, weight: float) -> void:
+	_aim_arm(chain, target.origin, pole)
+	_set_world_rotation(chain[2], target.basis)
+	_blend_arm(chain, weight)
+
+
+func _aim_arm(chain: PackedInt32Array, goal: Vector3, pole: Vector3) -> void:
 	var upper := chain[0]
 	var fore := chain[1]
 	var hand := chain[2]
 	var shoulder := _world(upper).origin
 	var elbow := _world(fore).origin
-	var guide := _arm_positions(chain, target.origin, pole)
+	var guide := _arm_positions(chain, goal, pole)
 	var elbow_goal := guide[0]
 	var wrist_goal := guide[1]
 	_set_world_rotation(upper, Basis(Quaternion((elbow - shoulder).normalized(), (elbow_goal - shoulder).normalized())) * _world(upper).basis)
 	elbow = _world(fore).origin
 	var wrist := _world(hand).origin
 	_set_world_rotation(fore, Basis(Quaternion((wrist - elbow).normalized(), (wrist_goal - elbow).normalized())) * _world(fore).basis)
-	_set_world_rotation(hand, target.basis)
+
+
+func _blend_arm(chain: PackedInt32Array, weight: float) -> void:
 	if weight < 0.999:
 		for index in chain:
 			var solved := skeleton.get_bone_pose_rotation(index)
 			skeleton.set_bone_pose_rotation(index, (_base_rotations[index] as Quaternion).slerp(solved, weight))
-		skeleton.force_update_bone_child_transform(upper)
+		skeleton.force_update_bone_child_transform(chain[0])

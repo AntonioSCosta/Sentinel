@@ -2,6 +2,7 @@ extends RefCounted
 
 const Presenter := preload("res://character_integration/presenter.gd")
 const EquippedPose := preload("res://character_integration/equipped_pose.gd")
+const Posture := preload("res://character_integration/legionary_posture.gd")
 const CLIP_LIBRARY := "res://character_integration/local/humanoids/heavy_v2s_m22_anims.res"
 ## The first complete strike segment of the Lab's combo. Presentation only.
 const ATTACK_DURATION := 1.05
@@ -11,6 +12,7 @@ static var _recovered_library: AnimationLibrary
 
 var actor: Presenter
 var pose: EquippedPose
+var posture: Posture
 var state: StringName = &"guard"
 var elapsed := 0.0
 var _targets: Dictionary = {}
@@ -19,22 +21,23 @@ var _drift := Vector3.ZERO
 var _hips: String
 
 
-func setup(presenter: Presenter, equip_pose: bool) -> void:
+func setup(presenter: Presenter, equip_pose: bool, relaxed_modes := false) -> void:
 	actor = presenter
 	var player := actor.player
 	if player == null:
 		return
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_hips = "Hips" if actor.used_fallback else "mixamorig_Hips"
-	_prepare_clips(player)
+	_prepare_clips(player, relaxed_modes)
 	if equip_pose and actor.attachment_profile == "mixamo28_grip":
-		var candidate := EquippedPose.new()
+		var candidate: EquippedPose = Posture.new() if relaxed_modes else EquippedPose.new()
 		if candidate.setup(actor.skeleton, actor.mounted["shield"]["node"], actor.mounted["sword"]["node"]):
 			pose = candidate
+			posture = pose as Posture
 	set_state(&"guard")
 
 
-func _prepare_clips(player: AnimationPlayer) -> void:
+func _prepare_clips(player: AnimationPlayer, relaxed_modes: bool) -> void:
 	var clips := AnimationLibrary.new()
 	if _recovered_library == null and ResourceLoader.exists(CLIP_LIBRARY):
 		_recovered_library = load(CLIP_LIBRARY) as AnimationLibrary
@@ -45,6 +48,8 @@ func _prepare_clips(player: AnimationPlayer) -> void:
 		&"run": ["Running", "Sprint", "Jog_Fwd"],
 		&"attack": ["Triple_Combo_Attack_inplace", "Double_Combo_Attack", "Sword_Attack"],
 	}
+	if relaxed_modes:
+		choices[&"relaxed_idle"] = ["Idle", "Alert"]
 	for action: StringName in choices:
 		for name_: String in choices[action]:
 			var source: Animation
@@ -70,18 +75,58 @@ func _prepare_clips(player: AnimationPlayer) -> void:
 func set_state(next: StringName) -> void:
 	if actor.player == null:
 		return
-	var clip: StringName = _targets.get(next, &"")
-	if clip.is_empty():
+	if not _targets.has(next):
 		return
 	if next != state or _active.is_empty():
 		elapsed = 0.0
 	state = next
-	if clip == _active:
+	_refresh_clip()
+
+
+func request_strike() -> void:
+	if state == &"attack" or striking():
+		return
+	if posture != null:
+		if not posture.sword.visible:
+			return
+		if posture.guard_blend < 0.67:
+			posture.preparing_strike = true
+			set_state(&"guard")
+			return
+	set_state(&"attack")
+
+
+func striking() -> bool:
+	return (posture != null and posture.preparing_strike) or (state == &"attack" and elapsed < ATTACK_DURATION)
+
+
+func reset_guard() -> void:
+	if posture != null:
+		posture.preparing_strike = false
+	set_state(&"guard")
+
+
+func _refresh_clip() -> void:
+	var action := state
+	if state == &"guard" and posture != null and not posture.preparing_strike and (not posture.combat_mode or not has_equipment()):
+		action = &"relaxed_idle" if _targets.has(&"relaxed_idle") else state
+	var clip: StringName = _targets[action]
+	if clip.is_empty() or clip == _active:
 		return
 	var instant := _active.is_empty()
+	var idle_transition := _active.ends_with("relaxed_idle") and action == &"guard"
+	idle_transition = idle_transition or (_active.ends_with("guard") and action == &"relaxed_idle")
 	_active = clip
 	_drift = _animation_drift(actor.player.get_animation(clip))
-	actor.player.play(clip, 0.0 if instant else 0.17)
+	var blend_time := 0.32 if idle_transition else 0.17
+	actor.player.play(clip, 0.0 if instant else blend_time)
+
+
+func has_equipment() -> bool:
+	for item: Dictionary in actor.mounted.values():
+		if (item["node"] as Node3D).visible:
+			return true
+	return false
 
 
 func step(delta: float, locomotion_rate := 1.0) -> void:
@@ -89,6 +134,7 @@ func step(delta: float, locomotion_rate := 1.0) -> void:
 		return
 	if pose != null:
 		pose.restore_animation()
+	_refresh_clip()
 	elapsed += delta
 	var rate := clampf(locomotion_rate, 0.30, 1.25) if state in [&"walk", &"run"] else 1.0
 	actor.player.advance(delta * rate)
@@ -98,6 +144,9 @@ func step(delta: float, locomotion_rate := 1.0) -> void:
 	actor.body.position.z = -local_drift.z
 	if pose != null:
 		pose.apply(delta, state, actor.global_basis.z, elapsed / ATTACK_DURATION)
+	if posture != null and posture.preparing_strike and posture.guard_blend >= 0.67:
+		posture.preparing_strike = false
+		set_state(&"attack")
 
 
 func _animation_drift(clip: Animation) -> Vector3:

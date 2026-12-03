@@ -7,14 +7,18 @@ const ORIGIN_X := Valley.GORGE_X - 12.0
 const WALK_SPEED := 0.97 # Character Lab measurement for walking_2_inplace.
 const RUN_SPEED := 4.62 # Character Lab measurement for Running.
 
+enum Review { ADJUSTED, M41, M40 }
+
 var valley := Valley.new()
 var terrain: Terrain
 var camera := Camera3D.new()
 var soldier: Presenter
 var lusitanian: Presenter
 var visual: Legionary
-var comparison := false
+var version := Review.ADJUSTED
+var combat_mode := false
 var tactical := false
+var close_up := false
 var _catalog := Catalog.new()
 var _reference_catalog := Catalog.new()
 var _troops: Troops
@@ -70,12 +74,15 @@ func _make_actor(catalog: Catalog, side: String, role: String, outfit: String) -
 func _spawn_soldier(where: Vector3, yaw: float) -> void:
 	if is_instance_valid(soldier):
 		soldier.free()
-	var catalog := _reference_catalog if comparison else _catalog
+	var catalog := _reference_catalog if version == Review.M40 else _catalog
 	soldier = _make_actor(catalog, "rom", "legionary", "legionario")
 	soldier.position = where
 	soldier.rotation.y = yaw
 	visual = Legionary.new()
-	visual.setup(soldier, not comparison)
+	visual.setup(soldier, version != Review.M40, version == Review.ADJUSTED)
+	if visual.posture != null:
+		visual.posture.combat_mode = combat_mode
+		visual.posture.set_ground(terrain.height_at)
 	_show_equipment()
 
 
@@ -101,8 +108,8 @@ func _physics_process(delta: float) -> void:
 	var move := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 	var direction := (forward * move.y + forward.cross(Vector3.UP) * move.x).normalized()
-	var attack := visual.state == &"attack" and visual.elapsed < Legionary.ATTACK_DURATION
-	var blocking := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var attack := visual.striking()
+	var blocking := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (_equipment_visible or version != Review.ADJUSTED)
 	var running := Input.is_physical_key_pressed(KEY_SHIFT)
 	var speed := RUN_SPEED if running else WALK_SPEED
 	_velocity = _velocity.move_toward(Vector3.ZERO if attack or blocking else direction * speed, 14.0 * delta)
@@ -134,15 +141,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_heading -= event.relative.x * 0.009
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if visual.state != &"attack" and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-			visual.set_state(&"attack")
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			visual.request_strike()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_C:
+				close_up = false
 				tactical = not tactical
+			KEY_V:
+				close_up = not close_up
+			KEY_G:
+				combat_mode = not combat_mode
+				if visual.posture != null:
+					visual.posture.combat_mode = combat_mode
 			KEY_B:
-				comparison = not comparison
+				var action := visual.state
+				version = (version + 1) % Review.size() as Review
 				_spawn_soldier(soldier.position, soldier.rotation.y)
+				visual.set_state(action)
 			KEY_E:
 				_equipment_visible = not _equipment_visible
 				_show_equipment()
@@ -157,7 +173,7 @@ func _reset() -> void:
 	_heading = PI - 0.26
 	soldier.position = _origin
 	soldier.rotation.y = 0.0
-	visual.set_state(&"guard")
+	visual.reset_guard()
 
 
 func _show_equipment() -> void:
@@ -169,13 +185,17 @@ func _show_equipment() -> void:
 	else:
 		soldier.show_slot("shield", _equipment_visible)
 		soldier.show_slot("sword", _equipment_visible)
+		if not _equipment_visible and visual.posture != null and visual.striking():
+			visual.reset_guard()
 
 
 func _place_camera() -> void:
 	var facing := Vector3(sin(_heading), 0.0, cos(_heading))
-	var target := soldier.position + Vector3.UP * 1.01
-	var height := 9.5 if tactical else 1.15
-	camera.position = target - facing * (9.0 if tactical else 4.8) + Vector3.UP * height
+	var target := soldier.position + Vector3.UP * (1.11 if close_up else 1.01)
+	var height := 0.32 if close_up else (9.5 if tactical else 1.15)
+	var distance := 1.75 if close_up else (9.0 if tactical else 4.8)
+	camera.fov = 39.0 if close_up else 43.0
+	camera.position = target - facing * distance + Vector3.UP * height
 	camera.position.y = maxf(camera.position.y, terrain.height_at(camera.position.x, camera.position.z) + 0.5)
 	camera.look_at(target)
 	RenderingServer.global_shader_parameter_set("lod_cam", camera.position)
@@ -203,57 +223,121 @@ func _make_ui() -> void:
 	stack.add_child(_status)
 	var controls := Label.new()
 	controls.add_theme_font_size_override("font_size", 15)
-	controls.text = ("WASD move  ·  Shift run  ·  LMB attack  ·  hold RMB block\nC camera  ·  ← → orbit  ·  B compare  ·  E equipment  ·  R reset" if _english
-		else "WASD mover  ·  Shift correr  ·  Esq. atacar  ·  manter Dir. bloquear\nC câmara  ·  ← → rodar  ·  B comparar  ·  E equipamento  ·  R repor")
+	controls.text = ("WASD move  ·  Shift run  ·  LMB attack  ·  hold RMB block\nG posture  ·  E equipment  ·  B compare  ·  R reset\nC camera  ·  V close-up  ·  ← → orbit" if _english
+		else "WASD mover  ·  Shift correr  ·  Esq. atacar  ·  manter Dir. bloquear\nG postura  ·  E equipamento  ·  B comparar  ·  R repor\nC câmara  ·  V vista próxima  ·  ← → rodar")
 	stack.add_child(controls)
 
 
 func _update_status() -> void:
-	var mode := "M4.0" if comparison else "M4.1"
-	if soldier.used_fallback or (not comparison and visual.pose == null):
-		mode += " · " + ("reference" if _english else "referência")
+	var review: String = ["M4.1B", "M4.1", "M4.0"][version]
+	if soldier.used_fallback or (version != Review.M40 and visual.pose == null):
+		review += " · " + ("reference" if _english else "referência")
+	var armed_mode := combat_mode or visual.striking() or visual.state == &"block"
+	var mode := "Combat" if armed_mode else "Relaxed"
+	if not _english:
+		mode = "Combate" if armed_mode else "Descontraído"
+	if not _equipment_visible:
+		mode = "Unarmed" if _english else "Desequipado"
+	elif version != Review.ADJUSTED:
+		mode = "Reference" if _english else "Referência"
 	var names := {&"guard": "Guarda", &"walk": "Marcha", &"run": "Corrida", &"attack": "Ataque", &"block": "Bloqueio"}
 	var action: String = String(visual.state).capitalize() if _english else names[visual.state]
+	if visual.state == &"guard" and version == Review.ADJUSTED and (not armed_mode or not _equipment_visible):
+		action = "Idle" if _english else "Repouso"
 	var view := ("Tactical" if tactical else "Third person") if _english else ("Tática" if tactical else "Terceira pessoa")
-	_status.text = "%s  /  %s  /  %s" % [mode, action, view]
+	if close_up:
+		view = "Close-up" if _english else "Vista próxima"
+	_status.text = "%s  /  %s  /  %s  /  %s" % [review, mode, action, view]
 
 
 func _capture(folder: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
+	var front := PI - 0.12
+	var right := 1.75
+	var left := -1.88
 	var samples := [
-		["guard", &"guard", 0.38, false],
-		["walk", &"walk", 0.49, false],
-		["run", &"run", 0.40, false],
-		["attack", &"attack", 0.52, false],
-		["block", &"block", 0.52, false],
-		["recovery", &"guard", 0.48, false],
-		["run-side", &"run", 0.40, true],
-		["block-side", &"block", 0.52, true],
-		["tactical", &"guard", 0.55, false],
+		["m41-unarmed-idle", Review.M41, false, false, &"guard", 0.52, front, false],
+		["m41-unarmed-walk", Review.M41, false, false, &"walk", 0.49, front, false],
+		["m41-wrist-walk", Review.M41, true, true, &"walk", 0.49, 2.10, true],
+		["unarmed-idle", Review.ADJUSTED, false, false, &"guard", 0.52, front, false],
+		["unarmed-walk", Review.ADJUSTED, false, false, &"walk", 0.49, front, false],
+		["unarmed-walk-side", Review.ADJUSTED, false, false, &"walk", 0.49, right, false],
+		["carry-idle", Review.ADJUSTED, true, false, &"guard", 0.58, front, false],
+		["carry-walk", Review.ADJUSTED, true, false, &"walk", 0.49, front, false],
+		["carry-walk-side", Review.ADJUSTED, true, false, &"walk", 0.97, left, false],
+		["carry-wrist", Review.ADJUSTED, true, false, &"walk", 0.49, 2.10, true],
+		["carry-run", Review.ADJUSTED, true, false, &"run", 0.40, front, false],
+		["carry-run-side", Review.ADJUSTED, true, false, &"run", 0.68, right, false],
+		["combat-walk", Review.ADJUSTED, true, true, &"walk", 0.49, front, false],
+		["combat-wrist", Review.ADJUSTED, true, true, &"walk", 0.49, 2.10, true],
+		["combat-grip", Review.ADJUSTED, true, true, &"walk", 0.49, 1.31, true],
+		["combat-run", Review.ADJUSTED, true, true, &"run", 0.40, front, false],
+		["combat-run-side", Review.ADJUSTED, true, true, &"run", 0.72, right, false],
+		["attack", Review.ADJUSTED, true, true, &"attack", 0.48, front, false],
+		["attack-side", Review.ADJUSTED, true, true, &"attack", 0.64, right, false],
+		["recovery", Review.ADJUSTED, true, true, &"guard", 0.58, front, false],
+		["block", Review.ADJUSTED, true, true, &"block", 0.52, front, false],
+		["block-side", Review.ADJUSTED, true, true, &"block", 0.52, left, false],
 	]
-	for version in ["m40", "m41"]:
-		comparison = version == "m40"
-		for sample in samples:
-			_spawn_soldier(_origin, 0.0)
-			_review_steps(0.75)
-			if sample[0] == "recovery":
-				visual.set_state(&"attack")
-				_review_steps(Legionary.ATTACK_DURATION)
-			visual.set_state(sample[1])
-			_review_steps(sample[2])
-			tactical = sample[0] == "tactical"
-			_heading = -2.02 if sample[3] else PI - 0.16
-			_place_camera()
-			_update_status()
-			for settle in 3:
-				await get_tree().process_frame
-				await RenderingServer.frame_post_draw
-			var path := folder.path_join("%s-%s.png" % [version, sample[0]])
-			if get_viewport().get_texture().get_image().save_png(path) != OK:
-				printerr("Capture failed: ", path)
-				get_tree().quit(1)
+	for sample in samples:
+		version = sample[1]
+		_equipment_visible = sample[2]
+		combat_mode = sample[3]
+		_spawn_soldier(_origin, 0.0)
+		_review_steps(0.75)
+		if sample[0] == "recovery":
+			visual.set_state(&"attack")
+			_review_steps(Legionary.ATTACK_DURATION)
+		visual.set_state(sample[4])
+		_review_steps(sample[5])
+		_heading = sample[6]
+		close_up = sample[7]
+		if not await _save_capture(folder.path_join(sample[0] + ".png")):
+			return
+
+	version = Review.ADJUSTED
+	_equipment_visible = true
+	combat_mode = false
+	close_up = false
+	_heading = PI - 0.49
+	_spawn_soldier(_origin, 0.0)
+	visual.set_state(&"walk")
+	_review_steps(0.95)
+	for direction in ["raise", "lower"]:
+		combat_mode = direction == "raise"
+		if visual.posture != null:
+			visual.posture.combat_mode = combat_mode
+		for index in 5:
+			if not await _save_capture(folder.path_join("%s-%d.png" % [direction, index])):
 				return
+			_review_steps(0.14)
+	visual.set_state(&"guard")
+	_review_steps(0.6)
+	combat_mode = true
+	if visual.posture != null:
+		visual.posture.combat_mode = true
+	_review_steps(0.29)
+	if not await _save_capture(folder.path_join("raise-idle.png")):
+		return
+	combat_mode = false
+	_spawn_soldier(_origin, 0.0)
+	_review_steps(0.7)
+	tactical = true
+	await _save_capture(folder.path_join("tactical.png"))
 	get_tree().quit()
+
+
+func _save_capture(path: String) -> bool:
+	_place_camera()
+	_update_status()
+	for settle in 3:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	if get_viewport().get_texture().get_image().save_png(path) == OK:
+		return true
+	printerr("Capture failed: ", path)
+	get_tree().quit(1)
+	return false
 
 
 func _review_steps(seconds: float) -> void:
