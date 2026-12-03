@@ -45,6 +45,9 @@ var _sword_socket: Transform3D
 var _shield_points := PackedVector3Array()
 var _shield_position: Vector3 = SHIELD_TARGET.guard
 var _shield_angles: Vector3 = SHIELD_ANGLES.guard
+var _guard_fit_offset := Vector3.ZERO
+var _guard_fit_angles := Vector3.ZERO
+var _guard_fit_eye_gap := 0.0
 var _sword_position: Vector3 = SWORD_TARGET.guard
 var _guard_weight := 0.0
 var _sword_weight := 0.0
@@ -162,7 +165,7 @@ func _level_spine(facing: Vector3, degrees_: float) -> void:
 
 func _combat_shield_hand(chest: Transform3D, pole: Vector3, delta: float) -> Transform3D:
 	var angles := _shield_angles.lerp(SHIELD_ANGLES.open, _opening)
-	var offset := _shield_position.lerp(SHIELD_TARGET.open, _opening)
+	var offset := _shield_position.lerp(SHIELD_TARGET.open, _opening) + _guard_fit_offset
 	var limbs := _clearance_segments()
 	var best := Vector3.ZERO
 	var hand := _shield_hand(chest, offset, angles, best)
@@ -180,14 +183,14 @@ func _combat_shield_hand(chest: Transform3D, pole: Vector3, delta: float) -> Tra
 
 
 func _shield_hand(chest: Transform3D, offset: Vector3, angles: Vector3, adjust: Vector3) -> Transform3D:
-	var euler := angles - Vector3(adjust.z, 0.0, 0.0)
+	var euler := angles + _guard_fit_angles - Vector3(adjust.z, 0.0, 0.0)
 	var position := offset + Vector3(adjust.x, 0.0, adjust.y)
 	var item := chest * Transform3D(Basis.from_euler(euler * (PI / 180.0)), position)
 	var cap := -INF
 	for point in _shield_points:
 		cap = maxf(cap, (item.basis * point).y)
 	var eyes := world("Head").origin + Vector3.UP * 0.075 + chest.basis.z * 0.08
-	item.origin.y = minf(item.origin.y, eyes.y - _eye_clearance - cap)
+	item.origin.y = minf(item.origin.y, eyes.y - (_eye_clearance - _guard_fit_eye_gap) - cap)
 	return _shield_reach(item * _shield_socket)
 
 

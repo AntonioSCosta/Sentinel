@@ -3,6 +3,7 @@ extends RefCounted
 const Presenter := preload("res://character_integration/presenter.gd")
 const EquippedPose := preload("res://character_integration/equipped_pose.gd")
 const Posture := preload("res://character_integration/legionary_posture.gd")
+const Refinement := preload("res://character_integration/roman_posture_refinement.gd")
 const CLIP_LIBRARY := "res://character_integration/local/humanoids/heavy_v2s_m22_anims.res"
 ## The first complete strike segment of the Lab's combo. Presentation only.
 const ATTACK_DURATION := 1.05
@@ -13,6 +14,7 @@ static var _recovered_library: AnimationLibrary
 var actor: Presenter
 var pose: EquippedPose
 var posture: Posture
+var refinement: Refinement
 var state: StringName = &"guard"
 var elapsed := 0.0
 var _targets: Dictionary = {}
@@ -21,7 +23,7 @@ var _drift := Vector3.ZERO
 var _hips: String
 
 
-func setup(presenter: Presenter, equip_pose: bool, relaxed_modes := false) -> void:
+func setup(presenter: Presenter, equip_pose: bool, relaxed_modes := false, refine := false) -> void:
 	actor = presenter
 	var player := actor.player
 	if player == null:
@@ -31,9 +33,12 @@ func setup(presenter: Presenter, equip_pose: bool, relaxed_modes := false) -> vo
 	_prepare_clips(player, relaxed_modes)
 	if equip_pose and actor.attachment_profile == "mixamo28_grip":
 		var candidate: EquippedPose = Posture.new() if relaxed_modes else EquippedPose.new()
+		if refine:
+			candidate = Refinement.new()
 		if candidate.setup(actor.skeleton, actor.mounted["shield"]["node"], actor.mounted["sword"]["node"]):
 			pose = candidate
 			posture = pose as Posture
+			refinement = pose as Refinement
 	set_state(&"guard")
 
 

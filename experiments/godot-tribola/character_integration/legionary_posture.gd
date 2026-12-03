@@ -27,6 +27,8 @@ var preparing_strike := false
 var guard_blend := 0.0
 var _lift := 0.0
 var _carry_shift := Vector2.ZERO
+var _carry_fit_offset := Vector3.ZERO
+var _walk_swing_gain := 0.87
 var _carry_wrist := Vector3(-0.275, -0.32, 0.035)
 var _ready_wrist: Vector3 = READY_WRIST.guard
 var _arm_rest_hinge: Basis
@@ -74,11 +76,7 @@ func apply(delta: float, state: StringName, facing: Vector3, attack_phase: float
 	var has_equipment := shield.visible or sword.visible
 	_lift = move_toward(_lift, float(raised and has_equipment), delta / RAISE_TIME)
 	guard_blend = smoothstep(0.0, 1.0, _lift)
-	var relaxed := 1.0 - guard_blend
-	if relaxed > 0.001:
-		_relax_torso(facing, relaxed, slot)
-	if _guard_weight * guard_blend > 0.002:
-		_level_spine(facing, _extension * _guard_weight * guard_blend)
+	_pose_torso(delta, state, slot, facing)
 	var chest := _chest(facing)
 	_relax_free_arm(left, chest, slot, 1.0 - _guard_weight)
 	_relax_free_arm(right, chest, slot, 1.0 - _sword_weight)
@@ -87,6 +85,14 @@ func apply(delta: float, state: StringName, facing: Vector3, attack_phase: float
 	if _guard_weight > 0.002:
 		_pose_shield(chest, slot, delta)
 	skeleton.force_update_all_bone_transforms()
+
+
+func _pose_torso(_delta: float, _state: StringName, slot: StringName, facing: Vector3) -> void:
+	var relaxed := 1.0 - guard_blend
+	if relaxed > 0.001:
+		_relax_torso(facing, relaxed, slot)
+	if _guard_weight * guard_blend > 0.002:
+		_level_spine(facing, _extension * _guard_weight * guard_blend)
 
 
 func _relax_torso(facing: Vector3, weight: float, slot: StringName) -> void:
@@ -117,7 +123,8 @@ func _relax_free_arm(chain: PackedInt32Array, chest: Transform3D, slot: StringNa
 	var side := 1.0 if chain[0] == left[0] else -1.0
 	var swing := upper_dir.dot(chest.basis.z)
 	var wide := 0.17 if slot == &"run" else 0.13
-	var forward := clampf(swing * 0.87, -0.59, 0.61) if slot != &"guard" else -0.04
+	var gain := _walk_swing_gain if slot == &"walk" else 0.87
+	var forward := clampf(swing * gain, -0.59, 0.61) if slot != &"guard" else -0.04
 	var ease := weight * (0.53 if slot == &"run" else 0.79)
 	var aim := upper_dir.slerp((chest.basis * Vector3(side * wide, -0.96, forward)).normalized(), ease)
 	_set_world_rotation(chain[0], Basis(Quaternion(upper_dir, aim)) * arm.basis)
@@ -141,14 +148,15 @@ func _arm_swing(chain: PackedInt32Array, chest: Transform3D, slot: StringName) -
 
 
 func _pose_shield(chest: Transform3D, slot: StringName, delta: float) -> void:
-	var offset := CARRY_SHIELD + Vector3(0.0, 0.02 if slot == &"run" else 0.0, _arm_swing(left, chest, slot))
+	var swing := _arm_swing(left, chest, slot)
+	var offset := CARRY_SHIELD + _carry_fit_offset + Vector3(0.0, 0.02 if slot == &"run" else 0.0, swing)
 	var pole := chest.basis * CARRY_SHIELD_ELBOW.lerp(SHIELD_ELBOW, guard_blend)
 	var hand: Transform3D
 	if guard_blend >= 0.999:
 		_carry_shift = _carry_shift.lerp(Vector2.ZERO, 1.0 - exp(-23.0 * delta))
 		hand = _combat_shield_hand(chest, pole, delta)
 	else:
-		var carry_angles := CARRY_SHIELD_ANGLES + Vector3(0.0, offset.z * 62.0, 0.0)
+		var carry_angles := CARRY_SHIELD_ANGLES + Vector3(0.0, (CARRY_SHIELD.z + swing) * 62.0, 0.0)
 		var carry_item := chest * Transform3D(Basis.from_euler(carry_angles * (PI / 180.0)), offset)
 		hand = carry_item * _shield_socket
 		if guard_blend > 0.001:

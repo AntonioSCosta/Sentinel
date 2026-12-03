@@ -10,6 +10,8 @@ var points := PackedVector3Array()
 var sword_points := PackedVector3Array()
 var _ground: Callable
 var _bones: Dictionary = {}
+var _shield_model: Node3D
+var _sampled_shape_inverse: Transform3D
 
 
 func _init(presenter: Node3D, ground_height := Callable()) -> void:
@@ -18,10 +20,13 @@ func _init(presenter: Node3D, ground_height := Callable()) -> void:
 	rig = presenter.skeleton
 	shield = presenter.mounted["shield"]["node"]
 	sword = presenter.mounted["sword"]["node"]
-	for name_: String in ["Hips", "Neck", "Head", "Spine2", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+	_shield_model = shield.get_child(0) as Node3D
+	_sampled_shape_inverse = _shield_model.transform.affine_inverse()
+	for name_: String in ["Hips", "Neck", "Head", "Spine", "Spine2", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
 			"RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot",
 			"RightUpLeg", "RightLeg", "RightFoot"]:
 		_bones[name_] = rig.find_bone("mixamorig_" + name_)
+	_bones["face"] = rig.find_bone("headfront")
 	var faces := PackedVector3Array()
 	for item: MeshInstance3D in shield.find_children("*", "MeshInstance3D", true, false):
 		var local := shield.global_transform.affine_inverse() * item.global_transform
@@ -68,7 +73,7 @@ static func _overlap(point: Vector3, limbs: Array) -> float:
 
 
 func sample() -> Dictionary:
-	var world_shield := shield.global_transform
+	var world_shield := shield.global_transform * _shield_model.transform * _sampled_shape_inverse
 	var inverse := world_shield.affine_inverse()
 	var forward: Vector3 = actor.global_basis.z.normalized()
 	var lateral := Vector3.UP.cross(forward).normalized()
@@ -152,3 +157,23 @@ func _height(point: Vector3) -> float:
 func _clavicle_elevation(side: String) -> float:
 	var axis := _bone(side + "Shoulder").origin.direction_to(_bone(side + "Arm").origin)
 	return rad_to_deg(asin(axis.y))
+
+
+func sample_posture() -> Dictionary:
+	var rest := rig.get_bone_global_rest(_bones.Spine2).basis
+	var to_chest := (_bone("Spine2").basis.orthonormalized() * rest.inverse()).inverse()
+	var forward: Vector3 = actor.global_basis.z.slide(Vector3.UP).normalized()
+	var lean := (_bone("Neck").origin - _bone("Spine").origin).normalized()
+	var look := _bone("Head").origin.direction_to(_bone("face").origin)
+	var left := _clavicle_forward("Left", to_chest)
+	var right := _clavicle_forward("Right", to_chest)
+	return {
+		"shoulder_forward_deg": maxf(left, right),
+		"head_pitch_deg": rad_to_deg(asin(clampf(look.y, -1.0, 1.0))),
+		"trunk_lean_deg": rad_to_deg(atan2(lean.dot(forward), lean.y)),
+	}
+
+
+func _clavicle_forward(side: String, to_chest: Basis) -> float:
+	var direction := to_chest * _bone(side + "Shoulder").origin.direction_to(_bone(side + "Arm").origin)
+	return rad_to_deg(atan2(direction.z, absf(direction.x)))

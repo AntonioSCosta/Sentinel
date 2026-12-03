@@ -341,17 +341,31 @@ func _terrain_demo(demo: Node3D) -> void:
 	for frame in 20:
 		demo._physics_process(STEP)
 	check(demo.visual.state == &"run", "Shift accelerates into run")
+	if demo.visual.refinement != null:
+		var phase: float = demo.visual.actor.player.current_animation_position
+		check(is_equal_approx(demo.visual.refinement.shield_scale, 0.95), "95% preferred at startup")
+		for expected in [0.90, 1.0, 0.95]:
+			_key(KEY_H, true)
+			_key(KEY_H, false)
+			check(is_equal_approx(demo.visual.refinement.shield_scale, expected), "H changes shield size")
+			check(demo.visual.state == &"run" and demo.visual.actor.player.current_animation_position == phase,
+				"size switch keeps the running phase")
+		for frame in 16:
+			demo._physics_process(STEP)
 	_key(KEY_SHIFT, false)
 	_key(KEY_W, false)
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 1 and demo.visual.posture == null, "M4.1 posture comparison")
+	check(demo.version == 1 and demo.visual.refinement == null, "M4.1B posture comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 2 and demo.visual.pose == null, "M4.0 socket comparison")
+	check(demo.version == 2 and demo.visual.posture == null, "M4.1 posture comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 0 and demo.combat_mode, "B restores M4.1B and the selected mode")
+	check(demo.version == 3 and demo.visual.pose == null, "M4.0 socket comparison")
+	_key(KEY_B, true)
+	_key(KEY_B, false)
+	check(demo.version == 0 and demo.combat_mode, "B restores M4.1C and the selected mode")
 	_key(KEY_E, true)
 	_key(KEY_E, false)
 	for frame in 45:
@@ -413,5 +427,5 @@ func _run() -> void:
 			var report := FileAccess.open(argument.trim_prefix("--report="), FileAccess.WRITE)
 			if report != null:
 				report.store_string(JSON.stringify(_report, "\t") + "\n")
-	print("M4.1B presentation | ", "FAIL" if failed else "PASS")
+	print("Character presentation | ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
