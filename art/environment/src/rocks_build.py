@@ -3,8 +3,9 @@
   python art/environment/src/rocks_build.py art/environment/rocks.blend
   (ou: blender -b --factory-startup -P art/environment/src/rocks_build.py -- art/environment/rocks.blend)
 
-Cada peça é construída uma vez com detalhe alto e o LOD1 sai da mesma malha por decimação, por isso os dois
-LODs têm o mesmo contorno (sem popping evidente). Pivot no centro da base (y = 0 no glTF) e um único material
+Cada peça é construída uma vez com detalhe alto e o LOD1 e o LOD2 saem da mesma malha por decimação, por isso
+os três LODs têm o mesmo contorno (sem popping evidente). O LOD2 (44–180 triângulos) é o das pedras distantes,
+para a vista tática e para o nevoeiro: não é para ver de perto. Pivot no centro da base (y = 0 no glTF) e um único material
 «granito» que lê as texturas de pedra que já estão no repositório (assets/textures/terrain_rock, Poly Haven,
 CC0): o grão e o normal map dão a pedra, a geometria dá as faces e as arestas.
 
@@ -12,10 +13,10 @@ O granito do Gerês, do Alvão e da Estrela: blocos arredondados (corestones) so
 partidos pelas diáclases, lajes baixas, e em maior escala os tórulos empilhados, os campos de blocos e as
 cristas em lajes inclinadas. A escala é real (metros); o jogo escala cada peça ao plantá-la.
 
-As peças ficam na coleção «export» com os nomes «mapa_<id>_a_LOD0» e «mapa_<id>_a_LOD1», com as rotações e
-escalas aplicadas na malha (o nó do GLB fica só com a posição), porque a posição no .blend é só para as ver
-lado a lado: tools/blender/export_kit.py exporta cada uma na origem. Duas corridas com a mesma versão do
-Blender dão a mesma geometria: semente fixa e ruído de Perlin determinista.
+As peças ficam na coleção «export» com os nomes «mapa_<id>_a_LOD0», «mapa_<id>_a_LOD1» e «mapa_<id>_a_LOD2»,
+com as rotações e escalas aplicadas na malha (o nó do GLB fica só com a posição), porque a posição no .blend é só
+para as ver lado a lado: tools/blender/export_kit.py exporta cada uma na origem. Duas corridas com a mesma versão
+do Blender dão a mesma geometria: semente fixa e ruído de Perlin determinista.
 """
 import math
 import os
@@ -31,21 +32,21 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 ROCK_TEX = os.path.join(REPO, 'assets', 'textures', 'terrain_rock')
 TILE = 2.2   # m: de quanto em quanto a textura de pedra repete (o grão do granito, não a forma)
 
-# (id, tamanho x y z em metros, triângulos máximos LOD0/LOD1, como se constrói)
+# (id, tamanho x y z em metros, triângulos máximos LOD0/LOD1/LOD2, como se constrói)
 PIECES = [
-    dict(id='rocha_01', size=(1.15, 1.00, 0.85), tris=(400, 140), build=('corestone',)),
-    dict(id='rocha_02', size=(1.45, 1.15, 1.05), tris=(420, 140), build=('block',)),
-    dict(id='rocha_03', size=(1.90, 1.30, 0.55), tris=(340, 110), build=('block', 0.62)),
-    dict(id='rocha_04', size=(2.20, 1.30, 1.35), tris=(620, 200), build=('twin',)),
-    dict(id='rocha_05', size=(1.50, 1.10, 0.95), tris=(400, 130), build=('wedge',)),
-    dict(id='rocha_06', size=(1.60, 1.20, 0.45), tris=(560, 180), build=('scree',)),
-    dict(id='formacao_tor', size=(3.40, 2.60, 3.40), tris=(1400, 460), build=('tor',)),
-    dict(id='formacao_blocos', size=(5.20, 3.00, 1.50), tris=(1800, 600), build=('field',)),
-    dict(id='formacao_crista', size=(4.60, 2.20, 2.20), tris=(1300, 420), build=('crest',)),
-    dict(id='detalhe_pedra_01', size=(0.30, 0.26, 0.22), tris=(140, 60), build=('corestone',)),
-    dict(id='detalhe_pedra_02', size=(0.42, 0.34, 0.16), tris=(160, 70), build=('block', 0.55)),
-    dict(id='detalhe_cascalho', size=(0.75, 0.60, 0.10), tris=(300, 120), build=('gravel',)),
-    dict(id='detalhe_laje', size=(0.85, 0.65, 0.14), tris=(220, 90), build=('flagstone',)),
+    dict(id='rocha_01', size=(1.15, 1.00, 0.85), tris=(400, 140, 52), build=('corestone',)),
+    dict(id='rocha_02', size=(1.45, 1.15, 1.05), tris=(420, 140, 52), build=('block',)),
+    dict(id='rocha_03', size=(1.90, 1.30, 0.55), tris=(340, 110, 44), build=('block', 0.62)),
+    dict(id='rocha_04', size=(2.20, 1.30, 1.35), tris=(620, 200, 64), build=('twin',)),
+    dict(id='rocha_05', size=(1.50, 1.10, 0.95), tris=(400, 130, 50), build=('wedge',)),
+    dict(id='rocha_06', size=(1.60, 1.20, 0.45), tris=(560, 180, 60), build=('scree',)),
+    dict(id='formacao_tor', size=(3.40, 2.60, 3.40), tris=(1400, 460, 120), build=('tor',)),
+    dict(id='formacao_blocos', size=(5.20, 3.00, 1.50), tris=(1800, 600, 180), build=('field',)),
+    dict(id='formacao_crista', size=(4.60, 2.20, 2.20), tris=(1300, 420, 120), build=('crest',)),
+    dict(id='detalhe_pedra_01', size=(0.30, 0.26, 0.22), tris=(140, 60, 32), build=('corestone',)),
+    dict(id='detalhe_pedra_02', size=(0.42, 0.34, 0.16), tris=(160, 70, 34), build=('block', 0.55)),
+    dict(id='detalhe_cascalho', size=(0.75, 0.60, 0.10), tris=(300, 120, 40), build=('gravel',)),
+    dict(id='detalhe_laje', size=(0.85, 0.65, 0.14), tris=(220, 90, 38), build=('flagstone',)),
 ]
 
 BLOCKY = ('block', 'wedge', 'crest', 'flagstone', 'tor')
@@ -394,7 +395,7 @@ def main():
         height = piece['build'][1] if len(piece['build']) > 1 else 1.0
         rng = random.Random(SEED + index * 17)
         base = build(kind, height, rng)
-        for lod in (0, 1):
+        for lod in (0, 1, 2):
             ob = base if lod == 0 else base.copy()
             if lod:
                 ob.data = base.data.copy()

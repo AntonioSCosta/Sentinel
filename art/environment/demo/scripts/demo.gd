@@ -22,12 +22,13 @@ var packed := false           ## exportação autónoma: os assets seguem no .pc
 var sources := {}              ## nome do nó do GLB -> MeshInstance3D de origem (malha partilhada)
 var lod0: Array[Node3D] = []
 var lod1: Array[Node3D] = []
+var lod2: Array[Node3D] = []
 var camera: Camera3D
 var hud: Label
 var yaw := 0.35
 var distance := 12.0
 var focus := Vector3(0, 0.8, -2.0)
-var use_lod1 := false
+var lod_state := 0   ## 0, 1 ou 2: a biblioteca mostra um LOD de cada vez (L)
 
 
 func _ready() -> void:
@@ -38,8 +39,8 @@ func _ready() -> void:
     _build_pieces()
     _build_hud()
     _apply_camera()
-    print("demo: %d peças em LOD0, %d em LOD1, de %s" % [lod0.size(), lod1.size(), PACK])
-    print("demo: LOD0 %d triângulos, LOD1 %d triângulos" % [_triangles(lod0), _triangles(lod1)])
+    print("demo: %d peças em LOD0, %d em LOD1, %d em LOD2, de %s" % [lod0.size(), lod1.size(), lod2.size(), PACK])
+    print("demo: LOD0 %d triângulos, LOD1 %d, LOD2 %d" % [_triangles(lod0), _triangles(lod1), _triangles(lod2)])
     if OS.has_environment("DEMO_SHOT"):
         _auto_capture(OS.get_environment("DEMO_SHOT"))
 
@@ -92,9 +93,13 @@ func _build_ground() -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = GRASS_TINT
     mat.roughness = 1.0
-    var img := Image.load_from_file(_repo_path(GRASS))
-    if img != null:
-        mat.albedo_texture = ImageTexture.create_from_image(img)
+    if packed:   # Build Windows: a textura vai importada no .pck
+        mat.albedo_texture = load("res://" + GRASS)
+    else:
+        var img := Image.load_from_file(_repo_path(GRASS))
+        if img != null:
+            mat.albedo_texture = ImageTexture.create_from_image(img)
+    if mat.albedo_texture != null:
         mat.uv1_scale = Vector3(80, 80, 1)   # a relva repete a cada 2 m, como no terreno do jogo
     else:
         push_warning("demo: sem textura de relva em %s" % GRASS)
@@ -115,16 +120,23 @@ func _budgets() -> Dictionary:
 
 
 func _build_pieces() -> void:
-    var doc := GLTFDocument.new()
-    var state := GLTFState.new()
-    var err := doc.append_from_file(_repo_path(PACK), state)
-    if err != OK:
-        push_error("demo: não consegui ler %s (%s)" % [PACK, err])
-        return
-    var scene := doc.generate_scene(state)
+    var scene: Node
+    if packed:   # Build Windows: o glTF foi importado para uma cena no .pck
+        var resource: PackedScene = load("res://" + PACK)
+        if resource != null:
+            scene = resource.instantiate()
+    if scene == null:
+        var doc := GLTFDocument.new()
+        var state := GLTFState.new()
+        var err := doc.append_from_file(_repo_path(PACK), state)
+        if err != OK:
+            push_error("demo: não consegui ler %s (%s)" % [PACK, err])
+            return
+        scene = doc.generate_scene(state)
     for child in scene.get_children():
         if child is MeshInstance3D:
-            sources[child.name] = child
+            sources[child.name] = child.mesh
+    scene.free()
 
     var ids: Array[String] = []
     for id in _budgets().keys():
@@ -148,23 +160,25 @@ func _build_pieces() -> void:
 
 
 func _place(id: String, position: Vector3, rotation_y: float, scale := 1.0) -> void:
-    for lod in [0, 1]:
-        var source: MeshInstance3D = sources.get("mapa_%s_a_LOD%d" % [id, lod])
+    for lod in [0, 1, 2]:
+        var source: Mesh = sources.get("mapa_%s_a_LOD%d" % [id, lod])
         if source == null:
             push_warning("demo: falta a peça mapa_%s_a_LOD%d no GLB" % [id, lod])
             continue
         var instance := MeshInstance3D.new()
         instance.name = "%s_LOD%d" % [id, lod]
-        instance.mesh = source.mesh          # a malha é partilhada: as peças repetidas não a copiam
+        instance.mesh = source          # a malha é partilhada: as peças repetidas não a copiam
         instance.position = position
         instance.rotation.y = rotation_y
         instance.scale = Vector3.ONE * scale
-        instance.visible = (lod == 1) == use_lod1
+        instance.visible = lod == lod_state
         add_child(instance)
         if lod == 0:
             lod0.append(instance)
-        else:
+        elif lod == 1:
             lod1.append(instance)
+        else:
+            lod2.append(instance)
 
 
 func _triangles(nodes: Array[Node3D]) -> int:
@@ -197,17 +211,17 @@ func _build_hud() -> void:
 
 
 func _update_hud() -> void:
-    var nodes := lod1 if use_lod1 else lod0
-    hud.text = "Granito de Tribola — biblioteca de ambiente V1\n%s · %d instâncias · %d triângulos\nA/D orbitar · W/S aproximar · L LOD0/LOD1 · 1/2/3 enquadrar" % [
-        "LOD1" if use_lod1 else "LOD0", nodes.size(), _triangles(nodes)]
+    var nodes: Array[Node3D] = lod0 if lod_state == 0 else (lod1 if lod_state == 1 else lod2)
+    hud.text = "Granito de Tribola — biblioteca de ambiente V1\nLOD%d · %d instâncias · %d triângulos\nA/D orbitar · W/S aproximar · L LOD0/LOD1/LOD2 · 1/2/3 enquadrar" % [
+        lod_state, nodes.size(), _triangles(nodes)]
 
 
 func _toggle_lod() -> void:
-    use_lod1 = not use_lod1
-    for node in lod0:
-        node.visible = not use_lod1
-    for node in lod1:
-        node.visible = use_lod1
+    lod_state = (lod_state + 1) % 3
+    var sets = [lod0, lod1, lod2]
+    for i in sets.size():
+        for node in sets[i]:
+            node.visible = i == lod_state
     _update_hud()
 
 

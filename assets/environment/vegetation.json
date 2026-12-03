@@ -1,0 +1,340 @@
+{
+  "_": "Orçamentos e convenções da vegetação (carvalhos, matos, erva, fetos e sub-bosque). Verificados por tools/environment/check-vegetation.mjs e desenhados por art/environment/src/vegetation_build.py.",
+  "conventions": {
+    "units": "metro",
+    "up": "+Y (glTF)",
+    "pivot": "centro da base, no chão (y = 0)",
+    "maxTexture": 1024,
+    "maxMaterialsPerPiece": 2,
+    "lodDrift": 0.04,
+    "extensionsAllowed": []
+  },
+  "file": {
+    "name": "vegetacao.glb",
+    "maxKB": 2600
+  },
+  "materials": {
+    "casca": {
+      "kind": "bark",
+      "alpha": false,
+      "maps": [
+        "color_1k",
+        "normal_1k",
+        "rough_1k"
+      ]
+    },
+    "folhagem_carvalho": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "oak_leaves"
+      ]
+    },
+    "folhagem_giesta": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_giesta"
+      ]
+    },
+    "folhagem_carqueja": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_carqueja"
+      ]
+    },
+    "folhagem_urze": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_urze"
+      ]
+    },
+    "folhagem_folha_larga": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_folha_larga"
+      ]
+    },
+    "folhagem_erva_alta": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_erva_alta"
+      ]
+    },
+    "folhagem_erva_baixa": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_erva_baixa"
+      ]
+    },
+    "folhagem_erva_agua": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "folhagem_erva_agua"
+      ]
+    },
+    "folhagem_feto": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "fern_leaves"
+      ]
+    },
+    "folhagem_musgo": {
+      "kind": "leaf",
+      "alpha": true,
+      "maps": [
+        "moss_clump"
+      ]
+    }
+  },
+  "pieces": {
+    "carvalho_01": {
+      "kind": "oak_young",
+      "lods": {
+        "LOD0": 1250,
+        "LOD1": 320
+      },
+      "height": [
+        5.55,
+        5.65
+      ],
+      "footprint": [
+        2.55,
+        2.65
+      ],
+      "materials": [
+        "casca",
+        "folhagem_carvalho"
+      ]
+    },
+    "carvalho_02": {
+      "kind": "oak",
+      "lods": {
+        "LOD0": 1750,
+        "LOD1": 520
+      },
+      "height": [
+        9.75,
+        9.85
+      ],
+      "footprint": [
+        9.35,
+        9.45
+      ],
+      "materials": [
+        "casca",
+        "folhagem_carvalho"
+      ]
+    },
+    "carvalho_03": {
+      "kind": "oak_old",
+      "lods": {
+        "LOD0": 1700,
+        "LOD1": 480
+      },
+      "height": [
+        9.55,
+        9.65
+      ],
+      "footprint": [
+        10.95,
+        11.05
+      ],
+      "materials": [
+        "casca",
+        "folhagem_carvalho"
+      ]
+    },
+    "mato_giesta": {
+      "kind": "broom",
+      "lods": {
+        "LOD0": 360,
+        "LOD1": 110
+      },
+      "height": [
+        1.65,
+        1.75
+      ],
+      "footprint": [
+        1.45,
+        1.55
+      ],
+      "materials": [
+        "casca",
+        "folhagem_giesta"
+      ]
+    },
+    "mato_carqueja": {
+      "kind": "carqueja",
+      "lods": {
+        "LOD0": 300,
+        "LOD1": 110
+      },
+      "height": [
+        1.05,
+        1.15
+      ],
+      "footprint": [
+        1.25,
+        1.35
+      ],
+      "materials": [
+        "casca",
+        "folhagem_carqueja"
+      ]
+    },
+    "mato_urze": {
+      "kind": "heather",
+      "lods": {
+        "LOD0": 170,
+        "LOD1": 45
+      },
+      "height": [
+        0.75,
+        0.85
+      ],
+      "footprint": [
+        1.55,
+        1.65
+      ],
+      "materials": [
+        "folhagem_urze"
+      ]
+    },
+    "mato_folha_larga": {
+      "kind": "broadleaf",
+      "lods": {
+        "LOD0": 330,
+        "LOD1": 110
+      },
+      "height": [
+        1.45,
+        1.55
+      ],
+      "footprint": [
+        1.75,
+        1.85
+      ],
+      "materials": [
+        "casca",
+        "folhagem_folha_larga"
+      ]
+    },
+    "erva_alta": {
+      "kind": "grass_dry",
+      "lods": {
+        "LOD0": 90,
+        "LOD1": 30
+      },
+      "height": [
+        0.8,
+        0.9
+      ],
+      "footprint": [
+        0.85,
+        0.95
+      ],
+      "materials": [
+        "folhagem_erva_alta"
+      ]
+    },
+    "erva_baixa": {
+      "kind": "grass_low",
+      "lods": {
+        "LOD0": 80,
+        "LOD1": 26
+      },
+      "height": [
+        0.3,
+        0.4
+      ],
+      "footprint": [
+        0.65,
+        0.75
+      ],
+      "materials": [
+        "folhagem_erva_baixa"
+      ]
+    },
+    "erva_agua": {
+      "kind": "grass_wet",
+      "lods": {
+        "LOD0": 85,
+        "LOD1": 30
+      },
+      "height": [
+        1.15,
+        1.25
+      ],
+      "footprint": [
+        1.05,
+        1.15
+      ],
+      "materials": [
+        "folhagem_erva_agua"
+      ]
+    },
+    "feto_01": {
+      "kind": "fern",
+      "lods": {
+        "LOD0": 95,
+        "LOD1": 30
+      },
+      "height": [
+        0.9,
+        1.0
+      ],
+      "footprint": [
+        1.25,
+        1.35
+      ],
+      "materials": [
+        "folhagem_feto"
+      ]
+    },
+    "sub_bosque_01": {
+      "kind": "moss",
+      "lods": {
+        "LOD0": 60,
+        "LOD1": 14
+      },
+      "height": [
+        0.4,
+        0.5
+      ],
+      "footprint": [
+        1.05,
+        1.15
+      ],
+      "materials": [
+        "folhagem_musgo"
+      ]
+    },
+    "sub_bosque_02": {
+      "kind": "roots",
+      "lods": {
+        "LOD0": 150,
+        "LOD1": 60
+      },
+      "height": [
+        0.5,
+        0.6
+      ],
+      "footprint": [
+        0.85,
+        0.95
+      ],
+      "materials": [
+        "casca",
+        "folhagem_musgo"
+      ]
+    }
+  }
+}

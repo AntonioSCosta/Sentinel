@@ -1,4 +1,4 @@
-; Demonstração isolada da biblioteca de granito de Tribola.
+; Demonstração isolada do ambiente de Tribola: paisagem (main.tscn) e biblioteca (biblioteca.tscn).
 ; Não faz parte do jogo: abre este projeto no Godot 4.7 e corre (F5).
 ; Lê os GLB e as texturas do repositório (../../..) em tempo de execução, por isso não duplica assets.
 
@@ -6,8 +6,8 @@ config_version=5
 
 [application]
 
-config/name="Sentinel — granito de Tribola (demo)"
-run/main_scene="res://main.tscn"
+config/name="Sentinel — ambiente de Tribola (demo)"
+run/main_scene="res://landscape.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
 [display]
