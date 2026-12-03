@@ -9,6 +9,7 @@ var mounted: Dictionary = {}
 var status := ""
 var used_fallback := false
 var model_id := ""
+var attachment_profile := ""
 var _morphs: Dictionary = {}
 var _locomotion: Dictionary = {}
 var _motion_bone := -1
@@ -45,6 +46,7 @@ func setup(catalog: Catalog, profile: Dictionary, visible_slots: Array[String], 
 			_motion_bone = _find_bone(model.get("hips", []))
 			_mount(catalog, profile, rig, visible_slots)
 			if mounted.size() == visible_slots.size():
+				attachment_profile = option["attachment_profile"]
 				status = ("Reference sockets · grip review pending" if rig.get("preview_only", false)
 					else "Attachment profile loaded · visual approval pending")
 				return

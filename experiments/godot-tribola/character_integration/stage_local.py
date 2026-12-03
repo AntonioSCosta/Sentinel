@@ -1,4 +1,4 @@
-"""Install local review assets from the approved M3.5 package and Character Lab V6."""
+"""Install local review assets from M3.5, Character Lab V6 and the M3.4B handoff."""
 import argparse
 import hashlib
 import json
@@ -26,6 +26,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", required=True, type=Path)
     parser.add_argument("--lab", required=True, type=Path)
+    parser.add_argument("--handoff", type=Path)
     inputs = parser.parse_args()
     manifest_path = ROOT / "data/equipment-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -42,6 +43,17 @@ def main():
     ):
         source = inputs.lab / relative
         install(source, Path("humanoids") / source.name)
+    if inputs.handoff:
+        roster = {}
+        for line in (inputs.handoff / "SHA256SUMS").read_text(encoding="ascii").splitlines():
+            sha, name = line.split("  ", 1)
+            roster[name] = sha
+        for source, target in (
+            ("humanoids/roman_heavy_v2_smooth_grip.glb", "humanoids/roman_heavy_v2_smooth_grip.glb"),
+            ("attachment-profiles.json", "attachment-profiles.json"),
+            ("animations/heavy_v2s_m22_anims.res", "humanoids/heavy_v2s_m22_anims.res"),
+        ):
+            install(inputs.handoff / source, target, roster[source])
     print("M3.5 runtime and reference bodies staged in character_integration/local.")
 
 
