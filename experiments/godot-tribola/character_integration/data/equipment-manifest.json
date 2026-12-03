@@ -1,0 +1,688 @@
+{
+  "schema_version": 2,
+  "package": "SENTINEL-M3.5",
+  "package_version": "1.0.0",
+  "path_base": "manifest_directory",
+  "units": "m",
+  "axes": {
+    "space": "Godot local XYZ",
+    "right": "+X",
+    "up": "+Y",
+    "reference_face": "+Z"
+  },
+  "source_manifest": "authoring/provenance/equipment-manifest-v1.json",
+  "unit_profiles": "unit-profiles.json",
+  "assets": {
+    "ROM-EQ-001": {
+      "name": "Scutum romano",
+      "faction": "roman",
+      "type": "shield",
+      "glb": "runtime/equipment/ROM-EQ-001/ROM-EQ-001_scutum.glb",
+      "blend": "authoring/blender/ROM-EQ-001/ROM-EQ-001_scutum.blend",
+      "mesh_count": 1,
+      "triangles": 2140,
+      "vertices": 2007,
+      "size_m_xyz": [
+        0.67,
+        1.168675,
+        0.186135
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+X",
+        "top_axis": "+Y"
+      },
+      "technical_sheet": "docs/fichas/ROM-EQ-001/README.md",
+      "sha256": "09682b230512d10a49659c10b055210f62e7a35bcec790e434c3dff7feda6224",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "b8a50b06b6499faea0dc69d3e394ad7f66fcb595960b027589488b396ba6a8dd"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "1c615ab04997a4c5ff4bf9e45e72f4089b70a6f7ffc7d042c5ffe9f068d6afb8"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "fc1d19f25ae5772564f4f52a25a9f6441fba0ce3aabccf76c663fb759fd12dc5"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/ROM-EQ-001/ROM-EQ-001_scutum.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    },
+    "ROM-EQ-002": {
+      "name": "Gladius Hispaniensis",
+      "faction": "roman",
+      "type": "sword",
+      "glb": "runtime/equipment/ROM-EQ-002/ROM-EQ-002_gladius.glb",
+      "blend": "authoring/blender/ROM-EQ-002/ROM-EQ-002_gladius.blend",
+      "mesh_count": 1,
+      "triangles": 564,
+      "vertices": 468,
+      "size_m_xyz": [
+        0.082,
+        0.778,
+        0.046
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+Y",
+        "tip_axis": "+Y"
+      },
+      "technical_sheet": "docs/fichas/ROM-EQ-002/README.md",
+      "sha256": "54ad8a264482b5e360515bff85f825aefc77ef1fd18a40aed592d7bafbf0b615",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "a8fc770f5f1fdcaff0fc0324dd4a6e862961643a9e4d3701ee3dcc3df38a0527"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "3ea9713bb3b16610373132623427cd78a7e26754cb04cb923bee95154cf25792"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "1aa40f7263c36323df0b9fd8e616473b9fa7d2ec2ebc7b0c732baf0491bfdeb9"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/ROM-EQ-002/ROM-EQ-002_gladius.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    },
+    "ROM-EQ-003": {
+      "name": "Pilum romano",
+      "faction": "roman",
+      "type": "javelin",
+      "glb": "runtime/equipment/ROM-EQ-003/ROM-EQ-003_pilum.glb",
+      "blend": "authoring/blender/ROM-EQ-003/ROM-EQ-003_pilum.blend",
+      "mesh_count": 1,
+      "triangles": 404,
+      "vertices": 350,
+      "size_m_xyz": [
+        0.0352,
+        1.84,
+        0.0342
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+Y",
+        "tip_axis": "+Y",
+        "supported_poses": [
+          "carry",
+          "throw"
+        ]
+      },
+      "points_m": {
+        "tip": [
+          0,
+          0.91,
+          0
+        ],
+        "butt": [
+          0,
+          -0.93,
+          0
+        ]
+      },
+      "technical_sheet": "docs/fichas/ROM-EQ-003/README.md",
+      "sha256": "1f52134bfe110419ffab33f1261517f78f4144373029d990804814dbe676e083",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "54f16a57b6a88cd0a4871027886ac2959b9befb9fd7483d2092737aedb5ca798"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "68b01bdace152f8f0ea2b104bfadccf5138a26a0d9b83553db455b72ca98a8fb"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "4b291ce1497f902ad3e13f078b1ca1a9059582b227f849b06e1f558c463b010f"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/ROM-EQ-003/ROM-EQ-003_pilum.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    },
+    "LUS-EQ-001": {
+      "name": "Caetra lusitana",
+      "faction": "lusitanian",
+      "type": "shield",
+      "glb": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra.glb",
+      "blend": "authoring/blender/LUS-EQ-001/LUS-EQ-001_caetra.blend",
+      "mesh_count": 1,
+      "triangles": 788,
+      "vertices": 780,
+      "size_m_xyz": [
+        0.47,
+        0.47,
+        0.105
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+X",
+        "top_axis": "+Y"
+      },
+      "technical_sheet": "docs/fichas/LUS-EQ-001/README.md",
+      "sha256": "2203b250a06ae536326bad387d276f3dd58166c7da73b35ea7a6c0bd4acdcfa3",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "769c5777470094c41a36465e7a973db573576ed7cd3230c011042b409d9c16e5"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "4595c416e9c30cacafb6e473a11a6c677d5e1fb339a41c68278393c756aa3138"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "6f2b0e1c5c7ea7b4332ec169dbf9708770a6ea8c1e72dd4034b3eee4cb353f66"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    },
+    "LUS-EQ-002": {
+      "name": "Lança lusitana",
+      "faction": "lusitanian",
+      "type": "spear",
+      "glb": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear.glb",
+      "blend": "authoring/blender/LUS-EQ-002/LUS-EQ-002_spear.blend",
+      "mesh_count": 1,
+      "triangles": 304,
+      "vertices": 282,
+      "size_m_xyz": [
+        0.0466,
+        1.866,
+        0.027581
+      ],
+      "mount": {
+        "point": "shaft_grip",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+Y",
+        "tip_axis": "+Y"
+      },
+      "technical_sheet": "docs/fichas/LUS-EQ-002/README.md",
+      "sha256": "7d05226eb2c5c8c12c6895ba2268fa770da119f865ecfb1dad24f0db2b0dd5f2",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "491e7927874011f21fa6129dd6b542dae476ac3bc3cfd91f608b4ef07c21fec8"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "8f0d1f6f0bca475e93748d2210b30695f40e7735c1695bf2e33656d235481570"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "9f9d60895c7b4d6c668d94b9c42173ecc5675818b185983a74dc94720a0128d6"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    },
+    "LUS-EQ-003": {
+      "name": "Falcata ibérica",
+      "faction": "lusitanian",
+      "type": "sword",
+      "glb": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel.glb",
+      "blend": "authoring/blender/LUS-EQ-003/LUS-EQ-003_falcata_sentinel.blend",
+      "original_glb": "authoring/originals/LUS-EQ-003/LUS-EQ-003_falcata_meshy_original.glb",
+      "mesh_count": 1,
+      "triangles": 960,
+      "vertices": 1298,
+      "size_m_xyz": [
+        0.09875,
+        0.589029,
+        0.034537
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+Y",
+        "tip_axis": "+Y"
+      },
+      "technical_sheet": "docs/fichas/LUS-EQ-003/README.md",
+      "sha256": "c06f2910776be7fec80eac84cfdc31e3105057bd598779444074f7c88e2f8862",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/jpeg",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "3d52b82bf06d5ad9405375d26cc73ffc513eddc546fcc8e3a0865041db554885"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "ee80b0b5ce481c6dcde4d809bc03320dff3ce7d7b3d4670526357d36130119e7"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              2048,
+              2048
+            ],
+            "sha256": "cbb6c021c5bc0bd506f90f0761be3c6ecb194326f51cd5532ebef5d23de7af37"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel.glb"
+      },
+      "provenance": {
+        "creation": "meshy_pro_and_blender",
+        "receipt": "authoring/provenance/LUS-EQ-003/meshy-receipt.json",
+        "generation_specification": "authoring/provenance/LUS-EQ-003/reference/request.json"
+      }
+    },
+    "LUS-EQ-004": {
+      "name": "Funda lusitana",
+      "faction": "lusitanian",
+      "type": "sling",
+      "glb": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_sling.glb",
+      "blend": "authoring/blender/LUS-EQ-004/LUS-EQ-004_sling.blend",
+      "mesh_count": 5,
+      "triangles": 1644,
+      "vertices": 1094,
+      "size_m_xyz": [
+        0.458695,
+        0.497698,
+        0.027799
+      ],
+      "mount": {
+        "point": "retention_hand",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "hang_axis": "-Y"
+      },
+      "morph_nodes": [
+        "RetentionCord",
+        "ReleaseCord",
+        "Pouch",
+        "ReleaseTab"
+      ],
+      "morph_targets": [
+        "loaded",
+        "extended"
+      ],
+      "default_preset": "resting",
+      "cords": {
+        "retention": {
+          "mesh": "RetentionCord",
+          "start": "retention_hand",
+          "end": "pouch_retention",
+          "length_m": 0.575
+        },
+        "release": {
+          "mesh": "ReleaseCord",
+          "start": "release_end",
+          "end": "pouch_release",
+          "length_m": 0.575
+        }
+      },
+      "presets": {
+        "resting": {
+          "blend_shapes": {
+            "loaded": 0,
+            "extended": 0
+          },
+          "points_m": {
+            "retention_hand": [
+              0,
+              0,
+              0
+            ],
+            "release_end": [
+              0.04,
+              -0.055,
+              -0.008
+            ],
+            "pouch_retention": [
+              -0.080056,
+              -0.408755,
+              -0.014
+            ],
+            "pouch_release": [
+              0.030056,
+              -0.445245,
+              -0.014
+            ]
+          },
+          "projectile": null
+        },
+        "loaded": {
+          "blend_shapes": {
+            "loaded": 1,
+            "extended": 0
+          },
+          "points_m": {
+            "retention_hand": [
+              0,
+              0,
+              0
+            ],
+            "release_end": [
+              0.039,
+              -0.003,
+              -0.001
+            ],
+            "pouch_retention": [
+              -0.032,
+              -0.565,
+              0
+            ],
+            "pouch_release": [
+              0.084,
+              -0.565,
+              0
+            ]
+          },
+          "projectile": {
+            "position_m": [
+              0.026,
+              -0.5615,
+              0.0115
+            ],
+            "rotation_deg_xyz": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "extended": {
+          "blend_shapes": {
+            "loaded": 0,
+            "extended": 1
+          },
+          "points_m": {
+            "retention_hand": [
+              0,
+              0,
+              0
+            ],
+            "release_end": [
+              0.183,
+              -1.24,
+              -0.016
+            ],
+            "pouch_retention": [
+              0.077287,
+              -0.563658,
+              -0.004
+            ],
+            "pouch_release": [
+              0.094713,
+              -0.678342,
+              -0.004
+            ]
+          },
+          "projectile": null
+        }
+      },
+      "projectile": {
+        "glb": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_projectile.glb",
+        "blend": "authoring/blender/LUS-EQ-004/LUS-EQ-004_sling.blend",
+        "blend_object": "LUS-EQ-004_Projectile",
+        "mesh_count": 1,
+        "triangles": 136,
+        "vertices": 121,
+        "size_m_xyz": [
+          0.046,
+          0.031465,
+          0.02658
+        ],
+        "mount": {
+          "point": "center",
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "long_axis": "+X"
+        },
+        "technical_sheet": "docs/fichas/LUS-EQ-004/README.md",
+        "sha256": "497de2c5ef54629003683dc2fb50f89d2acb268ddf4298d57781ff7d17f36914",
+        "material": {
+          "count": 1,
+          "storage": "embedded",
+          "maps": {
+            "base_color": {
+              "image_index": 1,
+              "mime_type": "image/png",
+              "size_px": [
+                512,
+                512
+              ],
+              "sha256": "b5964babfe0b5557de123de0fc2a201592bf7e2370b6f00eee490f5bdfc9ef3b"
+            },
+            "metallic_roughness": {
+              "image_index": 2,
+              "mime_type": "image/png",
+              "size_px": [
+                512,
+                512
+              ],
+              "sha256": "413e46c71058b201c4859785f4a6d6ef4908b9f456c0cc42a6f1feee526bee30"
+            },
+            "normal": {
+              "image_index": 0,
+              "mime_type": "image/png",
+              "size_px": [
+                512,
+                512
+              ],
+              "sha256": "378bd285ae2a2c0dad4e80ceaa1b085cd788d0a168985719f482b3ab04d59041"
+            }
+          }
+        },
+        "lods": {
+          "0": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_projectile.glb"
+        }
+      },
+      "technical_sheet": "docs/fichas/LUS-EQ-004/README.md",
+      "sha256": "4129226b73f770e28c21af0afac92dec87f73e0a9611fbf3fa84e01213e78940",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "3303b7a4b58bd0bc27a02fdfd025423ef70b2730b9e0d47e723ffce710582dbd"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "8f4bda89306c1be27cfa32d0b814256be1c08618d8793265f3f51785206f265c"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "6357f273546fbc9cff51f764c37331a20d4e415b76cf51c3ed2dcfb282e928eb"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_sling.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender"
+      }
+    }
+  },
+  "embedded_texture_inventory": {
+    "maps": 24,
+    "unique_encoded_payloads": 24,
+    "scope": "runtime_glbs"
+  },
+  "status": "review_for_tribola"
+}

@@ -1,0 +1,36 @@
+{
+  "models": {
+    "heavy_v2_smooth": {
+      "variants": [
+        {"glb": "humanoids/roman_heavy_v2_smooth_grip.glb", "attachment_profile": "mixamo28_grip"},
+        {"glb": "humanoids/roman_heavy_v2_smooth.glb", "attachment_profile": "mixamo28_reference"}
+      ],
+      "hips": ["mixamorig_Hips", "mixamorig:Hips"],
+      "clips": {"idle": ["Alert"], "walk": ["walking_2_inplace", "Walking"]}
+    },
+    "lusitan_light_v1_smooth": {
+      "variants": [
+        {"glb": "humanoids/lusitan_light_v1_smooth.glb", "attachment_profile": "mixamo28_reference"}
+      ],
+      "hips": ["mixamorig_Hips", "mixamorig:Hips"],
+      "idle_library": "humanoids/lusitan_light_v1_posture_v6.res",
+      "clips": {"idle": ["preview_idle/Idle"], "walk": ["Walking"]}
+    }
+  },
+  "attachment_profiles": {
+    "mixamo28_reference": {
+      "joint_count": 28,
+      "preview_only": true,
+      "hand_bones": {
+        "left": ["mixamorig_LeftHand", "mixamorig:LeftHand"],
+        "right": ["mixamorig_RightHand", "mixamorig:RightHand"]
+      },
+      "equipment": {
+        "ROM-EQ-001": {"hand": "left"},
+        "ROM-EQ-002": {"hand": "right"},
+        "LUS-EQ-001": {"hand": "left"},
+        "LUS-EQ-003": {"hand": "right"}
+      }
+    }
+  }
+}
