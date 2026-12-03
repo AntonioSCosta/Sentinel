@@ -1,6 +1,8 @@
 // Pós-processamento das peças do mapa 3D: GLB exportado do Blender → GLB do jogo (+ .glb.js para o anfitrião do artefacto).
-//   node tools/export-map-assets.mjs <entrada.glb> <saida.glb> [--max-tex 1024]
+//   node tools/export-map-assets.mjs <entrada.glb> <saida.glb> [--max-tex 1024] [--no-compress]
 // dedup, prune, weld, quantize e compressão meshopt (EXT_meshopt_compression); texturas em JPEG redimensionadas.
+// --no-compress fica para as peças que também têm de abrir noutro motor (a biblioteca de ambiente é lida pelo
+// Godot, cujo importador glTF não suporta EXT_meshopt_compression nem KHR_mesh_quantization).
 // Escreve também <saida>.js (base64, como os personagens: o anfitrião do artefacto não serve binários).
 import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
@@ -12,6 +14,7 @@ import sharp from 'sharp';
 const [, , IN, OUT, ...rest] = process.argv;
 if (!IN || !OUT) { console.error('uso: node tools/export-map-assets.mjs <entrada.glb> <saida.glb> [--max-tex 1024]'); process.exit(2); }
 const maxTex = Number(rest[rest.indexOf('--max-tex') + 1]) || 1024;   // 1024: densidade de ~130 px/m, a do mapa
+const noCompress = rest.includes('--no-compress');
 
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
@@ -19,9 +22,7 @@ const doc = await io.read(IN);
 await doc.transform(
   dedup(), prune(), weld(),
   textureCompress({ encoder: sharp, targetFormat: 'jpeg', resize: [maxTex, maxTex], quality: 82 }),
-  reorder({ encoder: MeshoptEncoder }),
-  quantize(),
-  meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+  ...(noCompress ? [] : [reorder({ encoder: MeshoptEncoder }), quantize(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })]),
 );
 await io.write(OUT, doc);
 const bin = fs.readFileSync(OUT);

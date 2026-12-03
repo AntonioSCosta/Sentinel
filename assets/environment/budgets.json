@@ -1,0 +1,31 @@
+{
+  "_": "Orçamentos e convenções da biblioteca de ambiente (granito). Verificados por tools/environment/check-rocks.mjs.",
+  "conventions": {
+    "units": "metro",
+    "up": "+Y (glTF)",
+    "pivot": "centro da base, no chão (y = 0)",
+    "maxTexture": 1024,
+    "maxMaterials": 1,
+    "lodDrift": 0.04,
+    "extensionsAllowed": []
+  },
+  "file": {
+    "name": "granito.glb",
+    "maxKB": 900
+  },
+  "pieces": {
+    "rocha_01": { "kind": "corestone", "lods": { "LOD0": 400, "LOD1": 140 }, "height": [0.79, 0.91], "footprint": [1.09, 1.21] },
+    "rocha_02": { "kind": "block", "lods": { "LOD0": 420, "LOD1": 140 }, "height": [0.99, 1.11], "footprint": [1.39, 1.51] },
+    "rocha_03": { "kind": "slab", "lods": { "LOD0": 340, "LOD1": 110 }, "height": [0.49, 0.61], "footprint": [1.84, 1.96] },
+    "rocha_04": { "kind": "twin", "lods": { "LOD0": 620, "LOD1": 200 }, "height": [1.29, 1.41], "footprint": [2.14, 2.26] },
+    "rocha_05": { "kind": "wedge", "lods": { "LOD0": 400, "LOD1": 130 }, "height": [0.89, 1.01], "footprint": [1.44, 1.56] },
+    "rocha_06": { "kind": "scree", "lods": { "LOD0": 560, "LOD1": 180 }, "height": [0.39, 0.51], "footprint": [1.54, 1.66] },
+    "formacao_tor": { "kind": "tor", "lods": { "LOD0": 1400, "LOD1": 460 }, "height": [3.30, 3.50], "footprint": [3.30, 3.50] },
+    "formacao_blocos": { "kind": "blockfield", "lods": { "LOD0": 1800, "LOD1": 600 }, "height": [1.40, 1.60], "footprint": [5.10, 5.30] },
+    "formacao_crista": { "kind": "crest", "lods": { "LOD0": 1300, "LOD1": 420 }, "height": [2.10, 2.30], "footprint": [4.50, 4.70] },
+    "detalhe_pedra_01": { "kind": "pebble", "lods": { "LOD0": 140, "LOD1": 60 }, "height": [0.16, 0.28], "footprint": [0.24, 0.36] },
+    "detalhe_pedra_02": { "kind": "flatstone", "lods": { "LOD0": 160, "LOD1": 70 }, "height": [0.10, 0.22], "footprint": [0.36, 0.48] },
+    "detalhe_cascalho": { "kind": "gravel", "lods": { "LOD0": 300, "LOD1": 120 }, "height": [0.04, 0.16], "footprint": [0.69, 0.81] },
+    "detalhe_laje": { "kind": "flagstone", "lods": { "LOD0": 220, "LOD1": 90 }, "height": [0.08, 0.20], "footprint": [0.79, 0.91] }
+  }
+}

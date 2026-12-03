@@ -106,3 +106,9 @@ $RECYCLE.BIN/
 *.lnk
 /reports/
 /test-results/
+
+# Cache de importação do Godot (o demo de ambiente abre-se localmente).
+art/environment/demo/.godot/
+
+# Backups do Blender
+*.blend1

@@ -31,3 +31,7 @@
 art/blender/**/*.blend filter=lfs diff=lfs merge=lfs -text
 art/blender/texturas/*.jpg filter=lfs diff=lfs merge=lfs -text
 art/blender/texturas/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Fontes de arte do ambiente (Blender) em Git LFS, como as do mapa; os modelos exportados ficam em Git normal.
+art/environment/**/*.blend filter=lfs diff=lfs merge=lfs -text
+art/environment/texturas/*.jpg filter=lfs diff=lfs merge=lfs -text
