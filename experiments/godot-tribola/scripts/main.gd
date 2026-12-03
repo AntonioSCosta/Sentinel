@@ -28,7 +28,9 @@ var _frames := PackedFloat32Array()
 var _drag := ""
 var _shots_dir := ""
 var _a1_dir := ""
+var _b1_dir := ""
 var _refine := false          # A1 look on (false = the original Claude/T0.1 look, for the A/B toggle)
+var _b := false               # B1 vegetation on (implies A1)
 var hud_mode: Label
 var shell: GameShell
 var build_ms := 0
@@ -61,12 +63,14 @@ func _ready() -> void:
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg.begins_with("--a1="): _a1_dir = arg.substr(5)
+		elif arg.begins_with("--b1="): _b1_dir = arg.substr(5)
 		elif arg == "--bench-only": _bench_only = true
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
 		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
-	if _shots_dir != "" or _a1_dir != "":
-		if _a1_dir != "": _run_a1.call_deferred()
+	if _shots_dir != "" or _a1_dir != "" or _b1_dir != "":
+		if _b1_dir != "": _run_b1.call_deferred()
+		elif _a1_dir != "": _run_a1.call_deferred()
 		else: (_run_lodseq if _lodseq else _run_shots).call_deferred()
 		return
 	var shell_ui := GameShell.new()
@@ -200,6 +204,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
 		elif key == KEY_O:
 			_set_refine(not _refine)
+			if not _refine: _set_b(false)
+		elif key == KEY_B:
+			_set_b(not _b)
 		elif key == KEY_F4:
 			vegetation.set_grass_variant((vegetation.grass_variant % 3) + 1)
 			if not _refine: _set_refine(true)
@@ -224,10 +231,18 @@ func _set_refine(on: bool) -> void:
 	terrain.set_refine(on)
 	water.set_refine(on)
 	vegetation.set_refine(on)
+	if not on: _set_b(false)
+	if hud_mode != null: hud_mode.text = _mode_text()
+
+func _set_b(on: bool) -> void:
+	_b = on
+	if on: _set_refine(true)
+	vegetation.set_b(on)
 	if hud_mode != null: hud_mode.text = _mode_text()
 
 func _mode_text() -> String:
-	return "A1 refinement  ·  O: original   ·  F4: grass %d" % vegetation.grass_variant if _refine \
+	if _b: return "B1 vegetation  ·  B: A1  ·  O: original"
+	return ("A1 refinement  ·  B: B1  ·  O: original   ·  F4: grass %d" % vegetation.grass_variant) if _refine \
 		else "Original T0.1  ·  O: A1 refinement"
 
 func _process(dt: float) -> void:
@@ -299,7 +314,7 @@ func _build_hud() -> void:
 	hud_mode.anchor_top = 1.0; hud_mode.anchor_bottom = 1.0
 	hud_mode.offset_left = 30; hud_mode.offset_top = -30
 	layer.add_child(hud_mode)
-	hud_mode.visible = _a1_dir == ""
+	hud_mode.visible = _a1_dir == "" and _b1_dir == ""
 	hud_mode.text = _mode_text()
 
 func _percentile(p: float) -> float:
@@ -1597,3 +1612,33 @@ func _a1_measure(label: String, secs: float, orbit: bool) -> Dictionary:
 	return {"label": label, "frames": n, "fps": snappedf(n / maxf(secs, 0.001), 0.1),
 		"p50_ms": snappedf(_percentile(0.5), 0.01), "p95_ms": snappedf(_percentile(0.95), 0.01), "max_ms": snappedf(_percentile(1.0), 0.01),
 		"draw_calls": int(calls / k), "triangles": int(prim / k), "objects": int(objs / k)}
+
+# ─────────── B1 vegetation: comparison run (--b1=<dir>) ───────────
+
+## A1 vs B1 from identical cameras, then the benchmark of both looks.
+func _run_b1() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DirAccess.make_dir_recursive_absolute(_b1_dir)
+	_apply_quality("medium")
+	_set_b(false)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_b1_dir.path_join("a1-%s.jpg" % VIEWS[i]["name"]))
+	_set_b(true)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_b1_dir.path_join("b1-%s.jpg" % VIEWS[i]["name"]))
+	var report := {"adapter": RenderingServer.get_video_adapter_name(), "resolution": "1600x900", "preset": "medium",
+		"build_ms": build_ms, "terrain": terrain.stats, "vegetation": vegetation.stats, "modes": []}
+	for mode in [false, true]:
+		_set_b(mode)
+		_apply_quality("medium")
+		_frame_view(0); rig.yaw = 0.4
+		await _a1_hold(90)
+		report["modes"].append(await _a1_measure("b1" if mode else "a1", 8.0, true))
+	var f := FileAccess.open(_b1_dir.path_join("b1.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(report, "  ")); f.close()
+	print(JSON.stringify(report))
+	get_tree().quit()

@@ -44,6 +44,7 @@ ou o centurião.
 | Rodar e inclinar | arrastar com o botão direito, ou Q/E (rodar) e Z/X (inclinar), com inércia |
 | Zoom (até ao nível do chão) | roda do rato |
 | Comparar ambiente original / refinamento A1 | O |
+| Comparar A1 / vegetação B1 | B |
 | Variante de geometria da erva (A1) | F4 |
 | Qualidade (baixa / média / alta) | F2 |
 | Desempenho | F3 |
@@ -78,6 +79,9 @@ do rato, controlos e persistência de preferências.
 - Comparação A1: `Godot --path experiments/godot-tribola -- --a1=<pasta absoluta>`. Guarda as seis vistas no
   ambiente original e na A1, as quatro variantes de erva e `a1.json` com frame times, draw calls, triângulos e
   objetos dos dois modos (vsync desligado, 1600x900, preset medium). Em jogo, `O` alterna os dois ambientes.
+- Comparação B1: `Godot --path experiments/godot-tribola -- --b1=<pasta absoluta>`. Guarda as seis vistas na A1 e
+  na B1 (vegetação refinada) e `b1.json` com frame times, draw calls, triângulos e objetos dos dois modos. Em jogo,
+  `B` alterna A1↔B1 (B1 implica A1).
 - Partida automática (evidência, objetivo e desempenho): `-- --autoplay=<pasta> [--seed=N]` joga uma emboscada só com
   as ordens do jogador (colocação, pedra, ataque à escolta, levar a carga, retirar), guarda capturas e
   `autoplay.json` (tempos por frame com tudo ativo, ordens dadas e resultado). Em `--headless` corre ×3 e imprime o

@@ -7,18 +7,27 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float use_normal = 1.0;
 uniform float roughness = 0.9;
+uniform float b_refine = 0.0;
 varying float inst_dist;
+varying vec3 origin;
 
 void vertex() {
-	inst_dist = distance(MODEL_MATRIX[3].xyz, lod_cam);
+	origin = MODEL_MATRIX[3].xyz;
+	inst_dist = distance(origin, lod_cam);
 }
 
 void fragment() {
 	if (lod_discard(inst_dist, FRAGCOORD.xy)) discard;
-	ALBEDO = texture(albedo_tex, UV).rgb * albedo.rgb;
+	vec3 col = texture(albedo_tex, UV).rgb * albedo.rgb;
+	if (b_refine > 0.5) {
+		float r = fract(sin(dot(origin.xz, vec2(127.1, 311.7))) * 43758.5453);
+		col *= vec3(1.0 + (r - 0.5) * 0.18, 1.0 + (fract(sin(dot(origin.zx + 3.1, vec2(127.1, 311.7))) * 43758.5453) - 0.5) * 0.12, 1.0 - (r - 0.5) * 0.12);
+		col *= 0.92 + 0.08 * clamp(origin.y / 12.0, 0.0, 1.0);
+	}
+	ALBEDO = col;
 	if (use_normal > 0.5) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 	}
-	ROUGHNESS = roughness;
+	ROUGHNESS = mix(roughness, roughness + 0.05, b_refine);
 	SPECULAR = 0.25;
 }

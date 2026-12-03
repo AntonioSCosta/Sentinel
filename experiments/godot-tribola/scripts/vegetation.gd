@@ -25,6 +25,7 @@ var preset := "medium"
 const A1_GRASS := 1
 var refine := false
 var grass_variant := A1_GRASS
+var b_refine := false
 var _tufts: Array[MultiMeshInstance3D] = []
 var _grass_mat: ShaderMaterial
 var _mats := {}            # cache key -> ShaderMaterial
@@ -47,6 +48,9 @@ func build() -> void:
 	# understory: heather on open slopes and among the rocks, bracken under and around trees
 	_place("heather", "under", _scatter(play_lo, play_hi, 1.6, func(x, z): return valley.heath(x, z) * 0.9 + valley.rock(x, z) * 0.18, Vector2(0.7, 1.4), 0.1, 0.0), 1.0, 140.0)
 	_place("fern", "under", _scatter(play_lo, play_hi, 1.9, func(x, z): return valley.forest(x, z) * 0.7 + valley.wet_mask(x, z) * 0.12 * (1.0 - valley.water_mask(x, z)), Vector2(0.8, 1.5), 0.1, 0.0), 0.8, 110.0)
+	# B1: denser scrub and extra fern in covered zones (instanced, toggled with b_refine)
+	_place("heather", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.55 + valley.heath(x, z) * 0.25, Vector2(0.3, 0.75), 0.12, 0.0), 0.6, 0.0, "scrub", true)
+	_place("fern", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.65, Vector2(0.4, 0.85), 0.12, 0.0), 0.6, 0.0, "scrub_fern", true)
 	# granite: tors on the wall and on the domes, talus at the foot, scattered blocks and pebbles
 	var tors := _tors(lo, hi)
 	_place("granite_outcrop", "rock", tors[0], 0.0)
@@ -116,7 +120,7 @@ func _scatter(lo: Vector2, hi: Vector2, spacing: float, chance: Callable, scale_
 	return out
 
 ## Builds the tiled LOD0/LOD1 MultiMesh nodes for one model.
-func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, tag := "") -> void:
+func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, tag := "", b_extra := false) -> void:
 	var meshes := _load_meshes(id, band, sway)
 	if meshes.is_empty(): return
 	var label := tag if tag != "" else id
@@ -143,6 +147,9 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 			var casts := lod == 0 and (band == "tree" or (band == "rock" and tag == ""))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			if b_extra:
+				mmi.set_meta("b_extra", true)
+				mmi.visible = false
 			mmi.set_meta("lod", lod); mmi.set_meta("band", band); mmi.set_meta("cull", cull)
 			add_child(mmi)
 
@@ -195,6 +202,7 @@ func _material(kind: String, src: BaseMaterial3D, band: String, lod: int, sway: 
 	else:
 		m.set_shader_parameter("roughness", src.roughness)
 	m.set_shader_parameter("lod_index", float(lod))
+	m.set_shader_parameter("b_refine", 0.0)
 	_mats[key] = m; _mat_bands[m] = band
 	return m
 
@@ -300,6 +308,19 @@ func set_refine(on: bool) -> void:
 	refine = on
 	if _grass_mat != null: _grass_mat.set_shader_parameter("refine", 1.0 if on else 0.0)
 	set_grass_variant(A1_GRASS if on else 0)
+
+## B1 vegetation: denser scrub, richer crowns. Implies A1 (refine). Toggles the extra instanced scrub and the
+## b_refine shader branch on every foliage/bark material.
+func set_b(on: bool) -> void:
+	b_refine = on
+	if on: set_refine(true)
+	for c in get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and mmi.has_meta("b_extra"):
+			mmi.visible = on
+	for m in _mats:
+		if m is ShaderMaterial:
+			(m as ShaderMaterial).set_shader_parameter("b_refine", 1.0 if on else 0.0)
 
 ## Quality preset: dither bands, visibility ranges and grass distance. `hard` reproduces the T0 hard switch at 70 m
 ## (for A/B comparisons only).

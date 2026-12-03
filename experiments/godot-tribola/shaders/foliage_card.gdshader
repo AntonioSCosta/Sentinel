@@ -13,6 +13,7 @@ uniform float wind : hint_range(0.0, 2.0) = 1.0;
 uniform float sway_height = 6.0;
 uniform float variation : hint_range(0.0, 0.5) = 0.22;
 uniform vec3 backlight_tint : source_color = vec3(0.32, 0.38, 0.12);
+uniform float b_refine = 0.0;
 varying vec3 origin;
 varying float inst_dist;
 
@@ -24,23 +25,32 @@ void vertex() {
 	float k = clamp(VERTEX.y / sway_height, 0.0, 1.0);
 	k *= k;
 	float ph = origin.x * 0.31 + origin.z * 0.23;
-	float gust = 0.7 + 0.3 * sin(TIME * 0.4 + origin.x * 0.02);
+	float gust = mix(0.7 + 0.3 * sin(TIME * 0.4 + origin.x * 0.02),
+		0.55 + 0.45 * sin(TIME * 0.27 + origin.z * 0.013) * (0.6 + 0.4 * sin(TIME * 1.9 + origin.x * 0.05)), b_refine);
 	VERTEX.x += (sin(TIME * 1.3 + ph) * 0.07 + sin(TIME * 3.1 + ph * 1.7 + VERTEX.y) * 0.025) * k * wind * gust;
 	VERTEX.z += (cos(TIME * 1.05 + ph) * 0.05 + sin(TIME * 2.7 + VERTEX.x) * 0.02) * k * wind * gust;
+	if (b_refine > 0.5) {
+		VERTEX.x += sin(TIME * 0.6 + origin.z * 0.07 + VERTEX.y * 2.0) * 0.012 * k * wind;
+		VERTEX.z += cos(TIME * 0.5 + origin.x * 0.07 + VERTEX.y * 2.0) * 0.010 * k * wind;
+	}
 }
 
 void fragment() {
 	if (lod_discard(inst_dist, FRAGCOORD.xy)) discard;
 	vec4 tex = texture(albedo_tex, UV) * albedo;
 	float r = h21(origin.xz);
-	vec3 shift = vec3(1.0 + (r - 0.5) * variation * 1.4, 1.0 + (h21(origin.zx + 3.1) - 0.5) * variation, 1.0 - (r - 0.5) * variation);
-	ALBEDO = tex.rgb * shift;
+	float var_b = mix(variation, variation * 1.45, b_refine);
+	vec3 shift = vec3(1.0 + (r - 0.5) * var_b * 1.4, 1.0 + (h21(origin.zx + 3.1) - 0.5) * var_b, 1.0 - (r - 0.5) * var_b);
+	// fake ambient occlusion: darken the base of each card, more so in B
+	float ao = mix(1.0, 0.72 + 0.28 * clamp(VERTEX.y / max(sway_height, 0.01), 0.0, 1.0), b_refine);
+	ALBEDO = tex.rgb * shift * ao;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
 	if (use_normal > 0.5) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 	}
-	ROUGHNESS = 0.82;
-	SPECULAR = 0.2;
-	BACKLIGHT = backlight_tint;
+	ROUGHNESS = mix(0.82, 0.74, b_refine);
+	SPECULAR = mix(0.2, 0.12, b_refine);
+	vec3 bt = mix(backlight_tint, vec3(0.40, 0.46, 0.18), b_refine);
+	BACKLIGHT = bt * (0.85 + 0.15 * (1.0 - clamp(VERTEX.y / max(sway_height, 0.01), 0.0, 1.0)));
 }
