@@ -5,6 +5,7 @@ const Presenter := preload("res://character_integration/presenter.gd")
 const Legionary := preload("res://character_integration/legionary_visual.gd")
 const Audit := preload("res://character_integration/pose_audit.gd")
 const Demo := preload("res://character_integration/character_demo.tscn")
+const Review := preload("res://character_integration/demo.gd").Review
 const STEP := 1.0 / 60.0
 const METRICS := [
 	"face_visible_pct", "vision_open_pct", "torso_cover_pct", "leg_overlap_mm",
@@ -356,23 +357,28 @@ func _terrain_demo(demo: Node3D) -> void:
 	_key(KEY_W, false)
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 1 and demo.visual.drawn_run == null, "M4.1D posture comparison")
+	check(demo.version == Review.M41E and demo.visual.drawn_run != null and not demo.visual.drawn_run.inward_gladius,
+		"M4.1E retains the original grip orientation")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 2 and (demo.visual.refinement == null or not demo.visual.refinement.sword_run_swing),
+	check(demo.version == Review.M41D and demo.visual.drawn_run == null, "M4.1D posture comparison")
+	_key(KEY_B, true)
+	_key(KEY_B, false)
+	check(demo.version == Review.M41C and (demo.visual.refinement == null or not demo.visual.refinement.sword_run_swing),
 		"M4.1C posture comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 3 and demo.visual.refinement == null, "M4.1B posture comparison")
+	check(demo.version == Review.M41B and demo.visual.refinement == null, "M4.1B posture comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 4 and demo.visual.posture == null, "M4.1 posture comparison")
+	check(demo.version == Review.M41 and demo.visual.posture == null, "M4.1 posture comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 5 and demo.visual.pose == null, "M4.0 socket comparison")
+	check(demo.version == Review.M40 and demo.visual.pose == null, "M4.0 socket comparison")
 	_key(KEY_B, true)
 	_key(KEY_B, false)
-	check(demo.version == 0 and demo.combat_mode, "B restores M4.1E and the selected mode")
+	check(demo.version == Review.M41F and demo.combat_mode and demo.visual.drawn_run != null
+		and demo.visual.drawn_run.inward_gladius, "B restores M4.1F and the selected mode")
 	_key(KEY_E, true)
 	_key(KEY_E, false)
 	for frame in 45:

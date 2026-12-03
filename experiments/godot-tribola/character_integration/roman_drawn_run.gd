@@ -6,8 +6,14 @@ const TWIST_DEG := 6.0
 const UPPER_ROLL_DEG := 12.0
 const FOREARM_ROLL_DEG := 130.0
 const GRIP_SET_DEG := 9.0
+# Blade directions in the right forearm's frame at the ends of the M4.1E shoulder arc.
+const INWARD_BLADE_REAR := Vector3(-0.61005, 0.47468, 0.63444)
+const INWARD_BLADE_FORWARD := Vector3(-0.44611, 0.84353, 0.29909)
+# Turn the guard around the blade axis to keep it clear of the right thigh.
+const INWARD_GRIP_ROLL_DEG := -18.0
 
 var run_rate := 1.0
+var inward_gladius := false
 var _drawn_weight := 0.0
 var _shoulder_pitch := 0.0
 var _elbow_flex := 0.0
@@ -74,13 +80,31 @@ func _pose_sword(chest: Transform3D, slot: StringName, delta: float) -> void:
 	var fore_frame := Basis(fore, deg_to_rad(FOREARM_ROLL_DEG)) * _hinge_basis(fore, hinge) * _fore_rest_hinge
 	_set_world_rotation(right[0], upper_frame)
 	_set_world_rotation(right[1], fore_frame)
-	_set_world_rotation(right[2], fore_frame * _hand_rest * Basis(Vector3.UP, deg_to_rad(GRIP_SET_DEG)))
+	var palm := _inward_palm() if inward_gladius else _hand_rest * Basis(Vector3.UP, deg_to_rad(GRIP_SET_DEG))
+	_set_world_rotation(right[2], fore_frame * palm)
 	for index in prior.size():
 		var joint := right[index]
 		var current := skeleton.get_bone_pose_rotation(joint)
 		skeleton.set_bone_pose_rotation(joint, prior[index].slerp(current, _drawn_weight))
 	if not prior.is_empty():
 		skeleton.force_update_bone_child_transform(right[0])
+
+
+func _inward_palm() -> Basis:
+	var rear := INWARD_BLADE_REAR.normalized()
+	var forward := INWARD_BLADE_FORWARD.normalized()
+	var socket_shaft := sword.basis.y.normalized()
+	var socket_frame := _shaft_frame(socket_shaft)
+	var blade_frame := Basis(rear, deg_to_rad(INWARD_GRIP_ROLL_DEG)) * _shaft_frame(rear)
+	var rear_palm := blade_frame * socket_frame.inverse()
+	# Carry the same grip through the existing shoulder phase without a hand target.
+	var shaft := rear.slerp(forward, (_phase + 1.0) * 0.5)
+	return Basis(Quaternion(rear, shaft)) * rear_palm
+
+
+func _shaft_frame(shaft: Vector3) -> Basis:
+	var back := Vector3.UP.slide(shaft).normalized()
+	return Basis(shaft.cross(back), shaft, back)
 
 
 func _pose_shield(chest: Transform3D, slot: StringName, delta: float) -> void:

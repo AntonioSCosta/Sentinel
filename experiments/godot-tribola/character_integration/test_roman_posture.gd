@@ -399,6 +399,88 @@ func _match_feet(reference: Legionary, candidate: Legionary) -> void:
 		_foot_delta = maxf(_foot_delta, reference.pose.world(foot).origin.distance_to(candidate.pose.world(foot).origin))
 
 
+func _gladius_orientation(demo: Node3D, catalog: Catalog) -> void:
+	var reference := _spawn(demo, catalog, true, true)
+	var candidate := _spawn(demo, catalog, true, true)
+	if not _validate_assets(reference, candidate) or candidate.drawn_run == null:
+		reference.actor.free()
+		candidate.actor.free()
+		return
+	var versions := [reference, candidate]
+	var audits: Array[Audit] = []
+	for visual: Legionary in versions:
+		visual.refinement.sword_run_swing = true
+		visual.refinement.set_shield_scale(0.95, true)
+		_set_case(visual, ["drawn", &"run", true, false])
+		audits.append(Audit.new(visual.actor, demo.terrain.height_at))
+	candidate.drawn_run.inward_gladius = true
+	var rig := candidate.actor.skeleton
+	var hand := candidate.pose.right[2]
+	var mount := audits[1].sword.transform
+	var frames := roundi(candidate.actor.player.current_animation_length / STEP)
+	var rows := [[], []]
+	var palm_step := 0.0
+	var palm_span := 0.0
+	var first_palm := Quaternion.IDENTITY
+	var last_palm := Quaternion.IDENTITY
+	for frame in frames * 4:
+		var x: float = demo._origin.x + frame * STEP * demo.RUN_SPEED
+		var z: float = demo.valley.road_z(x) + 0.22
+		var heading := atan2(0.1, demo.valley.road_z(x + 0.1) - demo.valley.road_z(x))
+		for visual: Legionary in versions:
+			visual.actor.position = demo._ground(x, z)
+			visual.actor.rotation.y = heading
+			visual.step(STEP)
+		await process_frame
+		_match_feet(reference, candidate)
+		for joint in rig.get_bone_count():
+			if joint != hand:
+				_check(rig.get_bone_pose(joint).is_equal_approx(reference.actor.skeleton.get_bone_pose(joint)),
+					"bones other than the right hand retain the M4.1E pose")
+		_check(rig.get_bone_pose_position(hand).is_equal_approx(reference.actor.skeleton.get_bone_pose_position(hand)),
+			"the hand's position remains driven by the original arm")
+		_check(audits[1].shield.global_transform.is_equal_approx(audits[0].shield.global_transform), "shield motion matches M4.1E")
+		if frame < frames * 2:
+			continue
+		for index in versions.size():
+			var visual: Legionary = versions[index]
+			var sample := _running_sample(visual, audits[index], true)
+			var blade: Vector3 = visual.actor.global_basis.inverse() * sample.blade_direction
+			sample["blade_yaw_deg"] = rad_to_deg(atan2(blade.x, blade.z))
+			sample["blade_abs_pitch_deg"] = absf(sample.blade_pitch_deg)
+			sample["blade_forward_angle_deg"] = rad_to_deg(blade.angle_to(Vector3.BACK))
+			rows[index].append(sample)
+		var palm := rig.get_bone_pose_rotation(hand)
+		if frame == frames * 2:
+			first_palm = palm
+		else:
+			palm_step = maxf(palm_step, rad_to_deg(last_palm.angle_to(palm)))
+			palm_span = maxf(palm_span, rad_to_deg(first_palm.angle_to(palm)))
+		last_palm = palm
+	var fields := ["blade_yaw_deg", "blade_pitch_deg", "blade_abs_pitch_deg", "blade_forward_angle_deg", "sword_overlap_mm", "blade_body_overlap_mm",
+		"blade_shield_hit", "sword_ground_mm", "grip_error_mm"]
+	var before := _summarize(rows[0], fields)
+	var after := _summarize(rows[1], fields)
+	_check(before.blade_yaw_deg.max < 0.0 and after.blade_yaw_deg.min > 0.0
+		and after.blade_forward_angle_deg.mean < before.blade_forward_angle_deg.mean,
+		"blade points to the other side at a shallower angle")
+	_check(after.blade_abs_pitch_deg.max < before.blade_abs_pitch_deg.max and after.blade_abs_pitch_deg.mean < before.blade_abs_pitch_deg.mean,
+		"less vertical tilt over the gait cycle")
+	_check(audits[1].sword.transform == mount and after.grip_error_mm.max < 0.25 and palm_step < 4.2,
+		"rigid weapon mount and continuous wrist adjustment")
+	_check(after.sword_overlap_mm.max < 3.0 and after.blade_body_overlap_mm.max < 3.0 and after.blade_shield_hit.max == 0.0
+		and after.sword_ground_mm.min > 0.0, "gladius clearance during relaxed running")
+	var preservation := await _outside_drawn_run(reference, candidate, audits[0], audits[1])
+	_report["relaxed_run_gladius"] = {"m41e": before, "m41f": after, "max_wrist_step_deg_at_60hz": palm_step,
+		"max_wrist_delta_from_cycle_start_deg": palm_span,
+		"outside_drawn_run": preservation}
+	print("Gladius | yaw %.1f to %.1f -> %.1f to %.1f | max pitch %.1f -> %.1f | wrist step %.2f" % [
+		before.blade_yaw_deg.min, before.blade_yaw_deg.max, after.blade_yaw_deg.min, after.blade_yaw_deg.max,
+		before.blade_abs_pitch_deg.max, after.blade_abs_pitch_deg.max, palm_step])
+	for visual: Legionary in versions:
+		visual.actor.free()
+
+
 func _arm_angles(visual: Legionary) -> Dictionary:
 	var pose := visual.pose
 	var arm := pose.world("RightArm")
@@ -469,7 +551,7 @@ func _outside_drawn_run(reference: Legionary, candidate: Legionary, old_audit: A
 				guard_cover += after.torso_cover_pct
 				counted += 1
 		var name_: String = mode[0]
-		_check(pose_delta < 0.13 and cover_delta < 0.01, name_ + " retains the M4.1D pose")
+		_check(pose_delta < 0.13 and cover_delta < 0.01, name_ + " retains the reference pose")
 		report[name_] = {"max_bone_rotation_delta_deg": pose_delta, "max_torso_cover_delta_pct": cover_delta,
 			"guard_cover_mean_pct": guard_cover / maxi(1, counted)}
 	return report
@@ -481,14 +563,16 @@ func _run() -> void:
 	demo.set_physics_process(false)
 	var catalog := Catalog.new()
 	var options := OS.get_cmdline_user_args()
-	if not "--drawn-run-only" in options:
-		if not "--sword-run-only" in options:
-			for scale in Refinement.SHIELD_SCALES:
-				await _cycles(demo, catalog, scale)
-		await _sword_run(demo, catalog)
-	await _drawn_run_cycle(demo, catalog)
+	if not "--gladius-only" in options:
+		if not "--drawn-run-only" in options:
+			if not "--sword-run-only" in options:
+				for scale in Refinement.SHIELD_SCALES:
+					await _cycles(demo, catalog, scale)
+			await _sword_run(demo, catalog)
+		await _drawn_run_cycle(demo, catalog)
+	await _gladius_orientation(demo, catalog)
 	demo.free()
-	_check(_foot_delta < 0.001, "leg and foot trajectories match M4.1B")
+	_check(_foot_delta < 0.001, "leg and foot trajectories match the reference")
 	_report["max_foot_delta_mm"] = _foot_delta * 1000.0
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--report="):

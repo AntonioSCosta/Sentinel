@@ -8,7 +8,7 @@ const ORIGIN_X := Valley.GORGE_X - 12.0
 const WALK_SPEED := 0.97 # Character Lab measurement for walking_2_inplace.
 const RUN_SPEED := 4.62 # Character Lab measurement for Running.
 
-enum Review { M41E, M41D, M41C, M41B, M41, M40 }
+enum Review { M41F, M41E, M41D, M41C, M41B, M41, M40 }
 
 var valley := Valley.new()
 var terrain: Terrain
@@ -16,7 +16,7 @@ var camera := Camera3D.new()
 var soldier: Presenter
 var lusitanian: Presenter
 var visual: Legionary
-var version := Review.M41E
+var version := Review.M41F
 var combat_mode := false
 var tactical := false
 var close_up := false
@@ -81,14 +81,17 @@ func _spawn_soldier(where: Vector3, yaw: float) -> void:
 	soldier.position = where
 	soldier.rotation.y = yaw
 	visual = Legionary.new()
-	var refined := version in [Review.M41E, Review.M41D, Review.M41C]
-	visual.setup(soldier, version != Review.M40, refined or version == Review.M41B, refined, version == Review.M41E)
+	var refined := version in [Review.M41F, Review.M41E, Review.M41D, Review.M41C]
+	var drawn_run := version in [Review.M41F, Review.M41E]
+	visual.setup(soldier, version != Review.M40, refined or version == Review.M41B, refined, drawn_run)
 	if visual.posture != null:
 		visual.posture.combat_mode = combat_mode
 		visual.posture.set_ground(terrain.height_at)
 	if visual.refinement != null:
-		visual.refinement.sword_run_swing = version in [Review.M41E, Review.M41D]
+		visual.refinement.sword_run_swing = drawn_run or version == Review.M41D
 		visual.refinement.set_shield_scale(Refinement.SHIELD_SCALES[_shield_size_index], true)
+	if visual.drawn_run != null:
+		visual.drawn_run.inward_gladius = version == Review.M41F
 	_show_equipment()
 
 
@@ -247,7 +250,7 @@ func _make_ui() -> void:
 
 
 func _update_status() -> void:
-	var review: String = ["M4.1E", "M4.1D", "M4.1C", "M4.1B", "M4.1", "M4.0"][version]
+	var review: String = ["M4.1F", "M4.1E", "M4.1D", "M4.1C", "M4.1B", "M4.1", "M4.0"][version]
 	if soldier.used_fallback or (version != Review.M40 and visual.pose == null):
 		review += " · " + ("reference" if _english else "referência")
 	var armed_mode := combat_mode or visual.striking() or visual.state == &"block"
@@ -274,38 +277,41 @@ func _update_status() -> void:
 func _capture(folder: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	_shield_size_index = Refinement.SHIELD_SCALES.find(Refinement.PREFERRED_SCALE)
-	var samples := [["unarmed", Review.M41D, false], ["m41d", Review.M41D, true], ["m41e", Review.M41E, true]]
-	for sample in samples:
-		var prefix: String = sample[0]
-		version = sample[1]
-		_prepare_capture(sample[2], false, &"run", 0.96)
-		_heading = PI * 0.52
-		var frames := roundi(visual.actor.player.current_animation_length * 30.0)
-		for index in frames:
-			var path := "%s-%02d.png" % [prefix, index]
-			if not await _save_capture(folder.path_join(path)):
-				return
+	lusitanian.hide()
+	_status.get_parent().get_parent().hide()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.45
+	var headings := {"frente": PI, "tres-quartos": PI * 0.74, "perfil": PI * 0.50}
+	for review in [["m41e", Review.M41E], ["m41f", Review.M41F]]:
+		version = review[1]
+		_prepare_capture(true, false, &"run")
+		var cycle := visual.actor.player.current_animation_length
+		_review_steps(cycle * 2.0)
+		for frame in roundi(cycle * 30.0):
+			for view: String in headings:
+				_heading = headings[view]
+				var path := "%s-%s-%02d.png" % [review[0], view, frame]
+				if not await _save_capture(folder.path_join(path)):
+					return
 			_review_steps(1.0 / 30.0)
-		_prepare_capture(sample[2], false, &"run", 0.66)
-		_heading = PI - 0.35
-		if not await _save_capture(folder.path_join(prefix + "-front.png")):
-			return
 	get_tree().quit()
 
 
-func _prepare_capture(equipped: bool, combat: bool, action: StringName, seconds: float) -> void:
+func _prepare_capture(equipped: bool, combat: bool, action: StringName) -> void:
 	_equipment_visible = equipped
 	combat_mode = combat
 	close_up = false
 	_spawn_soldier(_origin, 0.0)
 	_review_steps(0.75)
 	visual.set_state(action)
-	_review_steps(seconds)
 
 
 func _save_capture(path: String) -> bool:
-	_place_camera()
-	_update_status()
+	var target := soldier.position + Vector3.UP * 1.01
+	var orbit := Vector3(sin(_heading), 0.0, cos(_heading))
+	camera.position = target - orbit * 4.8 + Vector3.UP * 0.42
+	camera.look_at(target)
+	RenderingServer.global_shader_parameter_set("lod_cam", camera.position)
 	for settle in 3:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
