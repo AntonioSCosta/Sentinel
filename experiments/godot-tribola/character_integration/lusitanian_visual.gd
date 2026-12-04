@@ -31,6 +31,7 @@ func setup_lusitanian(presenter: Presenter, uses_spear: bool, ground_height: Cal
 	if not _posture_clips():
 		return false
 	stance = LusitanianPose.new()
+	stance.motion_root = actor
 	stance.spearman = spearman
 	stance.ground_height = ground_height
 	if not stance.setup(actor.skeleton, actor.mounted["shield"]["node"], actor.mounted[weapon]["node"]):

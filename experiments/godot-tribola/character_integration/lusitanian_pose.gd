@@ -11,6 +11,16 @@ extends "res://character_integration/equipped_pose.gd"
 ## turns the wrist enough for the carried items to read, and adds a light weight
 ## shift at rest. A defensive run lifts the shield and the weapon through a partial
 ## arm weight, which keeps the clip's swing while changing the silhouette.
+##
+## M4.2E: the carried caetra is a solved state, not a released one. M4.2C left the
+## arm to the clip in the relaxed march and run and let the wrist correct at most
+## 26 deg; measured over a whole cycle, the clip carries the face 117 deg off outboard
+## in the walk and 152 deg in the run (turned into the body), sweeps the rim 59 cm
+## fore-aft and 70 mm inside the left thigh. So the clip now only decides WHERE the
+## shield hangs: the hand is pushed clear of the thigh, the swing is damped to what
+## a 47 cm hide shield allows, and the outer face is held outboard in every state.
+## A defensive run is its own carry -- caetra in at the chest, face forward -- and is
+## no longer a guard pose carried by a man who happens to be running.
 
 const Kinematics := preload("res://character_integration/legionary_posture.gd")
 const SIDES := ["Left", "Right"]
@@ -37,6 +47,35 @@ const REST_KNEE_EXTRA := [0.9, 0.6]
 ## With the clip owning the arm, the carried item may only turn the wrist this much.
 const FREE_WRIST := 0.42
 const FREE_WRIST_LIMIT := PI * 26.0 / 180.0
+## M4.2E carry. The caetra is 0.47 m across and 0.105 m thick (measured from the mesh),
+## the thigh is 0.082 m in radius, and the grip sits at the shield's centre, 0.079 m
+## behind it. That is what fixes these numbers: the centre has to hang at least 0.205 m
+## outboard of the hip joint for the inner plate and the fist to clear the leg, and no
+## more than 0.30 m or the arm reads as held out.
+const CARRY_OUT := Vector2(0.205, 0.300)   # shield centre, outboard of the left hip joint (m)
+const CARRY_UP := Vector2(-0.125, -0.015)  # shield centre, below the hip joint (m)
+const CARRY_SWING := 0.22                  # share of the clip's fore-aft travel kept
+const CARRY_WALK := 0.050                  # ...capped at this half-amplitude (m)
+const CARRY_RUN := 0.036
+## Face outboard, a little down and a little forward: a carried shield hangs open, and
+## the inner face and the grip look at the hand and the thigh.
+const CARRY_FACE := Vector3(0.92, -0.11, 0.38)
+const CARRY_TOP := Vector3(-0.02, 0.99, -0.12)
+## Defensive run: in at the chest, slightly left of the sternum. Far enough to be held,
+## close enough to be a guard, and lower than the block's eye line so the two states
+## cannot be confused.
+const DEFENSIVE_GRIP := Vector3(0.19, -0.03, 0.235)
+const DEFENSIVE_FACE := Vector3(0.20, -0.05, 0.98)
+const DEFENSIVE_TOP := Vector3(-0.04, 1.0, -0.07)
+## A state change may turn the carried caetra quickly, but not by 18 deg in one 60 Hz
+## frame: at 13/s the guard weight alone moved the face 11 deg in a frame, and the
+## hand followed it exactly. 3.5 rad/s is 200 deg/s -- half a turn in a second, which
+## is still a decisive move for a shield being brought on guard.
+const CARRY_TURN_RATE := 3.5     # rad/s
+const CARRY_SLIDE_RATE := 1.5    # m/s
+## The fist itself cannot flick either: 10 rad/s is 573 deg/s, well above what a wrist
+## does voluntarily, and it is what keeps a state change from teleporting the hand.
+const HAND_TURN_RATE := 10.0     # rad/s
 
 ## Where the braced caetra is gripped, in chest space. Kept as a member so the
 ## capture and diagnostic harnesses can sweep it without editing the layer.
@@ -48,12 +87,28 @@ var attack_face := Vector3(0.55, 0.77, 0.32)
 var spearman := false
 var combat_mode := false
 var ground_height: Callable
+var motion_root: Node3D
 var strike_progress := 0.0
 var recovery_progress := 0.0
 
 var _guard := 0.0
 var _attack_blend := 0.0
 var _block_amount := 0.0
+## Defensive-run carry weight, and how much of the clip's fore-aft swing the shield
+## keeps at the current gait.
+var _defensive := 0.0
+var _gait_swing := CARRY_WALK
+## The carried item's own state, kept across frames so its motion is continuous even
+## when the weights that produced its target change in one frame.
+var _carry_pos := Vector3.ZERO
+var _carry_face := Vector3.ZERO
+var _carry_top := Vector3.UP
+var _carry_ready := false
+var _preserve_thrust := false
+## The rotation each hand was actually given last frame, so the fist can be slewed
+## instead of snapping to whatever the solver produced this frame.
+var _hand_rot: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _hand_ready: Array[bool] = [false, false]
 var _stance := 0.0
 var _rest := 0.0
 var _time := 0.0
@@ -118,12 +173,17 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 	_time += delta
 	var is_attack := state == &"attack"
 	var recovering := state == &"recovery"
+	_preserve_thrust = spearman and (is_attack or recovering)
 	var moving := state in [&"walk", &"run"]
 	var blocking := state == &"block"
 	var response := 1.0 - exp(-13.0 * delta)
 	_guard = lerpf(_guard, float(combat_mode or is_attack or recovering or blocking), response)
 	# A block has its own entry: slower than a pose weight so the body commits.
 	_block_amount = lerpf(_block_amount, float(blocking), 1.0 - exp(-7.5 * delta))
+	# A defensive run is its own carry state: running, armed, and not striking.
+	var defense_target := float(state == &"run" and combat_mode and shield.visible)
+	_defensive = lerpf(_defensive, defense_target, 1.0 - exp(-6.5 * delta))
+	_gait_swing = CARRY_RUN if state == &"run" else CARRY_WALK
 	_held = _held.lerp(Vector2(float(shield.visible), float(sword.visible)), response)
 	var posture := maxf(_guard, _block_amount)
 	# The attack clip owns the legs; the stance would double the knee bend.
@@ -142,7 +202,13 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 		_arm_ramp = 1.0
 	# Arm ownership: 1 drives the arm to a target, 0 leaves the clip in charge.
 	var sword_ik := 1.0
+	# The caetra is solved in every state. In the relaxed states the target comes
+	# from the clip's own hand, so the arm still swings -- it is the ORIENTATION the
+	# clip may no longer decide, which is what the played builds got wrong.
 	var shield_ik := 1.0
+	# The clavicle clamp keeps the old policy, measured on how much of the arm the
+	# clip still owns rather than on who solves the shield's face.
+	var shield_release := 1.0
 	# The strike keeps full weight; the swordsman's handover is the smooth
 	# _arm_ramp inside _weapon, not an instant drop of the IK target.
 	if is_attack or recovering:
@@ -151,13 +217,11 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 		# Relaxed locomotion swings freely; a defensive run lifts the gear.
 		# The spear is carried, so the arm keeps a little more of the clip's swing.
 		sword_ik = lerpf(0.62, 0.86, _guard) if spearman else lerpf(0.0, 0.5, _guard)
-		# A defensive run keeps the clip's swing but has to bring the caetra round
-		# to the front: at 0.78 the clip still held the shield on its edge.
-		shield_ik = lerpf(0.0, 0.9, _guard)
+		shield_release = lerpf(0.0, 0.9, _guard)
 	elif posture < 0.04:
 		sword_ik = 0.0
-		shield_ik = 0.0
-	var free_target := 1.0 - maxf(sword_ik, shield_ik)
+		shield_release = 0.0
+	var free_target := 1.0 - maxf(sword_ik, shield_release)
 	for index in 2:
 		var weight := 1.0 - (sword_ik if index == 1 else shield_ik)
 		_free_mix[index] = lerpf(_free_mix[index], weight, 1.0 - exp(-FREE_WRIST * 1.6 * delta))
@@ -179,7 +243,7 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 	if _held.x > 0.002:
 		_caetra(chest, delta, brace, shield_ik, moving, facing)
 	if _held.y > 0.002:
-		_weapon(chest, delta, is_attack, recovering, state == &"run", sword_ik)
+		_weapon(chest, delta, state, sword_ik)
 	skeleton.force_update_all_bone_transforms()
 
 
@@ -353,7 +417,6 @@ func _clip_pole(chain: PackedInt32Array, goal: Vector3) -> Vector3:
 
 
 func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: bool, facing: Vector3) -> void:
-	var carry := Vector3(0.33, -0.35, 0.065 + _stride.x * 0.16)
 	# Guard: the fist sits at chest height, a hand's width left of the sternum and
 	# half a forearm forward. The elbow stays under it, tucked at the ribs.
 	# Chest height, not rib height: a low grip forces the arm into a V with the
@@ -361,11 +424,17 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: 
 	var ready := Vector3(0.27, -0.07, 0.28 + _stride.x * 0.12)
 	if moving:
 		# A shield on the move rides higher and further forward, clear of the hip.
-		# The defensive run clears the carry line by a hand's width.
 		ready += Vector3(-0.01, 0.17, 0.06)
+	# The chest-relative carries still blend in chest space, but the carried shield
+	# hangs from the hip the clip swings, so it is solved in world space.
+	var center := _carry_center(facing)
+	center = center.lerp(chest * ready, _guard)
+	# Defensive run: in at the chest, left of the sternum, riding the stride.
+	var defense: Vector3 = DEFENSIVE_GRIP + Vector3(0.0, 0.014 * sin(_time * 8.1), 0.020 * _stride.x)
+	center = center.lerp(chest * defense, _defensive)
 	# The braced shield rises to the eye line, which is what puts the rim between the
 	# head and the threat instead of leaving the face beside it.
-	var center := carry.lerp(ready, _guard).lerp(block_grip, _block_amount)
+	center = center.lerp(chest * block_grip, _block_amount)
 	# The cut sweeps a volume the width of the caetra. During the stroke the shield
 	# settles back onto the M4.2C strike line, which the blade clears: the guard is
 	# what had to change, so the approved swing keeps the space it was tuned in.
@@ -373,32 +442,78 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: 
 	# thrust instead of opening for it, and the shaft is the blade's equal, not the
 	# sword's. Only the falcata's across-the-body cut needs the rim to move.
 	var stroke := 0.0 if spearman else _attack_blend
-	center += attack_grip * stroke
-	center += Vector3(0.0, -0.01, 0.03) * brace
+	center += chest.basis * attack_grip * stroke
+	center += chest.basis * Vector3(0.0, -0.01, 0.03) * brace
 	center += Vector3(0.0, 0.0, 0.004 * _block_amount * sin(_time * 3.1))
-	# The face is the constraint. Carried at the hip the rim hangs open; in guard it
-	# looks at the opponent over the fist; in the block it lies square on the attack
-	# line with only a functional tilt, so the rim covers the head.
-	var face := Vector3(0.62, -0.32, 0.72).lerp(Vector3(0.20, -0.06, 0.98), _guard)
+	# The face is the constraint, in the body's own axes: outboard when carried, at
+	# the opponent over the fist in guard, straight down the run in the defensive
+	# carry, and square on the attack line in the block.
+	var face := Basis(Vector3.UP, deg_to_rad(4.0) * _stride.x) * CARRY_FACE
+	face = face.lerp(Vector3(0.20, -0.06, 0.98), _guard)
+	face = face.lerp(DEFENSIVE_FACE, _defensive)
 	face = face.lerp(Vector3(0.06, -0.02, 1.0), _block_amount)
 	face += Vector3(-0.04, -0.02, 0.0) * brace
 	# During the stroke the caetra sits on the M4.2C strike line, which is the line
 	# the approved swing was tuned against: opening the rim to the cut. Reproducing
 	# it is what keeps the blade out of the shield.
 	face = face.lerp(attack_face, stroke)
-	var top := Vector3(-0.10, 0.99, 0.06).lerp(Vector3(-0.07, 0.99, -0.11), _guard)
+	var top := CARRY_TOP.lerp(Vector3(-0.07, 0.99, -0.11), _guard)
+	top = top.lerp(DEFENSIVE_TOP, _defensive)
 	top = top.lerp(Vector3(-0.05, 1.0, -0.15), _block_amount)
 	# Measured against the ground, not against a leaning torso: a fighter who folds
 	# forward over the rim still holds the caetra square to the threat.
 	var upright := Basis(Vector3.UP.cross(facing).normalized(), Vector3.UP, facing).orthonormalized()
-	# The elbow is a posture, not an output: down and at the ribs in guard, lifted
+	# The elbow is a posture, not an output: hanging down and back under the carried
+	# shield, at the ribs in guard, in at the ribs for the defensive run, and lifted
 	# for a rim that sits at the eye line in the block.
-	var pole := chest.basis * Vector3(0.38, -0.52, -0.20).lerp(Vector3(0.30, -0.55, -0.35), _block_amount)
-	var item := _shield_frame(chest * center, upright * face, upright * top)
+	var pole := chest.basis * Vector3(0.52, -0.74, -0.44)
+	pole = pole.lerp(chest.basis * Vector3(0.38, -0.52, -0.20), _guard)
+	pole = pole.lerp(chest.basis * Vector3(0.30, -0.62, -0.46), _defensive)
+	pole = pole.lerp(chest.basis * Vector3(0.30, -0.55, -0.35), _block_amount)
+	# One bounded step per frame: the item is slewed to its target instead of jumping.
+	# Store the position in actor space so running speed and turns do not pull the
+	# shield behind the left shoulder or delay it as the whole character moves.
+	var anchor := motion_root.global_position
+	var local_center := upright.transposed() * (center - anchor)
+	if not _carry_ready or _preserve_thrust:
+		_carry_pos = local_center
+		_carry_face = face.normalized()
+		_carry_top = top
+		_carry_ready = true
+	else:
+		_carry_pos = _carry_pos.move_toward(local_center, CARRY_SLIDE_RATE * delta)
+		_carry_face = _slew_direction(_carry_face, face.normalized(), CARRY_TURN_RATE, delta)
+		_carry_top = _slew_direction(_carry_top, top, CARRY_TURN_RATE * 2.0, delta)
+	center = anchor + upright * _carry_pos
+	face = _carry_face
+	top = _carry_top
+	var item := _shield_frame(center, upright * face, upright * top)
 	var target := _shield_reach(item * _shield_socket)
 	if _held.x > 0.002:
-		target = _shield_roll(chest * center, upright * face, upright * top, pole, target)
+		target = _shield_roll(center, upright * face, upright * top, pole, target)
 	_solve_held(0, target, pole, _held.x * ik, delta, SHIELD_WRIST_LIMIT, true)
+
+
+## Where a carried caetra hangs: beside the outside of the left hip and thigh. The
+## clip still decides the swing, but only its shape -- the hand is pushed out clear of
+## the leg, the fore-aft travel is damped to what a shield of this weight allows, and
+## the height is held inside a band so the rim never climbs into the waist.
+func _carry_center(facing: Vector3) -> Vector3:
+	var hip := world("LeftUpLeg").origin
+	var swing := world("LeftHand").origin - hip
+	var lateral := Vector3.UP.cross(facing).normalized()
+	var out := clampf(swing.dot(lateral), CARRY_OUT.x, CARRY_OUT.y)
+	var fwd := clampf(swing.dot(facing) * CARRY_SWING, -_gait_swing, _gait_swing)
+	var up := clampf(swing.y, CARRY_UP.x, CARRY_UP.y)
+	return hip + lateral * out + facing * fwd + Vector3.UP * up
+
+
+## Turns a direction towards another no faster than `rate` radians per second.
+func _slew_direction(current: Vector3, wish: Vector3, rate: float, delta: float) -> Vector3:
+	var angle := current.angle_to(wish)
+	if angle < 0.0001:
+		return wish
+	return current.slerp(wish, minf(1.0, rate * delta / angle)).normalized()
 
 
 ## Places the caetra by its face and its rim instead of by three Euler angles in
@@ -506,7 +621,9 @@ func _swing_angle(turn: Quaternion, axis: Vector3) -> float:
 	return minf(angle, TAU - angle)
 
 
-func _weapon(chest: Transform3D, delta: float, is_attack: bool, recovering: bool, moving: bool, ik: float) -> void:
+func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> void:
+	var is_attack := state == &"attack"
+	var recovering := state == &"recovery"
 	# Carried low and close to the seam of the thigh, not pushed sideways.
 	var carry := Vector3(-0.30, -0.36, 0.06)
 	var ready := Vector3(-0.29, -0.26, 0.27 + _stride.y * 0.22)
@@ -514,6 +631,11 @@ func _weapon(chest: Transform3D, delta: float, is_attack: bool, recovering: bool
 		# A carried spear sits at the hip; the hand stays below the chin so the
 		# shaft never crosses the face.
 		carry = Vector3(-0.17, -0.37, 0.03)
+		if state == &"walk":
+			# Keep the long shaft outside the arc of the carried caetra.
+			carry.x = -0.27
+			carry.z += 0.12 * _stride.y
+			ik = lerpf(0.75, 0.86, _guard)
 		ready = Vector3(-0.27, -0.21, 0.26 + _stride.y * 0.22)
 	var center := carry.lerp(ready, _guard)
 	if spearman and is_attack:
@@ -521,11 +643,12 @@ func _weapon(chest: Transform3D, delta: float, is_attack: bool, recovering: bool
 		return
 	# Relaxed: the blade hangs down and back along the leg.
 	var low := Vector3(-0.24, -0.76, -0.58)
-	if moving:
+	if state == &"run":
 		low = Vector3(-0.26, -0.70, -0.66)
 	var high := Vector3(-0.24, 0.34 + 0.15 * _stride.y, 1.0)
 	if spearman:
-		low = Vector3(-0.05, 0.72 + 0.08 * _stride.y, 0.72)
+		var lateral := 0.0 if state == &"walk" else -0.05
+		low = Vector3(lateral, 0.72 + 0.08 * _stride.y, 0.72)
 		high = Vector3(-0.12, 0.20, 1.0)
 	elif recovering:
 		center += Vector3(-0.04, -0.02, 0.06) * (1.0 - smoothstep(0.0, 1.0, recovery_progress))
@@ -637,8 +760,35 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 	var turn := wish * neutral.inverse()
 	var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
 	var twist := clampf(wrapf(2.0 * atan2(axial, turn.w), -PI, PI), -1.92, 1.92)
-	_roll[index] = lerpf(_roll[index], twist, 1.0 - exp(-17.0 * delta))
+	# The forearm twist is the largest single rotation the hand can be handed, so the
+	# shield arm's is rate limited: carrying the caetra outboard asks for ~85 deg of
+	# pronation and the guard for ~25, and a state change may not dump that difference
+	# into one frame. The weapon arm keeps the fast follow -- the thrust's wrist ramp is
+	# timed against it, and slowing it moved the spear's shaft through the rim.
+	if index == 0 and not _preserve_thrust:
+		_roll[index] = move_toward(_roll[index], twist, 6.0 * delta)
+	else:
+		_roll[index] = lerpf(_roll[index], twist, 1.0 - exp(-17.0 * delta))
 	_set_world_rotation(chain[0], Basis(upper, _roll[index] * 0.12) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
 	_set_world_rotation(chain[1], Basis(fore, _roll[index]) * neutral_fore)
 	neutral = (_world(chain[1]).basis.orthonormalized() * _rest_hand[index]).get_rotation_quaternion()
 	_set_world_rotation(chain[2], Basis(neutral.slerp(wish, minf(1.0, limit / maxf(0.001, neutral.angle_to(wish))))))
+	# The fist carrying the caetra may not flick: it is slewed from the rotation it was
+	# given last frame, so no state change can put a whole wrist rotation into a single
+	# frame. The weapon hand keeps its own tuning -- a thrust is driven, and slewing it
+	# changed the shaft's path through the rim (3 frames of the spear thrust crossed it).
+	if index != 0:
+		return
+	var frame := motion_root.global_basis.orthonormalized()
+	var now := (frame.transposed() * _world(chain[2]).basis.orthonormalized()).get_rotation_quaternion()
+	if not _hand_ready[index] or _preserve_thrust:
+		_hand_rot[index] = now
+		_hand_ready[index] = true
+	else:
+		var was: Quaternion = _hand_rot[index]
+		var flick := was.angle_to(now)
+		var step := HAND_TURN_RATE * delta
+		if flick > step:
+			now = was.slerp(now, step / flick)
+			_set_world_rotation(chain[2], frame * Basis(now))
+		_hand_rot[index] = now

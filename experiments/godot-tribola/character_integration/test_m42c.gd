@@ -422,10 +422,13 @@ func _carry(visual: Lusitanian, pose: RefCounted, demo: BaseDemo, state: StringN
 		for point in _points(pose.sword):
 			var world: Vector3 = item * point
 			ground = minf(ground, world.y - demo.terrain.height_at(world.x, world.z))
-	# The clip's own hand placement, for comparison with what the layer produced.
+	# The clip's own hand placement, for comparison with what the layer produced. Per
+	# arm: the swing arm belongs to the clip (checked below), while M4.2E solves the
+	# carried shield arm on purpose, so that one is reported and measured by test_m42e.
 	var live: Array[Vector3] = [pose.world("LeftHand").origin, pose.world("RightHand").origin]
 	var clips := _clip_hands(pose, actor)
-	var free_arm := maxf(live[0].distance_to(clips[0]), live[1].distance_to(clips[1]))
+	var free_arm := live[1].distance_to(clips[1])
+	var carry_arm := live[0].distance_to(clips[0])
 	var names := "defensive " if defensive else ""
 	_check(playback > 0.94 and playback < 1.06, "%s%s plays at the authored tempo: %.2f x" % [names, state, playback])
 	_check(rigid < 0.4, "%s%s keeps the weapon rigid: %.2f deg" % [names, state, rigid])
@@ -440,7 +443,7 @@ func _carry(visual: Lusitanian, pose: RefCounted, demo: BaseDemo, state: StringN
 			_check(free_arm < 0.03, "%s leaves the sword arm to the clip: %.0f mm" % [state, free_arm * 1000.0])
 	return {"playback": playback, "shoulder_swing_deg": swing_high - swing_low, "hand_travel_m": reach_high - reach_low,
 		"elbow_flex_min_deg": flex_low, "elbow_flex_max_deg": flex_high, "hand_lateral_m": lateral,
-		"gaze_yaw_deg": gaze, "grip_drift_deg": rigid, "free_arm_m": free_arm,
+		"gaze_yaw_deg": gaze, "grip_drift_deg": rigid, "free_arm_m": free_arm, "carry_arm_m": carry_arm,
 		"shield_height_m": shield_height, "shield_back_m": shield_back, "ground_mm": ground * 1000.0}
 
 
@@ -471,7 +474,8 @@ func _rest(visual: Lusitanian, pose: RefCounted, demo: BaseDemo, label: String) 
 	var drift := maxf(feet[0].distance_to(pose.world("LeftFoot").origin), feet[1].distance_to(pose.world("RightFoot").origin))
 	var live: Array[Vector3] = [pose.world("LeftHand").origin, pose.world("RightHand").origin]
 	var clips := _clip_hands(pose, actor)
-	var free_arm := maxf(live[0].distance_to(clips[0]), live[1].distance_to(clips[1]))
+	var free_arm := live[1].distance_to(clips[1])
+	var carry_arm := live[0].distance_to(clips[0])
 	# What the Idle clip already gives; the layer may only add a soft knee.
 	var clip_flex := 180.0 - minf(
 		_knee(pose.world("LeftUpLeg").origin, pose.world("LeftLeg").origin, pose.world("LeftFoot").origin),
@@ -488,11 +492,13 @@ func _rest(visual: Lusitanian, pose: RefCounted, demo: BaseDemo, label: String) 
 	_check(drift < 0.004, "rest keeps the feet planted: %.1f mm" % (drift * 1000.0))
 	_check(pitch < 5.0, "rest keeps a natural standing pitch: %.1f deg" % pitch)
 	_check(sway < 3.0, "rest has no permanent side bend: %.1f deg" % sway)
-	_check(free_arm < 0.03, "rest leaves the arms to the clip: %.1f mm" % (free_arm * 1000.0))
+	# At rest the sword arm still hangs from the clip; the carried caetra's arm is
+	# solved, and test_m42e.gd owns that arm's numbers.
+	_check(free_arm < 0.03, "rest leaves the sword arm to the clip: %.1f mm" % (free_arm * 1000.0))
 	_check(lateral < 0.44, "rest keeps the arms close to the body: %.2f m" % lateral)
 	return {"playback": playback, "knee_flex_deg": flex_low, "clip_knee_flex_deg": clip_flex,
 		"foot_drift_mm": drift * 1000.0, "torso_pitch_deg": pitch, "side_bend_deg": sway,
-		"free_arm_m": free_arm, "hand_lateral_m": lateral}
+		"free_arm_m": free_arm, "carry_arm_m": carry_arm, "hand_lateral_m": lateral}
 
 
 func _clip_hands(pose: RefCounted, actor: Node3D) -> Array[Vector3]:

@@ -24,6 +24,12 @@ environment/volumetric_fog/volume_size=64
 environment/volumetric_fog/volume_depth=64
 textures/default_filters/anisotropic_filtering_level=2
 
+[editor]
+
+; Only used by Godot's own movie writer (the M4.2E tour), never by the game.
+movie_writer/fps=30
+movie_writer/mjpeg_quality=0.55
+
 [shader_globals]
 
 lod_cam={

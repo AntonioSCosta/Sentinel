@@ -1,6 +1,9 @@
 extends "res://character_integration/demo.gd"
 
 const Lusitanian := preload("res://character_integration/lusitanian_visual.gd")
+const Build := preload("res://character_integration/build_info.gd")
+## The movie writer plays at a fixed rate; this is the rate the tour is stepped at.
+const MOVIE_FPS := 30.0
 const PROFILE_NAMES := ["Roman Legionary · M4.1F", "Lusitanian Swordsman", "Lusitanian Spearman"]
 const PROFILE_NAMES_PT := ["Legionário romano · M4.1F", "Espadeiro lusitano", "Lanceiro lusitano"]
 const LUSITANIAN_PROFILES := ["lusitanian_swordsman", "lusitanian_spearman"]
@@ -11,12 +14,32 @@ var _asset_error := ""
 
 
 func _ready() -> void:
+	# A delivered build has to be able to identify itself without a human reading a
+	# label: `--build-report=<file>` writes the milestone, the commit and the build
+	# time the exporter stamped in, then exits.
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--build-report="):
+			var report := FileAccess.open(argument.trim_prefix("--build-report="), FileAccess.WRITE)
+			if report == null:
+				printerr("Unable to write build report: ", FileAccess.get_open_error())
+				get_tree().quit(1)
+				return
+			report.store_string(Build.report() + "\n")
+			report.close()
+			get_tree().quit()
+			return
 	var data := Catalog.read_object(Catalog.DATA + "m42-presentation.json")
 	_catalog.models["lusitan_light_v1_smooth"]["variants"] = [data["variant"]]
 	_catalog.attachment_profiles["mixamo28_lusitanian_grip"] = data["rig"]
 	super._ready()
+	print("SENTINEL build: ", Build.label())
+	get_window().title = "SENTINEL · " + Build.label()
 	# The original demo's idle comparison actor is now selectable.
 	lusitanian.hide()
+	for argument: String in OS.get_cmdline_user_args():
+		if argument == "--movie":
+			_capturing = true
+			_movie.call_deferred()
 
 
 func _make_ui() -> void:
@@ -109,6 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _update_status() -> void:
 	if selection == 0:
 		super._update_status()
+		_status.text = Build.label() + "\n" + _status.text
 		if not _asset_error.is_empty():
 			_status.text = _asset_error + "\n" + _status.text
 		return
@@ -123,7 +147,43 @@ func _update_status() -> void:
 	var view := ("Tactical" if tactical else "Third person") if _english else ("Tática" if tactical else "Terceira pessoa")
 	if close_up:
 		view = "Inspection" if _english else "Inspeção"
-	_status.text = "M4.2C  /  %s  /  %s  /  %s" % [mode, String(state).capitalize() if _english else names[state], view]
+	_status.text = "%s  /  %s  /  %s  /  %s" % [Build.label(), mode, String(state).capitalize() if _english else names[state], view]
+
+
+## A tour of every state the milestone touches, for Godot's own movie writer:
+##
+##   godot --path . --write-movie demo.avi --fixed-fps 30 \
+##         res://character_integration/character_demo_m42.tscn -- --movie
+##
+## No ffmpeg and no external capture: the engine writes an AVI (MJPEG) as it renders,
+## so the motion a reviewer judges is the motion the game plays.
+func _movie() -> void:
+	DisplayServer.window_set_size(Vector2i(960, 540))
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.25
+	var views := [PI, PI * 1.5, 0.0, PI * 1.23]
+	var names := ["Front", "Shield-side profile", "Rear", "Three-quarter"] if _english else ["Frente", "Perfil esquerdo", "Traseira", "Três quartos"]
+	var tour := [[&"walk", false], [&"run", false], [&"run", true]]
+	for index in [1, 2]:
+		select_character(index)
+		for entry: Array in tour:
+			combat_mode = entry[1]
+			(visual as Lusitanian).stance.combat_mode = entry[1]
+			visual.set_state(entry[0])
+			_review_steps(0.9)
+			var frames := ceili(visual.actor.player.current_animation_length * 2.0 * MOVIE_FPS)
+			for view in views.size():
+				var target := soldier.position + Vector3.UP * 1.02
+				var orbit := Vector3(sin(views[view]), 0.0, cos(views[view]))
+				camera.position = target - orbit * 4.8 + Vector3.UP * 0.25
+				camera.look_at(target)
+				RenderingServer.global_shader_parameter_set("lod_cam", camera.position)
+				for frame in frames:
+					_review_steps(1.0 / MOVIE_FPS)
+					_update_status()
+					_status.text = _status.text.get_slice("  /  ", 0) + "  /  " + names[view] + "\n" + _status.text.get_slice("  /  ", 1) + "  /  " + _status.text.get_slice("  /  ", 2)
+					await get_tree().process_frame
+	get_tree().quit()
 
 
 func _capture(folder: String) -> void:
