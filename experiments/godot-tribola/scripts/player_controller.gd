@@ -81,6 +81,8 @@ var _power := 1.0
 var _saved := {}
 var kick := 0.0                   # camera punch to hand to ThirdPerson (0..1), read and cleared each frame
 var flash := 0.0                  # hurt flash for the screen edge (0..1), decays in main
+var _wind_t := 0.0                # the swing's clock: the clip position, driven by the wind-up / strike / recover windows
+var _wind_rate := 1.0             # how fast the swing clock runs (the animation speed the clip started at)
 var stats := {"hits": 0, "kills": 0, "blocks": 0, "parries": 0, "damage_taken": 0.0, "guard_breaks": 0, "swings": 0, "full_charges": 0, "javelins": 0, "exhausted": 0}
 
 func attach(a: Agent) -> void:
@@ -200,35 +202,37 @@ func _begin_swing(a: Agent) -> void:
 	_assist(a)
 	if not exhausted: _spend(SWING_COST)
 	_flip = not _flip
-	_clip = "Sword_Regular_A" if _flip else "Sword_Regular_B"
 	_hit.clear(); charge = 0.0
 	stats["swings"] += 1
 	state = S.WINDUP
 	a.blocking = false
+	_clip = "Sword_Regular_A" if _flip else "Sword_Regular_B"
 	a.hold_anim(_clip, 4.0)
 	a.ap.speed_scale = 1.1
+	_wind_t = 0.0
+	_wind_rate = 1.1
 	a.match_ref._reveal(a.squad)
 	a.has_goal = false
 
 func _windup(a: Agent, dt: float) -> void:
 	var w: Array = CLIPS[_clip]
-	var pos := a.ap.current_animation_position
 	_steer_slow(a)
-	if pos < float(w[0]) - 0.01:
-		return
-	# the blade is back: hold to charge, release to strike
+	# the blade is back: hold to charge, release to strike (the hold freezes the swing clock)
 	if attack_down and charge < 1.0 and not block_down and not exhausted:
-		a.ap.speed_scale = 0.0
 		charge = minf(1.0, charge + dt / HOLD_MAX)
 		_spend(CHARGE_COST * dt)
 		return
+	_wind_t += dt * _wind_rate
+	if _wind_t < float(w[0]) - 0.01:
+		return
+	_wind_rate = 1.35
 	_power = POWER_MIN + (POWER_MAX - POWER_MIN) * charge
 	if charge >= 1.0:
 		stats["full_charges"] += 1
 		if a.ap.has_animation("Sword_Attack"):     # the overhead for a full charge
 			_clip = "Sword_Attack"
 			a.hold_anim(_clip, 4.0)
-			a.ap.seek(float(CLIPS[_clip][0]), true)
+			_wind_t = float(CLIPS[_clip][0])
 	a.ap.speed_scale = 1.35
 	a.push += Vector2(sin(a.yaw), cos(a.yaw)) * (1.4 + 1.4 * charge)   # his weight goes into the blow: half a step
 	state = S.STRIKE
@@ -261,21 +265,24 @@ func _strike(a: Agent, dt: float) -> void:
 		kick = maxf(kick, 0.3 + 0.5 * charge)
 		stats["hits"] += 1
 		if not t.alive: stats["kills"] += 1
-	if a.ap.current_animation_position >= float(w[1]):
+	if _wind_t >= float(w[1]):
 		state = S.RECOVER
+		_wind_rate = 1.0
 		a.ap.speed_scale = 1.0
 
 func _recover(a: Agent, _dt: float) -> void:
 	var w: Array = CLIPS[_clip]
 	_steer_slow(a)
+	_wind_t += _dt * _wind_rate
 	# the shield can be raised out of the recovery (cuts it short, as in the browser game)
-	if block_down and stamina > 4.0 and a.ap.current_animation_position > float(w[1]) + 0.05:
+	if block_down and stamina > 4.0 and _wind_t > float(w[1]) + 0.05:
 		_end_swing(a); return
-	if a.ap.current_animation_position >= float(w[2]) - 0.02 or not a.ap.is_playing():
+	if _wind_t >= float(w[2]) - 0.02 or not a.ap.is_playing():
 		_end_swing(a)
 
 func _end_swing(a: Agent) -> void:
 	state = S.FREE
+	_wind_t = 0.0
 	_gap_t = LOW_GAP * clampf(1.0 - stamina / LOW, 0.0, 1.0)   # low wind: the next blow waits a little
 	a.walk_speed = WALK
 	a.release_anim()
