@@ -123,7 +123,7 @@ func _update_status() -> void:
 	var view := ("Tactical" if tactical else "Third person") if _english else ("Tática" if tactical else "Terceira pessoa")
 	if close_up:
 		view = "Inspection" if _english else "Inspeção"
-	_status.text = "M4.2B  /  %s  /  %s  /  %s" % [mode, String(state).capitalize() if _english else names[state], view]
+	_status.text = "M4.2C  /  %s  /  %s  /  %s" % [mode, String(state).capitalize() if _english else names[state], view]
 
 
 func _capture(folder: String) -> void:

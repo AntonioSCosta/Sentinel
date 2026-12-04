@@ -2,6 +2,8 @@ extends "res://character_integration/legionary_visual.gd"
 ## The Lusitanian uses the same manual mixer and in-place root travel as the Roman.
 ## M4.2B plays the recovered slash for both profiles: the swordsman keeps the whole
 ## arm, the spearman keeps the body and lets the stance layer drive the thrust.
+## M4.2C keeps that strike and hands locomotion back to the authored clips, so the
+## strike rate no longer speeds up the march.
 
 const LusitanianPose := preload("res://character_integration/lusitanian_pose.gd")
 const RECOVERY_TIME := 0.24
@@ -34,7 +36,7 @@ func setup_lusitanian(presenter: Presenter, uses_spear: bool, ground_height: Cal
 	if not stance.setup(actor.skeleton, actor.mounted["shield"]["node"], actor.mounted[weapon]["node"]):
 		return false
 	pose = stance
-	clip_rate = ATTACK_RATE
+	strike_rate = ATTACK_RATE
 	set_state(&"guard")
 	return true
 

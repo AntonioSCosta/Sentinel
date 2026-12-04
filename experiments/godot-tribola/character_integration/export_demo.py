@@ -15,7 +15,7 @@ def main():
     parser.add_argument("--godot", required=True, type=Path)
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--milestone", choices=("M4.1F", "M4.2", "M4.2B"), default="M4.1F")
+    parser.add_argument("--milestone", choices=("M4.1F", "M4.2", "M4.2B", "M4.2C"), default="M4.1F")
     args = parser.parse_args()
     godot = args.godot.resolve(strict=True)
     template = args.template.resolve(strict=True)
