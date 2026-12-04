@@ -19,6 +19,8 @@ var refinement: Refinement
 var drawn_run: DrawnRun
 var state: StringName = &"guard"
 var elapsed := 0.0
+## Per-milestone clip playback rate. The approved Roman keeps 1.0.
+var clip_rate := 1.0
 var _targets: Dictionary = {}
 var _active: StringName
 var _drift := Vector3.ZERO
@@ -149,7 +151,7 @@ func step(delta: float, locomotion_rate := 1.0) -> void:
 	var rate := clampf(locomotion_rate, 0.30, 1.25) if state in [&"walk", &"run"] else 1.0
 	if drawn_run != null:
 		drawn_run.run_rate = rate
-	actor.player.advance(delta * rate)
+	actor.player.advance(delta * rate * clip_rate)
 	var progress := actor.player.current_animation_position / maxf(actor.player.current_animation_length, 0.001)
 	var local_drift := actor.global_basis.inverse() * actor.skeleton.global_basis * (_drift * progress)
 	actor.body.position.x = -local_drift.x

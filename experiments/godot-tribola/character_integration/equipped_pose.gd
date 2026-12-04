@@ -250,7 +250,8 @@ func _set_world_rotation(index: int, rotation: Basis) -> void:
 	if not _base_rotations.has(index):
 		_base_rotations[index] = skeleton.get_bone_pose_rotation(index)
 	var parent := skeleton.get_bone_parent(index)
-	var orientation := _world(parent).basis.orthonormalized()
+	# The root bone has no parent bone: its space is the skeleton itself.
+	var orientation := (skeleton.global_transform if parent < 0 else _world(parent)).basis.orthonormalized()
 	skeleton.set_bone_pose_rotation(index, (orientation.inverse() * rotation.orthonormalized()).get_rotation_quaternion())
 	skeleton.force_update_bone_child_transform(index)
 
