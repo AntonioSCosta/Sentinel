@@ -48,6 +48,7 @@ const TRANSITION_MAX := 12.0
 var demo: Node
 var failed := false
 var report := {}
+var reference_mode := "--reference" in OS.get_cmdline_user_args()
 var _points := PackedVector3Array()
 var _rim: TriangleMesh
 
@@ -57,6 +58,8 @@ func _initialize() -> void:
 
 
 func _check(condition: bool, label: String) -> void:
+	if reference_mode:
+		return
 	if not condition:
 		failed = true
 		printerr("FAIL | ", label)
@@ -65,7 +68,7 @@ func _check(condition: bool, label: String) -> void:
 func _run() -> void:
 	# A build has to name itself: the M4.2D delivery played "M4.2C" in the HUD because
 	# the milestone was a hardcoded string, and that is what this catches.
-	_check(Build.label().begins_with("M4.2E"), "the build identifies its milestone: " + Build.label())
+	_check(Build.MILESTONE == "M4.2E-FINAL", "the build identifies its milestone: " + Build.label())
 	_check(not Build.label().contains("M4.2C"), "the HUD no longer claims an older milestone")
 	demo = Demo.instantiate()
 	root.add_child(demo)
@@ -90,7 +93,10 @@ func _run() -> void:
 			var file := FileAccess.open(argument.trim_prefix("--report="), FileAccess.WRITE)
 			if file != null:
 				file.store_string(JSON.stringify(report, "\t") + "\n")
-	print("M4.2E carried caetra | ", "FAIL" if failed else "PASS")
+	if reference_mode and not failed:
+		print("M4.2E reference motion measured")
+	else:
+		print("M4.2E carried caetra | ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
 
 
@@ -118,6 +124,8 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 	var player: AnimationPlayer = visual.actor.player
 	var span := maxi(20, int(round(player.current_animation_length / STEP)))
 	var keys := {"step_deg": []}
+	var authored_fore_aft: Array[float] = []
+	var delivered_fore_aft: Array[float] = []
 	var previous := Basis.IDENTITY
 	for frame in span:
 		_step_on_road(visual, state)
@@ -134,6 +142,11 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 			keys["step_deg"].append(rad_to_deg((previous.transposed() * data["basis"] as Basis)[2]
 				.angle_to(Vector3.BACK)))
 		previous = data["basis"]
+		if state == &"run":
+			delivered_fore_aft.append(data["fwd"])
+			pose.restore_animation()
+			var authored: Vector3 = pose.world("LeftHand").origin - pose.world("Hips").origin
+			authored_fore_aft.append(authored.dot(visual.actor.global_basis.z))
 	var out := {"frames": span, "seconds": snappedf(span * STEP, 0.01)}
 	for key: String in keys:
 		var values: Array = keys[key]
@@ -147,6 +160,14 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 			total += value
 		out[key] = {"min": snappedf(low, 0.01), "max": snappedf(high, 0.01),
 			"mean": snappedf(total / values.size(), 0.01), "span": snappedf(high - low, 0.01)}
+	if state == &"run":
+		out["clip_hand_fore_aft_m"] = authored_fore_aft.max() - authored_fore_aft.min()
+		out["clip_phase_correlation"] = _correlation(authored_fore_aft, delivered_fore_aft)
+		_check(out["fwd"]["span"] > (0.068 if defensive else 0.10), "%s: shield keeps a visible fore-aft swing" % tag)
+		_check(out["shoulder_swing"]["span"] > (5.0 if defensive else 12.0), "%s: upper arm swings with the shield" % tag)
+		_check(out["elbow_bend"]["span"] > (3.0 if defensive else 8.0), "%s: elbow flexes through the stride" % tag)
+		_check(out["yaw"]["span"] > 3.0 and out["pitch"]["span"] > 1.5, "%s: face turns and tilts over the stride" % tag)
+		_check(out["clip_phase_correlation"] > 0.30, "%s: shield swing follows the clip phase" % tag)
 	# The face never turns inward: 90 deg off outward is the edge of a shield held edge-on
 	# with its back plate to the body, which is what the played builds showed.
 	if not defensive:
@@ -176,6 +197,24 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 	_check(out["hand_flex"]["max"] < 60.0, "%s: wrist stays inside its range: %.0f deg" % [tag, out["hand_flex"]["max"]])
 	_check(out["step_deg"]["max"] < STEP_MAX, "%s: caetra turns without a snap: %.2f deg/frame" % [tag, out["step_deg"]["max"]])
 	return out
+
+
+func _correlation(left_values: Array[float], right_values: Array[float]) -> float:
+	var left_mean := 0.0
+	var right_mean := 0.0
+	for index in left_values.size():
+		left_mean += left_values[index] / left_values.size()
+		right_mean += right_values[index] / right_values.size()
+	var left_sq := 0.0
+	var right_sq := 0.0
+	var product := 0.0
+	for index in left_values.size():
+		var left_delta := left_values[index] - left_mean
+		var right_delta := right_values[index] - right_mean
+		left_sq += left_delta * left_delta
+		right_sq += right_delta * right_delta
+		product += left_delta * right_delta
+	return product / maxf(0.000001, sqrt(left_sq * right_sq))
 
 
 func _step_on_road(visual, state: StringName) -> void:
@@ -249,12 +288,14 @@ func _transitions(visual, pose, label: String) -> Dictionary:
 ## The defensive run must read as its own state, not as the block or the guard.
 func _distinct(label: String, result: Dictionary) -> void:
 	var defense: Dictionary = result["run-defensive"]
+	var relaxed: Dictionary = result["run-relaxed"]
 	var block: Dictionary = result["block"]
 	var turn: float = absf(defense["off_front"]["mean"] - block["off_front"])
 	_check(turn > 8.0, "%s: the defensive run is not the block: %.1f deg apart" % [label, turn])
 	_check(block["chest_gap"] - defense["chest_gap"]["mean"] > 0.05,
 		"%s: the defensive run carries the shield closer than the block: %.3f m vs %.3f m" % [label,
 			defense["chest_gap"]["mean"], block["chest_gap"]])
+	_check(defense["fwd"]["span"] < relaxed["fwd"]["span"], "%s: the defensive arm swings less" % label)
 
 
 func _read(visual, pose) -> Dictionary:
@@ -270,6 +311,7 @@ func _read(visual, pose) -> Dictionary:
 	var offset: Vector3 = center - hips
 	var wrist: Vector3 = pose.world("LeftHand").origin
 	var fore: Vector3 = pose.world("LeftForeArm").origin.direction_to(wrist)
+	var upper: Vector3 = pose.world("LeftArm").origin.direction_to(pose.world("LeftForeArm").origin)
 	var crest := -INF
 	for point in _points:
 		crest = maxf(crest, (item * point).y)
@@ -280,6 +322,9 @@ func _read(visual, pose) -> Dictionary:
 	return {
 		"off_front": rad_to_deg(normal.angle_to(facing)),
 		"off_out": rad_to_deg(normal.angle_to(outward)),
+		"yaw": rad_to_deg(atan2(normal.dot(outward), normal.dot(facing))),
+		"pitch": rad_to_deg(asin(clampf(normal.y, -1.0, 1.0))),
+		"shoulder_swing": rad_to_deg(atan2(upper.dot(facing), -upper.y)),
 		"inward": normal.dot(outward) < 0.0,
 		"fwd": offset.dot(facing),
 		"out": offset.dot(outward),

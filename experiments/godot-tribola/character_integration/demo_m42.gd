@@ -137,7 +137,7 @@ func _update_status() -> void:
 			_status.text = _asset_error + "\n" + _status.text
 		return
 	var armed := _equipment_visible
-	var in_combat := armed and (combat_mode or visual.striking() or visual.state == &"block")
+	var in_combat := armed and ((combat_mode and visual.state != &"walk") or visual.striking() or visual.state == &"block")
 	var mode := "Unarmed" if not armed else ("Combat" if in_combat else "Relaxed")
 	if not _english:
 		mode = "Desequipado" if not armed else ("Combate" if in_combat else "Descontraído")
@@ -150,7 +150,7 @@ func _update_status() -> void:
 	_status.text = "%s  /  %s  /  %s  /  %s" % [Build.label(), mode, String(state).capitalize() if _english else names[state], view]
 
 
-## A tour of every state the milestone touches, for Godot's own movie writer:
+## Three cycles per profile, running mode and camera in Godot's movie writer:
 ##
 ##   godot --path . --write-movie demo.avi --fixed-fps 30 \
 ##         res://character_integration/character_demo_m42.tscn -- --movie
@@ -158,30 +158,41 @@ func _update_status() -> void:
 ## No ffmpeg and no external capture: the engine writes an AVI (MJPEG) as it renders,
 ## so the motion a reviewer judges is the motion the game plays.
 func _movie() -> void:
-	DisplayServer.window_set_size(Vector2i(960, 540))
+	var panel := _status.get_parent().get_parent() as PanelContainer
+	panel.hide()
+	var legend := Label.new()
+	legend.position = Vector2(26, 22)
+	legend.add_theme_font_size_override("font_size", 19)
+	legend.add_theme_constant_override("outline_size", 6)
+	legend.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	panel.get_parent().add_child(legend)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 2.25
 	var views := [PI, PI * 1.5, 0.0, PI * 1.23]
-	var names := ["Front", "Shield-side profile", "Rear", "Three-quarter"] if _english else ["Frente", "Perfil esquerdo", "Traseira", "Três quartos"]
-	var tour := [[&"walk", false], [&"run", false], [&"run", true]]
+	var angles := ["Front", "Shield-side profile", "Rear", "Three-quarter"] if _english else ["Frente", "Perfil esquerdo", "Traseira", "Três quartos"]
+	var profiles := PROFILE_NAMES if _english else PROFILE_NAMES_PT
 	for index in [1, 2]:
 		select_character(index)
-		for entry: Array in tour:
-			combat_mode = entry[1]
-			(visual as Lusitanian).stance.combat_mode = entry[1]
-			visual.set_state(entry[0])
+		var warrior := visual as Lusitanian
+		if warrior == null or selection != index:
+			get_tree().quit(1)
+			return
+		for defensive: bool in [false, true]:
+			combat_mode = defensive
+			warrior.stance.combat_mode = defensive
+			warrior.set_state(&"run")
 			_review_steps(0.9)
-			var frames := ceili(visual.actor.player.current_animation_length * 2.0 * MOVIE_FPS)
+			var frames := roundi(warrior.actor.player.current_animation_length * 3.0 * MOVIE_FPS)
+			var gait := ("Defensive run" if defensive else "Relaxed run") if _english else ("Corrida defensiva" if defensive else "Corrida descontraída")
 			for view in views.size():
 				var target := soldier.position + Vector3.UP * 1.02
 				var orbit := Vector3(sin(views[view]), 0.0, cos(views[view]))
 				camera.position = target - orbit * 4.8 + Vector3.UP * 0.25
 				camera.look_at(target)
 				RenderingServer.global_shader_parameter_set("lod_cam", camera.position)
+				legend.text = "%s  /  %s  /  %s\n%s · %s" % [profiles[index], gait, angles[view], Build.MILESTONE, Build.REVISION]
 				for frame in frames:
 					_review_steps(1.0 / MOVIE_FPS)
-					_update_status()
-					_status.text = _status.text.get_slice("  /  ", 0) + "  /  " + names[view] + "\n" + _status.text.get_slice("  /  ", 1) + "  /  " + _status.text.get_slice("  /  ", 2)
 					await get_tree().process_frame
 	get_tree().quit()
 

@@ -56,7 +56,7 @@ const CARRY_OUT := Vector2(0.205, 0.300)   # shield centre, outboard of the left
 const CARRY_UP := Vector2(-0.125, -0.015)  # shield centre, below the hip joint (m)
 const CARRY_SWING := 0.22                  # share of the clip's fore-aft travel kept
 const CARRY_WALK := 0.050                  # ...capped at this half-amplitude (m)
-const CARRY_RUN := 0.036
+const CARRY_RUN := 0.075
 ## Face outboard, a little down and a little forward: a carried shield hangs open, and
 ## the inner face and the grip look at the hand and the thigh.
 const CARRY_FACE := Vector3(0.92, -0.11, 0.38)
@@ -64,7 +64,7 @@ const CARRY_TOP := Vector3(-0.02, 0.99, -0.12)
 ## Defensive run: in at the chest, slightly left of the sternum. Far enough to be held,
 ## close enough to be a guard, and lower than the block's eye line so the two states
 ## cannot be confused.
-const DEFENSIVE_GRIP := Vector3(0.19, -0.03, 0.235)
+const DEFENSIVE_GRIP := Vector3(0.19, -0.055, 0.226)
 const DEFENSIVE_FACE := Vector3(0.20, -0.05, 0.98)
 const DEFENSIVE_TOP := Vector3(-0.04, 1.0, -0.07)
 ## A state change may turn the carried caetra quickly, but not by 18 deg in one 60 Hz
@@ -97,7 +97,7 @@ var _block_amount := 0.0
 ## Defensive-run carry weight, and how much of the clip's fore-aft swing the shield
 ## keeps at the current gait.
 var _defensive := 0.0
-var _gait_swing := CARRY_WALK
+var _running := 0.0
 ## The carried item's own state, kept across frames so its motion is continuous even
 ## when the weights that produced its target change in one frame.
 var _carry_pos := Vector3.ZERO
@@ -177,13 +177,13 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 	var moving := state in [&"walk", &"run"]
 	var blocking := state == &"block"
 	var response := 1.0 - exp(-13.0 * delta)
-	_guard = lerpf(_guard, float(combat_mode or is_attack or recovering or blocking), response)
+	_guard = lerpf(_guard, float((combat_mode and state != &"walk") or is_attack or recovering or blocking), response)
 	# A block has its own entry: slower than a pose weight so the body commits.
 	_block_amount = lerpf(_block_amount, float(blocking), 1.0 - exp(-7.5 * delta))
 	# A defensive run is its own carry state: running, armed, and not striking.
 	var defense_target := float(state == &"run" and combat_mode and shield.visible)
 	_defensive = lerpf(_defensive, defense_target, 1.0 - exp(-6.5 * delta))
-	_gait_swing = CARRY_RUN if state == &"run" else CARRY_WALK
+	_running = lerpf(_running, float(state == &"run"), response)
 	_held = _held.lerp(Vector2(float(shield.visible), float(sword.visible)), response)
 	var posture := maxf(_guard, _block_amount)
 	# The attack clip owns the legs; the stance would double the knee bend.
@@ -241,7 +241,7 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 	var source := Vector2(_swing(left, chest.basis.z), _swing(right, chest.basis.z))
 	_stride = _stride.lerp(source if moving else Vector2.ZERO, 1.0 - exp(-24.0 * delta))
 	if _held.x > 0.002:
-		_caetra(chest, delta, brace, shield_ik, moving, facing)
+		_caetra(chest, delta, brace, shield_ik, facing)
 	if _held.y > 0.002:
 		_weapon(chest, delta, state, sword_ik)
 	skeleton.force_update_all_bone_transforms()
@@ -416,21 +416,17 @@ func _clip_pole(chain: PackedInt32Array, goal: Vector3) -> Vector3:
 	return (elbow - shoulder).slide(direction)
 
 
-func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: bool, facing: Vector3) -> void:
-	# Guard: the fist sits at chest height, a hand's width left of the sternum and
-	# half a forearm forward. The elbow stays under it, tucked at the ribs.
-	# Chest height, not rib height: a low grip forces the arm into a V with the
-	# elbow above the shoulder, because a bent arm has to put the joint somewhere.
-	var ready := Vector3(0.27, -0.07, 0.28 + _stride.x * 0.12)
-	if moving:
-		# A shield on the move rides higher and further forward, clear of the hip.
-		ready += Vector3(-0.01, 0.17, 0.06)
+func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, facing: Vector3) -> void:
+	# Keep the brace centered over the ribs. The strike retains its tested clearance.
+	var strike := maxf(_attack_blend, float(_preserve_thrust))
+	var ready := Vector3(0.23, -0.095, 0.25).lerp(Vector3(0.27, -0.07, 0.28), strike)
+	var drive := _stride.x * _running
 	# The chest-relative carries still blend in chest space, but the carried shield
 	# hangs from the hip the clip swings, so it is solved in world space.
 	var center := _carry_center(facing)
 	center = center.lerp(chest * ready, _guard)
 	# Defensive run: in at the chest, left of the sternum, riding the stride.
-	var defense: Vector3 = DEFENSIVE_GRIP + Vector3(0.0, 0.014 * sin(_time * 8.1), 0.020 * _stride.x)
+	var defense: Vector3 = DEFENSIVE_GRIP + Vector3(-0.020, 0.018, 0.045) * drive
 	center = center.lerp(chest * defense, _defensive)
 	# The braced shield rises to the eye line, which is what puts the rim between the
 	# head and the threat instead of leaving the face beside it.
@@ -448,9 +444,11 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: 
 	# The face is the constraint, in the body's own axes: outboard when carried, at
 	# the opponent over the fist in guard, straight down the run in the defensive
 	# carry, and square on the attack line in the block.
-	var face := Basis(Vector3.UP, deg_to_rad(4.0) * _stride.x) * CARRY_FACE
+	var yaw := deg_to_rad(4.0 * _stride.x + 12.0 * drive)
+	var face := Basis(Vector3.UP, yaw) * (CARRY_FACE + Vector3.UP * 0.20 * drive)
 	face = face.lerp(Vector3(0.20, -0.06, 0.98), _guard)
-	face = face.lerp(DEFENSIVE_FACE, _defensive)
+	var defensive_face := Basis(Vector3.UP, deg_to_rad(9.0) * drive) * (DEFENSIVE_FACE + Vector3.UP * 0.13 * drive)
+	face = face.lerp(defensive_face, _defensive)
 	face = face.lerp(Vector3(0.06, -0.02, 1.0), _block_amount)
 	face += Vector3(-0.04, -0.02, 0.0) * brace
 	# During the stroke the caetra sits on the M4.2C strike line, which is the line
@@ -466,9 +464,10 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: 
 	# The elbow is a posture, not an output: hanging down and back under the carried
 	# shield, at the ribs in guard, in at the ribs for the defensive run, and lifted
 	# for a rim that sits at the eye line in the block.
-	var pole := chest.basis * Vector3(0.52, -0.74, -0.44)
-	pole = pole.lerp(chest.basis * Vector3(0.38, -0.52, -0.20), _guard)
-	pole = pole.lerp(chest.basis * Vector3(0.30, -0.62, -0.46), _defensive)
+	var pole := chest.basis * (Vector3(0.52, -0.74, -0.44) + Vector3(-0.13, 0.05, 0.68) * drive)
+	var guard_pole := Vector3(0.30, -0.58, -0.22).lerp(Vector3(0.38, -0.52, -0.20), strike)
+	pole = pole.lerp(chest.basis * guard_pole, _guard)
+	pole = pole.lerp(chest.basis * (Vector3(0.30, -0.62, -0.46) + Vector3(-0.08, 0.02, 0.34) * drive), _defensive)
 	pole = pole.lerp(chest.basis * Vector3(0.30, -0.55, -0.35), _block_amount)
 	# One bounded step per frame: the item is slewed to its target instead of jumping.
 	# Store the position in actor space so running speed and turns do not pull the
@@ -502,9 +501,13 @@ func _carry_center(facing: Vector3) -> Vector3:
 	var hip := world("LeftUpLeg").origin
 	var swing := world("LeftHand").origin - hip
 	var lateral := Vector3.UP.cross(facing).normalized()
-	var out := clampf(swing.dot(lateral), CARRY_OUT.x, CARRY_OUT.y)
-	var fwd := clampf(swing.dot(facing) * CARRY_SWING, -_gait_swing, _gait_swing)
-	var up := clampf(swing.y, CARRY_UP.x, CARRY_UP.y)
+	var out := clampf(swing.dot(lateral), CARRY_OUT.x + 0.019 * _running, CARRY_OUT.y)
+	var clip_forward := swing.dot(facing)
+	var walk_forward := clampf(clip_forward * CARRY_SWING, -CARRY_WALK, CARRY_WALK)
+	var run_forward := CARRY_RUN * tanh(clip_forward / 0.18)
+	var fwd := lerpf(walk_forward, run_forward, _running)
+	var run_up := -0.092 + 0.047 * tanh((swing.y + 0.045) / 0.14)
+	var up := lerpf(clampf(swing.y, CARRY_UP.x, CARRY_UP.y), run_up, _running)
 	return hip + lateral * out + facing * fwd + Vector3.UP * up
 
 
