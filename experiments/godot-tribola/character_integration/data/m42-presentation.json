@@ -1,0 +1,34 @@
+{
+  "variant": {
+    "glb": "humanoids/lusitan_light_v1_smooth_grip.glb",
+    "attachment_profile": "mixamo28_lusitanian_grip"
+  },
+  "rig": {
+    "joint_count": 28,
+    "preview_only": true,
+    "hand_bones": {
+      "left": ["mixamorig_LeftHand", "mixamorig:LeftHand"],
+      "right": ["mixamorig_RightHand", "mixamorig:RightHand"]
+    },
+    "hand_morphs": {"left": "Grip_Left", "right": "Grip_Right"},
+    "equipment": {
+      "LUS-EQ-001": {
+        "hand": "left",
+        "translation_m": [0.021139, 0.064867, 0.03916],
+        "rotation_deg_xyz": [6.14, 45.59, 166.41]
+      },
+      "LUS-EQ-002": {
+        "hand": "right",
+        "translation_m": [-0.010496, 0.072253, 0.060557],
+        "rotation_deg_xyz": [-48.2, 36.19, 101.17],
+        "tip_axis": "+Z"
+      },
+      "LUS-EQ-003": {
+        "hand": "right",
+        "translation_m": [-0.010496, 0.072253, 0.060557],
+        "rotation_deg_xyz": [-48.2, 36.19, 101.17],
+        "tip_axis": "+Z"
+      }
+    }
+  }
+}

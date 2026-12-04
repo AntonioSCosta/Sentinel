@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--godot", required=True, type=Path)
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--milestone", choices=("M4.1F", "M4.2"), default="M4.1F")
     args = parser.parse_args()
     godot = args.godot.resolve(strict=True)
     template = args.template.resolve(strict=True)
@@ -27,8 +28,9 @@ def main():
         shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log"))
         project = stage / "project.godot"
         content = project.read_text(encoding="utf-8")
+        review_scene = "character_demo_m42.tscn" if args.milestone == "M4.2" else "character_demo.tscn"
         # Also replaces a UID if the source project changes its startup path.
-        content = re.sub(r'^run/main_scene=.*$', 'run/main_scene="res://character_integration/character_demo.tscn"',
+        content = re.sub(r'^run/main_scene=.*$', f'run/main_scene="res://character_integration/{review_scene}"',
                          content, flags=re.MULTILINE)
         project.write_text(content, encoding="utf-8")
         preset = stage / "export_presets.cfg"
@@ -37,7 +39,8 @@ def main():
             'include_filter="assets/troops/*,character_integration/data/*.json,character_integration/local/attachment-profiles.json"')
         content = content.replace('custom_template/release=""', f'custom_template/release="{template.as_posix()}"')
         content = content.replace('debug/export_console_wrapper=1', 'debug/export_console_wrapper=0')
-        content = content.replace('application/product_name="SENTINEL"', 'application/product_name="SENTINEL Tribola Character Demo M4.1F"')
+        content = content.replace('application/product_name="SENTINEL"',
+                                  f'application/product_name="SENTINEL Tribola Character Demo {args.milestone}"')
         preset.write_text(content, encoding="utf-8")
         command = [str(godot), "--headless", "--path", str(stage)]
         subprocess.run([*command, "--editor", "--import"], check=True)
