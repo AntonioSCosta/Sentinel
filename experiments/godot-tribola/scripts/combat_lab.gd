@@ -10,13 +10,12 @@ class_name CombatLab extends Node3D
 signal duelStarted
 signal duelEnded(winner: Agent)
 
-const STEP := 1.0 / 60.0
-
 var sim: LabSim
 var player_agent: Agent
 var foe_agent: Agent
 var pc: PlayerController
-var ai: AIController
+var view: ThirdPerson
+var _status: Label
 var cam: Camera3D
 var valley: Valley
 var terrain: Terrain
@@ -24,7 +23,6 @@ var troops: Troops
 var duel_state := "ready"     # ready | playing | over
 var duel_winner: Agent
 var _ready_done := false
-var _cam_yaw := 0.0
 var _prev_state := -1
 var _prev_player_alive := true
 var _prev_foe_alive := true
@@ -43,27 +41,48 @@ func _ready() -> void:
 	var nav := NavGrid.new(valley, terrain, [])
 	sim = LabSim.new(valley, terrain, nav, troops, sfx)
 	add_child(sim)
-	_register_lab_input()
-	_spawn_duel()
-	var cam := Camera3D.new(); cam.name = "LabCam"; add_child(cam); self.cam = cam
-	self.cam.current = true
-	_ready_done = true
+	# Match also runs as a standalone node. The lab owns its tick here.
+	sim.set_process(false)
+	sim.step_finished.connect(_collect_events)
 	sim.duelStarted.connect(_on_duel_started)
 	sim.duelEnded.connect(_on_duel_ended)
+	cam = Camera3D.new()
+	add_child(cam)
+	cam.current = true
+	_spawn_duel()
+	view = ThirdPerson.new(terrain)
+	view.enter(player_agent, cam, pc)
+	view.place(1.0, cam)
+	_build_hud()
+	_ready_done = true
 
-func _register_lab_input() -> void:
-	for a in ["combat_lab_attack", "combat_lab_block", "combat_lab_run", "combat_lab_move_forward", "combat_lab_move_back", "combat_lab_move_left", "combat_lab_move_right"]:
-		if not InputMap.has_action(a): InputMap.add_action(a)
-	var attack := InputEventMouseButton.new(); attack.button_index = MOUSE_BUTTON_LEFT; attack.pressed = true; attack.device = -1
-	InputMap.action_add_event("combat_lab_attack", attack)
-	var block := InputEventMouseButton.new(); block.button_index = MOUSE_BUTTON_RIGHT; block.pressed = true; block.device = -1
-	InputMap.action_add_event("combat_lab_block", block)
-	var run := InputEventKey.new(); run.keycode = KEY_SHIFT; run.pressed = true; run.device = -1
-	InputMap.action_add_event("combat_lab_run", run)
+func _build_hud() -> void:
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(24, 24)
+	hud.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["top", "bottom", "left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	panel.add_child(margin)
+	_status = Label.new()
+	margin.add_child(_status)
+	_update_hud()
+
+func _update_hud() -> void:
+	var outcome := ""
+	if duel_state == "over":
+		outcome = "\n%s  ·  R Rematch" % ("Victory" if duel_winner == player_agent else "Defeat")
+	_status.text = "SENTINEL  /  Combat Lab V1\nLusitanian %d/%d HP   ·   Wind %d%%   ·   Legionary %d/%d HP%s\nWASD Move  ·  Shift Run  ·  Mouse Aim  ·  LMB Strike  ·  RMB Guard  ·  Esc Quit" % [
+		ceili(maxf(0.0, player_agent.hp)), int(player_agent.max_hp), ceili(pc.stamina),
+		ceili(maxf(0.0, foe_agent.hp)), int(foe_agent.max_hp), outcome
+	]
 
 func _spawn_duel() -> void:
 	sim.start_duel()
 	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
 	var player_body := troops.make_man("lanceiro", rng.randi())
 	var player := Agent.new(); sim.add_child(player)
 	player.setup(sim, "lus", "warrior", player_body)
@@ -72,7 +91,8 @@ func _spawn_duel() -> void:
 	player.position = _ground(Vector2(0.0, valley.road_z(0.0) + 14.0)); player.yaw = PI / 2.0
 	player.max_hp = 100.0; player.hp = 100.0; player.alive = true; player.gone = false
 	player.windup = 0.0; player.cooldown = 0.0; player.disorder = 0.0; player.blocking = false
-	pc = PlayerController.new(); player.controller = pc; pc.attach(player)
+	player.draw_sword()
+	pc = PlayerController.new()
 	sim.agents.clear(); sim.agents.append(player)
 	player_agent = player
 	var foe_body := troops.make_man("legionario", rng.randi())
@@ -80,51 +100,39 @@ func _spawn_duel() -> void:
 	foe.setup(sim, "rom", "legionary", foe_body)
 	var rsq := Squad.new(); rsq.name = "Legion"; rsq.side = "rom"; rsq.key = 2; rsq.order = "attack"; rsq.speed = 1.6; rsq.alerted = true; rsq.discovered = true; rsq.hidden = false
 	foe.squad = rsq; rsq.members.append(foe)
-	foe.position = _ground(Vector2(1.5, valley.road_z(1.5) + 14.0)); foe.yaw = -PI / 2.0
+	foe.position = _ground(Vector2(3.2, valley.road_z(0.0) + 14.0)); foe.yaw = -PI / 2.0
 	foe.max_hp = 105.0; foe.hp = 105.0; foe.alive = true; foe.gone = false
 	foe.windup = 0.0; foe.cooldown = 0.0; foe.disorder = 0.0; foe.blocking = false
-	ai = AIController.new(); foe.controller = ai
 	sim.agents.append(foe)
 	foe_agent = foe
-	duel_state = "playing"
+	_prev_player_hp = player.hp
+	_prev_foe_hp = foe.hp
 
 func _ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			get_tree().quit()
+			return
+		if event.keycode == KEY_R and duel_state == "over":
+			get_tree().reload_current_scene()
+			return
+	if duel_state == "playing":
+		view.input(event)
+
 func _process(dt: float) -> void:
-	if not _ready_done: return
-	if sim.phase == "end":
-		_end_duel(foe_agent)
+	if not _ready_done or duel_state != "playing":
 		return
-	if duel_state != "playing": return
-	var pc := self.pc
-	pc.move = _move_vec()
-	pc.run = Input.is_action_pressed("combat_lab_run")
-	pc.attack_down = Input.is_action_pressed("combat_lab_attack") and pc.state == PlayerController.S.FREE
-	pc.block_down = Input.is_action_pressed("combat_lab_block") and pc.state == PlayerController.S.FREE
-	pc.aim_yaw = _cam_yaw
-	sim._process(dt)
-	_collect_events()
-	_check_duel_end()
-	if cam != null and player_agent != null and player_agent.alive:
-		var p := player_agent.position
-		var f := Vector3(sin(player_agent.yaw), 0.0, cos(player_agent.yaw))
-		var dist := 3.4
-		cam.global_position = p + (-f) * dist + Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 0.6
-		cam.look_at(p + Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 1.8, Vector3.UP)
+	view.update(dt, cam, Input.is_physical_key_pressed(KEY_W), Input.is_physical_key_pressed(KEY_S),
+		Input.is_physical_key_pressed(KEY_A), Input.is_physical_key_pressed(KEY_D), Input.is_physical_key_pressed(KEY_SHIFT))
+	sim_step(dt)
+	_update_hud()
 
-## Test-only entry: step the simulation directly (the headless checks do not go through the input path).
+## Both the playable scene and the headless checks use Match's fixed-step accumulator.
 func sim_step(dt: float) -> void:
-	sim._process(dt)
-
-func _move_vec() -> Vector2:
-	var mv := Vector2.ZERO
-	if Input.is_action_pressed("combat_lab_move_forward"): mv.y += 1.0
-	if Input.is_action_pressed("combat_lab_move_back"): mv.y -= 1.0
-	if Input.is_action_pressed("combat_lab_move_left"): mv.x -= 1.0
-	if Input.is_action_pressed("combat_lab_move_right"): mv.x += 1.0
-	if mv.length() < 0.1: return Vector2.ZERO
-	return mv.normalized()
+	sim.advance(dt)
 
 func _on_duel_started() -> void:
 	duel_state = "playing"
@@ -136,11 +144,7 @@ func _end_duel(w: Agent) -> void:
 	if duel_state == "over": return
 	duel_state = "over"
 	duel_winner = w
-
-func _check_duel_end() -> void:
-	if player_agent == null or foe_agent == null: return
-	if not player_agent.alive: _end_duel(foe_agent)
-	elif not foe_agent.alive: _end_duel(player_agent)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _collect_events() -> void:
 	if player_agent == null or foe_agent == null: return

@@ -44,7 +44,6 @@ var yaw := 0.0
 var speed_now := 0.0
 var ap: AnimationPlayer
 var _clip := ""
-var _anim_name := ""        # the clip the AnimationPlayer is currently playing (tracks play() calls)
 var _oneshot := 0.0
 var _sack: Node3D
 var ring: MeshInstance3D
@@ -167,17 +166,13 @@ var _shield_lift := 0.0
 const SHIELD_RUN_LIFT := 0.17   # metres, in the model frame: the shield held still in the idle pose hangs at the thigh and the shin swings through it when running
 
 func _animate() -> void:
+	if _oneshot > 0.0: return
 	var clip := "Idle"
 	var fighting := target != null and target.alive and p2().distance_to(target.p2()) < 4.0
 	if speed_now > 2.6: clip = "Sprint" if speed_now > 3.3 else "Jog_Fwd"
 	elif speed_now > 0.25: clip = "Crouch_Fwd" if crouch else "Walk"
 	elif crouch: clip = "Crouch_Idle"
 	elif fighting or blocking: clip = "Idle_Shield" if shield else "Sword_Idle"
-	if _oneshot > 0.0 and _clip != "":
-		clip = _clip        # a hold (PlayerController) or a one-shot (Agent.attack) is driving the clip
-		_play_clip(clip, 0.25)
-		_lift_shield(false)   # the shield lift only belongs to the jog/sprint locomotion clips
-		return
 	_play(clip, 0.25)
 	_lift_shield(clip in ["Jog_Fwd", "Sprint"])
 	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
@@ -195,26 +190,21 @@ func _lift_shield(running: bool) -> void:
 func _play(clip: String, blend: float) -> void:
 	if clip == _clip or not ap.has_animation(clip): return
 	_clip = clip
-	ap.speed_scale = 1.0
-	ap.play(clip, blend)
-
-func _play_clip(clip: String, blend: float) -> void:
-	if clip == _anim_name or not ap.has_animation(clip): return
-	_anim_name = clip
-	ap.speed_scale = 1.0
 	ap.play(clip, blend)
 
 func oneshot(clip: String, dur := -1.0) -> void:
 	if not ap.has_animation(clip): return
 	_clip = clip
-	_play_clip(clip, 0.1)
+	ap.speed_scale = 1.0
+	ap.play(clip, 0.1)
 	_oneshot = dur if dur > 0.0 else ap.get_animation(clip).length * 0.9
 
 ## A PlayerController drives the clip itself (attack windows, guard) until `release_anim`.
 func hold_anim(clip: String, dur := 4.0) -> void:
 	if not ap.has_animation(clip): return
 	_clip = clip
-	_play_clip(clip, 0.08)
+	ap.speed_scale = 1.0
+	ap.play(clip, 0.08)
 	_oneshot = dur
 
 func release_anim() -> void:

@@ -6,10 +6,10 @@ class_name LabSim extends Match
 ## Match) and only trims the ambush context down to a duel field, so the player's blow resolution, stamina, blocking,
 ## recovery, death and the AI all run through the same code the tactical game uses.
 
+signal step_finished
 signal duelStarted
 signal duelEnded(winner: Agent)
 
-var duel_time := 0.0
 var events: Array = []      # {type, attacker, defender, damage, result, dir, power, time}
 
 func _init(p_valley: Valley, p_terrain: Terrain, p_nav: NavGrid, p_troops: Troops, p_sfx: Sfx) -> void:
@@ -25,7 +25,6 @@ func _init(p_valley: Valley, p_terrain: Terrain, p_nav: NavGrid, p_troops: Troop
 	signal_used = true
 	officer_dead = false
 	horn_played = false
-	duel_time = 0.0
 	events = []
 
 ## A new duel round on the same field context.
@@ -41,12 +40,27 @@ func start_duel() -> void:
 	horn_played = false
 	phase = "battle"
 	time = 0.0
-	duel_time = 0.0
 	events = []
 	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
-	_march = AudioStreamPlayer3D.new()
-	_march.stream = sfx.looped("march")
-	_march.unit_size = 12.0
-	_march.max_distance = 150.0
-	_march.volume_db = -3.0
+	rng.seed = 1
 	duelStarted.emit()
+
+func advance(dt: float) -> void:
+	super._process(dt)
+
+func _step(dt: float) -> void:
+	super._step(dt)
+	step_finished.emit()
+
+func _update_march_sound() -> void:
+	pass
+
+func _check_end() -> void:
+	if lus_on_field() > 0 and rom_on_field() > 0:
+		return
+	phase = "end"
+	for fighter in agents:
+		if fighter.alive and not fighter.gone:
+			duelEnded.emit(fighter)
+			return
+	duelEnded.emit(null)
