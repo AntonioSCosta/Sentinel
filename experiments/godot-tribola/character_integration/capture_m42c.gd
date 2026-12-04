@@ -54,30 +54,47 @@ func _run() -> void:
 		await _gait(equip, "marcha", &"walk")
 		await _gait(equip, "corrida", &"run")
 		if equip != "desequipado":
+			await _gait(equip, "corrida-defensiva", &"run", true)
 			await _strike(equip)
 		await _extra_views(equip)
 	print("captures written: ", shots, " -> ", output)
 	quit()
 
 
+## Kept version-agnostic: the A/B run loads the M4.2 and M4.2B pose layers too.
+func _combat(on: bool) -> void:
+	if visual == null:
+		return
+	if visual.stance != null:
+		visual.stance.set("combat_mode", on)
+	demo.set("combat_mode", on)
+
+
+func _guard() -> void:
+	if visual.has_method("reset_guard"):
+		visual.reset_guard()
+
+
 func _select(equip: String) -> void:
 	var index := 2 if equip == "lanca" else 1
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_1 + index
-	key.pressed = true
-	demo._unhandled_input(key)
+	# _unhandled_input is inert while capturing, so select through the demo API.
+	demo.select_character(index)
 	visual = demo.visual
+	if visual == null or visual.stance == null:
+		printerr("capture needs the Lusitanian session; selection %d failed" % index)
+		quit(1)
+		return
 	var equipped := equip != "desequipado"
 	demo._equipment_visible = equipped
 	for slot: String in demo.soldier.mounted:
 		demo.soldier.show_slot(slot, equipped)
-	visual.stance.combat_mode = equipped
+	_combat(equipped)
 
 
 ## Six frames of a held pose, spaced so the breathing and settling read.
 func _strip(equip: String, label: String, combat: bool, every: int) -> void:
-	visual.stance.combat_mode = combat
-	visual.reset_guard()
+	_combat(combat)
+	_guard()
 	visual.set_state(&"guard")
 	for index in 60:
 		visual.step(STEP)
@@ -88,8 +105,8 @@ func _strip(equip: String, label: String, combat: bool, every: int) -> void:
 
 
 func _block(equip: String) -> void:
-	visual.stance.combat_mode = true
-	visual.reset_guard()
+	_combat(true)
+	_guard()
 	visual.set_state(&"guard")
 	for index in 80:
 		visual.step(STEP)
@@ -110,9 +127,9 @@ func _block(equip: String) -> void:
 	await _shot("%s-bloqueio-05-perfil" % equip)
 
 
-func _gait(equip: String, label: String, state: StringName) -> void:
-	visual.stance.combat_mode = false
-	visual.reset_guard()
+func _gait(equip: String, label: String, state: StringName, defensive := false) -> void:
+	_combat(defensive)
+	_guard()
 	visual.set_state(state)
 	for index in 40:
 		visual.step(STEP)
@@ -127,8 +144,8 @@ func _gait(equip: String, label: String, state: StringName) -> void:
 
 
 func _strike(equip: String) -> void:
-	visual.stance.combat_mode = true
-	visual.reset_guard()
+	_combat(true)
+	_guard()
 	visual.set_state(&"guard")
 	for index in 70:
 		visual.step(STEP)
@@ -148,15 +165,15 @@ func _strike(equip: String) -> void:
 
 
 func _extra_views(equip: String) -> void:
-	visual.stance.combat_mode = false
-	visual.reset_guard()
+	_combat(false)
+	_guard()
 	visual.set_state(&"guard")
 	for index in 80:
 		visual.step(STEP)
 	for view in ["frente", "tres-quartos"]:
 		await _shot("%s-repouso-extra-%s" % [equip, view])
-	visual.stance.combat_mode = true
-	visual.reset_guard()
+	_combat(true)
+	_guard()
 	for index in 70:
 		visual.step(STEP)
 	for view in ["frente", "tres-quartos"]:
@@ -168,7 +185,12 @@ func _extra_views(equip: String) -> void:
 		await _shot("%s-bloqueio-extra-%s" % [equip, view])
 
 
-func _shot(label: String, view: String) -> void:
+## The view is part of the file name, so a label identifies both.
+func _shot(label: String) -> void:
+	var view := "perfil"
+	for candidate: String in VIEWS:
+		if label.ends_with(candidate):
+			view = candidate
 	var target: Vector3 = demo.soldier.position + Vector3.UP * 1.03
 	var orbit := Vector3(sin(VIEWS[view]), 0.0, cos(VIEWS[view]))
 	demo.camera.position = target - orbit * 4.8 + Vector3.UP * 0.44

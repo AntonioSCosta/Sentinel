@@ -7,6 +7,7 @@ const GROUPS := [
 	["desequipado-marcha", 6], ["desequipado-corrida", 6],
 	["falcata-marcha", 6], ["falcata-corrida", 6],
 	["lanca-marcha", 6], ["lanca-corrida", 6],
+	["falcata-corrida-defensiva", 6], ["lanca-corrida-defensiva", 6],
 	["desequipado-repouso", 6], ["desequipado-guarda", 6], ["desequipado-bloqueio", 6],
 	["falcata-repouso", 6], ["falcata-guarda", 6], ["falcata-bloqueio", 6],
 	["lanca-repouso", 6], ["lanca-guarda", 6], ["lanca-bloqueio", 6],
