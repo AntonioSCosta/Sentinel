@@ -16,6 +16,12 @@ const Kinematics := preload("res://character_integration/legionary_posture.gd")
 const SIDES := ["Left", "Right"]
 const WRIST_LIMIT := PI * 30.0 / 180.0
 const THRUST_WRIST_LIMIT := PI * 58.0 / 180.0
+## The caetra is solved from its face outwards, so the hand only has to close the
+## last few degrees the elbow plane cannot cover.
+# With the elbow down at the ribs the forearm points down and forward, so a rim
+# held square to the threat is a flexed wrist: 52 deg, measured, against a limit
+# that has to allow it. The clamp only exists so the hand never breaks.
+const SHIELD_WRIST_LIMIT := PI * 47.0 / 180.0
 ## Fighting stance: knees flex, but the warrior still stands rather than crouches.
 const STANCE_THIGH := [5.0, 3.4]
 const STANCE_SINK := 0.010
@@ -32,6 +38,13 @@ const REST_KNEE_EXTRA := [0.9, 0.6]
 const FREE_WRIST := 0.42
 const FREE_WRIST_LIMIT := PI * 26.0 / 180.0
 
+## Where the braced caetra is gripped, in chest space. Kept as a member so the
+## capture and diagnostic harnesses can sweep it without editing the layer.
+var block_grip := Vector3(0.13, 0.042, 0.345)
+## Where the caetra goes during a strike: offset from the guard grip and the face
+## direction, both swept by the diagnostic harness.
+var attack_grip := Vector3(0.037, -0.12, 0.02)
+var attack_face := Vector3(0.55, 0.77, 0.32)
 var spearman := false
 var combat_mode := false
 var ground_height: Callable
@@ -138,7 +151,9 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 		# Relaxed locomotion swings freely; a defensive run lifts the gear.
 		# The spear is carried, so the arm keeps a little more of the clip's swing.
 		sword_ik = lerpf(0.62, 0.86, _guard) if spearman else lerpf(0.0, 0.5, _guard)
-		shield_ik = lerpf(0.0, 0.78, _guard)
+		# A defensive run keeps the clip's swing but has to bring the caetra round
+		# to the front: at 0.78 the clip still held the shield on its edge.
+		shield_ik = lerpf(0.0, 0.9, _guard)
 	elif posture < 0.04:
 		sword_ik = 0.0
 		shield_ik = 0.0
@@ -162,7 +177,7 @@ func apply(delta: float, state: StringName, facing: Vector3, _attack_phase: floa
 	var source := Vector2(_swing(left, chest.basis.z), _swing(right, chest.basis.z))
 	_stride = _stride.lerp(source if moving else Vector2.ZERO, 1.0 - exp(-24.0 * delta))
 	if _held.x > 0.002:
-		_caetra(chest, delta, brace, shield_ik, moving)
+		_caetra(chest, delta, brace, shield_ik, moving, facing)
 	if _held.y > 0.002:
 		_weapon(chest, delta, is_attack, recovering, state == &"run", sword_ik)
 	skeleton.force_update_all_bone_transforms()
@@ -287,13 +302,17 @@ func _block_body(facing: Vector3, brace: float) -> void:
 	for index in SPINE_SHARE.size():
 		var joint: int = bones[["Spine", "Spine1", "Spine2"][index]]
 		_set_world_rotation(joint, Basis(Vector3.UP, turn * SPINE_SHARE[index]) * _world(joint).basis)
-	var pitch := deg_to_rad(7.0 * weight + 3.0 * brace)
+	# A braced man crouches into the shield: the trunk folds forward over the rim and
+	# that is what brings the head down behind it instead of beside it.
+	var pitch := deg_to_rad(14.0 * weight + 4.0 * brace)
 	_set_world_rotation(bones.Spine, Basis(lateral, pitch) * _world(bones.Spine).basis)
+	_set_world_rotation(bones.Spine1, Basis(lateral, pitch * 0.45) * _world(bones.Spine1).basis)
 	# The left shoulder rolls forward and down under the rim.
 	var shoulder: int = bones.LeftShoulder
 	_set_world_rotation(shoulder, Basis(Vector3.UP, turn * 0.55) * Basis(lateral, -deg_to_rad(9.0 * weight)) * _world(shoulder).basis)
-	# The head tucks behind the boss but keeps the threat in view.
-	var tilt := Basis(Vector3.UP, deg_to_rad(6.0 * weight)) * Basis(lateral, deg_to_rad(6.0 * weight))
+	# The head ducks in behind the rim: the chin comes down so the rim reaches the
+	# eye line, and the eyes stay on the threat over the edge.
+	var tilt := Basis(Vector3.UP, deg_to_rad(6.0 * weight)) * Basis(lateral, deg_to_rad(20.0 * weight))
 	_set_world_rotation(bones.Head, tilt * _world(bones.Head).basis)
 
 
@@ -333,28 +352,158 @@ func _clip_pole(chain: PackedInt32Array, goal: Vector3) -> Vector3:
 	return (elbow - shoulder).slide(direction)
 
 
-func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: bool) -> void:
+func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, moving: bool, facing: Vector3) -> void:
 	var carry := Vector3(0.33, -0.35, 0.065 + _stride.x * 0.16)
-	var ready := Vector3(0.30, -0.18, 0.26 + _stride.x * 0.12)
+	# Guard: the fist sits at chest height, a hand's width left of the sternum and
+	# half a forearm forward. The elbow stays under it, tucked at the ribs.
+	# Chest height, not rib height: a low grip forces the arm into a V with the
+	# elbow above the shoulder, because a bent arm has to put the joint somewhere.
+	var ready := Vector3(0.27, -0.07, 0.28 + _stride.x * 0.12)
 	if moving:
 		# A shield on the move rides higher and further forward, clear of the hip.
-		ready += Vector3(-0.01, 0.075, 0.055)
-	# The braced shield sits close to the chest, not extended in front of it.
-	var center := carry.lerp(ready, _guard).lerp(Vector3(0.235, -0.055, 0.335), _block_amount)
+		# The defensive run clears the carry line by a hand's width.
+		ready += Vector3(-0.01, 0.17, 0.06)
+	# The braced shield rises to the eye line, which is what puts the rim between the
+	# head and the threat instead of leaving the face beside it.
+	var center := carry.lerp(ready, _guard).lerp(block_grip, _block_amount)
+	# The cut sweeps a volume the width of the caetra. During the stroke the shield
+	# settles back onto the M4.2C strike line, which the blade clears: the guard is
+	# what had to change, so the approved swing keeps the space it was tuned in.
+	# A spear thrust leaves the rim where it is: the caetra keeps covering the
+	# thrust instead of opening for it, and the shaft is the blade's equal, not the
+	# sword's. Only the falcata's across-the-body cut needs the rim to move.
+	var stroke := 0.0 if spearman else _attack_blend
+	center += attack_grip * stroke
 	center += Vector3(0.0, -0.01, 0.03) * brace
 	center += Vector3(0.0, 0.0, 0.004 * _block_amount * sin(_time * 3.1))
-	# The caetra face stays on the threat line instead of turning edge-on.
-	var angles := Vector3(-9.0, 63.0, -8.0).lerp(Vector3(-7.0, 15.0, 9.0), _guard)
-	angles = angles.lerp(Vector3(-15.0, 4.0, 13.0), _block_amount)
-	angles += Vector3(-3.0, -4.0, 0.0) * brace
-	var item := chest * Transform3D(Basis.from_euler(angles * PI / 180.0), center)
-	# Block: the elbow drops under the rim and the forearm stands vertical, which
-	# braces the shield against the body. Elsewhere: the clip's own elbow plane.
-	var pole := chest.basis * Vector3(0.16, -1.0, 0.10)
-	if _block_amount < 0.5:
-		var guide := _clip_pole(left, item.origin)
-		pole = guide if guide.length_squared() > 0.0004 else chest.basis * Vector3(0.52, -0.86, -0.46)
-	_solve_held(0, _shield_reach(item * _shield_socket), pole, _held.x * ik, delta, WRIST_LIMIT, true)
+	# The face is the constraint. Carried at the hip the rim hangs open; in guard it
+	# looks at the opponent over the fist; in the block it lies square on the attack
+	# line with only a functional tilt, so the rim covers the head.
+	var face := Vector3(0.62, -0.32, 0.72).lerp(Vector3(0.20, -0.06, 0.98), _guard)
+	face = face.lerp(Vector3(0.06, -0.02, 1.0), _block_amount)
+	face += Vector3(-0.04, -0.02, 0.0) * brace
+	# During the stroke the caetra sits on the M4.2C strike line, which is the line
+	# the approved swing was tuned against: opening the rim to the cut. Reproducing
+	# it is what keeps the blade out of the shield.
+	face = face.lerp(attack_face, stroke)
+	var top := Vector3(-0.10, 0.99, 0.06).lerp(Vector3(-0.07, 0.99, -0.11), _guard)
+	top = top.lerp(Vector3(-0.05, 1.0, -0.15), _block_amount)
+	# Measured against the ground, not against a leaning torso: a fighter who folds
+	# forward over the rim still holds the caetra square to the threat.
+	var upright := Basis(Vector3.UP.cross(facing).normalized(), Vector3.UP, facing).orthonormalized()
+	# The elbow is a posture, not an output: down and at the ribs in guard, lifted
+	# for a rim that sits at the eye line in the block.
+	var pole := chest.basis * Vector3(0.38, -0.52, -0.20).lerp(Vector3(0.30, -0.55, -0.35), _block_amount)
+	var item := _shield_frame(chest * center, upright * face, upright * top)
+	var target := _shield_reach(item * _shield_socket)
+	if _held.x > 0.002:
+		target = _shield_roll(chest * center, upright * face, upright * top, pole, target)
+	_solve_held(0, target, pole, _held.x * ik, delta, SHIELD_WRIST_LIMIT, true)
+
+
+## Places the caetra by its face and its rim instead of by three Euler angles in
+## chest space. The mesh's own axes are fixed inside the arm: the outer face is
+## pivot +Z (the boss side) and the rim top is pivot +Y, so the hand socket only
+## decides where the grip sits. Nothing here can roll the shield onto its edge.
+func _shield_frame(center: Vector3, face: Vector3, top: Vector3) -> Transform3D:
+	var forward := face.normalized()
+	var up := (top - forward * top.dot(forward)).normalized()
+	if up.length_squared() < 0.25:
+		up = Vector3.UP.slide(forward).normalized()
+	var mesh := Basis(Vector3.BACK, Vector3.UP, Vector3.BACK.cross(Vector3.UP))
+	var want := Basis(forward, up, forward.cross(up))
+	return Transform3D(want * mesh.transposed(), center)
+
+
+## The caetra is round, so spinning it in the hand about its own face changes
+## nothing anyone can see: the boss stays central and the grip stays under it. That
+## makes the roll, not the elbow, the thing to spend on the wrist. For each roll of
+## the rim, take the one whose socket leaves the hand the least rotation to close.
+func _shield_roll(center: Vector3, face: Vector3, top: Vector3, pole: Vector3, first: Transform3D) -> Transform3D:
+	var shoulder := _world(left[0]).origin
+	var axis := face.normalized()
+	var best := first
+	var least := INF
+	for step in 72:
+		var spun := Basis(axis, TAU * step / 72.0) * top
+		var item := _shield_frame(center, face, spun)
+		var target := _shield_reach(item * _shield_socket)
+		var guide := _arm_positions(left, target.origin, pole)
+		var upper := (guide[0] - shoulder).normalized()
+		var fore := (guide[1] - guide[0]).normalized()
+		var hinge := upper.cross(fore)
+		if hinge.length_squared() < 0.001:
+			continue
+		var neutral_fore := Kinematics._hinge_basis(fore, hinge.normalized()) * _fore_hinge[0]
+		var neutral := (neutral_fore * _rest_hand[0]).get_rotation_quaternion()
+		var wish := target.basis.orthonormalized().get_rotation_quaternion()
+		var score := _swing_angle(wish * neutral.inverse(), fore)
+		if score < least:
+			least = score
+			best = target
+	return best
+
+
+## Of every elbow plane that still reaches the grip, take the one that leaves the
+## wrist the least rotation: the forearm supplies the pronation, and the hand only
+## closes the leftover. A fixed pole is what put the shield on its edge, because
+## the clip's wrist and the socket roll left a rotation the wrist cannot do.
+func _shield_pole(target: Transform3D, fallback: Vector3) -> Vector3:
+	var shoulder := _world(left[0]).origin
+	var axis := (target.origin - shoulder).normalized()
+	if axis.length_squared() < 0.25:
+		return fallback
+	var base := axis.cross(Vector3.UP)
+	if base.length_squared() < 0.01:
+		base = axis.cross(Vector3.RIGHT)
+	base = base.normalized()
+	var side := axis.cross(base).normalized()
+	var wish := target.basis.orthonormalized().get_rotation_quaternion()
+	# Which way is outboard, so a flung elbow can be told from a tucked one.
+	var out := shoulder - _world(bones.Spine2).origin
+	out.y = 0.0
+	out = out.normalized() if out.length_squared() > 0.0001 else Vector3.LEFT
+	var best := fallback
+	var least := INF
+	for step in 36:
+		var angle := TAU * step / 36.0
+		var candidate := (base * cos(angle) + side * sin(angle)).normalized()
+		var guide := _arm_positions(left, target.origin, candidate)
+		var upper := (guide[0] - shoulder).normalized()
+		var fore := (guide[1] - guide[0]).normalized()
+		var hinge := upper.cross(fore)
+		if hinge.length_squared() < 0.001:
+			continue
+		var neutral_fore := Kinematics._hinge_basis(fore, hinge.normalized()) * _fore_hinge[0]
+		var neutral := (neutral_fore * _rest_hand[0]).get_rotation_quaternion()
+		# The arm has to read as an arm: the elbow hangs at or under the shoulder and
+		# the forearm runs from it to the grip, so its angle with vertical follows the
+		# height of the grip. A raised elbow reads as a wing, and it is what used to
+		# leave the caetra hanging plumb on its edge.
+		var lift := clampf((target.origin.y - shoulder.y) / 0.32, 0.0, 1.0)
+		# The weight matters: at 0.003 the solver would rather raise the elbow to the
+		# ear than swing the wrist, which is exactly the wing a guard must not have. A
+		# braced block is the exception — a rim at eye level is held by a lifted elbow,
+		# and forcing it down there costs the square face — so the brace buys it back.
+		var relaxed := 1.0 - 0.8 * _block_amount
+		var plumb := absf(rad_to_deg(fore.angle_to(Vector3.DOWN)) - lerpf(56.0, 158.0, lift)) * 0.010 * relaxed
+		var drop := maxf(0.0, (guide[0].y - shoulder.y) * 6.0) * relaxed
+		# Height alone is not enough: an elbow held straight out at shoulder height
+		# passes that test and still reads as a wing. The elbow belongs at the ribs.
+		var flare := maxf(0.0, (guide[0] - shoulder).dot(out)) * 3.0 * relaxed
+		var score := _swing_angle(wish * neutral.inverse(), fore) + plumb + drop + flare
+		if score < least:
+			least = score
+			best = candidate
+	return best
+
+
+## How far the hand must swing once the forearm has taken all the twist it can.
+func _swing_angle(turn: Quaternion, axis: Vector3) -> float:
+	var axial := Vector3(turn.x, turn.y, turn.z).dot(axis)
+	var twist := Quaternion(axis.x * axial, axis.y * axial, axis.z * axial, turn.w).normalized()
+	var angle := (turn * twist.inverse()).normalized().get_angle()
+	return minf(angle, TAU - angle)
 
 
 func _weapon(chest: Transform3D, delta: float, is_attack: bool, recovering: bool, moving: bool, ik: float) -> void:

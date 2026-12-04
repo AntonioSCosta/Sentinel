@@ -217,15 +217,24 @@ func _strike(visual: Lusitanian, pose: RefCounted, demo: BaseDemo, label: String
 		var ray := shield_triangles.intersect_ray(a, a.direction_to(b))
 		if not ray.is_empty() and a.distance_to(ray["position"]) < a.distance_to(b):
 			crossings += 1
+			var guard_item := _item_transform(actor.skeleton, pose.shield)
+			print("CROSS ", label, " frame=", frame, " progress=", snappedf(progress, 0.01),
+				" shield=", guard_item.origin, " nose=", guard_item.basis.z, " tip=", tip_arc[-1])
 		var legs := _body_capsules(pose)
 		for point in weapon_points:
 			var world: Vector3 = item * point
 			min_ground = minf(min_ground, world.y - demo.terrain.height_at(world.x, world.z))
-			max_overlap = maxf(max_overlap, Audit._overlap(world, legs))
+			var weapon_hit := Audit._overlap(world, legs)
+			if weapon_hit > max_overlap:
+				max_overlap = weapon_hit
+				print("OVERLAP weapon frame=", frame, " progress=", snappedf(progress, 0.01), " mm=", snappedf(weapon_hit * 1000.0, 0.1), " point=", world)
 		for point in shield_points:
 			var world: Vector3 = _item_transform(actor.skeleton, pose.shield) * point
 			min_ground = minf(min_ground, world.y - demo.terrain.height_at(world.x, world.z))
-			max_overlap = maxf(max_overlap, Audit._overlap(world, legs))
+			var shield_hit := Audit._overlap(world, legs)
+			if shield_hit > max_overlap:
+				max_overlap = shield_hit
+				print("OVERLAP shield frame=", frame, " progress=", snappedf(progress, 0.01), " mm=", snappedf(shield_hit * 1000.0, 0.1), " point=", world)
 	_check(visual.state == &"guard", "strike returns to guard")
 	_check(phases.size() == 4, "strike reports all four presentation phases")
 	_check(step_start < 20.0, "no pose snap entering the strike: %.1f deg/frame" % step_start)
