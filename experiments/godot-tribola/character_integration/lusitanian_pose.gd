@@ -98,6 +98,8 @@ var _block_amount := 0.0
 ## keeps at the current gait.
 var _defensive := 0.0
 var _running := 0.0
+var _spear_rotation := Quaternion.IDENTITY
+var _spear_ready := false
 ## The carried item's own state, kept across frames so its motion is continuous even
 ## when the weights that produced its target change in one frame.
 var _carry_pos := Vector3.ZERO
@@ -446,6 +448,7 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, facing: 
 	# carry, and square on the attack line in the block.
 	var yaw := deg_to_rad(4.0 * _stride.x + 12.0 * drive)
 	var face := Basis(Vector3.UP, yaw) * (CARRY_FACE + Vector3.UP * 0.20 * drive)
+	face = face.lerp(Vector3(0.96, 0.03 + 0.025 * sin(_time * 0.52), 0.28), _rest)
 	face = face.lerp(Vector3(0.20, -0.06, 0.98), _guard)
 	var defensive_face := Basis(Vector3.UP, deg_to_rad(9.0) * drive) * (DEFENSIVE_FACE + Vector3.UP * 0.13 * drive)
 	face = face.lerp(defensive_face, _defensive)
@@ -508,6 +511,12 @@ func _carry_center(facing: Vector3) -> Vector3:
 	var fwd := lerpf(walk_forward, run_forward, _running)
 	var run_up := -0.092 + 0.047 * tanh((swing.y + 0.045) / 0.14)
 	var up := lerpf(clampf(swing.y, CARRY_UP.x, CARRY_UP.y), run_up, _running)
+	# The resting hand hangs below the walking band. Keep its sway and give the
+	# elbow room to extend while the shield still clears the thigh.
+	out = lerpf(out, clampf(swing.dot(lateral), 0.219, 0.259), _rest)
+	fwd = lerpf(fwd, clampf(clip_forward * 0.62, -0.045, 0.065), _rest)
+	var rest_up := clampf(swing.y + 0.020, -0.31, -0.235) + 0.006 * sin(_time * 0.52)
+	up = lerpf(up, rest_up, _rest)
 	return hip + lateral * out + facing * fwd + Vector3.UP * up
 
 
@@ -642,6 +651,7 @@ func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> 
 		ready = Vector3(-0.27, -0.21, 0.26 + _stride.y * 0.22)
 	var center := carry.lerp(ready, _guard)
 	if spearman and is_attack:
+		_spear_ready = false
 		_spear_attack(chest, delta, ready)
 		return
 	# Relaxed: the blade hangs down and back along the leg.
@@ -673,6 +683,62 @@ func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> 
 	# The spear is driven by this layer for the whole strike, so it keeps full weight.
 	var weight := _held.y * ik * (1.0 if spearman else _arm_ramp)
 	_solve_held(1, item * _sword_socket, pole, weight, delta, WRIST_LIMIT, not (is_attack or recovering))
+	if spearman:
+		_spear_carry(delta, _held.y * (1.0 - _guard) if not recovering else 0.0)
+
+
+func _spear_carry(delta: float, weight: float) -> void:
+	if weight < 0.002:
+		_spear_ready = false
+		return
+	var frame := motion_root.global_basis.orthonormalized()
+	var hip := world("Hips").origin
+	var hand := _world(right[2])
+	# Preserve the gait's forward travel. Only lift the relaxed spear lightly
+	# in the fist and keep the grip clear of the right thigh.
+	var local := frame.transposed() * (hand.origin - hip)
+	local.x = lerpf(local.x, minf(local.x, -0.270), weight)
+	var goal := hip + frame * local
+	# Build the carry in actor axes after blending the arm. Blending the whole
+	# wrist back towards the clip would reintroduce the shaft's lateral sweep.
+	var pitch := lerpf(0.24 + 0.21 * _stride.y, 0.11 + 0.31 * _stride.y, _running)
+	pitch = lerpf(pitch, 0.64 + 0.025 * sin(_time * 0.52), _rest)
+	var yaw := -0.035 + 0.050 * _stride.y
+	var axis := frame * Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	axis = _clear_shaft((hand * sword.transform).origin, axis)
+	var normal := (-frame.x).slide(axis).normalized()
+	var desired := (Basis(axis.cross(normal), axis, normal) * _sword_socket.basis).orthonormalized()
+	var authored := hand.basis.orthonormalized().get_rotation_quaternion()
+	var inverse_frame := frame.transposed().get_rotation_quaternion()
+	var target := inverse_frame * authored.slerp(desired.get_rotation_quaternion(), weight)
+	if not _spear_ready:
+		_spear_rotation = target
+		_spear_ready = true
+	else:
+		var angle := _spear_rotation.angle_to(target)
+		_spear_rotation = _spear_rotation.slerp(target, minf(1.0, 7.5 * delta / maxf(angle, 0.001)))
+	var wrist := frame * Basis(_spear_rotation)
+	var pole := _clip_pole(right, goal)
+	var shoulder := _world(right[0]).origin
+	var reach := shoulder.direction_to(goal)
+	var fore := _world(right[1]).origin.direction_to(hand.origin)
+	var flex := rad_to_deg(fore.angle_to(wrist.y))
+	# Where the original elbow plane would overbend the wrist, open it only as far
+	# as the grip needs. The original timing and contact point still drive the arm.
+	var ease := smoothstep(42.0, 73.0, flex) * weight
+	var relaxed := (-wrist.y).slide(reach).normalized()
+	if pole.length_squared() > 0.0004 and relaxed.length_squared() > 0.9:
+		pole = pole.normalized().slerp(relaxed, ease)
+		_aim_arm(right, goal, pole)
+	# Let the forearm pronate with the grip, so the wrist only has to flex.
+	var forearm := _world(right[1])
+	fore = forearm.origin.direction_to(_world(right[2]).origin)
+	var neutral := (forearm.basis.orthonormalized() * _rest_hand[1]).get_rotation_quaternion()
+	var turn := wrist.get_rotation_quaternion() * neutral.inverse()
+	var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
+	var twist := clampf(wrapf(2.0 * atan2(axial, turn.w), -PI, PI), -1.35, 1.35)
+	_set_world_rotation(right[1], Basis(fore, twist * weight) * forearm.basis)
+	_set_world_rotation(right[2], wrist)
 
 
 ## Spear thrust in chest space: coil beside the ribs, then a committed extension
