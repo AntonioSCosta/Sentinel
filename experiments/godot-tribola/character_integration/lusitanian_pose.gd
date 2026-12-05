@@ -634,10 +634,12 @@ func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> 
 		# A carried spear sits at the hip; the hand stays below the chin so the
 		# shaft never crosses the face.
 		carry = Vector3(-0.17, -0.37, 0.03)
-		if state == &"walk":
-			# Keep the long shaft outside the arc of the carried caetra.
+		if state == &"walk" or state == &"run":
+			# Keep the long shaft outside the arc of the carried caetra; at -0.17 the
+			# run carried the fist and the butt through the right hip and buttock.
 			carry.x = -0.27
-			carry.z += 0.12 * _stride.y
+			if state == &"walk":
+				carry.z += 0.12 * _stride.y
 			ik = lerpf(0.75, 0.86, _guard)
 		ready = Vector3(-0.27, -0.21, 0.26 + _stride.y * 0.22)
 	var center := carry.lerp(ready, _guard)
@@ -650,7 +652,7 @@ func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> 
 		low = Vector3(-0.26, -0.70, -0.66)
 	var high := Vector3(-0.24, 0.34 + 0.15 * _stride.y, 1.0)
 	if spearman:
-		var lateral := 0.0 if state == &"walk" else -0.05
+		var lateral := 0.0 if state == &"walk" or state == &"run" else -0.05
 		low = Vector3(lateral, 0.72 + 0.08 * _stride.y, 0.72)
 		high = Vector3(-0.12, 0.20, 1.0)
 	elif recovering:
@@ -762,7 +764,14 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 	var wish := desired.orthonormalized().get_rotation_quaternion()
 	var turn := wish * neutral.inverse()
 	var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
-	var twist := clampf(wrapf(2.0 * atan2(axial, turn.w), -PI, PI), -1.92, 1.92)
+	# Unwrapped against last frame's roll before the clamp: wrapping first flipped a
+	# clamped +110 deg to -110 deg as the wish crossed 180, and the arm spun through it.
+	# The other branch is taken only when it is the one the forearm can reach.
+	var raw := 2.0 * atan2(axial, turn.w)
+	var near := _roll[index] + wrapf(raw - _roll[index], -PI, PI)
+	if absf(near) > 1.92 and absf(near - signf(near) * TAU) <= 1.92:
+		near -= signf(near) * TAU
+	var twist := clampf(near, -1.92, 1.92)
 	# The forearm twist is the largest single rotation the hand can be handed, so the
 	# shield arm's is rate limited: carrying the caetra outboard asks for ~85 deg of
 	# pronation and the guard for ~25, and a state change may not dump that difference
@@ -772,7 +781,12 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 		_roll[index] = move_toward(_roll[index], twist, 6.0 * delta)
 	else:
 		_roll[index] = lerpf(_roll[index], twist, 1.0 - exp(-17.0 * delta))
-	_set_world_rotation(chain[0], Basis(upper, _roll[index] * 0.12) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
+	# The shield arm's humerus takes 40% of its ~85 deg pronation so the elbow crease,
+	# with no twist bones, keeps at most ~66 deg: the approved legionary's ceiling
+	# (0.82 x 1.37 rad). It is solved at full weight, so the caetra does not move; the
+	# weapon arm is blended with the clip, where a larger share would move the spear.
+	var humerus_share := 0.4 if index == 0 else 0.12
+	_set_world_rotation(chain[0], Basis(upper, _roll[index] * humerus_share) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
 	_set_world_rotation(chain[1], Basis(fore, _roll[index]) * neutral_fore)
 	neutral = (_world(chain[1]).basis.orthonormalized() * _rest_hand[index]).get_rotation_quaternion()
 	_set_world_rotation(chain[2], Basis(neutral.slerp(wish, minf(1.0, limit / maxf(0.001, neutral.angle_to(wish))))))

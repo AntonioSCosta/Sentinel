@@ -44,6 +44,11 @@ const HIP_GAP := Vector2(0.14, 0.42)
 const CHEST_GAP := Vector2(0.22, 0.42)
 const STEP_MAX := 8.0
 const TRANSITION_MAX := 12.0
+## A weapon forearm rolling faster than this in one 60 Hz frame is the elbow spinning.
+const ROLL_STEP_MAX := 12.0
+## The shield forearm is slewed at 6 rad/s, so a flip shows as a sweep instead: +110 to
+## -110 deg is 220 deg, more than one stride turns it.
+const SHIELD_ROLL_SPAN := 180.0
 
 var demo: Node
 var failed := false
@@ -123,10 +128,11 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 		_step_on_road(visual, state)
 	var player: AnimationPlayer = visual.actor.player
 	var span := maxi(20, int(round(player.current_animation_length / STEP)))
-	var keys := {"step_deg": []}
+	var keys := {"step_deg": [], "roll_step": [], "shield_roll": []}
 	var authored_fore_aft: Array[float] = []
 	var delivered_fore_aft: Array[float] = []
 	var previous := Basis.IDENTITY
+	var roll: Vector2 = pose._roll
 	for frame in span:
 		_step_on_road(visual, state)
 		var data := _read(visual, pose)
@@ -142,6 +148,10 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 			keys["step_deg"].append(rad_to_deg((previous.transposed() * data["basis"] as Basis)[2]
 				.angle_to(Vector3.BACK)))
 		previous = data["basis"]
+		if frame > 0:
+			keys["roll_step"].append(rad_to_deg(absf(pose._roll.y - roll.y)))
+		roll = pose._roll
+		keys["shield_roll"].append(rad_to_deg(roll.x))
 		if state == &"run":
 			delivered_fore_aft.append(data["fwd"])
 			pose.restore_animation()
@@ -168,6 +178,7 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 		_check(out["elbow_bend"]["span"] > (3.0 if defensive else 8.0), "%s: elbow flexes through the stride" % tag)
 		_check(out["yaw"]["span"] > 3.0 and out["pitch"]["span"] > 1.5, "%s: face turns and tilts over the stride" % tag)
 		_check(out["clip_phase_correlation"] > 0.30, "%s: shield swing follows the clip phase" % tag)
+		_check(out["shaft_gap"]["max"] <= 0.0, "%s: spear clears the trunk and the hip: %.1f mm" % [tag, out["shaft_gap"]["max"]])
 	# The face never turns inward: 90 deg off outward is the edge of a shield held edge-on
 	# with its back plate to the body, which is what the played builds showed.
 	if not defensive:
@@ -196,6 +207,8 @@ func _gait(visual, pose, label: String, state: StringName, defensive: bool) -> D
 	_check(out["grip_span"]["span"] < 0.002, "%s: grip does not slide in the fist: %.3f mm" % [tag, out["grip_span"]["span"] * 1000.0])
 	_check(out["hand_flex"]["max"] < 60.0, "%s: wrist stays inside its range: %.0f deg" % [tag, out["hand_flex"]["max"]])
 	_check(out["step_deg"]["max"] < STEP_MAX, "%s: caetra turns without a snap: %.2f deg/frame" % [tag, out["step_deg"]["max"]])
+	_check(out["roll_step"]["max"] < ROLL_STEP_MAX, "%s: weapon forearm roll never flips: %.1f deg/frame" % [tag, out["roll_step"]["max"]])
+	_check(out["shield_roll"]["span"] < SHIELD_ROLL_SPAN, "%s: shield forearm roll never sweeps over: %.0f deg" % [tag, out["shield_roll"]["span"]])
 	return out
 
 
@@ -332,6 +345,7 @@ func _read(visual, pose) -> Dictionary:
 		"hip_gap": center.distance_to(pose.world("LeftUpLeg").origin),
 		"chest_gap": center.distance_to(pose.world("Spine2").origin),
 		"skin_gap": _skin_gap(pose, item),
+		"shaft_gap": _shaft_gap(pose, actor.skeleton) if pose.spearman else 0.0,
 		"eye_clearance": pose.world("Head").origin.y + 0.075 - crest,
 		"weapon_crossing": float(not ray.is_empty() and from.distance_to(ray["position"]) < from.distance_to(to)),
 		"hand_flex": rad_to_deg(fore.angle_to(pose.world("LeftHand").basis.y)),
@@ -355,6 +369,22 @@ func _skin_gap(pose, item: Transform3D) -> float:
 	var worst := 0.0
 	for point in _points:
 		worst = maxf(worst, Audit._overlap(item * point, segments))
+	return snappedf(worst * 1000.0, 0.1)
+
+
+## How far the spear shaft cuts into the trunk or the right thigh, in millimetres (0 for
+## clear). The caetra checks never covered the shaft against the body.
+func _shaft_gap(pose, rig: Skeleton3D) -> float:
+	var segments := [
+		[pose.world("Hips").origin, pose.world("Spine2").origin, 0.115],
+		[pose.world("Spine2").origin, pose.world("Neck").origin, 0.115],
+		[pose.world("RightUpLeg").origin, pose.world("RightLeg").origin, 0.082],
+	]
+	var spear := _item(rig, pose.sword)
+	var worst := 0.0
+	for index in 25:
+		var along := lerpf(pose._shaft_extent.x, pose._shaft_extent.y, index / 24.0)
+		worst = maxf(worst, Audit._overlap(spear * Vector3(0, along, 0), segments))
 	return snappedf(worst * 1000.0, 0.1)
 
 
