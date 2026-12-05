@@ -26,6 +26,10 @@ const Kinematics := preload("res://character_integration/legionary_posture.gd")
 const SIDES := ["Left", "Right"]
 const WRIST_LIMIT := PI * 30.0 / 180.0
 const THRUST_WRIST_LIMIT := PI * 58.0 / 180.0
+## Smallest angle between the forearm and the spear shaft in the coil and in the
+## extension; closer, the shaft runs inside the arm (M4.2E.2).
+const COIL_SHAFT_SPREAD := PI * 14.0 / 180.0
+const THRUST_SHAFT_SPREAD := PI * 12.0 / 180.0
 ## The caetra is solved from its face outwards, so the hand only has to close the
 ## last few degrees the elbow plane cannot cover.
 # With the elbow down at the ribs the forearm points down and forward, so a rim
@@ -703,7 +707,9 @@ func _spear_carry(delta: float, weight: float) -> void:
 	# wrist back towards the clip would reintroduce the shaft's lateral sweep.
 	var pitch := lerpf(0.24 + 0.21 * _stride.y, 0.11 + 0.31 * _stride.y, _running)
 	pitch = lerpf(pitch, 0.64 + 0.025 * sin(_time * 0.52), _rest)
-	var yaw := -0.035 + 0.050 * _stride.y
+	# Turned in a little so the butt swings outside the right thigh: at -0.035 it cut
+	# through it in the relaxed walk and run (M4.2E.2, measured on the skinned body).
+	var yaw := 0.10 + 0.050 * _stride.y
 	var axis := frame * Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	axis = _clear_shaft((hand * sword.transform).origin, axis)
 	var normal := (-frame.x).slide(axis).normalized()
@@ -730,6 +736,7 @@ func _spear_carry(delta: float, weight: float) -> void:
 	if pole.length_squared() > 0.0004 and relaxed.length_squared() > 0.9:
 		pole = pole.normalized().slerp(relaxed, ease)
 		_aim_arm(right, goal, pole)
+	_unroll_humerus(right, weight)
 	# Let the forearm pronate with the grip, so the wrist only has to flex.
 	var forearm := _world(right[1])
 	fore = forearm.origin.direction_to(_world(right[2]).origin)
@@ -741,14 +748,34 @@ func _spear_carry(delta: float, weight: float) -> void:
 	_set_world_rotation(right[2], wrist)
 
 
+## The hinge _limit_wrist rebuilds lies in the rig's shoulder slope, ~90 deg off the
+## anatomical elbow, so it rolls the humerus ~90 deg away from the clip and the forearm
+## rolls it back: a candy-wrapper elbow that churned through the relaxed run. The
+## humerus gets the clip's roll back about its own axis, so the elbow stays where it
+## is; the forearm is re-aimed at the same wrist, and the grip set after this is
+## absolute, so the hand and the spear do not move.
+func _unroll_humerus(chain: PackedInt32Array, weight: float) -> void:
+	if not _base_rotations.has(chain[0]):
+		return
+	var wrist := _world(chain[2]).origin
+	var solved := skeleton.get_bone_pose_rotation(chain[0])
+	var excess := (_base_rotations[chain[0]] as Quaternion).inverse() * solved
+	var roll := wrapf(2.0 * atan2(excess.y, excess.w), -PI, PI)
+	skeleton.set_bone_pose_rotation(chain[0], solved * Quaternion(Vector3.UP, -roll * weight))
+	skeleton.force_update_bone_child_transform(chain[0])
+	var elbow := _world(chain[1]).origin
+	var swung := _world(chain[2]).origin
+	_set_world_rotation(chain[1], Basis(Quaternion(elbow.direction_to(swung), elbow.direction_to(wrist))) * _world(chain[1]).basis)
+
+
 ## Spear thrust in chest space: coil beside the ribs, then a committed extension
 ## that the hips and front leg carry.
 func _spear_attack(chest: Transform3D, delta: float, ready: Vector3) -> void:
 	var progress := clampf(strike_progress, 0.0, 1.0)
 	var draw := windup_curve(progress)
 	var push := thrust_curve(progress)
-	var coil := Vector3(-0.31, 0.16, 0.02)
-	var extend := Vector3(-0.11, 0.07, 0.66)
+	var coil := Vector3(-0.38, 0.16, 0.14)
+	var extend := Vector3(-0.32, -0.20, 0.64)
 	var point := ready.lerp(coil, draw).lerp(extend, push)
 	var tilt := 7.0 + 6.0 * draw - 6.0 * push
 	var carried := (chest.basis * Vector3(-0.12, 0.20, 1.0)).normalized()
@@ -764,6 +791,37 @@ func _spear_attack(chest: Transform3D, delta: float, ready: Vector3) -> void:
 	# carry limit bent the shaft 35 degrees away from the intended line.
 	var limit := lerpf(WRIST_LIMIT, THRUST_WRIST_LIMIT, clampf(maxf(draw, push), 0.0, 1.0))
 	_solve_held(1, item * _sword_socket, pole, _held.y, delta, limit, false)
+	# The thrust used to drive the hand to the centre line at shoulder height, where the
+	# arm lies along the shaft and its 1 m butt ran through the elbow and the armpit
+	# (M4.2E.2): the coil now sits a little out and forward, and the extension low on the
+	# right flank, so the butt passes under the arm with the spear still on its line. The
+	# wrist alone still folds the shaft onto the forearm, so it is also kept off it, from
+	# the coil to just before the hand-over to the recovery, which has none; the weight
+	# is continuous, so the hand never jumps.
+	var spread := smoothstep(0.02, 0.17, progress) * (1.0 - smoothstep(0.78, 0.87, progress))
+	var angle := lerpf(COIL_SHAFT_SPREAD, THRUST_SHAFT_SPREAD, smoothstep(0.19, 0.33, progress))
+	_spread_shaft(spread, angle)
+
+
+## The grip sits 6 cm to the palm side of the forearm, so a shaft folded parallel to the
+## arm runs inside it. The shaft is kept at least `angle` off the forearm with the tip
+## up, so the butt drops under the elbow and the armpit; only the missing part of that
+## angle is added, so the thrust keeps its line where it already clears.
+func _spread_shaft(weight: float, angle: float) -> void:
+	if weight < 0.001:
+		return
+	var hand := _world(right[2])
+	var fore := _world(right[1]).origin.direction_to(hand.origin)
+	var shaft := (hand.basis * sword.transform.basis.y).normalized()
+	var away := Vector3.UP.slide(fore)
+	if away.length_squared() < 0.0001:
+		return
+	away = away.normalized()
+	var missing := sin(angle) - shaft.dot(away)
+	if missing <= 0.0:
+		return
+	var spread := (shaft + away * missing).normalized()
+	_set_world_rotation(right[2], Basis(Quaternion.IDENTITY.slerp(Quaternion(shaft, spread), weight)) * hand.basis)
 
 
 func _clear_shaft(center: Vector3, direction: Vector3) -> Vector3:
@@ -828,7 +886,14 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 	var wish := desired.orthonormalized().get_rotation_quaternion()
 	var turn := wish * neutral.inverse()
 	var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
-	var twist := clampf(wrapf(2.0 * atan2(axial, turn.w), -PI, PI), -1.92, 1.92)
+	# Unwrapped against last frame's roll before the clamp: wrapping first flipped a
+	# clamped +110 deg to -110 deg as the wish crossed 180, and the arm spun through it.
+	# The other branch is taken only when it is the one the forearm can reach.
+	var raw := 2.0 * atan2(axial, turn.w)
+	var near := _roll[index] + wrapf(raw - _roll[index], -PI, PI)
+	if absf(near) > 1.92 and absf(near - signf(near) * TAU) <= 1.92:
+		near -= signf(near) * TAU
+	var twist := clampf(near, -1.92, 1.92)
 	# The forearm twist is the largest single rotation the hand can be handed, so the
 	# shield arm's is rate limited: carrying the caetra outboard asks for ~85 deg of
 	# pronation and the guard for ~25, and a state change may not dump that difference

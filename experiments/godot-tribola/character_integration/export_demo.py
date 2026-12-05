@@ -28,6 +28,8 @@ def main():
     parser.add_argument("--milestone",
                         choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1"),
                         default="M4.1F")
+    parser.add_argument("--revision", default="",
+                        help="Source revision the staged build is taken from. Defaults to the HEAD short hash of the project root.")
     args = parser.parse_args()
     godot = args.godot.resolve(strict=True)
     template = args.template.resolve(strict=True)
@@ -38,6 +40,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tribola-m4-") as directory:
         stage = Path(directory) / "game"
         shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log"))
+        required_resources = [
+            "character_integration/local/humanoids/lusitan_light_v1_smooth.glb",
+            "character_integration/local/humanoids/lusitan_light_v1_smooth_grip.glb",
+            "character_integration/local/humanoids/lusitan_light_v1_smooth_grip_texture_0.png",
+            "character_integration/local/humanoids/lusitan_light_v1_posture_v6.res",
+            "character_integration/local/runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra.glb",
+            "character_integration/local/runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear.glb",
+            "character_integration/local/runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel.glb",
+        ]
+        missing_resources = [path for path in required_resources if not (stage / path).is_file()]
+        if missing_resources:
+            raise RuntimeError("Missing required Lusitanian resources in staging: " + ", ".join(missing_resources))
         project = stage / "project.godot"
         content = project.read_text(encoding="utf-8")
         review_scene = "character_demo.tscn" if args.milestone == "M4.1F" else "character_demo_m42.tscn"
@@ -49,8 +63,8 @@ def main():
         # "M4.2C" because the HUD label was a hardcoded string. build_info.gd is
         # rewritten here, in the staged copy only, so the shipped executable cannot
         # claim a commit it was not exported from.
-        revision = git("rev-parse", "--short", "HEAD") or "unknown"
-        if git("status", "--porcelain"):
+        revision = args.revision.strip() or (git("rev-parse", "--short", "HEAD") or "unknown")
+        if not args.revision.strip() and git("status", "--porcelain"):
             revision += "+dirty"
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
         build = stage / "character_integration" / "build_info.gd"
@@ -66,8 +80,9 @@ def main():
         print(f"build id: {args.milestone} · {revision} · {stamp}")
         preset = stage / "export_presets.cfg"
         content = preset.read_text(encoding="utf-8")
-        content = content.replace('include_filter="assets/troops/*"',
-            'include_filter="assets/troops/*,character_integration/data/*.json,character_integration/local/attachment-profiles.json"')
+        content = re.sub(r'^include_filter=.*$',
+            'include_filter="assets/troops/*,character_integration/data/*,character_integration/local/humanoids/*,character_integration/local/runtime/equipment/*"',
+            content, flags=re.MULTILINE)
         content = content.replace('custom_template/release=""', f'custom_template/release="{template.as_posix()}"')
         content = content.replace('debug/export_console_wrapper=1', 'debug/export_console_wrapper=0')
         content = content.replace('application/product_name="SENTINEL"',
