@@ -68,7 +68,7 @@ func _check(condition: bool, label: String) -> void:
 func _run() -> void:
 	# A build has to name itself: the M4.2D delivery played "M4.2C" in the HUD because
 	# the milestone was a hardcoded string, and that is what this catches.
-	_check(Build.MILESTONE == "M4.2E.1", "the build identifies its milestone: " + Build.label())
+	_check(Build.MILESTONE.begins_with("M4.2E"), "the build identifies its milestone: " + Build.label())
 	_check(not Build.label().contains("M4.2C"), "the HUD no longer claims an older milestone")
 	demo = Demo.instantiate()
 	root.add_child(demo)

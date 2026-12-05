@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--milestone",
-                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1"),
+                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2"),
                         default="M4.1F")
     parser.add_argument("--revision", default="",
                         help="Source revision the staged build is taken from. Defaults to the HEAD short hash of the project root.")
@@ -41,6 +41,7 @@ def main():
         stage = Path(directory) / "game"
         shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log"))
         required_resources = [
+            "character_integration/local/attachment-profiles.json",
             "character_integration/local/humanoids/lusitan_light_v1_smooth.glb",
             "character_integration/local/humanoids/lusitan_light_v1_smooth_grip.glb",
             "character_integration/local/humanoids/lusitan_light_v1_smooth_grip_texture_0.png",
@@ -81,7 +82,7 @@ def main():
         preset = stage / "export_presets.cfg"
         content = preset.read_text(encoding="utf-8")
         content = re.sub(r'^include_filter=.*$',
-            'include_filter="assets/troops/*,character_integration/data/*,character_integration/local/humanoids/*,character_integration/local/runtime/equipment/*"',
+            'include_filter="assets/troops/*,character_integration/data/*,character_integration/local/attachment-profiles.json,character_integration/local/humanoids/*,character_integration/local/runtime/equipment/*"',
             content, flags=re.MULTILINE)
         content = content.replace('custom_template/release=""', f'custom_template/release="{template.as_posix()}"')
         content = content.replace('debug/export_console_wrapper=1', 'debug/export_console_wrapper=0')

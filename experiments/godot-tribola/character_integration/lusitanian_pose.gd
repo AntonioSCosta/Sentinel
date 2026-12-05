@@ -736,7 +736,7 @@ func _spear_carry(delta: float, weight: float) -> void:
 	if pole.length_squared() > 0.0004 and relaxed.length_squared() > 0.9:
 		pole = pole.normalized().slerp(relaxed, ease)
 		_aim_arm(right, goal, pole)
-	_unroll_humerus(right, weight)
+	_unroll_humerus(right)
 	# Let the forearm pronate with the grip, so the wrist only has to flex.
 	var forearm := _world(right[1])
 	fore = forearm.origin.direction_to(_world(right[2]).origin)
@@ -754,14 +754,14 @@ func _spear_carry(delta: float, weight: float) -> void:
 ## humerus gets the clip's roll back about its own axis, so the elbow stays where it
 ## is; the forearm is re-aimed at the same wrist, and the grip set after this is
 ## absolute, so the hand and the spear do not move.
-func _unroll_humerus(chain: PackedInt32Array, weight: float) -> void:
+func _unroll_humerus(chain: PackedInt32Array) -> void:
 	if not _base_rotations.has(chain[0]):
 		return
 	var wrist := _world(chain[2]).origin
 	var solved := skeleton.get_bone_pose_rotation(chain[0])
 	var excess := (_base_rotations[chain[0]] as Quaternion).inverse() * solved
 	var roll := wrapf(2.0 * atan2(excess.y, excess.w), -PI, PI)
-	skeleton.set_bone_pose_rotation(chain[0], solved * Quaternion(Vector3.UP, -roll * weight))
+	skeleton.set_bone_pose_rotation(chain[0], solved * Quaternion(Vector3.UP, -roll))
 	skeleton.force_update_bone_child_transform(chain[0])
 	var elbow := _world(chain[1]).origin
 	var swung := _world(chain[2]).origin
@@ -804,9 +804,9 @@ func _spear_attack(chest: Transform3D, delta: float, ready: Vector3) -> void:
 
 
 ## The grip sits 6 cm to the palm side of the forearm, so a shaft folded parallel to the
-## arm runs inside it. The shaft is kept at least `angle` off the forearm with the tip
-## up, so the butt drops under the elbow and the armpit; only the missing part of that
-## angle is added, so the thrust keeps its line where it already clears.
+## arm runs inside it. The shaft is tipped up until its component off the forearm in the
+## vertical is at least sin(`angle`), so the butt drops under the elbow and the armpit;
+## only the missing part is added, so the thrust keeps its line where it already clears.
 func _spread_shaft(weight: float, angle: float) -> void:
 	if weight < 0.001:
 		return
