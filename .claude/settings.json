@@ -26,14 +26,11 @@
       "Bash(bash .claude/scripts/md-section.sh status *)",
       "Bash(bash .claude/scripts/project-coherence.sh *)",
       "Bash(bash .claude/scripts/project-state.sh *)",
-      "Bash(bash .claude/scripts/registry.sh *)",
       "Bash(bash .claude/scripts/review-receipts.sh check *)",
       "Bash(bash .claude/scripts/review-receipts.sh hash *)",
       "Bash(bash .claude/scripts/review-scope.sh *)",
       "Bash(bash .claude/scripts/story-facts.sh *)",
       "Bash(bash .claude/scripts/story-status.sh *)",
-      "Bash(bash .claude/scripts/web-detect.sh *)",
-      "Bash(bash .claude/scripts/write-guard.sh *)",
       "Bash(bash .claude/hooks/yaml-helper.sh resolve_config *)",
       "Bash(bash .claude/hooks/yaml-helper.sh get_yaml_key *)",
       "Bash(bash .claude/hooks/yaml-helper.sh get_effective_yaml_key *)",
@@ -173,6 +170,14 @@
       "PowerShell(git *clean* -Xqdf*)",
       "PowerShell(Get-Content *.env*)",
       "PowerShell(*>.env*)"
+    ],
+    "ask": [
+      "Edit(.claude/scripts/**)",
+      "Write(.claude/scripts/**)",
+      "Edit(.claude/hooks/**)",
+      "Write(.claude/hooks/**)",
+      "Edit(.claude/settings.json)",
+      "Write(.claude/settings.json)"
     ]
   },
   "hooks": {
