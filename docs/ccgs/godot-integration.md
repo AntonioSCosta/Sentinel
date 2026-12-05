@@ -19,7 +19,7 @@ engine:
   code_root: experiments/godot-tribola   # confirm the final path in the integration branch
   # physics: not stated in the experiment; set only after checking the project
 
-platform:                    # confirm key names in .claude/docs/effects-map.md
+platform:                    # key names checked against effects-map.md
   targets: [PC]
   cert_tier: steam
 
@@ -38,7 +38,7 @@ naming:
   scenes: snake_case
 ```
 
-- **Stage:** the framework has no "prototype" value. The closest to prototype / vertical
+- **Stage (target):** `Pre-Production`, subject to `/gate-check`. The framework has no "prototype" value. The closest to prototype / vertical
   slice is `Pre-Production` (that is where `/vertical-slice` runs). `project.yaml` says
   `Concept`; the framework wants `/gate-check` to move it, so run that rather than
   hand-editing, or correct it by hand once as an acknowledged exception.
