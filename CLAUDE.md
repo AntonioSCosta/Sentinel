@@ -45,7 +45,7 @@ prologue (Galba's massacre, 150 BC), I Os Cativos (149 BC), II A Emboscada
 
 ## Project Structure
 
-@.claude/docs/directory-structure.md
+Read `.claude/docs/directory-structure.md` on demand (engine-generic reference, not loaded every session). Real layout: see `AGENTS.md`.
 
 ## Engine Version Reference
 
@@ -70,6 +70,8 @@ when a key is absent from `project.yaml`. It is not imported here: before
 after it runs `project.yaml` holds the real values.
 
 ## Coordination Rules
+
+**Delegation size:** one agent for a small fix (a shader, an animation tweak, a bug). A `team-*` skill only for a milestone-sized feature. Never fan out several specialists for a single correction.
 
 @.claude/docs/coordination-rules.md
 

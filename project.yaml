@@ -52,3 +52,6 @@ naming:
 commands:
   test: npm test
   smoke: npm run smoke
+
+updates:
+  check: false   # no daily GitHub call; manual: bash .claude/hooks/update-check.sh refresh && bash .claude/hooks/update-check.sh notice

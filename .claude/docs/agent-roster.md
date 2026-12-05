@@ -41,6 +41,7 @@ session's model.
 | `tools-programmer` | Dev tools | Editor extensions, pipeline tools, debug utilities |
 | `ui-programmer` | UI implementation | UI framework, screens, widgets, data binding |
 | `technical-artist` | Tech art | Shaders, VFX, optimization, art pipeline tools |
+| `character-animation-specialist` | Animation | Skeleton3D, retargeting, AnimationTree, IK, weapon/shield placement, animation LOD (Sentinel addition) |
 | `sound-designer` | Sound design | SFX design docs, audio event lists, mixing notes |
 | `writer` | Dialogue/lore | Dialogue writing, lore entries, item descriptions |
 | `world-builder` | World/lore design | World rules, faction design, history, geography |
