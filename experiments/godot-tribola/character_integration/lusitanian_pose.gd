@@ -34,9 +34,13 @@ const THRUST_SHAFT_SPREAD := PI * 12.0 / 180.0
 ## hand's axis, and the arm hung almost straight, so the wrist took the whole 64 deg
 ## between the forearm and the shaft: a twisted hand. The fist comes forward and up
 ## by this much, bending the elbow ~50 deg, so the forearm runs along the spear.
-const REST_GRIP_FORWARD := 0.12
-const REST_GRIP_UP := 0.08
-const REST_SHAFT_PITCH := 0.54
+## Raised spear (alternative C, chosen over 0.12/0.08/0.54, which still left a 31 deg
+## cocked wrist): fist at the chest, elbow ~86 deg, wrist ~11 deg.
+const REST_GRIP_FORWARD := 0.16
+const REST_GRIP_UP := 0.22
+# Asks for 63 deg; _clear_shaft holds the butt 9 cm off the ground, so on flat
+# ground the spear settles at ~49 deg and the idle sway is absorbed there.
+const REST_SHAFT_PITCH := 1.10
 ## The caetra is solved from its face outwards, so the hand only has to close the
 ## last few degrees the elbow plane cannot cover.
 # With the elbow down at the ribs the forearm points down and forward, so a rim
