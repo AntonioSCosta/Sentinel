@@ -17,6 +17,8 @@ const ELBOW_STEP_MAX := 12.0
 const TWIST_STEP_MAX := 12.0
 const TWIST_MAX := 110.0
 const HINGE_OFF_MAX := 60.0
+## The wrist was 64 deg at rest before the hotfix; a neutral grip stays under 40.
+const REST_WRIST_MAX := 40.0
 
 var demo: Node
 var failed := false
@@ -53,13 +55,18 @@ func _run() -> void:
 	report["spear_radius_mm"] = spear_radius * 1000.0
 	report["shaft_extent_m"] = [visual.stance._shaft_extent.x, visual.stance._shaft_extent.y]
 	report["skinned_vertices"] = _skins.reduce(func(total, skin): return total + skin.points.size(), 0)
-	for facing in ([] if "--only-gaits" in OS.get_cmdline_user_args() else [0.0, PI / 2.0]):
+	for facing in ([] if "--only-gaits" in OS.get_cmdline_user_args() or "--only-rest" in OS.get_cmdline_user_args() else [0.0, PI / 2.0]):
 		var tag := "attack-%d" % int(rad_to_deg(facing))
 		var attack := _attack(visual, facing)
 		report[tag] = attack
 		_check(attack.frames > 10, "%s: the strike was sampled (%d frames)" % [tag, attack.frames])
 		_check(attack.crossing_frames == 0, "%s: the shaft never enters the body (%d frames, worst %s)" % [tag, attack.crossing_frames, attack.worst_bone])
-	for combat in ([] if "--only-attack" in OS.get_cmdline_user_args() else [false, true]):
+	if "--only-rest" in OS.get_cmdline_user_args() or not ("--only-attack" in OS.get_cmdline_user_args() or "--only-gaits" in OS.get_cmdline_user_args()):
+		var rest := _rest_case(visual)
+		report["rest"] = rest
+		_check(rest.wrist_flex_deg.max < REST_WRIST_MAX, "rest: the fist holds the spear without a twisted wrist: %.0f deg" % rest.wrist_flex_deg.max)
+		_check(rest.crossing_frames == 0, "rest: the spear never enters the body (%d frames, %s; sampled every 3rd)" % [rest.crossing_frames, rest.crossed_bones])
+	for combat in ([] if "--only-attack" in OS.get_cmdline_user_args() or "--only-rest" in OS.get_cmdline_user_args() else [false, true]):
 		for state in [&"run", &"walk"]:
 			var tag := String(state) + ("-defensive" if combat else "-relaxed")
 			var motion := _gait(visual, state, combat)
@@ -134,6 +141,45 @@ func _attack(visual, facing: float) -> Dictionary:
 	result["worst_frame"] = worst_frame
 	for key in ["clearance_mm", "inside", "progress", "contact_along_m", "contact_x", "contact_y", "contact_z", "grip_x", "grip_y", "grip_z", "shaft_forearm_deg", "shaft_arm_deg", "elbow_deg", "shaft_x", "shaft_y", "shaft_z", "roll_deg", "fore_twist_deg", "upper_twist_deg"]:
 		result[key + "_frames"] = samples.get(key, [])
+	return result
+
+
+## The spearman standing relaxed: the fist, the wrist and the shaft over a few breaths.
+func _rest_case(visual) -> Dictionary:
+	var pose = visual.stance
+	var actor: Node3D = visual.actor
+	actor.position = demo._origin
+	actor.rotation.y = PI / 2.0
+	pose.combat_mode = false
+	visual.reset_guard()
+	visual.set_state(&"idle")
+	for step in 240:
+		visual.step(STEP)
+	var samples := {}
+	var crossings := 0
+	var crossed_bones := {}
+	for frame in 360:
+		visual.step(STEP)
+		var spear := _item(pose, pose.sword)
+		var forearm: Vector3 = pose.world("RightForeArm").origin.direction_to(pose.world("RightHand").origin)
+		var hand: Basis = pose.world("RightHand").basis.orthonormalized()
+		var body := actor.global_transform.affine_inverse()
+		var hips: Vector3 = body * pose.world("Hips").origin
+		var grip: Vector3 = body * spear.origin - hips
+		var shaft: Vector3 = (body.basis * spear.basis.y).normalized()
+		_record(samples, {"wrist_flex_deg": rad_to_deg(forearm.angle_to(hand.y)),
+			"fore_twist_deg": _local_twist(pose, "RightForeArm"), "hand_twist_deg": _local_twist(pose, "RightHand"),
+			"elbow_deg": _flex(pose, "RightArm", "RightForeArm", "RightHand"),
+			"shaft_pitch_deg": rad_to_deg(asin(shaft.y)), "shaft_yaw_deg": rad_to_deg(atan2(shaft.x, shaft.z)),
+			"grip_side_m": grip.x, "grip_up_m": grip.y, "grip_forward_m": grip.z})
+		if frame % 3 == 0:
+			var hit := _shaft_against_body(pose)
+			if hit.crossing:
+				crossings += 1
+				crossed_bones[hit.bone] = true
+	var result := _summarize(samples)
+	result["crossing_frames"] = crossings
+	result["crossed_bones"] = crossed_bones.keys()
 	return result
 
 

@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--milestone",
-                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2"),
+                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2", "M4.2E.2-HOTFIX"),
                         default="M4.1F")
     parser.add_argument("--revision", default="",
                         help="Source revision the staged build is taken from. Defaults to the HEAD short hash of the project root.")

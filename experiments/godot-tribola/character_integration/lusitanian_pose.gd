@@ -30,6 +30,13 @@ const THRUST_WRIST_LIMIT := PI * 58.0 / 180.0
 ## extension; closer, the shaft runs inside the arm (M4.2E.2).
 const COIL_SHAFT_SPREAD := PI * 14.0 / 180.0
 const THRUST_SHAFT_SPREAD := PI * 12.0 / 180.0
+## Relaxed standing carry (M4.2E.2-HOTFIX). The grip holds the shaft 42 deg off the
+## hand's axis, and the arm hung almost straight, so the wrist took the whole 64 deg
+## between the forearm and the shaft: a twisted hand. The fist comes forward and up
+## by this much, bending the elbow ~50 deg, so the forearm runs along the spear.
+const REST_GRIP_FORWARD := 0.12
+const REST_GRIP_UP := 0.08
+const REST_SHAFT_PITCH := 0.54
 ## The caetra is solved from its face outwards, so the hand only has to close the
 ## last few degrees the elbow plane cannot cover.
 # With the elbow down at the ribs the forearm points down and forward, so a rim
@@ -702,11 +709,13 @@ func _spear_carry(delta: float, weight: float) -> void:
 	# in the fist and keep the grip clear of the right thigh.
 	var local := frame.transposed() * (hand.origin - hip)
 	local.x = lerpf(local.x, minf(local.x, -0.270), weight)
+	local.z += REST_GRIP_FORWARD * _rest * weight
+	local.y += REST_GRIP_UP * _rest * weight
 	var goal := hip + frame * local
 	# Build the carry in actor axes after blending the arm. Blending the whole
 	# wrist back towards the clip would reintroduce the shaft's lateral sweep.
 	var pitch := lerpf(0.24 + 0.21 * _stride.y, 0.11 + 0.31 * _stride.y, _running)
-	pitch = lerpf(pitch, 0.64 + 0.025 * sin(_time * 0.52), _rest)
+	pitch = lerpf(pitch, REST_SHAFT_PITCH + 0.025 * sin(_time * 0.52), _rest)
 	# Turned in a little so the butt swings outside the right thigh: at -0.035 it cut
 	# through it in the relaxed walk and run (M4.2E.2, measured on the skinned body).
 	var yaw := 0.10 + 0.050 * _stride.y

@@ -8,7 +8,7 @@ extends RefCounted
 ## it is building from and the UTC time of the export, so a build can always be traced
 ## back to a commit -- and cannot silently claim to be one it is not.
 
-const MILESTONE := "M4.2E.2"
+const MILESTONE := "M4.2E.2-HOTFIX"
 const REVISION := "dev"
 const STAMP := "dev"
 
