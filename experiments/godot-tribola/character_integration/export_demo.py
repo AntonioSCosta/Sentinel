@@ -26,7 +26,8 @@ def main():
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--milestone",
-                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2", "M4.2E.2-HOTFIX", "M4.2E.2-HOTFIX2", "ROMAN-LIGHT-V1"),
+                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2", "M4.2E.2-HOTFIX", "M4.2E.2-HOTFIX2", "ROMAN-LIGHT-V1",
+                                 "ROMAN-LIGHT-V1.1-PREVIEW", "ROMAN-LIGHT-V1.1"),
                         default="M4.1F")
     parser.add_argument("--revision", default="",
                         help="Source revision the staged build is taken from. Defaults to the HEAD short hash of the project root.")
@@ -41,7 +42,7 @@ def main():
         stage = Path(directory) / "game"
         # roman_light_v1 / authoring: review workspace and .blend sources (.gdignore, never exported)
         shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log", "roman_light_v1", "authoring"))
-        roman_light = args.milestone == "ROMAN-LIGHT-V1"
+        roman_light = args.milestone.startswith("ROMAN-LIGHT")
         required_resources = [
             "character_integration/local/attachment-profiles.json",
             "character_integration/local/humanoids/roman_light_v1.glb",
@@ -64,7 +65,7 @@ def main():
             raise RuntimeError("Missing required resources in staging: " + ", ".join(missing_resources))
         project = stage / "project.godot"
         content = project.read_text(encoding="utf-8")
-        review_scene = {"M4.1F": "character_demo.tscn", "ROMAN-LIGHT-V1": "roman_light_demo.tscn"}.get(
+        review_scene = "roman_light_demo.tscn" if roman_light else {"M4.1F": "character_demo.tscn"}.get(
             args.milestone, "character_demo_m42.tscn")
         # Also replaces a UID if the source project changes its startup path.
         content = re.sub(r'^run/main_scene=.*$', f'run/main_scene="res://character_integration/{review_scene}"',

@@ -3,8 +3,11 @@ extends SceneTree
 ##   godot --headless --path . -s res://character_integration/test_roman_light.gd --fixed-fps 60 -- [--report=out.json]
 ## Units and cooked states, grip morphs, equipment, ground speeds, planted-foot slip while driven,
 ## shield held upright, javelin release and flight, the switch to the gladius, death hold and drop.
+## V1.1: the parma at the flank (relaxed) or facing the enemy (defensive) without cutting the legs, body or javelin
+## over whole cycles, the parma arm still swinging, and a grounded throw that lets go along the flight line.
 
 const Demo := preload("res://character_integration/roman_light_demo.tscn")
+const DemoScript := preload("res://character_integration/roman_light_demo.gd")
 const STEP := 1.0 / 60.0
 const STATES := ["idle", "walk", "run", "sprint", "guard", "defrun", "throw", "block", "attack", "hit", "death"]
 ## Ground speed windows, m/s (Roman Light should be quicker than Roman Heavy in every gait).
@@ -15,6 +18,11 @@ const SLIP_MAX := 0.25
 const SHIELD_TILT_MAX := 40.0
 ## Spare javelin shafts at least this far from the helmet centre (head bone + 10 cm): the helmet is ~13 cm round.
 const SPARE_HELMET_MIN := 0.15
+## Body as capsules round the bone lines (m): thigh, shin, torso (hips to neck), head (helmet centre), javelin shaft,
+## parma forearm. A clearance is the gap left between the capsule and the board's surface (or between capsules);
+## the radii are generous, so down to -1.5 cm is still a graze of cloth, not a limb through the board.
+const RADIUS := {"thigh": 0.075, "shin": 0.055, "torso": 0.13, "head": 0.13, "shaft": 0.012, "arm": 0.045}
+const CLEAR_MIN := -0.015
 
 var demo
 var failed := false
@@ -44,6 +52,10 @@ func _run() -> void:
 	demo.capturing = true
 	root.add_child(demo)
 	await process_frame
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--parma="):  # another PARMA style than the default
+			demo.restyle(argument.trim_prefix("--parma="))
+			await process_frame
 	_check("units", demo.units.size() == 2, demo.units.map(func(u): return u.id))
 	var light = demo.units[0]
 	var heavy = demo.units[1]
@@ -122,6 +134,97 @@ func _run() -> void:
 				break
 			worst = maxf(worst, _shield_tilt(light))
 		_check("light.shield_upright." + action, worst < SHIELD_TILT_MAX + 10.0, snappedf(worst, 0.1))
+	# The throw never leaves the ground (V1 lifted both feet ~0.5 m after the release): some foot stays within
+	# 8 cm of its rest height on every frame, and the throwing hand travels toward the unit's front at the release.
+	demo.reset_units()
+	light.play("guard")
+	await _frames(30)
+	light.play("throw")
+	var airborne := 0.0
+	var rest_y: float = light.skeleton.get_bone_global_rest(light.skeleton.find_bone("mixamorig_LeftFoot")).origin.y
+	var hand_at := Vector3.ZERO
+	var aim := INF
+	for f in 120:
+		await process_frame
+		if light.state != "throw":
+			break
+		var low: float = minf(_bone(light, "LeftFoot").origin.y, _bone(light, "RightFoot").origin.y) - light.global_position.y - rest_y
+		airborne = maxf(airborne, low)
+		var hand: Vector3 = _bone(light, "RightHand").origin
+		if light.released and aim == INF and hand_at != Vector3.ZERO:
+			var v := (hand - hand_at) * Vector3(1, 0, 1)
+			aim = rad_to_deg(v.angle_to(light.global_basis.z)) if v.length() > 0.001 else 180.0
+		hand_at = hand
+	_check("light.throw_grounded", airborne < 0.08, snappedf(airborne, 0.001))
+	_check("light.throw_aims_forward", aim < 35.0, snappedf(aim, 0.1))
+
+	# V1.1 throw: the rear foot trails low after the release (V1.1 preview kicked it 0.5 m up), and the held shaft
+	# already points near the flight line when it leaves the hand (the pitch's grip held it ~100 deg off).
+	demo.reset_units()
+	light.play("guard")
+	await _frames(30)
+	light.play("throw")
+	var rear := 0.0
+	var off_line := INF
+	var shaft_was := Vector3.ZERO
+	var throw_clear := {}
+	for f in 120:
+		shaft_was = ((light.items["javelin"] as Node3D).get_child(0) as Node3D).global_basis.y.normalized()
+		await process_frame
+		if light.state != "throw":
+			break
+		rear = maxf(rear, _bone(light, "RightFoot").origin.y - light.global_position.y - rest_y)
+		var clear := _clearances(light)
+		for k in clear:
+			throw_clear[k] = minf(throw_clear.get(k, INF), clear[k])
+		if light.released and off_line == INF:
+			var flight: Vector3 = light.global_basis.z.normalized() * float(DemoScript.UNITS["light"]["throw_speed"]) + Vector3.UP * 5.5
+			off_line = rad_to_deg(shaft_was.angle_to(flight))
+	_check("light.throw_rear_foot_low", rear < 0.3, snappedf(rear, 0.001))
+	_check("light.throw_shaft_on_flight", off_line < 50.0, snappedf(off_line, 0.1))
+	for k in throw_clear:  # the head ducks after the release: the parma is drawn down and in
+		_check("light.parma_clear.throw." + k, throw_clear[k] > CLEAR_MIN, snappedf(throw_clear[k], 0.001))
+
+	# V1.1 block from guard: the arm goes from the guard's board to the V1 block's without laying the parma flat
+	# (a plain crossfade between the two arm poses swung it to ~70 deg on the way).
+	demo.reset_units()
+	light.play("guard")
+	await _frames(30)
+	light.play("block")
+	var entry := 0.0
+	for f in 40:
+		await process_frame
+		entry = maxf(entry, _shield_tilt(light))
+	_check("light.block_entry_upright", entry < 35.0, snappedf(entry, 0.1))
+
+	# V1.1 parma over whole cycles: clear of legs, body and the held javelin; at the flank facing out while relaxed,
+	# facing the front in guard (V1 turned it ~95 deg to the right); the arm keeps a swing while walking.
+	for state in ["idle", "walk", "run", "sprint", "guard", "defrun"]:
+		demo.reset_units()
+		light.play(state, 0.0)
+		await _frames(10)
+		var cycle := int(light.player.current_animation_length / light.player.get_playing_speed() / STEP) + 1
+		var worst := {}
+		var yaw := 0.0
+		var elbow := Vector2(INF, -INF)
+		for f in cycle:
+			await process_frame
+			var clear := _clearances(light)
+			for k in clear:
+				worst[k] = minf(worst.get(k, INF), clear[k])
+			var n: Vector3 = light.global_basis.inverse() * (light.items["shield"] as Node3D).global_basis.z.normalized()
+			yaw += rad_to_deg(atan2(n.x, n.z)) / cycle
+			var e := rad_to_deg((_bone(light, "LeftArm").origin - _bone(light, "LeftForeArm").origin).angle_to(
+				_bone(light, "LeftHand").origin - _bone(light, "LeftForeArm").origin))
+			elbow = Vector2(minf(elbow.x, e), maxf(elbow.y, e))
+		for k in worst:
+			_check("light.parma_clear.%s.%s" % [state, k], worst[k] > CLEAR_MIN, snappedf(worst[k], 0.001))
+		if state in ["guard", "defrun"]:
+			_check("light.parma_faces_front." + state, absf(yaw) < 25.0, snappedf(yaw, 0.1))
+		else:
+			_check("light.parma_at_flank." + state, yaw > 35.0, snappedf(yaw, 0.1))
+		if state == "walk":
+			_check("light.parma_arm_swings.walk", elbow.y - elbow.x > 15.0, [snappedf(elbow.x, 0.1), snappedf(elbow.y, 0.1)])
 	demo.reset_units()
 	await _frames(20)
 
@@ -226,6 +329,54 @@ func _sword_in_shield(unit) -> bool:
 			return true
 		last = side
 	return false
+
+
+## Gap between the parma board's surface (dished mid-surface z = -0.0433 + 0.045 (1 - (r/0.45)^2), 14 mm thick)
+## and a point, outside the rim measured to the rim's edge.
+func _to_board(unit, p: Vector3) -> float:
+	var local: Vector3 = (unit.items["shield"] as Node3D).global_transform.affine_inverse() * p
+	var r := Vector2(local.x, local.y).length()
+	if r <= 0.45:
+		return absf(local.z + 0.0433 - 0.045 * (1.0 - pow(r / 0.45, 2))) - 0.007
+	return Vector2(r - 0.45, local.z + 0.0433).length() - 0.007
+
+
+func _line(a: Vector3, b: Vector3, steps := 8) -> Array:
+	var out := []
+	for i in steps + 1:
+		out.append(a.lerp(b, float(i) / steps))
+	return out
+
+
+## Clearances (see RADIUS) of the parma to the left leg, the right thigh, torso and head, and of the held
+## javelin's shaft to the parma and to the body and parma arm.
+func _clearances(unit) -> Dictionary:
+	var head := _bone(unit, "Head")
+	var body := {
+		"left_thigh": [_line(_bone(unit, "LeftUpLeg").origin, _bone(unit, "LeftLeg").origin), RADIUS["thigh"]],
+		"left_shin": [_line(_bone(unit, "LeftLeg").origin, _bone(unit, "LeftFoot").origin), RADIUS["shin"]],
+		"right_thigh": [_line(_bone(unit, "RightUpLeg").origin, _bone(unit, "RightLeg").origin), RADIUS["thigh"]],
+		"torso": [_line(_bone(unit, "Hips").origin, _bone(unit, "Neck").origin), RADIUS["torso"]],
+		"head": [[head.origin + head.basis.y.normalized() * 0.1], RADIUS["head"]],
+	}
+	var out := {}
+	for part in body:
+		out[part] = INF
+		for p: Vector3 in body[part][0]:
+			out[part] = minf(out[part], _to_board(unit, p) - float(body[part][1]))
+	var javelin: Node3D = unit.items["javelin"]
+	if javelin.is_visible_in_tree():
+		var item := javelin.get_child(0) as Node3D
+		body["arm"] = [_line(_bone(unit, "LeftArm").origin, _bone(unit, "LeftHand").origin), RADIUS["arm"]]
+		out["javelin_board"] = INF
+		out["javelin_body"] = INF
+		for i in 25:
+			var p := item.global_transform * Vector3(0, -0.42 + 1.19 * i / 24.0, 0)
+			out["javelin_board"] = minf(out["javelin_board"], _to_board(unit, p) - RADIUS["shaft"])
+			for part in ["torso", "head", "left_thigh", "right_thigh", "arm"]:
+				for q: Vector3 in body[part][0]:
+					out["javelin_body"] = minf(out["javelin_body"], p.distance_to(q) - float(body[part][1]) - RADIUS["shaft"])
+	return out
 
 
 ## Nearest point of the visible spare shafts to the helmet centre (head bone + 10 cm up).

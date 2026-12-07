@@ -107,7 +107,7 @@ corrida defensiva. O Light é mais rápido do que o Heavy em todas as marchas (H
 
 ## Validação
 
-- `test_roman_light.gd` (59 verificações, todas a passar): estados, morphs, equipamento, velocidades, deslize dos pés em
+- `test_roman_light.gd` (58 verificações na V1, todas a passar; 119 na V1.1): estados, morphs, equipamento, velocidades, deslize dos pés em
   condução livre, parma de pé em todas as marchas e ações, lâmina fora da parma, dardos de reserva longe do elmo,
   três lançamentos, troca para o gládio, morte e reposição.
 - Vídeos de revisão (`roman_light_video.gd`): `comparacao`, `livre-light`, `livre-heavy`, `sem-ik`, `detalhe`.
@@ -119,6 +119,43 @@ corrida defensiva. O Light é mais rápido do que o Heavy em todas as marchas (H
 - Franjas das faces do elmo vêm da geometria do remesh; não foram corrigidas por dilatação de UV.
 - Sem LODs nem atlas de equipamento: a fazer na integração em batalha. O chão do demo é plano (y = 0).
 - Os recursos (modelos, texturas, GLB do equipamento) estão em `local/`, fora do Git; o executável leva-os empacotados.
+
+## V1.1 — parma e lançamento (playtest V1: 8,3/10)
+
+Checkpoint da V1 testada: commit `2c2b84d`; recursos do executável V1 copiados para
+`local/roman_light_v1/backup/v1-release/`. Sem créditos Meshy. Roman Heavy V2 inalterado (clips cozidos, dados e
+encaixes do equipamento idênticos à V1, comparados chave a chave).
+
+**Parma.** Três alternativas (A baixa ao flanco, B flanco com o cotovelo a 90°, C oblíqua à frente) num executável de
+pré-visualização; aprovada a B, afinada depois. O braço esquerdo deixa de ser uma mistura com a guarda: é resolvido por
+fotograma (30 Hz) a partir de onde a parma deve estar (`PARMA`, `_carry_parma`): centro e orientação do escudo no
+referencial do peito, cotovelo no círculo dos dois ossos onde o pulso dobra menos, metade da torção no antebraço, a mão
+sempre na pega.
+
+| Transporte | Estados | Parma |
+|---|---|---|
+| Descontraído | repouso, marcha, corrida, sprint | ao flanco esquerdo virada 62° para fora, 38 cm de lado; segue metade da torção do peito (marcha 25 %, sprint 40 %) e 80 % do balanço do próprio braço (corrida 50 %, sprint 35 %); cotovelo 84–121° na marcha |
+| Defensivo | guarda, corrida defensiva | à frente virada para o inimigo (−9° na guarda, +6° na corrida defensiva; a V1 apontava ~95° para a direita), aba de baixo 10° para fora sobre o joelho |
+| Lançamento | — | alta e à frente sobre o joelho na preparação; 0,3 s antes de soltar começa a baixar ao flanco, aba de cima para fora, longe da cabeça |
+| Bloqueio | — | sobe em linha reta da guarda à pose final do bloqueio V1 em 0,36 s (a subida da V1 passava a parma por ~45° de inclinação); a pose mantida é a da V1 (diferença 0,000°) |
+
+Corrida defensiva: o braço do dardo fica perto da guarda (15 % do balanço da corrida), o dardo já não atravessa a parma.
+Ataque de gládio a partir do repouso ou da marcha: transição 0,25 s (era 0,16 s), só no Light.
+
+**Lançamento.** O salto vinha do transporte da anca da V1 (pés 0,42 m acima do chão) e o lançamento saía 74° para o
+lado. Agora: soltura no ponto mais rápido da mão acima do ombro (`_overhead_release`); o clip inteiro roda para o dardo
+sair em frente (7°); depois de soltar, anca, pernas e tronco guardam 35 % do próprio movimento (transferência de peso
+mantida: a anca sobe 13 cm sobre o pé da frente); o pé de trás tem teto suave (acima de 10 cm só sobe 25 %): pico
+0,21 m em vez de 0,50 m, calcanhar a arrastar. O punho roda na preparação (até 75°) para alinhar o dardo com o voo
+(40° em vez de 101° na soltura) e o dardo lançado assenta na trajetória em 0,1 s em vez de saltar num fotograma.
+
+**Validação V1.1.** `test_roman_light.gd`: 119 verificações a passar. As 61 novas medem, em ciclos completos a 60 fps,
+a folga da parma às coxas, canelas, tronco e cabeça, e a do dardo à parma e ao corpo (cápsulas generosas, tolerância
+−1,5 cm); a parma ao flanco no descontraído e de frente no defensivo; o balanço do braço na marcha; o pé de trás e o
+alinhamento do dardo no lançamento; a inclinação ao entrar no bloqueio. Vídeos novos em `roman_light_video.gd`:
+`parma`, `lancamento`, `transicoes`. P alterna no demo entre a parma V1.1 e a V1, para comparar.
+Revisão do character-animation-specialist sobre sequências completas (10 fps) dos ciclos, transições, lançamentos e
+jogo livre.
 
 ## Licença
 

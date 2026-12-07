@@ -5,6 +5,9 @@ extends SceneTree
 ## livre-light / livre-heavy  one unit driven across the floor: gait changes, turns, guard, throws, sword, block, hit, death
 ## detalhe     close orbit on the velite with its equipment: guard, throw, attack, block
 ## sem-ik      the light's free run again with the foot IK off, for comparison
+## parma       the velite alone, each carry loop orbited from the front round the shield side to the back
+## lancamento  the throw from guard from both sides and 3/4 front, then at half speed
+## transicoes  the velite alone from 3/4 front: rest <-> guard, walk <-> defensive run, guard -> block -> guard
 
 const Demo := preload("res://character_integration/roman_light_demo.tscn")
 const FPS := 30.0
@@ -24,9 +27,15 @@ func _run() -> void:
 	await process_frame
 	demo.help.hide()
 	var shot := "comparacao"
+	var style := "B"
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--shot="):
 			shot = argument.trim_prefix("--shot=")
+		elif argument.begins_with("--parma="):
+			style = argument.trim_prefix("--parma=")
+	if demo.has_method("restyle") and style != "B":  # V1.1 parma style (P in the demo)
+		demo.restyle(style)
+		await process_frame
 	match shot:
 		"comparacao":
 			for state: String in ["idle", "walk", "run", "sprint", "guard", "defrun"]:
@@ -51,6 +60,32 @@ func _run() -> void:
 			for state: String in ["guard", "throw", "guard", "attack", "block"]:
 				demo.units[0].play(state)
 				await _orbit(demo.orbit, demo.orbit + 1.3, 3.2, 2.6)
+		"transicoes":
+			demo.units[1].visible = false
+			demo.reset_units()
+			var unit = demo.units[0]
+			demo.distance = 3.8
+			demo.orbit = 0.7
+			for step: Array in [["idle", 1.5], ["guard", 2.0], ["idle", 2.0], ["walk", 2.5], ["defrun", 2.5], ["walk", 2.5],
+					["run", 2.0], ["guard", 1.5], ["block", 1.5], ["guard", 1.5], ["idle", 2.0]]:
+				unit.play(step[0])
+				for frame in int(step[1] * FPS):
+					await process_frame
+		"parma":  # the velite alone, each carry loop from the front round the shield side to the back
+			demo.units[1].visible = false
+			for state: String in ["idle", "walk", "run", "sprint", "guard", "defrun"]:
+				demo.set_state(state)
+				await _orbit(0.2, 2.4, 4.0, 3.6)
+		"lancamento":  # the throw from guard: side, 3/4 front, other side, then at half speed from the side
+			demo.units[1].visible = false
+			for view: Array in [[PI * 0.5, 1.0], [0.7, 1.0], [-PI * 0.5, 1.0], [PI * 0.5, 0.5]]:
+				demo.reset_units()
+				demo.set_state("guard")
+				Engine.time_scale = view[1]
+				await _orbit(view[0], view[0], 0.6, 4.4)
+				demo.units[0].play("throw")
+				await _orbit(view[0], view[0], 2.4 / view[1], 4.4)
+			Engine.time_scale = 1.0
 	quit()
 
 

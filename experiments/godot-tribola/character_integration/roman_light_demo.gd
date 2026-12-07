@@ -35,10 +35,19 @@ const UNITS := {
 		"carry_low": {"idle": 30.0, "walk": 30.0, "run": 25.0, "sprint": 20.0},
 		# the borrowed clips have no shield: the sword arm would cut through the parma, so it stays back as in
 		# guard (block), swings less across (run), and winds up and recovers from guard around the strike (attack)
-		"carry_right": {"block": 0.0, "run": 0.5, "defrun": 0.5,
+		"carry_right": {"block": 0.0, "run": 0.5, "defrun": 0.15,
 			"attack": [Vector4(0.0, 1.0, 0.1, 0.5), Vector4(1.0, 0.0, -1.05, -0.65)]},
 		# the pitch follow-through folds the torso flat, laying the parma on the ground: keep half of it after release
-		"carry_spine": {"throw": Vector4(1.0, 0.25, 0.5, 0.75)},
+		"carry_spine": {},
+		# the walking clips swing the right fist with the weapon across the body (blade or shaft pointing left,
+		# into the parma at the hip): the forearm and wrist turn it this many degrees to point ahead
+		"turn_right": {"walk": 45.0, "run": 45.0},
+		# the pitch follows through like a baseball throw (torso folded flat, rear leg kicked high): after the
+		# release hips, legs and spine keep x -> y of their own motion between z and w seconds past it
+		"follow_through": Vector4(1.0, 0.35, -0.02, 0.1),
+		# and the hips pitching over still lever the rear foot up to the knee: above x metres it rises only y of the
+		# way (the thigh swings down about the hip, the knee keeps its bend), so it pushes off and trails low
+		"rear_foot": Vector2(0.10, 0.25),
 	},
 	"heavy": {
 		"glb": "roman_heavy_v2_smooth_grip.glb", "label": "Roman Heavy V2 · legionário", "x": 1.2, "turn": 6.5, "accel": 5.5,
@@ -55,10 +64,38 @@ const UNITS := {
 		"carry_right": {},
 		"carry_spine": {},
 		"carry_low": {},
+		"turn_right": {},
 	},
 }
+## V1.1 parma carry for the light (P toggles it with "V1", the tested V1 carry, kept for comparison).
+## Per carry, where the board rides in the frame of the chest turned by follow.x of its own yaw and follow.y
+## of its lean: centre "c" from the chest (Spine2) in metres (x left, y up, z forward), face turned "yaw"
+## degrees from straight ahead toward the left, "tilt" degrees up, "sway" share of the clip's own hand swing,
+## "elbow" the way the elbow prefers to point. A state key overrides its carry's values.
+const PARMA := {
+	"V1": {},
+	"B": {"name": "V1.1 · ao flanco",
+		"walk": {"follow": Vector2(0.25, 0.5)}, "run": {"sway": 0.5}, "sprint": {"sway": 0.35, "follow": Vector2(0.4, 0.2), "yaw": 72.0},
+		# at the left flank facing out: far enough off the hip to clear the thigh's swing, the arm keeping most of its own
+		"relaxed": {"c": Vector3(0.38, -0.30, 0.10), "yaw": 62.0, "tilt": 2.0, "sway": 0.8, "follow": Vector2(0.5, 0.5), "elbow": Vector3(0.3, -1.0, -0.4)},
+		# in front facing the enemy, bottom rim tipped out over the leading knee
+		"defensive": {"c": Vector3(0.17, -0.08, 0.44), "yaw": 5.0, "tilt": 10.0, "sway": 0.3, "follow": Vector2(0.25, 0.5), "elbow": Vector3(0.5, -1.0, -0.2)}},
+}
+## The throw holds the parma upright whatever the torso does (the pitch folds it forward): high and forward over the
+## stepping knee through the wind-up, then "then" = [centre, yaw, tilt, from-to seconds about the release] it pulls
+## down to the flank, top rim out, as the throwing arm comes over, clear of the head ducking after the release. The block raises the board straight from
+## the guard's to its own (V1) held pose at "to_own" seconds, the arm solved on the way (V1's raise whipped it
+## through ~45 deg of tilt); from to_own + 0.12 s on it is the V1 block exactly.
+const PARMA_CARRY := {"idle": "relaxed", "walk": "relaxed", "run": "relaxed", "sprint": "relaxed", "guard": "defensive",
+	"defrun": "defensive", "throw": "defensive", "block": "defensive"}
+const PARMA_ACTION := {
+	"throw": {"c": Vector3(0.20, -0.02, 0.45), "yaw": 10.0, "tilt": 10.0, "follow": Vector2(0.5, 0.0), "sway": 0.0,
+		"then": [Vector3(0.40, -0.40, -0.02), 60.0, -8.0, Vector2(-0.3, 0.14)]},
+	"block": {"to_own": 0.36},  # the clip is 0.54 s: the last 0.06 s is the V1 hold
+}
 const CARRY_BONES := {"carry": ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"],
-	"carry_right": ["RightShoulder", "RightArm", "RightForeArm", "RightHand"], "carry_spine": ["Hips", "Spine", "Spine1", "Spine2"]}
+	"carry_right": ["RightShoulder", "RightArm", "RightForeArm", "RightHand"], "carry_spine": ["Spine", "Spine1", "Spine2"]}
+const LOWER_BODY := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]
 const LOOPS := ["idle", "walk", "run", "sprint", "guard", "defrun"]
 const LOCOMOTION := ["walk", "run", "sprint", "defrun"]
 const HOLD := ["block", "death"]  # one-shots that stay on their last pose
@@ -68,7 +105,7 @@ const NAMES := {"idle": "repouso", "walk": "marcha", "run": "corrida", "sprint":
 const HELP := ("1 repouso · 2 marcha · 3 corrida · 4 sprint · 5 guarda · 6 corrida defensiva\n"
 	+ "7 lançar dardo · 8 bloquear · 9 ataque gládio · 0 golpe recebido · M morte · R repor\n"
 	+ "F modo livre: WASD mover · Shift correr · Espaço sprint · C guarda · Q lançar · E atacar · B bloquear · X golpe · Tab unidade\n"
-	+ "U equipamento · K IK dos pés · ← → ou botão direito rodar · roda zoom · F1 frente · F2 lado · F3 costas · H ajuda")
+	+ "U equipamento · K IK dos pés · P parma V1/V1.1 · ← → ou botão direito rodar · roda zoom · F1 frente · F2 lado · F3 costas · H ajuda")
 
 
 class Lean extends SkeletonModifier3D:
@@ -157,6 +194,7 @@ class ThrownJavelin extends Node3D:
 	## A released javelin: ballistic flight, nose along the velocity, sticks in the ground.
 	var velocity := Vector3.ZERO
 	var stuck := 0.0
+	var age := 0.0
 
 	func _process(delta: float) -> void:
 		if stuck > 0.0:
@@ -166,19 +204,21 @@ class ThrownJavelin extends Node3D:
 			return
 		velocity.y -= 9.8 * delta
 		position += velocity * delta
-		align()
+		age += delta
+		align(clampf(age / 0.1, 0.0, 1.0))  # leaves the hand as held, on the flight line within 0.1 s
 		# the tip is ~0.77 m ahead of the grip: stop once the head is buried
 		var tip := global_position + global_basis.y.normalized() * 0.77
 		if velocity.y < 0.0 and tip.y <= -0.12:
 			stuck = 0.001
 
-	func align() -> void:
+	func align(weight := 1.0) -> void:
 		var forward := velocity.normalized()
 		var side := forward.cross(Vector3.UP)
 		if side.length() < 0.01:
 			side = Vector3.RIGHT
 		side = side.normalized()
-		global_basis = Basis(side, forward, side.cross(forward))
+		var target := Basis(side, forward, side.cross(forward))
+		global_basis = target if weight >= 1.0 else Basis(Quaternion(global_basis.orthonormalized()).slerp(Quaternion(target), weight))
 
 
 class Unit extends Node3D:
@@ -205,8 +245,9 @@ class Unit extends Node3D:
 	var _root_last := Vector3.ZERO
 	var _hips := -1
 	var _grip := {"Grip_Left": 0.0, "Grip_Right": 0.0}  # blend-shape targets, eased in _process
-	## Cooked library and facts per unit type: built by the first instance, shared by the rest.
+	## Cooked library and facts per unit type (and parma style): built by the first instance, shared by the rest.
 	static var _cache := {}
+	static var parma := "B"  # PARMA style the light cooks with
 
 	func build(id_: String, data_: Dictionary) -> bool:
 		id = id_
@@ -227,15 +268,16 @@ class Unit extends Node3D:
 		meshes = body.find_children("*", "MeshInstance3D", true, false)
 		_hips = skeleton.find_bone(HIPS)
 		player.playback_default_blend_time = 0.0
-		if _cache.has(id):
-			player.add_animation_library(&"c", _cache[id][0])
-			cooked = _cache[id][1]
+		var key := id + ("/" + parma if id == "light" else "")
+		if _cache.has(key):
+			player.add_animation_library(&"c", _cache[key][0])
+			cooked = _cache[key][1]
 		else:
 			if id == "heavy":  # the light plays only its own clips
 				_add_library(&"lib", HEAVY_LIB, 0.892565, [])
 				_add_library(&"vl", VELITE_GLB, 0.943889, ["VL_throw_pitch", "VL_block", "VL_hit"])
 			_cook_all()
-			_cache[id] = [player.get_animation_library(&"c"), cooked]
+			_cache[key] = [player.get_animation_library(&"c"), cooked]
 		lean = Lean.new()
 		skeleton.add_child(lean)
 		_add_feet()
@@ -303,19 +345,43 @@ class Unit extends Node3D:
 			if state_ == "throw":
 				library.add_animation(&"tmp", anim)
 				var release := _peak_hand_time("c/tmp")
+				if id == "light":  # the pitch's fastest hand is already the downswing: let go while it is still overhead
+					release = _overhead_release("c/tmp", release)
+				var aim := _release_heading("c/tmp", release)
 				library.remove_animation(&"tmp")
 				var start := maxf(0.0, release - 0.62)
 				anim = _trim(anim, start)
+				# the source is a pitch: the body stands side-on and throws to its own left; turn the whole clip so
+				# the arm comes over the shoulder toward the unit's front, where the javelin flies (light only: the
+				# heavy's throw stays as approved)
+				if id == "light":
+					_turn(anim, -aim)
 				info["release"] = release - start
 				info["exit"] = info["release"] + 0.6  # a skirmisher recovers fast: back to guard after the release
 			anim.loop_mode = Animation.LOOP_LINEAR if state_ in LOOPS else Animation.LOOP_NONE
 			_flatten_hips(anim, state_ in LOOPS, info)
+			var style: Dictionary = PARMA.get(parma, {}) if id == "light" else {}
+			var solved := not style.is_empty() and PARMA_CARRY.has(state_)
 			for group in CARRY_BONES:
 				var share: Variant = data[group].get(state_)
-				if share != null:
+				if share != null and not (solved and group == "carry"):
 					_carry(anim, CARRY_BONES[group], share if share is Array else [share if share is Vector4 else Vector4(share, share, 0.0, 0.0)])
-			if data["carry_low"].has(state_):
+			if solved:
+				var spec: Dictionary = style[PARMA_CARRY[state_]].merged(style.get(state_, {}), true)
+				spec.merge(PARMA_ACTION.get(state_, {}), true)
+				spec["release"] = info["release"]
+				_carry_parma(anim, spec, state_ in LOOPS)
+			elif data["carry_low"].has(state_):
 				_carry_low(anim, deg_to_rad(float(data["carry_low"][state_])))
+			if data["turn_right"].has(state_):
+				_turn_fist(anim, "Right", deg_to_rad(float(data["turn_right"][state_])))
+			if state_ == "throw" and data.has("follow_through"):  # held from the pose it releases in
+				var hold: Vector4 = data["follow_through"]
+				var release: float = info["release"]
+				_carry(anim, LOWER_BODY + ["Spine", "Spine1", "Spine2"], [Vector4(hold.x, hold.y, release + hold.z, release + hold.w)],
+					anim.duplicate(true), release)
+				_lower_foot(anim, "Right", data["rear_foot"])
+				_aim_fist(anim, release)
 			library.add_animation(state_, anim)
 			if state_ != "death":
 				_ground(anim, "c/" + state_)
@@ -356,14 +422,16 @@ class Unit extends Node3D:
 
 	## Bones onto the guard pose (its first frame), keeping a share of the clip's own motion that goes from
 	## x to y between z and w seconds; with several ramps the smallest share wins.
-	func _carry(anim: Animation, bones: Array, ramps: Array) -> void:
-		var guard := player.get_animation(String(data["clips"]["guard"][0]))
+	## [from] / [at]: another pose to carry onto instead (the clip's own pose at a time, for the throw).
+	func _carry(anim: Animation, bones: Array, ramps: Array, from: Animation = null, at := 0.0) -> void:
+		# the guard clip as approved in V1: the actions keep their tested shield arm (block 9/10, sword clearances)
+		var guard := from if from != null else player.get_animation(String(data["clips"]["guard"][0]))
 		for bone: String in bones:
 			var source := _rotation_track(guard, "mixamorig_" + bone)
 			var track := _rotation_track(anim, "mixamorig_" + bone)
 			if source < 0 or track < 0:
 				continue
-			var pose := guard.rotation_track_interpolate(source, 0.0)
+			var pose := guard.rotation_track_interpolate(source, at)
 			var spans: Array[Vector4] = []
 			for share: Vector4 in ramps:  # negative times count back from the clip end
 				spans.append(Vector4(share.x, share.y, share.z + (anim.length if share.z < 0.0 else 0.0),
@@ -375,6 +443,244 @@ class Unit extends Node3D:
 				for share: Vector4 in spans:
 					keep = minf(keep, lerpf(share.x, share.y, smoothstep(share.z, share.w, t) if share.w > share.z else 0.0))
 				anim.track_set_key_value(track, key, pose.slerp(own, keep))
+
+	## The parma arm solved per key (30 Hz) onto a board placement (PARMA): the elbow sits on the two-bone circle
+	## where the wrist bends least (and the elbow points its preferred way), the forearm takes half the wrist's
+	## twist, and the grip roll, free on a round board, is the one with the least wrist strain, picked once.
+	func _carry_parma(anim: Animation, spec: Dictionary, loop: bool) -> void:
+		var ids := {}
+		var rest := {}
+		for n in ["Spine2", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]:
+			ids[n] = skeleton.find_bone("mixamorig_" + n)
+			rest[n] = skeleton.get_bone_global_rest(ids[n]).orthonormalized()
+		var upper: float = (rest["LeftForeArm"].origin - rest["LeftArm"].origin).length()
+		var fore: float = (rest["LeftHand"].origin - rest["LeftForeArm"].origin).length()
+		var side: Dictionary = _profile()["Left"]
+		var grip_inv: Transform3D = (rest["LeftHand"].affine_inverse() * Transform3D(side["shield"], side["center"])).affine_inverse()
+		var up_axis: Vector3 = (rest["LeftForeArm"].origin - rest["LeftArm"].origin).normalized()
+		var fore_axis: Vector3 = (rest["LeftHand"].origin - rest["LeftForeArm"].origin).normalized()
+		var hinge := up_axis.cross(Vector3.BACK).normalized()  # T-pose, palm down: the elbow folds the forearm forward
+		var frame_of := func(a: Vector3, b: Vector3) -> Basis:
+			var c := a.cross(b).normalized()
+			return Basis(a, c.cross(a), c)
+		var rest_upper: Basis = frame_of.call(up_axis, hinge).inverse() * rest["LeftArm"].basis
+		var rest_fore: Basis = frame_of.call(fore_axis, hinge).inverse() * rest["LeftForeArm"].basis
+		var straight: Vector3 = rest["LeftHand"].basis.inverse() * fore_axis  # forearm line of a straight wrist, hand space
+		var twist_axis: Vector3 = rest["LeftForeArm"].basis.inverse() * fore_axis
+		var wrist_rest: Basis = rest["LeftForeArm"].basis.inverse() * rest["LeftHand"].basis
+		var yaw := deg_to_rad(float(spec["yaw"]))
+		var tilt := deg_to_rad(float(spec["tilt"]))
+		var normal := Vector3(sin(yaw) * cos(tilt), sin(tilt), cos(yaw) * cos(tilt))
+		var follow: Vector2 = spec["follow"]
+		var elbow_hint: Vector3 = (spec["elbow"] as Vector3).normalized()
+
+		# the clip as cooked so far, sampled at 30 Hz: chest, shoulder, clavicle and the clip's own hand
+		var library := player.get_animation_library(&"c")
+		library.add_animation(&"tmp", anim)
+		player.play(&"c/tmp")
+		var count := maxi(2, ceili(anim.length * 30.0) + 1)
+		var samples := []
+		var mean := Vector3.ZERO
+		for i in count:
+			var t := anim.length * i / (count - 1)
+			player.seek(t, true)
+			skeleton.force_update_all_bone_transforms()
+			var chest := skeleton.get_bone_global_pose(ids["Spine2"]).orthonormalized()
+			var turn := Quaternion(chest.basis * rest["Spine2"].basis.inverse())
+			var yaw_part := Quaternion(0.0, turn.y, 0.0, turn.w).normalized()
+			var lean_part := turn * yaw_part.inverse()
+			var frame := Basis(Quaternion.IDENTITY.slerp(lean_part, follow.y) * Quaternion.IDENTITY.slerp(yaw_part, follow.x))
+			var own := frame.inverse() * (skeleton.get_bone_global_pose(ids["LeftHand"]).origin - chest.origin)
+			mean += own / count
+			samples.append({"t": t, "chest": chest.origin, "frame": frame, "own": own,
+				"board": skeleton.get_bone_global_pose(ids["LeftHand"]) * grip_inv.affine_inverse(),
+				"shoulder": skeleton.get_bone_global_pose(ids["LeftArm"]).origin,
+				"clavicle": skeleton.get_bone_global_pose(ids["LeftShoulder"]).basis.orthonormalized()})
+		player.stop()
+		library.remove_animation(&"tmp")
+
+		var own_end := Transform3D()  # the clip's own board where the solve hands back to it
+		if spec.has("to_own"):
+			for s: Dictionary in samples:
+				own_end = s["board"]
+				if float(s["t"]) >= float(spec["to_own"]):
+					break
+
+		# one arm solve: [upper, forearm, hand] global bases and the strain (wrist bend + half its twist, radians)
+		var solve := func(s: Dictionary, board: Basis) -> Array:
+			var frame: Basis = s["frame"]
+			var centre: Vector3 = spec["c"]
+			var face := board
+			if spec.has("then"):  # a second placement, reached over a span about the release
+				var then: Array = spec["then"]
+				var span: Vector2 = then[3] + Vector2.ONE * float(spec["release"])
+				var w := smoothstep(span.x, span.y, float(s["t"]))
+				var yaw2 := deg_to_rad(float(then[1]))
+				var tilt2 := deg_to_rad(float(then[2]))
+				centre = centre.lerp(then[0], w)
+				face = Basis(Quaternion(normal, normal.slerp(Vector3(sin(yaw2) * cos(tilt2), sin(tilt2), cos(yaw2) * cos(tilt2)), w))) * board
+			var target := Transform3D(frame * face, s["chest"] + frame * (centre
+				+ (float(spec["sway"]) * ((s["own"] as Vector3) - mean) if loop else Vector3.ZERO)))
+			if spec.has("to_own"):  # on to the clip's own board
+				var w := 1.0 - pow(1.0 - clampf(float(s["t"]) / float(spec["to_own"]), 0.0, 1.0), 2.0)  # quick out, settles
+				target = Transform3D(Basis(Quaternion(target.basis.orthonormalized()).slerp(Quaternion(own_end.basis.orthonormalized()), w)),
+					target.origin.lerp(own_end.origin, w))
+			var hand: Transform3D = target * grip_inv
+			var shoulder: Vector3 = s["shoulder"]
+			var reach := hand.origin - shoulder
+			var length := clampf(reach.length(), absf(upper - fore) + 0.01, upper + fore - 0.005)
+			var axis := reach.normalized()
+			hand.origin = shoulder + axis * length  # out of reach: the board comes in along the arm
+			var along := (upper * upper - fore * fore + length * length) / (2.0 * length)
+			var radius := sqrt(maxf(upper * upper - along * along, 0.0))
+			var u := axis.cross(Vector3.UP if absf(axis.y) < 0.95 else Vector3.RIGHT).normalized()
+			var v := axis.cross(u)
+			var wants: Vector3 = hand.basis.orthonormalized() * straight
+			var best := -INF
+			var elbow := Vector3.ZERO
+			for k in 72:
+				var e := shoulder + axis * along + (u * cos(TAU * k / 72.0) + v * sin(TAU * k / 72.0)) * radius
+				var score := (hand.origin - e).normalized().dot(wants) + 0.35 * (e - shoulder).normalized().dot(frame * elbow_hint)
+				if score > best:
+					best = score
+					elbow = e
+			var du := (elbow - shoulder).normalized()
+			var df := (hand.origin - elbow).normalized()
+			var bend := du.cross(df)
+			var h := bend.normalized() if bend.length() > 0.01 else (frame * hinge)
+			var upper_b: Basis = frame_of.call(du, h) * rest_upper
+			var fore_b: Basis = frame_of.call(df, h) * rest_fore
+			var hand_b := hand.basis.orthonormalized()
+			var off := Quaternion(fore_b.inverse() * hand_b * wrist_rest.inverse())  # wrist deviation, forearm space
+			var proj := twist_axis * Vector3(off.x, off.y, off.z).dot(twist_axis)  # swing-twist split about the forearm
+			var twist := Quaternion(proj.x, proj.y, proj.z, off.w).normalized()
+			var angle := twist.get_angle() * signf(Vector3(twist.x, twist.y, twist.z).dot(twist_axis))
+			fore_b = Basis(df, angle * 0.5) * fore_b
+			return [upper_b, fore_b, hand_b, df.angle_to(wants) + absf(angle) * 0.25]
+
+		# grip roll: the bar's turn about the board's face, the least strain on the first frame
+		var roll_best := INF
+		var board := Basis()
+		for k in 36:
+			var x := normal.cross(Vector3.UP).normalized().rotated(normal, TAU * k / 36.0)
+			var candidate := Basis(x, normal.cross(x), normal)
+			var strain: float = solve.call(samples[0], candidate)[3]
+			if strain < roll_best:
+				roll_best = strain
+				board = candidate
+
+		var tracks := {}
+		var original := {}
+		for n in ["LeftArm", "LeftForeArm", "LeftHand"]:
+			tracks[n] = _rotation_track(anim, "mixamorig_" + n)
+			if tracks[n] < 0:
+				return
+			var own_keys := []
+			for s: Dictionary in samples:
+				own_keys.append(anim.rotation_track_interpolate(tracks[n], s["t"]))
+			original[n] = own_keys
+			for key in range(anim.track_get_key_count(tracks[n]) - 1, -1, -1):
+				anim.track_remove_key(tracks[n], key)
+		var handover := float(spec.get("to_own", INF))
+		for i in samples.size():
+			var s: Dictionary = samples[i]
+			var arm: Array = solve.call(s, board)
+			var parents: Array = [s["clavicle"], arm[0], arm[1]]
+			var names := ["LeftArm", "LeftForeArm", "LeftHand"]
+			var back := smoothstep(handover, handover + 0.12, float(s["t"])) if handover != INF else 0.0  # into the clip's own arm
+			for j in 3:
+				var q := Quaternion((parents[j] as Basis).inverse() * (arm[j] as Basis)).normalized()
+				anim.rotation_track_insert_key(tracks[names[j]], s["t"], q.slerp(original[names[j]][i], back))
+
+	## Turn a fist about the forearm's long axis (half in the forearm, half at the wrist), weapon and all.
+	func _turn_fist(anim: Animation, side: String, angle: float) -> void:
+		var fore := skeleton.get_bone_global_rest(skeleton.find_bone("mixamorig_%sForeArm" % side))
+		var hand := skeleton.get_bone_global_rest(skeleton.find_bone("mixamorig_%sHand" % side))
+		var axis := (hand.origin - fore.origin).normalized()
+		for pair in [["ForeArm", fore], ["Hand", hand]]:
+			var track := _rotation_track(anim, "mixamorig_%s%s" % [side, pair[0]])
+			if track < 0:
+				continue
+			var local_axis: Vector3 = ((pair[1] as Transform3D).basis.orthonormalized().inverse() * axis).normalized()
+			var turn := Quaternion(local_axis, angle * 0.5)
+			for key in anim.track_get_key_count(track):
+				anim.track_set_key_value(track, key, (anim.track_get_key_value(track, key) as Quaternion) * turn)
+
+	## Soft cap on a foot's height above its rest: past cap.x it rises only cap.y as much, the whole leg swung
+	## down about the hip (knee and ankle keep their bend). Resamples the thigh's rotation at 30 Hz.
+	func _lower_foot(anim: Animation, side: String, cap: Vector2) -> void:
+		var thigh := skeleton.find_bone("mixamorig_%sUpLeg" % side)
+		var foot := skeleton.find_bone("mixamorig_%sFoot" % side)
+		var parent := skeleton.get_bone_parent(thigh)
+		var rest_y := skeleton.get_bone_global_rest(foot).origin.y
+		var track := _rotation_track(anim, "mixamorig_%sUpLeg" % side)
+		if track < 0:
+			return
+		var library := player.get_animation_library(&"c")
+		library.add_animation(&"tmp", anim)
+		player.play(&"c/tmp")
+		var keys := []
+		var count := maxi(2, ceili(anim.length * 30.0) + 1)
+		for i in count:
+			var t := anim.length * i / (count - 1)
+			player.seek(t, true)
+			skeleton.force_update_all_bone_transforms()
+			var hip := skeleton.get_bone_global_pose(thigh)
+			var leg := skeleton.get_bone_global_pose(foot).origin - hip.origin
+			var height := hip.origin.y + leg.y - rest_y
+			var turn := Basis()
+			if height > cap.x and leg.cross(Vector3.DOWN).length() > 0.001:
+				var want := clampf((rest_y + cap.x + (height - cap.x) * cap.y - hip.origin.y) / leg.length(), -1.0, 1.0)
+				turn = Basis(leg.cross(Vector3.DOWN).normalized(), leg.angle_to(Vector3.DOWN) - acos(-want))
+			var up := skeleton.get_bone_global_pose(parent).basis.orthonormalized()
+			keys.append([t, Quaternion(up.inverse() * turn * hip.basis.orthonormalized()).normalized()])
+		player.stop()
+		library.remove_animation(&"tmp")
+		for key in range(anim.track_get_key_count(track) - 1, -1, -1):
+			anim.track_remove_key(track, key)
+		for key: Array in keys:
+			anim.rotation_track_insert_key(track, key[0], key[1])
+
+	## The pitch grips a ball: the javelin across the fist points sideways and would snap round as it leaves the
+	## hand. Through the wind-up the forearm turns the fist (up to 75 deg, half at the wrist) so the shaft lines up
+	## with the flight (the unit's front, 15 deg up), and turns back once it is gone.
+	func _aim_fist(anim: Animation, release: float) -> void:
+		var fore_id := skeleton.find_bone("mixamorig_RightForeArm")
+		var hand_id := skeleton.find_bone("mixamorig_RightHand")
+		var hand_rest := skeleton.get_bone_global_rest(hand_id).basis.orthonormalized()
+		var flight := Vector3(0.0, 5.5, 21.0).normalized()
+		var library := player.get_animation_library(&"c")
+		library.add_animation(&"tmp", anim)
+		player.play(&"c/tmp")
+		var times := PackedFloat32Array()
+		var angles := PackedFloat32Array()
+		var count := maxi(2, ceili(anim.length * 30.0) + 1)
+		for i in count:
+			var t := anim.length * i / (count - 1)
+			player.seek(t, true)
+			skeleton.force_update_all_bone_transforms()
+			var hand := skeleton.get_bone_global_pose(hand_id)
+			var axis := (hand.origin - skeleton.get_bone_global_pose(fore_id).origin).normalized()
+			var tip := hand.basis.orthonormalized() * (hand_rest.inverse() * Vector3.BACK)  # the weapon's +Y at rest is +Z
+			var a := tip - axis * tip.dot(axis)
+			var b := flight - axis * flight.dot(axis)
+			var weight := smoothstep(release - 0.45, release - 0.2, t) * (1.0 - smoothstep(release + 0.05, release + 0.35, t))
+			times.append(t)
+			angles.append(clampf(atan2(axis.dot(a.cross(b)), a.dot(b)), -deg_to_rad(75.0), deg_to_rad(75.0)) * weight)
+		player.stop()
+		library.remove_animation(&"tmp")
+		var fore_rest := skeleton.get_bone_global_rest(fore_id)
+		var along := (skeleton.get_bone_global_rest(hand_id).origin - fore_rest.origin).normalized()
+		for pair in [["RightForeArm", fore_rest.basis.orthonormalized()], ["RightHand", hand_rest]]:
+			var track := _rotation_track(anim, "mixamorig_" + pair[0])
+			if track < 0:
+				continue
+			var local_axis: Vector3 = ((pair[1] as Basis).inverse() * along).normalized()
+			for key in anim.track_get_key_count(track):
+				var t := anim.track_get_key_time(track, key)
+				var i := clampi(times.bsearch(t), 1, count - 1)
+				var angle := lerpf(angles[i - 1], angles[i], clampf((t - times[i - 1]) / maxf(times[i] - times[i - 1], 0.001), 0.0, 1.0))
+				anim.track_set_key_value(track, key, (anim.track_get_key_value(track, key) as Quaternion) * Quaternion(local_axis, angle * 0.5))
 
 	## Lower the carried shield: open the left elbow by [angle] about its hinge (guard pose) and turn the wrist
 	## back by the same amount, so the board keeps its orientation and only drops.
@@ -438,6 +744,58 @@ class Unit extends Node3D:
 				best = v
 				at = rows[i][0]
 		return at
+
+	## Fastest horizontal travel of the throwing hand while it is above the shoulders, in the 0.4 s before [peak].
+	func _overhead_release(clip_: String, peak: float) -> float:
+		var hand := skeleton.find_bone("mixamorig_RightHand")
+		var shoulder := skeleton.get_bone_global_rest(skeleton.find_bone("mixamorig_RightArm")).origin.y
+		player.play(clip_)
+		var best := 0.0
+		var at := peak
+		var last := Vector3.INF
+		for i in 41:
+			var t := maxf(peak - 0.4 + i * 0.01, 0.0)
+			player.seek(t, true)
+			skeleton.force_update_all_bone_transforms()
+			var p := skeleton.get_bone_global_pose(hand).origin
+			if last != Vector3.INF and p.y > shoulder + 0.15:
+				var v := Vector2(p.x - last.x, p.z - last.z).length() / 0.01
+				if v > best:
+					best = v
+					at = t
+			last = p
+		player.stop()
+		return at
+
+	## Heading (radians from +Z toward +X) the throwing hand travels at the release.
+	func _release_heading(clip_: String, release: float) -> float:
+		var hand := skeleton.find_bone("mixamorig_RightHand")
+		player.play(clip_)
+		var at := []
+		for t in [release - 0.05, release]:
+			player.seek(maxf(t, 0.0), true)
+			skeleton.force_update_all_bone_transforms()
+			at.append(skeleton.get_bone_global_pose(hand).origin)
+		player.stop()
+		var v: Vector3 = at[1] - at[0]
+		return atan2(v.x, v.z)
+
+	## Turn a clip about the vertical through the rest hips: hips rotation and its horizontal travel.
+	func _turn(anim: Animation, angle: float) -> void:
+		var turn := Quaternion(Vector3.UP, angle)
+		var pivot := skeleton.get_bone_rest(_hips).origin
+		for track in anim.get_track_count():
+			if not String(anim.track_get_path(track)).ends_with(HIPS):
+				continue
+			for key in anim.track_get_key_count(track):
+				var value: Variant = anim.track_get_key_value(track, key)
+				match anim.track_get_type(track):
+					Animation.TYPE_ROTATION_3D:
+						anim.track_set_key_value(track, key, turn * (value as Quaternion))
+					Animation.TYPE_POSITION_3D:
+						var p := value as Vector3
+						var flat := turn * Vector3(p.x - pivot.x, 0.0, p.z - pivot.z)
+						anim.track_set_key_value(track, key, Vector3(pivot.x + flat.x, p.y, pivot.z + flat.z))
 
 	func _trim(anim: Animation, start: float) -> Animation:
 		var out := Animation.new()
@@ -673,6 +1031,8 @@ class Unit extends Node3D:
 			return 0.08
 		if to == "death":
 			return 0.12
+		if to == "attack" and id == "light" and from in ["idle", "walk", "run", "sprint"]:
+			return 0.25  # the parma comes from the flank to the guard's place
 		if to in ["attack", "throw", "block"]:
 			return 0.16
 		if from in ["attack", "throw", "hit", "block"]:
@@ -785,6 +1145,26 @@ func _ready() -> void:
 		if not unit.build(id, UNITS[id]):
 			continue
 		units.append(unit)
+	_ready_report()
+
+
+## Rebuild the light with another PARMA style (cooked once per style, then cached).
+func restyle(style: String) -> void:
+	if not PARMA.has(style) or units.is_empty() or units[0].id != "light":
+		return
+	Unit.parma = style
+	var old: Unit = units[0]
+	var unit := Unit.new()
+	add_child(unit)
+	if not unit.build("light", UNITS["light"]):
+		unit.queue_free()
+		return
+	units[0] = unit
+	old.queue_free()
+	reset_units()
+
+
+func _ready_report() -> void:
 	for unit in units:
 		print("ROMAN-LIGHT %s ground speed: walk %.2f run %.2f sprint %.2f defrun %.2f m/s (defrun yaw %.0f°)" % [unit.id,
 			unit.ground_speed("walk"), unit.ground_speed("run"), unit.ground_speed("sprint"), unit.ground_speed("defrun"),
@@ -899,6 +1279,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				for unit in units:
 					unit.feet.enabled = not unit.feet.enabled
 			KEY_C: guard_mode = not guard_mode
+			KEY_P:
+				var styles := PARMA.keys()
+				restyle(styles[(styles.find(Unit.parma) + 1) % styles.size()])
 			KEY_Q: act("throw")
 			KEY_E: act("attack")
 			KEY_X: act("hit")
@@ -958,7 +1341,9 @@ func _launch(unit: Unit, held: Node3D) -> void:
 	javelin.add_child((held.get_child(0) as Node3D).duplicate())
 	javelin.global_transform = held.global_transform
 	javelin.velocity = unit.global_basis.z.normalized() * float(UNITS[unit.id]["throw_speed"]) + Vector3.UP * 5.5
-	javelin.align()
+	if unit.id != "light":  # the heavy's throw stays as approved: on the flight line at once
+		javelin.age = 1.0
+		javelin.align()
 
 
 ## Free-mode driving; also used by the video script with scripted input.
@@ -1008,6 +1393,7 @@ func _update_hud() -> void:
 			UNITS[unit.id]["label"], NAMES.get(unit.state, unit.state), unit.clip(),
 			unit.speed if free_mode else unit.ground_speed(unit.state), arms, unit.javelins,
 			"" if unit.feet.enabled else " · IK pés desligado"])
+	lines.append("parma " + String(PARMA[Unit.parma].get("name", "V1 (antes)")))
 	if not capturing:
 		lines.append("%d fps%s" % [Engine.get_frames_per_second(), " · guarda" if guard_mode else ""])
 	hud.text = "\n".join(lines)
