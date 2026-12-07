@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "status": "proposed_visual_profiles",
+  "equipment_manifest": "equipment-manifest.json",
+  "humanoids": {
+    "heavy_v2_smooth": {
+      "name": "Roman Heavy V2 Smooth",
+      "lab_id": "heavy_v2_smooth",
+      "workspace_reference": "sentinel-lusitanian-lab-v6/assets/heavy2/roman_heavy_v2_smooth.glb",
+      "asset_status": "available_in_character_lab",
+      "integration_dependency": "Versão com empunhaduras e perfil de attachments validados pelo Claude."
+    },
+    "light_v5": {
+      "name": "Roman Light V5",
+      "lab_id": "light_v5",
+      "workspace_reference": "sentinel-lusitanian-lab-v6/assets/legionary/roman_soldier_rigged.glb",
+      "lab_animation_library": "sentinel-lusitanian-lab-v6/assets/anims/legionary_anims.res",
+      "asset_status": "candidate_for_velite",
+      "integration_dependency": "Confirmar modelo final do vélite, representação da parma e entrega do perfil de attachments."
+    },
+    "lusitan_light_v1_smooth": {
+      "name": "Lusitanian Light V1 Smooth",
+      "lab_id": "lusitan_light_v1_smooth",
+      "workspace_reference": "sentinel-lusitanian-lab-v6/assets/lusitanian/lusitan_light_v1_smooth.glb",
+      "optional_lab_animation_library": "sentinel-lusitanian-lab-v6/assets/lusitanian/lusitan_light_v1_posture_v6.res",
+      "asset_status": "available_in_character_lab",
+      "integration_dependency": "Confirmar versão de animações e perfil de attachments por equipamento. O Idle da variante Posture está numa biblioteca separada."
+    }
+  },
+  "profiles": [
+    {
+      "id": "roman_heavy_infantry",
+      "name": "Roman Heavy Infantry",
+      "faction": "roman",
+      "humanoid": "heavy_v2_smooth",
+      "tactical_role": "Infantaria de linha com escudo, marcha em formação e combate próximo.",
+      "tribola_binding": {"side": "rom", "role": "legionary", "outfits": ["legionario"]},
+      "equipment_slots": {
+        "pole": {"asset_id": "ROM-EQ-003", "use": "march_carry_and_drop"},
+        "sword": {"asset_id": "ROM-EQ-002", "use": "melee"},
+        "shield": {"asset_id": "ROM-EQ-001", "use": "guard"}
+      },
+      "animations": {
+        "required": ["idle", "walk", "run", "sprint", "shield_ready", "shield_guard", "pilum_carry", "sword_switch", "sword_attack", "hit_reaction", "death"],
+        "lab_candidates": {
+          "idle": "Alert", "walk": "Walking", "run": "Running",
+          "sword_attack": "Double_Combo_Attack", "death": "Dead"
+        },
+        "missing_or_unapproved": ["sprint", "shield_ready", "shield_guard", "pilum_carry", "sword_switch", "hit_reaction"],
+        "legacy_visual_fallback": ["Idle", "Walk", "Jog_Fwd", "Sprint", "Idle_Shield", "Sword_Block", "Sword_Attack", "Hit_Chest", "Death01"]
+      },
+      "dependencies": [
+        "Validar punho do gládio, pega do scutum e silhueta da marcha com pilum.",
+        "Resolver com o Claude o elmo atual e a armadura do modelo. O montefortino é uma dependência do kit de Tribola, exterior a este pacote.",
+        "Neste perfil, Tribola transporta e larga o pilum ao sacar o gládio."
+      ]
+    },
+    {
+      "id": "roman_javelin_infantry",
+      "name": "Roman Javelin Infantry",
+      "faction": "roman",
+      "humanoid": "light_v5",
+      "tactical_role": "Escaramuça romana com lançamento de dardo e recurso à espada.",
+      "tribola_binding": {"side": "rom", "role": "velite", "outfits": ["velite"]},
+      "equipment_slots": {
+        "javelin": {"asset_id": "ROM-EQ-003", "use": "held_and_thrown_visual"},
+        "sword": {"asset_id": "ROM-EQ-002", "use": "melee_fallback"}
+      },
+      "animations": {
+        "required": ["idle", "walk", "run", "sprint", "javelin_ready", "javelin_release", "javelin_recovery", "sword_switch", "sword_attack", "hit_reaction", "death"],
+        "lab_candidates": {"idle": "Idle", "walk": "Walk", "run": "Run", "sword_attack": "Attack"},
+        "missing_or_unapproved": ["sprint", "javelin_ready", "javelin_release", "javelin_recovery", "sword_switch", "hit_reaction", "death"],
+        "legacy_visual_fallback": ["Idle", "Walk", "Jog_Fwd", "Sprint", "OverhandThrow", "Sword_Attack", "Hit_Chest", "Death01"]
+      },
+      "dependencies": [
+        "Roman Light V5 é candidato. O perfil final do vélite, a parma incorporada no corpo atual e o encaixe permanecem por confirmar.",
+        "Confirmar o contacto da mão, a continuidade entre arma empunhada e projétil e o ponto de libertação.",
+        "O pilum representa visualmente o dardo do vélite com a mesma convenção provisória de Tribola."
+      ]
+    },
+    {
+      "id": "lusitanian_spearman",
+      "name": "Lusitanian Spearman",
+      "faction": "lusitanian",
+      "humanoid": "lusitan_light_v1_smooth",
+      "tactical_role": "Infantaria de emboscada com lança e escudo e recurso à falcata em combate próximo.",
+      "tribola_binding": {"side": "lus", "role": "warrior", "outfits": ["lanceiro", "guerreiro"]},
+      "equipment_slots": {
+        "pole": {"asset_id": "LUS-EQ-002", "use": "march_carry_and_drop"},
+        "sword": {"asset_id": "LUS-EQ-003", "use": "melee_fallback"},
+        "shield": {"asset_id": "LUS-EQ-001", "use": "guard"}
+      },
+      "animations": {
+        "required": ["idle", "walk", "run", "sprint", "sneak", "crouch_idle", "spear_carry", "shield_guard", "sword_switch", "sword_attack", "hit_reaction", "death"],
+        "lab_candidates": {"walk": "Walking", "run": "Running", "sneak": "Sneaky_Walk", "sword_attack": "Right_Hand_Sword_Slash"},
+        "missing_or_unapproved": ["idle", "sprint", "crouch_idle", "spear_carry", "shield_guard", "sword_switch", "hit_reaction", "death"],
+        "future_only": ["spear_thrust"],
+        "legacy_visual_fallback": ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Idle_Shield", "Sword_Attack", "Hit_Chest", "Death01"]
+      },
+      "dependencies": [
+        "Validar a pega da lança e o espaço entre caetra, corpo e pernas. Conservar nesta fase a transição de largada da lança para a falcata."
+      ]
+    },
+    {
+      "id": "lusitanian_swordsman",
+      "name": "Lusitanian Swordsman",
+      "faction": "lusitanian",
+      "humanoid": "lusitan_light_v1_smooth",
+      "tactical_role": "Infantaria de emboscada e combate próximo com falcata e caetra.",
+      "tribola_binding": {"side": "lus", "role": "warrior", "outfits": ["espadeiro"]},
+      "equipment_slots": {
+        "sword": {"asset_id": "LUS-EQ-003", "use": "melee"},
+        "shield": {"asset_id": "LUS-EQ-001", "use": "guard"}
+      },
+      "animations": {
+        "required": ["idle", "walk", "run", "sprint", "sneak", "crouch_idle", "shield_guard", "sword_ready", "sword_attack", "hit_reaction", "death"],
+        "lab_candidates": {"walk": "Walking", "run": "Running", "sneak": "Sneaky_Walk", "sword_attack": "Right_Hand_Sword_Slash"},
+        "missing_or_unapproved": ["idle", "sprint", "crouch_idle", "shield_guard", "sword_ready", "hit_reaction", "death"],
+        "legacy_visual_fallback": ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Idle_Shield", "Sword_Attack", "Hit_Chest", "Death01"]
+      },
+      "dependencies": [
+        "Validar pega e arco da falcata com a caetra. Confirmar Idle e guarda na biblioteca aprovada pelo Claude."
+      ]
+    },
+    {
+      "id": "lusitanian_slinger",
+      "name": "Lusitanian Slinger",
+      "faction": "lusitanian",
+      "humanoid": "lusitan_light_v1_smooth",
+      "tactical_role": "Escaramuça à distância com funda e recurso à falcata.",
+      "tribola_binding": {"side": "lus", "role": "slinger", "outfits": ["fundeiro"]},
+      "equipment_slots": {
+        "sling": {"asset_id": "LUS-EQ-004", "use": "retention_and_release", "holds_for_attachment_approval": true},
+        "projectile": {"asset_id": "LUS-EQ-004", "component": "projectile", "use": "pouch_and_in_flight_visual"},
+        "sword": {"asset_id": "LUS-EQ-003", "use": "melee_fallback"}
+      },
+      "animations": {
+        "required": ["idle", "walk", "run", "sprint", "sneak", "crouch_idle", "sling_load", "sling_windup", "sling_release", "sling_recovery", "sword_switch", "sword_attack", "hit_reaction", "death"],
+        "lab_candidates": {"walk": "Walking", "run": "Running", "sneak": "Sneaky_Walk", "sword_attack": "Right_Hand_Sword_Slash"},
+        "missing_or_unapproved": ["idle", "sprint", "crouch_idle", "sling_load", "sling_windup", "sling_release", "sling_recovery", "sword_switch", "hit_reaction", "death"],
+        "legacy_visual_fallback": ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "OverhandThrow", "Sword_Attack", "Hit_Chest", "Death01"]
+      },
+      "dependencies": [
+        "Confirmar as mãos responsáveis pela retenção, carregamento e libertação com o Claude.",
+        "Tribola usa atualmente OverhandThrow e uma esfera. Os estados da funda são formas da malha. A sincronização com a personagem permanece pendente."
+      ]
+    }
+  ]
+}
