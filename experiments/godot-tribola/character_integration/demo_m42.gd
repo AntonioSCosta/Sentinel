@@ -9,6 +9,7 @@ const PROFILE_NAMES_PT := ["Legionário romano · M4.1F", "Espadeiro lusitano", 
 const LUSITANIAN_PROFILES := ["lusitanian_swordsman", "lusitanian_spearman"]
 
 var selection := 0
+var spear_rest_variant := 2  # Alt. 3 (waist balanced) by default; cycled with P
 var _selector: OptionButton
 var _asset_error := ""
 
@@ -46,8 +47,8 @@ func _make_ui() -> void:
 	super._make_ui()
 	var stack := _status.get_parent()
 	var controls := stack.get_child(1) as Label
-	controls.text = ("WASD move  ·  Shift run  ·  LMB attack  ·  hold RMB block\nG posture  ·  E equipment  ·  1–3 character\nC camera  ·  V inspection  ·  ← → orbit  ·  R reset" if _english
-		else "WASD mover  ·  Shift correr  ·  Esq. atacar  ·  manter Dir. bloquear\nG postura  ·  E equipamento  ·  1–3 personagem\nC câmara  ·  V inspeção  ·  ← → rodar  ·  R repor")
+	controls.text = ("WASD move  ·  Shift run  ·  LMB attack  ·  hold RMB block\nG posture  ·  P rest pose (Alt. 1–3)  ·  E equipment  ·  1–3 character\nC camera  ·  V inspection  ·  ← → orbit  ·  R reset" if _english
+		else "WASD mover  ·  Shift correr  ·  Esq. atacar  ·  manter Dir. bloquear\nG postura  ·  P repouso lança (Alt. 1–3)  ·  E equipamento  ·  1–3 personagem\nC câmara  ·  V inspeção  ·  ← → rodar  ·  R repor")
 	_selector = OptionButton.new()
 	_selector.focus_mode = Control.FOCUS_NONE
 	var names := PROFILE_NAMES if _english else PROFILE_NAMES_PT
@@ -94,6 +95,8 @@ func _spawn_soldier(where: Vector3, yaw: float) -> void:
 		return
 	visual = candidate
 	candidate.stance.combat_mode = combat_mode
+	if selection == 2:
+		candidate.stance.set_rest_variant(spear_rest_variant, true)
 	_show_equipment()
 
 
@@ -124,6 +127,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					(visual as Lusitanian).stance.combat_mode = combat_mode
 					_update_status()
 					return
+			KEY_P:
+				if visual is Lusitanian and (visual as Lusitanian).spearman:
+					spear_rest_variant = (visual as Lusitanian).stance.cycle_rest_variant()
+					_update_status()
+					return
 	if visual is Lusitanian and visual.state == &"block" and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		return
 	super._unhandled_input(event)
@@ -147,7 +155,10 @@ func _update_status() -> void:
 	var view := ("Tactical" if tactical else "Third person") if _english else ("Tática" if tactical else "Terceira pessoa")
 	if close_up:
 		view = "Inspection" if _english else "Inspeção"
-	_status.text = "%s  /  %s  /  %s  /  %s" % [Build.label(), mode, String(state).capitalize() if _english else names[state], view]
+	var text := "%s  /  %s  /  %s  /  %s" % [Build.label(), mode, String(state).capitalize() if _english else names[state], view]
+	if visual is Lusitanian and (visual as Lusitanian).spearman:
+		text += "  /  %s" % (visual as Lusitanian).stance.rest_variant_label(_english, false)
+	_status.text = text
 
 
 ## Three cycles per profile, running mode and camera in Godot's movie writer:

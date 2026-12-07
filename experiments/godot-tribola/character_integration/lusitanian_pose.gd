@@ -30,17 +30,55 @@ const THRUST_WRIST_LIMIT := PI * 58.0 / 180.0
 ## extension; closer, the shaft runs inside the arm (M4.2E.2).
 const COIL_SHAFT_SPREAD := PI * 14.0 / 180.0
 const THRUST_SHAFT_SPREAD := PI * 12.0 / 180.0
-## Relaxed standing carry (M4.2E.2-HOTFIX). The grip holds the shaft 42 deg off the
-## hand's axis, and the arm hung almost straight, so the wrist took the whole 64 deg
-## between the forearm and the shaft: a twisted hand. The fist comes forward and up
-## by this much, bending the elbow ~50 deg, so the forearm runs along the spear.
-## Raised spear (alternative C, chosen over 0.12/0.08/0.54, which still left a 31 deg
-## cocked wrist): fist at the chest, elbow ~86 deg, wrist ~11 deg.
-const REST_GRIP_FORWARD := 0.16
-const REST_GRIP_UP := 0.22
-# Asks for 63 deg; _clear_shaft holds the butt 9 cm off the ground, so on flat
-# ground the spear settles at ~49 deg and the idle sway is absorbed there.
-const REST_SHAFT_PITCH := 1.10
+## Relaxed standing carry presets for the spearman (M4.2E.3, cycled with P in the demo).
+## 0 = Alt. 1 upright sentinel, 1 = Alt. 2 low relaxed carry, 2 = Alt. 3 waist balanced (default).
+## Coordinates are wrist offsets from Hips in actor space (+X left, +Y up, +Z forward).
+## Negative `roll_deg` gently pronates the forearm around the shaft (+axis), tilting the palm
+## inward-and-down instead of locking it rigidly in the vertical sagittal plane.
+const REST_VARIANTS := [
+	{
+		"id": &"sentinel",
+		"label_en": "Alt. 1 · Upright sentinel",
+		"label_pt": "Alt. 1 · Sentinela erguida",
+		"short_en": "Alt.1 Sentinel",
+		"short_pt": "Alt.1 Erguida",
+		"hand": Vector3(-0.278, 0.125, 0.190),
+		"pitch": 0.86,
+		"yaw": 0.08,
+		"roll_deg": -14.0,
+		"pole": Vector3(-0.22, -0.82, -0.52),
+	},
+	{
+		"id": &"low_carry",
+		"label_en": "Alt. 2 · Low relaxed carry",
+		"label_pt": "Alt. 2 · Transporte baixo",
+		"short_en": "Alt.2 Low",
+		"short_pt": "Alt.2 Baixa",
+		"hand": Vector3(-0.285, -0.015, 0.165),
+		"pitch": 0.38,
+		"yaw": 0.11,
+		"roll_deg": -20.0,
+		"pole": Vector3(-0.22, -0.78, -0.58),
+	},
+	{
+		"id": &"waist_balanced",
+		"label_en": "Alt. 3 · Waist balanced",
+		"label_pt": "Alt. 3 · Equilíbrio à cintura",
+		"short_en": "Alt.3 Waist",
+		"short_pt": "Alt.3 Cintura",
+		"hand": Vector3(-0.278, 0.055, 0.180),
+		"pitch": 0.56,
+		"yaw": 0.10,
+		"roll_deg": -18.0,
+		"pole": Vector3(-0.22, -0.80, -0.56),
+	},
+]
+const DEFAULT_REST_VARIANT := 2
+## Resting clavicle slope when standing armed: Posture V6 Idle leaves both clavicles flat
+## (0 deg, as in T-pose), while Walking naturally lowers them to -12..-21 deg.
+const REST_CLAVICLE_DROP := PI * 8.0 / 180.0
+## Rate at which the spearman blends when the player cycles rest posture alternatives (P).
+const REST_VARIANT_RATE := 7.0
 ## The caetra is solved from its face outwards, so the hand only has to close the
 ## last few degrees the elbow plane cannot cover.
 # With the elbow down at the ribs the forearm points down and forward, so a rim
@@ -67,14 +105,14 @@ const FREE_WRIST_LIMIT := PI * 26.0 / 180.0
 ## behind it. That is what fixes these numbers: the centre has to hang at least 0.205 m
 ## outboard of the hip joint for the inner plate and the fist to clear the leg, and no
 ## more than 0.30 m or the arm reads as held out.
-const CARRY_OUT := Vector2(0.205, 0.300)   # shield centre, outboard of the left hip joint (m)
-const CARRY_UP := Vector2(-0.125, -0.015)  # shield centre, below the hip joint (m)
+const CARRY_OUT := Vector2(0.218, 0.300)   # shield centre, outboard of the left hip joint (m)
+const CARRY_UP := Vector2(-0.195, -0.125)  # shield centre, below the hip joint in walk (m)
 const CARRY_SWING := 0.22                  # share of the clip's fore-aft travel kept
 const CARRY_WALK := 0.050                  # ...capped at this half-amplitude (m)
 const CARRY_RUN := 0.075
-## Face outboard, a little down and a little forward: a carried shield hangs open, and
-## the inner face and the grip look at the hand and the thigh.
-const CARRY_FACE := Vector3(0.92, -0.11, 0.38)
+## Face outboard, a little down and forward (~29 deg off +X): a carried shield hangs
+## open and natural beside the hip without pushing forearm supination onto the 180 deg seam.
+const CARRY_FACE := Vector3(0.87, -0.10, 0.48)
 const CARRY_TOP := Vector3(-0.02, 0.99, -0.12)
 ## Defensive run: in at the chest, slightly left of the sternum. Far enough to be held,
 ## close enough to be a guard, and lower than the block's eye line so the two states
@@ -105,6 +143,7 @@ var ground_height: Callable
 var motion_root: Node3D
 var strike_progress := 0.0
 var recovery_progress := 0.0
+var rest_variant := DEFAULT_REST_VARIANT
 
 var _guard := 0.0
 var _attack_blend := 0.0
@@ -115,6 +154,12 @@ var _defensive := 0.0
 var _running := 0.0
 var _spear_rotation := Quaternion.IDENTITY
 var _spear_ready := false
+var _spear_twist := 0.0
+var _rest_hand_pos: Vector3 = REST_VARIANTS[DEFAULT_REST_VARIANT]["hand"]
+var _rest_pitch: float = REST_VARIANTS[DEFAULT_REST_VARIANT]["pitch"]
+var _rest_yaw: float = REST_VARIANTS[DEFAULT_REST_VARIANT]["yaw"]
+var _rest_roll_deg: float = REST_VARIANTS[DEFAULT_REST_VARIANT]["roll_deg"]
+var _rest_pole: Vector3 = REST_VARIANTS[DEFAULT_REST_VARIANT]["pole"]
 ## The carried item's own state, kept across frames so its motion is continuous even
 ## when the weights that produced its target change in one frame.
 var _carry_pos := Vector3.ZERO
@@ -132,7 +177,9 @@ var _time := 0.0
 var _arm_ramp := 1.0
 var _held := Vector2.ZERO
 var _stride := Vector2.ZERO
-var _roll := Vector2.ZERO
+# Seed left arm roll on the anatomical supination branch (+1.8 rad, matching guard +1.87 rad)
+# so relaxed caetra carry stays in a continuous +90..+136 deg band instead of flipping to -136 deg.
+var _roll := Vector2(1.8, 0.0)
 var _free_mix := [0.0, 0.0]
 var _upper_hinge: Array[Basis] = []
 var _fore_hinge: Array[Basis] = []
@@ -152,6 +199,29 @@ static func thrust_curve(progress: float) -> float:
 	return smoothstep(0.19, 0.33, progress) * (1.0 - smoothstep(0.54, 0.86, progress))
 
 
+func set_rest_variant(index: int, instant := false) -> void:
+	rest_variant = posmod(index, REST_VARIANTS.size())
+	if instant:
+		var spec: Dictionary = REST_VARIANTS[rest_variant]
+		_rest_hand_pos = spec["hand"]
+		_rest_pitch = spec["pitch"]
+		_rest_yaw = spec["yaw"]
+		_rest_roll_deg = spec["roll_deg"]
+		_rest_pole = spec["pole"]
+
+
+func cycle_rest_variant() -> int:
+	# Cycle order starting from default Alt. 3 (index 2): Alt. 3 -> Alt. 1 -> Alt. 2 -> Alt. 3.
+	set_rest_variant(rest_variant + 1, false)
+	return rest_variant
+
+
+func rest_variant_label(english := false, short := false) -> String:
+	var spec: Dictionary = REST_VARIANTS[rest_variant]
+	var key := ("short_" if short else "label_") + ("en" if english else "pt")
+	return String(spec[key])
+
+
 func setup(rig: Skeleton3D, shield_pivot: Node3D, sword_pivot: Node3D) -> bool:
 	if not super.setup(rig, shield_pivot, sword_pivot):
 		return false
@@ -160,13 +230,23 @@ func setup(rig: Skeleton3D, shield_pivot: Node3D, sword_pivot: Node3D) -> bool:
 		if joint < 0:
 			return false
 		bones[side + "Shoulder"] = joint
-	for chain: PackedInt32Array in [left, right]:
+	for side_index in 2:
+		var chain: PackedInt32Array = left if side_index == 0 else right
 		var upper := rig.get_bone_global_rest(chain[0])
 		var fore := rig.get_bone_global_rest(chain[1])
 		var hand := rig.get_bone_global_rest(chain[2])
-		var hinge := (fore.origin - upper.origin).cross(hand.origin - fore.origin).normalized()
-		_upper_hinge.append(Kinematics._hinge_basis(Vector3.UP, upper.basis.inverse() * hinge).inverse())
-		_fore_hinge.append(Kinematics._hinge_basis(Vector3.UP, fore.basis.inverse() * hinge).inverse())
+		# The T-pose arm only bends ~13 deg vertically along the shoulder slope, so
+		# cross(upper, fore) points nearly along +/-Z (~72 deg off the true elbow hinge),
+		# which twisted the humerus +87..+171 deg in _limit_wrist (candy-wrapper collapse).
+		# Project the true T-pose forward-flexion hinge (-Y left, +Y right) perpendicular
+		# to each bone axis; verified within 2.6 deg of Running/Walking clips.
+		var plane_hinge := Vector3.DOWN if side_index == 0 else Vector3.UP
+		var upper_axis := (fore.origin - upper.origin).normalized()
+		var fore_axis := (hand.origin - fore.origin).normalized()
+		var upper_hinge := plane_hinge.slide(upper_axis).normalized()
+		var fore_hinge := plane_hinge.slide(fore_axis).normalized()
+		_upper_hinge.append(Kinematics._hinge_basis(Vector3.UP, upper.basis.orthonormalized().inverse() * upper_hinge).inverse())
+		_fore_hinge.append(Kinematics._hinge_basis(Vector3.UP, fore.basis.orthonormalized().inverse() * fore_hinge).inverse())
 		_rest_hand.append(rig.get_bone_rest(chain[2]).basis.orthonormalized())
 	_head_forward = rig.get_bone_global_rest(bones.Head).basis.inverse() * Vector3.BACK
 	for mesh: MeshInstance3D in sword.find_children("*", "MeshInstance3D", true, false):
@@ -408,6 +488,12 @@ func _clavicles(facing: Vector3, release: float, drive: float) -> void:
 		var rise := asin(clampf(axis.y, -1.0, 1.0))
 		sweep -= minf(maxf(0.0, sweep - deg_to_rad(8.0)) * 0.7, deg_to_rad(15.0)) * release
 		rise -= minf(maxf(0.0, rise - deg_to_rad(2.0)) * 0.7, deg_to_rad(10.0)) * release
+		var held_side := _held.x if index == 0 else _held.y
+		var rest_drop := _rest * held_side
+		if rest_drop > 0.001:
+			# Relax the flat 0-deg T-pose clavicle slope in Idle without ever lifting a clip
+			# that already drops lower (e.g. walk -> rest transition).
+			rise = lerpf(rise, minf(rise, -REST_CLAVICLE_DROP), rest_drop)
 		if index == 1 and drive > 0.001:
 			# Protraction: the throwing shoulder travels with the hand.
 			sweep += deg_to_rad(9.0) * drive
@@ -480,9 +566,9 @@ func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, facing: 
 	# forward over the rim still holds the caetra square to the threat.
 	var upright := Basis(Vector3.UP.cross(facing).normalized(), Vector3.UP, facing).orthonormalized()
 	# The elbow is a posture, not an output: hanging down and back under the carried
-	# shield, at the ribs in guard, in at the ribs for the defensive run, and lifted
-	# for a rim that sits at the eye line in the block.
-	var pole := chest.basis * (Vector3(0.52, -0.74, -0.44) + Vector3(-0.13, 0.05, 0.68) * drive)
+	# shield (kept tucked rather than flared sideways), at the ribs in guard, in at the
+	# ribs for the defensive run, and lifted for a rim that sits at the eye line in block.
+	var pole := chest.basis * (Vector3(0.24, -0.78, -0.58) + Vector3(-0.04, 0.05, 0.57) * drive)
 	var guard_pole := Vector3(0.30, -0.58, -0.22).lerp(Vector3(0.38, -0.52, -0.20), strike)
 	pole = pole.lerp(chest.basis * guard_pole, _guard)
 	pole = pole.lerp(chest.basis * (Vector3(0.30, -0.62, -0.46) + Vector3(-0.08, 0.02, 0.34) * drive), _defensive)
@@ -524,13 +610,13 @@ func _carry_center(facing: Vector3) -> Vector3:
 	var walk_forward := clampf(clip_forward * CARRY_SWING, -CARRY_WALK, CARRY_WALK)
 	var run_forward := CARRY_RUN * tanh(clip_forward / 0.18)
 	var fwd := lerpf(walk_forward, run_forward, _running)
-	var run_up := -0.092 + 0.047 * tanh((swing.y + 0.045) / 0.14)
+	var run_up := -0.145 + 0.095 * tanh((swing.y + 0.015) / 0.12)
 	var up := lerpf(clampf(swing.y, CARRY_UP.x, CARRY_UP.y), run_up, _running)
 	# The resting hand hangs below the walking band. Keep its sway and give the
 	# elbow room to extend while the shield still clears the thigh.
 	out = lerpf(out, clampf(swing.dot(lateral), 0.219, 0.259), _rest)
 	fwd = lerpf(fwd, clampf(clip_forward * 0.62, -0.045, 0.065), _rest)
-	var rest_up := clampf(swing.y + 0.020, -0.31, -0.235) + 0.006 * sin(_time * 0.52)
+	var rest_up := clampf(swing.y + 0.005, -0.325, -0.250) + 0.006 * sin(_time * 0.52)
 	up = lerpf(up, rest_up, _rest)
 	return hip + lateral * out + facing * fwd + Vector3.UP * up
 
@@ -579,7 +665,11 @@ func _shield_roll(center: Vector3, face: Vector3, top: Vector3, pole: Vector3, f
 		var neutral_fore := Kinematics._hinge_basis(fore, hinge.normalized()) * _fore_hinge[0]
 		var neutral := (neutral_fore * _rest_hand[0]).get_rotation_quaternion()
 		var wish := target.basis.orthonormalized().get_rotation_quaternion()
-		var score := _swing_angle(wish * neutral.inverse(), fore)
+		var turn := wish * neutral.inverse()
+		var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
+		var twist_rad := wrapf(2.0 * atan2(axial, turn.w), -PI, PI)
+		var twist_err := absf(wrapf(twist_rad - 1.85, -PI, PI))
+		var score := _swing_angle(turn, fore) + twist_err * 0.06
 		if score < least:
 			least = score
 			best = target
@@ -651,34 +741,24 @@ func _swing_angle(turn: Quaternion, axis: Vector3) -> float:
 func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> void:
 	var is_attack := state == &"attack"
 	var recovering := state == &"recovery"
-	# Carried low and close to the seam of the thigh, not pushed sideways.
+	if spearman:
+		var ready := Vector3(-0.27, -0.21, 0.26 + _stride.y * 0.22)
+		if is_attack:
+			_spear_ready = false
+			_spear_attack(chest, delta, ready)
+			return
+		_spear_weapon(chest, delta, ready, ik, recovering)
+		return
+	# Swordsman: carried low and close to the seam of the thigh, not pushed sideways.
 	var carry := Vector3(-0.30, -0.36, 0.06)
 	var ready := Vector3(-0.29, -0.26, 0.27 + _stride.y * 0.22)
-	if spearman:
-		# A carried spear sits at the hip; the hand stays below the chin so the
-		# shaft never crosses the face.
-		carry = Vector3(-0.17, -0.37, 0.03)
-		if state == &"walk":
-			# Keep the long shaft outside the arc of the carried caetra.
-			carry.x = -0.27
-			carry.z += 0.12 * _stride.y
-			ik = lerpf(0.75, 0.86, _guard)
-		ready = Vector3(-0.27, -0.21, 0.26 + _stride.y * 0.22)
 	var center := carry.lerp(ready, _guard)
-	if spearman and is_attack:
-		_spear_ready = false
-		_spear_attack(chest, delta, ready)
-		return
 	# Relaxed: the blade hangs down and back along the leg.
 	var low := Vector3(-0.24, -0.76, -0.58)
 	if state == &"run":
 		low = Vector3(-0.26, -0.70, -0.66)
 	var high := Vector3(-0.24, 0.34 + 0.15 * _stride.y, 1.0)
-	if spearman:
-		var lateral := 0.0 if state == &"walk" else -0.05
-		low = Vector3(lateral, 0.72 + 0.08 * _stride.y, 0.72)
-		high = Vector3(-0.12, 0.20, 1.0)
-	elif recovering:
+	if recovering:
 		center += Vector3(-0.04, -0.02, 0.06) * (1.0 - smoothstep(0.0, 1.0, recovery_progress))
 	center += Vector3(0.02, -0.04, -0.13) * _block_amount
 	var direction := (chest.basis * low.lerp(high, _guard)).normalized()
@@ -695,90 +775,138 @@ func _weapon(chest: Transform3D, delta: float, state: StringName, ik: float) -> 
 		pole = guide if guide.length_squared() > 0.0004 else pole
 	# During a swordsman strike the ramp is zero: the recovered slash clip owns
 	# the arm and the wrist, so the falcata can only follow the hand rigidly.
-	# The spear is driven by this layer for the whole strike, so it keeps full weight.
-	var weight := _held.y * ik * (1.0 if spearman else _arm_ramp)
+	var weight := _held.y * ik * _arm_ramp
 	_solve_held(1, item * _sword_socket, pole, weight, delta, WRIST_LIMIT, not (is_attack or recovering))
-	if spearman:
-		_spear_carry(delta, _held.y * (1.0 - _guard) if not recovering else 0.0)
 
 
-func _spear_carry(delta: float, weight: float) -> void:
+## Single-pass spear arm solver (M4.2E.3): relaxed carry/rest and combat guard never run
+## back-to-back on the same bone chain. In pure relaxed states only _spear_carry evaluates
+## from the untouched clip hand; in pure combat only _solve_held runs; during transitions
+## their bone rotations slerp smoothly by `combat_weight`.
+func _spear_weapon(chest: Transform3D, delta: float, ready: Vector3, ik: float, recovering: bool) -> void:
+	var clip_hand := _world(right[2]).origin
+	var combat_weight := 1.0 if recovering else _guard
+	var frame := motion_root.global_basis.orthonormalized()
+	var combat_pose: Array[Quaternion] = []
+	if combat_weight > 0.002:
+		var center := ready + Vector3(0.02, -0.04, -0.13) * _block_amount
+		var point := chest * center
+		var direction := _clear_shaft(point, (chest.basis * Vector3(-0.12, 0.20, 1.0)).normalized())
+		var normal := (chest.basis * Vector3(-0.92, 0.32, 0.04)).slide(direction).normalized()
+		var item := Transform3D(Basis(direction.cross(normal), direction, normal), point)
+		var pole := chest.basis * Vector3(-0.36, -0.82, -0.48 + 0.12 * _stride.y * _running)
+		var c_ik := 1.0 if recovering else lerpf(1.0, ik, _running)
+		_solve_held(1, item * _sword_socket, pole, _held.y * c_ik, delta, WRIST_LIMIT, false)
+		if combat_weight >= 0.998:
+			# Seed relaxed carry state from the active combat grip so dropping guard never snaps.
+			var hand_q := _world(right[2]).basis.orthonormalized().get_rotation_quaternion()
+			_spear_rotation = frame.transposed().get_rotation_quaternion() * hand_q
+			_spear_ready = true
+			_spear_twist = clampf(_roll.y, -1.35, 1.35)
+			return
+		for bone_idx in right:
+			combat_pose.append(skeleton.get_bone_pose_rotation(bone_idx))
+			if _base_rotations.has(bone_idx):
+				skeleton.set_bone_pose_rotation(bone_idx, _base_rotations[bone_idx])
+		skeleton.force_update_bone_child_transform(right[0])
+	_spear_carry(delta, _held.y, clip_hand)
+	if combat_weight > 0.002:
+		for i in right.size():
+			var relaxed_q := skeleton.get_bone_pose_rotation(right[i])
+			skeleton.set_bone_pose_rotation(right[i], relaxed_q.slerp(combat_pose[i], combat_weight))
+		skeleton.force_update_bone_child_transform(right[0])
+	else:
+		# Keep _roll.y aligned with the anatomical relaxed twist so raising guard stays smooth.
+		_roll.y = _spear_twist
+
+
+func _spear_carry(delta: float, weight: float, clip_hand: Vector3) -> void:
 	if weight < 0.002:
 		_spear_ready = false
 		return
+	var spec: Dictionary = REST_VARIANTS[rest_variant]
+	var blend := 1.0 - exp(-REST_VARIANT_RATE * delta)
+	_rest_hand_pos = _rest_hand_pos.lerp(spec["hand"], blend)
+	_rest_pitch = lerpf(_rest_pitch, spec["pitch"], blend)
+	_rest_yaw = lerpf(_rest_yaw, spec["yaw"], blend)
+	_rest_roll_deg = lerpf(_rest_roll_deg, spec["roll_deg"], blend)
+	_rest_pole = _rest_pole.lerp(spec["pole"], blend).normalized()
+
 	var frame := motion_root.global_basis.orthonormalized()
+	var inv_frame := frame.transposed()
 	var hip := world("Hips").origin
-	var hand := _world(right[2])
-	# Preserve the gait's forward travel. Only lift the relaxed spear lightly
-	# in the fist and keep the grip clear of the right thigh.
-	var local := frame.transposed() * (hand.origin - hip)
-	local.x = lerpf(local.x, minf(local.x, -0.270), weight)
-	local.z += REST_GRIP_FORWARD * _rest * weight
-	local.y += REST_GRIP_UP * _rest * weight
+	var clip_local := inv_frame * (clip_hand - hip)
+	# Smooth longitudinal stride arcs derived directly from the authored clip hand,
+	# keeping lateral drift tight to the right flank (no double-frequency elbow flap).
+	var walk_local := Vector3(
+		-0.282 + clampf((clip_local.x + 0.305) * 0.28, -0.018, 0.018),
+		-0.068 + clampf((clip_local.y + 0.075) * 0.42, -0.036, 0.038),
+		0.025 + clampf(clip_local.z * 0.46, -0.115, 0.132)
+	)
+	var run_local := Vector3(
+		-0.280 + clampf((clip_local.x + 0.250) * 0.12, -0.012, 0.010),
+		-0.010 + clampf((clip_local.y - 0.070) * 0.42, -0.055, 0.055),
+		0.042 + clampf(clip_local.z * 0.48, -0.135, 0.155)
+	)
+	var rest_local := _rest_hand_pos + Vector3(0.0, 0.005 * sin(_time * 0.52), 0.004 * sin(_time * 0.36))
+	var local := walk_local.lerp(run_local, _running).lerp(rest_local, _rest)
 	var goal := hip + frame * local
-	# Build the carry in actor axes after blending the arm. Blending the whole
-	# wrist back towards the clip would reintroduce the shaft's lateral sweep.
-	var pitch := lerpf(0.24 + 0.21 * _stride.y, 0.11 + 0.31 * _stride.y, _running)
-	pitch = lerpf(pitch, REST_SHAFT_PITCH + 0.025 * sin(_time * 0.52), _rest)
-	# Turned in a little so the butt swings outside the right thigh: at -0.035 it cut
-	# through it in the relaxed walk and run (M4.2E.2, measured on the skinned body).
-	var yaw := 0.10 + 0.050 * _stride.y
+
+	var pitch_move := lerpf(0.26 + 0.20 * _stride.y, 0.12 + 0.30 * _stride.y, _running)
+	var pitch := lerpf(pitch_move, _rest_pitch + 0.024 * sin(_time * 0.52), _rest)
+	# Positive yaw turns the tip slightly inward so the butt stays clear outside the right thigh.
+	var yaw := lerpf(0.10 + 0.040 * _stride.y, _rest_yaw + 0.008 * sin(_time * 0.36), _rest)
+	var roll_rad := deg_to_rad(lerpf(lerpf(-14.0, -12.0, _running), _rest_roll_deg, _rest))
 	var axis := frame * Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	axis = _clear_shaft((hand * sword.transform).origin, axis)
-	var normal := (-frame.x).slide(axis).normalized()
+	var normal := (-frame.x).slide(axis).normalized().rotated(axis, roll_rad)
 	var desired := (Basis(axis.cross(normal), axis, normal) * _sword_socket.basis).orthonormalized()
-	var authored := hand.basis.orthonormalized().get_rotation_quaternion()
-	var inverse_frame := frame.transposed().get_rotation_quaternion()
-	var target := inverse_frame * authored.slerp(desired.get_rotation_quaternion(), weight)
+	var grip_world := goal + desired * sword.transform.origin
+	var cleared := _clear_shaft(grip_world, axis)
+	if cleared.angle_to(axis) > 0.0005:
+		axis = cleared
+		normal = (-frame.x).slide(axis).normalized().rotated(axis, roll_rad)
+		desired = (Basis(axis.cross(normal), axis, normal) * _sword_socket.basis).orthonormalized()
+
+	var target := inv_frame.get_rotation_quaternion() * desired.get_rotation_quaternion()
 	if not _spear_ready:
 		_spear_rotation = target
 		_spear_ready = true
 	else:
 		var angle := _spear_rotation.angle_to(target)
 		_spear_rotation = _spear_rotation.slerp(target, minf(1.0, 7.5 * delta / maxf(angle, 0.001)))
-	var wrist := frame * Basis(_spear_rotation)
-	var pole := _clip_pole(right, goal)
+	var wrist := (frame * Basis(_spear_rotation)).orthonormalized()
+
+	# Single continuous anatomical elbow pole (down and back beside the right ribs, tracking
+	# the stride longitudinally instead of using _clip_pole + thresholded smoothstep).
+	var walk_pole := Vector3(-0.22 - 0.05 * _stride.y, -0.80, -0.56 + 0.18 * _stride.y)
+	var run_pole := Vector3(-0.26, -0.76, -0.58 + 0.22 * _stride.y)
+	var pole := (frame * walk_pole.lerp(run_pole, _running).lerp(_rest_pole, _rest)).normalized()
+	_aim_arm(right, goal, pole)
+
 	var shoulder := _world(right[0]).origin
-	var reach := shoulder.direction_to(goal)
-	var fore := _world(right[1]).origin.direction_to(hand.origin)
-	var flex := rad_to_deg(fore.angle_to(wrist.y))
-	# Where the original elbow plane would overbend the wrist, open it only as far
-	# as the grip needs. The original timing and contact point still drive the arm.
-	var ease := smoothstep(42.0, 73.0, flex) * weight
-	var relaxed := (-wrist.y).slide(reach).normalized()
-	if pole.length_squared() > 0.0004 and relaxed.length_squared() > 0.9:
-		pole = pole.normalized().slerp(relaxed, ease)
-		_aim_arm(right, goal, pole)
-	_unroll_humerus(right)
-	# Let the forearm pronate with the grip, so the wrist only has to flex.
-	var forearm := _world(right[1])
-	fore = forearm.origin.direction_to(_world(right[2]).origin)
-	var neutral := (forearm.basis.orthonormalized() * _rest_hand[1]).get_rotation_quaternion()
+	var elbow := _world(right[1]).origin
+	var wrist_pos := _world(right[2]).origin
+	var upper := shoulder.direction_to(elbow)
+	var fore := elbow.direction_to(wrist_pos)
+	var hinge := upper.cross(fore).normalized()
+	if hinge.length_squared() < 0.9:
+		hinge = _world(right[1]).basis.x.slide(fore).normalized()
+	var neutral_fore := Kinematics._hinge_basis(fore, hinge) * _fore_hinge[1]
+	var neutral := (neutral_fore * _rest_hand[1]).get_rotation_quaternion()
 	var turn := wrist.get_rotation_quaternion() * neutral.inverse()
 	var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
-	var twist := clampf(wrapf(2.0 * atan2(axial, turn.w), -PI, PI), -1.35, 1.35)
-	_set_world_rotation(right[1], Basis(fore, twist * weight) * forearm.basis)
+	var raw_twist := 2.0 * atan2(axial, turn.w)
+	var near_twist := _spear_twist + wrapf(raw_twist - _spear_twist, -PI, PI)
+	if absf(near_twist) > 1.35 and absf(near_twist - signf(near_twist) * TAU) <= 1.35:
+		near_twist -= signf(near_twist) * TAU
+	var clamped := clampf(near_twist, -1.35, 1.35)
+	_spear_twist = lerpf(_spear_twist, clamped, 1.0 - exp(-18.0 * delta))
+	# Share 12% of pronation on the humerus on top of the true anatomical hinge; forearm
+	# carries the rest so both shoulder and elbow bend cleanly in-plane without candy-wrapper.
+	_set_world_rotation(right[0], Basis(upper, _spear_twist * 0.12) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[1])
+	_set_world_rotation(right[1], Basis(fore, _spear_twist) * neutral_fore)
 	_set_world_rotation(right[2], wrist)
-
-
-## The hinge _limit_wrist rebuilds lies in the rig's shoulder slope, ~90 deg off the
-## anatomical elbow, so it rolls the humerus ~90 deg away from the clip and the forearm
-## rolls it back: a candy-wrapper elbow that churned through the relaxed run. The
-## humerus gets the clip's roll back about its own axis, so the elbow stays where it
-## is; the forearm is re-aimed at the same wrist, and the grip set after this is
-## absolute, so the hand and the spear do not move.
-func _unroll_humerus(chain: PackedInt32Array) -> void:
-	if not _base_rotations.has(chain[0]):
-		return
-	var wrist := _world(chain[2]).origin
-	var solved := skeleton.get_bone_pose_rotation(chain[0])
-	var excess := (_base_rotations[chain[0]] as Quaternion).inverse() * solved
-	var roll := wrapf(2.0 * atan2(excess.y, excess.w), -PI, PI)
-	skeleton.set_bone_pose_rotation(chain[0], solved * Quaternion(Vector3.UP, -roll))
-	skeleton.force_update_bone_child_transform(chain[0])
-	var elbow := _world(chain[1]).origin
-	var swung := _world(chain[2]).origin
-	_set_world_rotation(chain[1], Basis(Quaternion(elbow.direction_to(swung), elbow.direction_to(wrist))) * _world(chain[1]).basis)
+	_blend_arm(right, weight)
 
 
 ## Spear thrust in chest space: coil beside the ribs, then a committed extension
@@ -902,21 +1030,33 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 	# Unwrapped against last frame's roll before the clamp: wrapping first flipped a
 	# clamped +110 deg to -110 deg as the wish crossed 180, and the arm spun through it.
 	# The other branch is taken only when it is the one the forearm can reach.
+	# Distribute axial supination/pronation across the chain. Because LUS-EQ-001's outer
+	# face points out of the left palm (-Y in T-pose), carrying the caetra outboard while
+	# hanging down needs ~135 deg of total supination; sharing 24% (~33 deg) as external
+	# rotation on the humerus and 76% (~103 deg) on the forearm gives full headroom without
+	# candy-wrapping the shoulder (unlike the old +117..+171 deg broken-hinge twist).
+	# Keeping the left arm on the positive supination branch [-0.6, +2.38] keeps rest,
+	# walk, run, guard and block in a single smooth ~46 deg corridor without a 243 deg flip.
+	var roll_min := -0.60 if index == 0 else -1.92
+	var roll_max := 2.38 if index == 0 else 1.92
+	var humerus_share := 0.22 if index == 0 else 0.12
 	var raw := 2.0 * atan2(axial, turn.w)
 	var near := _roll[index] + wrapf(raw - _roll[index], -PI, PI)
-	if absf(near) > 1.92 and absf(near - signf(near) * TAU) <= 1.92:
-		near -= signf(near) * TAU
-	var twist := clampf(near, -1.92, 1.92)
+	if (near < roll_min or near > roll_max):
+		var alt := near - signf(near) * TAU
+		if alt >= roll_min and alt <= roll_max:
+			near = alt
+	var twist := clampf(near, roll_min, roll_max)
 	# The forearm twist is the largest single rotation the hand can be handed, so the
-	# shield arm's is rate limited: carrying the caetra outboard asks for ~85 deg of
-	# pronation and the guard for ~25, and a state change may not dump that difference
-	# into one frame. The weapon arm keeps the fast follow -- the thrust's wrist ramp is
-	# timed against it, and slowing it moved the spear's shaft through the rim.
+	# shield arm's is rate limited: carrying the caetra outboard asks for ~135 deg of
+	# compound supination and the guard for ~70, and a state change may not dump that
+	# difference into one frame. The weapon arm keeps the fast follow -- the thrust's
+	# wrist ramp is timed against it, and slowing it moved the spear's shaft through the rim.
 	if index == 0 and not _preserve_thrust:
 		_roll[index] = move_toward(_roll[index], twist, 6.0 * delta)
 	else:
 		_roll[index] = lerpf(_roll[index], twist, 1.0 - exp(-17.0 * delta))
-	_set_world_rotation(chain[0], Basis(upper, _roll[index] * 0.12) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
+	_set_world_rotation(chain[0], Basis(upper, _roll[index] * humerus_share) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
 	_set_world_rotation(chain[1], Basis(fore, _roll[index]) * neutral_fore)
 	neutral = (_world(chain[1]).basis.orthonormalized() * _rest_hand[index]).get_rotation_quaternion()
 	_set_world_rotation(chain[2], Basis(neutral.slerp(wish, minf(1.0, limit / maxf(0.001, neutral.angle_to(wish))))))
