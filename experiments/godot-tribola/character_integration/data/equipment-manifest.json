@@ -677,11 +677,147 @@
       "provenance": {
         "creation": "sentinel_blender"
       }
+    },
+    "ROM-EQ-004": {
+      "name": "Parma de vélite",
+      "faction": "roman",
+      "type": "shield",
+      "glb": "runtime/equipment/ROM-EQ-004/ROM-EQ-004_parma.glb",
+      "blend": "authoring/ROM-EQ-004/ROM-EQ-004_parma.blend",
+      "mesh_count": 1,
+      "triangles": 3180,
+      "vertices": 2262,
+      "size_m_xyz": [
+        0.922,
+        0.922,
+        0.126456
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+X",
+        "top_axis": "+Y"
+      },
+      "technical_sheet": "ROMAN-LIGHT-V1.md",
+      "sha256": "fb0345d499a158dc96425c04bd0176c6895def0be1f963a1b50ff23506011e02",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "d3ce1e686cf222168102264e014911d57475def45907a7ce3e007dcdd8235ef1"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "f44755cb755f68642b265fc4460eceb0664a1ddc1ab13920524eafbf53be37c8"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              1024,
+              1024
+            ],
+            "sha256": "ae8ec083c1089d3c21e8a11b081617598885a7cabdcfeeda5cb428c9e781e21f"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/ROM-EQ-004/ROM-EQ-004_parma.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender",
+        "script": "build_velite_equipment.py",
+        "for": "Roman Light V1 (velite)"
+      }
+    },
+    "ROM-EQ-005": {
+      "name": "Hasta velitaris (dardo ligeiro)",
+      "faction": "roman",
+      "type": "javelin",
+      "glb": "runtime/equipment/ROM-EQ-005/ROM-EQ-005_hasta_velitaris.glb",
+      "blend": "authoring/ROM-EQ-005/ROM-EQ-005_hasta_velitaris.blend",
+      "mesh_count": 1,
+      "triangles": 392,
+      "vertices": 333,
+      "size_m_xyz": [
+        0.0224,
+        1.19,
+        0.0224
+      ],
+      "mount": {
+        "point": "grip_center",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "grip_axis": "+Y",
+        "tip_axis": "+Y"
+      },
+      "technical_sheet": "ROMAN-LIGHT-V1.md",
+      "sha256": "62e5e8919f348b1eca81aaba73508bafca252fb799c41e3160be72f37bab96db",
+      "material": {
+        "count": 1,
+        "storage": "embedded",
+        "maps": {
+          "base_color": {
+            "image_index": 1,
+            "mime_type": "image/png",
+            "size_px": [
+              512,
+              512
+            ],
+            "sha256": "d88578c7963f4d537846a9d04466b631ca879edc4d9c5c27c8a6c5a2ad9139a2"
+          },
+          "metallic_roughness": {
+            "image_index": 2,
+            "mime_type": "image/png",
+            "size_px": [
+              512,
+              512
+            ],
+            "sha256": "caceb7aa69b94378c59306b7748b73d5485a1259c4753cf0df43ad6b249af409"
+          },
+          "normal": {
+            "image_index": 0,
+            "mime_type": "image/png",
+            "size_px": [
+              512,
+              512
+            ],
+            "sha256": "bffd36f32efea6add5bf7dc9b925479967f315b7aacf3a87fda025a9f72f06ef"
+          }
+        }
+      },
+      "lods": {
+        "0": "runtime/equipment/ROM-EQ-005/ROM-EQ-005_hasta_velitaris.glb"
+      },
+      "provenance": {
+        "creation": "sentinel_blender",
+        "script": "build_velite_equipment.py",
+        "for": "Roman Light V1 (velite)"
+      }
     }
   },
   "embedded_texture_inventory": {
-    "maps": 24,
-    "unique_encoded_payloads": 24,
+    "maps": 30,
+    "unique_encoded_payloads": 30,
     "scope": "runtime_glbs"
   },
   "status": "review_for_tribola"

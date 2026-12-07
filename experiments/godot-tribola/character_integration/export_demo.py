@@ -26,7 +26,8 @@ def main():
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--milestone",
-                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2", "M4.2E.2-HOTFIX", "M4.2E.2-HOTFIX2", "M4.2E.3"),
+                        choices=("M4.1F", "M4.2", "M4.2B", "M4.2C", "M4.2D", "M4.2E", "M4.2E-FINAL", "M4.2E.1", "M4.2E.2", "M4.2E.2-HOTFIX", "M4.2E.2-HOTFIX2", "M4.2E.3",
+                                 "ROMAN-LIGHT-V1", "ROMAN-LIGHT-V1.1-PREVIEW", "ROMAN-LIGHT-V1.1"),
                         default="M4.1F")
     parser.add_argument("--revision", default="",
                         help="Source revision the staged build is taken from. Defaults to the HEAD short hash of the project root.")
@@ -39,8 +40,17 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tribola-m4-") as directory:
         stage = Path(directory) / "game"
-        shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log"))
+        # roman_light_v1 / authoring: review workspace and .blend sources (.gdignore, never exported)
+        shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(".godot", "builds", "*.log", "roman_light_v1", "authoring"))
+        roman_light = args.milestone.startswith("ROMAN-LIGHT")
         required_resources = [
+            "character_integration/local/attachment-profiles.json",
+            "character_integration/local/humanoids/roman_light_v1.glb",
+            "character_integration/local/humanoids/roman_heavy_v2_smooth_grip.glb",
+            "character_integration/local/humanoids/heavy_v2s_m22_anims.res",
+        ] + [f"character_integration/local/runtime/equipment/ROM-EQ-00{i}/{name}" for i, name in (
+            (1, "ROM-EQ-001_scutum.glb"), (2, "ROM-EQ-002_gladius.glb"), (3, "ROM-EQ-003_pilum.glb"),
+            (4, "ROM-EQ-004_parma.glb"), (5, "ROM-EQ-005_hasta_velitaris.glb"))] if roman_light else [
             "character_integration/local/attachment-profiles.json",
             "character_integration/local/humanoids/lusitan_light_v1_smooth.glb",
             "character_integration/local/humanoids/lusitan_light_v1_smooth_grip.glb",
@@ -52,10 +62,11 @@ def main():
         ]
         missing_resources = [path for path in required_resources if not (stage / path).is_file()]
         if missing_resources:
-            raise RuntimeError("Missing required Lusitanian resources in staging: " + ", ".join(missing_resources))
+            raise RuntimeError("Missing required resources in staging: " + ", ".join(missing_resources))
         project = stage / "project.godot"
         content = project.read_text(encoding="utf-8")
-        review_scene = "character_demo.tscn" if args.milestone == "M4.1F" else "character_demo_m42.tscn"
+        review_scene = "roman_light_demo.tscn" if roman_light else {"M4.1F": "character_demo.tscn"}.get(
+            args.milestone, "character_demo_m42.tscn")
         # Also replaces a UID if the source project changes its startup path.
         content = re.sub(r'^run/main_scene=.*$', f'run/main_scene="res://character_integration/{review_scene}"',
                          content, flags=re.MULTILINE)
