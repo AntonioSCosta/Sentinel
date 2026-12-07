@@ -30,7 +30,7 @@ SUITES = [
 # replaced the M4.2/M4.2B playback (M4.2C-LUSITANIAN.md §1.1). Both fail the same way on 985b4a8 alone.
 SUPERSEDED = {"m42", "m42b"}
 # Suites whose header asks for --fixed-fps 60 (they measure per-frame motion; a variable delta skews them).
-FIXED_FPS = {"roman_light"}
+FIXED_FPS = {"roman_light", "unit_bridge"}
 
 
 def res_path(script):
