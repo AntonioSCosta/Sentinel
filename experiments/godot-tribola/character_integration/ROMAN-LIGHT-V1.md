@@ -157,6 +157,11 @@ alinhamento do dardo no lançamento; a inclinação ao entrar no bloqueio. Víde
 Revisão do character-animation-specialist sobre sequências completas (10 fps) dos ciclos, transições, lançamentos e
 jogo livre.
 
+## Encerramento
+
+Milestone V1.1 encerrada a 2026-12-07: pipeline, técnicas reutilizáveis, manifesto de batalha, dependências locais,
+licenças, proposta de publicação e otimização pendente em `ROMAN-LIGHT-V1.1-ENCERRAMENTO.md`.
+
 ## Licença
 
 Plano Pro ou superior (requisito da API): ativos privados e do cliente, com uso comercial (meshy.ai/pricing e

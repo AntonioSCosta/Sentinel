@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "unit": "roman_light",
+  "name": "Roman Light V1.1 · vélite (147 a.C.)",
+  "status": "approved",
+  "approved": "2026-12-07",
+  "source_commit": "7e78d91",
+  "engine": "Godot 4.7.2",
+  "path_base": "character_integration/local/",
+  "in_git": false,
+  "licence": "Meshy, plano pago: Customer Output do cliente (Terms of Use de 2026-12-04, §3.2); animações Meshy = Service Assets, licença limitada ao uso com o modelo (§3.1). Não redistribuir os ficheiros soltos. Ver ROMAN-LIGHT-V1.1-ENCERRAMENTO.md.",
+  "runtime_code": {
+    "unit": "roman_light_demo.gd (class Unit, Lean, FootPlanner, ThrownJavelin; dados em UNITS['light'], PARMA, PARMA_CARRY, PARMA_ACTION)",
+    "tests": "test_roman_light.gd (119 verificações)",
+    "note": "Unit vive dentro do script do demo; extrair para um script próprio é a primeira tarefa da integração em batalha."
+  },
+  "character": {
+    "glb": "humanoids/roman_light_v1.glb",
+    "sha256": "b8dd88af5c92f8c4824415c6d96892cc3a859487b9d20892b5a1bbf985d0a023",
+    "bytes": 11701712,
+    "triangles": 19096,
+    "meshes": 1,
+    "materials": 1,
+    "skeleton": {"joints": 28, "names": "mixamorig_* (convenção do Roman Heavy V2)", "rest": "pose T, metros", "hips_rest_height_m": 0.944},
+    "blend_shapes": ["Grip_Left", "Grip_Right"],
+    "textures": [
+      {"file": "humanoids/roman_light_v1_texture_0.png", "map": "base_color", "size_px": [2048, 2048], "sha256": "46593cd72e20e67bac7bc37971934f551e7604d3ff16ae87d53de892d7b9a4d5"},
+      {"file": "humanoids/roman_light_v1_texture_0_metallic_roughness.png", "map": "metallic_roughness", "size_px": [2048, 2048], "sha256": "a65352c229861bf2a6d7207e9dc93bb3d318de25ba23aa485c6041ade7156e29"},
+      {"file": "humanoids/roman_light_v1_normal.png", "map": "normal", "size_px": [2048, 2048], "sha256": "f4b3a4dc2002394cdcc7ded8cb4257a8fae11e020cef17939edd2a97046e6111"}
+    ],
+    "clips_in_file": 38,
+    "clips_used": 11,
+    "states": {
+      "idle":   {"clip": "VL_idle",           "speed_scale": 1.0,  "loop": true,  "parma": "relaxed"},
+      "walk":   {"clip": "MESHY_walking_man", "speed_scale": 1.08, "loop": true,  "parma": "relaxed",   "ground_speed_m_s": 1.52},
+      "run":    {"clip": "MESHY_running",     "speed_scale": 0.8,  "loop": true,  "parma": "relaxed",   "ground_speed_m_s": 3.97},
+      "sprint": {"clip": "VL_defrun",         "speed_scale": 0.9,  "loop": true,  "parma": "relaxed",   "ground_speed_m_s": 5.36},
+      "guard":  {"clip": "VL_stance",         "speed_scale": 1.0,  "loop": true,  "parma": "defensive"},
+      "defrun": {"clip": "VL_sprint",         "speed_scale": 0.85, "loop": true,  "parma": "defensive", "ground_speed_m_s": 3.45},
+      "throw":  {"clip": "VL_throw_pitch",    "speed_scale": 1.1,  "loop": false, "parma": "throw", "event": "release (tick() devolve o dardo a lançar)"},
+      "block":  {"clip": "VL_block",          "speed_scale": 1.0,  "loop": false, "parma": "block", "holds_last_pose": true},
+      "attack": {"clip": "VL_attack",         "speed_scale": 1.15, "loop": false},
+      "hit":    {"clip": "VL_hit",            "speed_scale": 1.0,  "loop": false},
+      "death":  {"clip": "VL_death",          "speed_scale": 1.0,  "loop": false, "holds_last_pose": true, "event": "larga parma e armas no chão"}
+    },
+    "unused_clips_note": "O Roman Heavy V2 lê VL_throw_pitch, VL_block e VL_hit deste ficheiro. Não usados: VL_throw_grip (avaliada), 19 clips do Roman Heavy V2 e 7 LUS_* copiados para o ficheiro: podem ser retirados no GLB de batalha."
+  },
+  "equipment": [
+    {"id": "ROM-EQ-004", "name": "Parma de vélite", "slot": "shield", "hand": "Left", "glb": "runtime/equipment/ROM-EQ-004/ROM-EQ-004_parma.glb", "sha256": "fb0345d499a158dc96425c04bd0176c6895def0be1f963a1b50ff23506011e02", "triangles": 3180, "texture_px": 1024, "carries": "2 dardos de reserva fixos atrás do escudo"},
+    {"id": "ROM-EQ-005", "name": "Hasta velitaris", "slot": "javelin", "hand": "Right", "glb": "runtime/equipment/ROM-EQ-005/ROM-EQ-005_hasta_velitaris.glb", "sha256": "62e5e8919f348b1eca81aaba73508bafca252fb799c41e3160be72f37bab96db", "triangles": 392, "count": 3, "throw_speed_m_s": 21.0},
+    {"id": "ROM-EQ-002", "name": "Gladius Hispaniensis (partilhado com o Heavy)", "slot": "sword", "hand": "Right", "glb": "runtime/equipment/ROM-EQ-002/ROM-EQ-002_gladius.glb", "sha256": "54ad8a264482b5e360515bff85f825aefc77ef1fd18a40aed592d7bafbf0b615", "triangles": 564, "texture_px": 1024}
+  ],
+  "sockets": {
+    "source": "Unit._profile() em roman_light_demo.gd (linhas da pega do punho procedural, espaço do modelo)",
+    "Left":  {"center": [0.7214, 1.2632, -0.0136]},
+    "Right": {"center": [-0.7255, 1.2498, -0.0196]}
+  },
+  "shared_dependencies": [
+    {"file": "attachment-profiles.json", "used_by": "Roman Heavy V2 (encaixes do scutum, gládio e pilum)", "sha256": "d7da565284ac5ae886d66b71bcb7773c4acfc57c0d9f07c747f8ca5cce2d884f"},
+    {"file": "humanoids/roman_heavy_v2_smooth_grip.glb", "used_by": "Roman Heavy V2 (adversário do demo)", "sha256": "ce0f05b12d17bd6c445d4dbcbbd089bf85e94291309df34467216cd89f7c189b"},
+    {"file": "humanoids/heavy_v2s_m22_anims.res", "used_by": "Roman Heavy V2 (biblioteca M2.2)", "sha256": "ad8222a35f898a97367b67aeb4c2553891afff7c49a29f6dce79699f5aaa0c2c"}
+  ]
+}
