@@ -114,7 +114,11 @@ func _ground(p: Vector2) -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			get_tree().quit()
+			var home := String(ProjectSettings.get_setting("application/run/main_scene", ""))
+			if home != "" and home != scene_file_path:
+				get_tree().change_scene_to_file(home)   # opened from the Game Shell: back to Tribola
+			else:
+				get_tree().quit()
 			return
 		if event.keycode == KEY_R and duel_state == "over":
 			get_tree().reload_current_scene()

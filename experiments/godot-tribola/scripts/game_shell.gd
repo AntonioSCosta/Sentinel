@@ -52,13 +52,15 @@ func _build_menu() -> void:
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title := _label("SENTINEL", 46, _title_font, Color(0.93, 0.86, 0.72)); title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var play := _button("Play", true); play.custom_minimum_size = Vector2(340, 52)
+	var duel := _button("Duel · Combat Lab", false); duel.custom_minimum_size = Vector2(340, 52)
 	var quit := _button("Quit", false); quit.custom_minimum_size = Vector2(340, 52)
-	vb.add_child(title); vb.add_child(play); vb.add_child(quit)
+	vb.add_child(title); vb.add_child(play); vb.add_child(duel); vb.add_child(quit)
 	panel.add_child(vb)
 	panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
-	panel.offset_left = -180; panel.offset_right = 180; panel.offset_top = -140; panel.offset_bottom = 140
+	panel.offset_left = -180; panel.offset_right = 180; panel.offset_top = -172; panel.offset_bottom = 172
 	add_child(panel); _menu = panel
 	play.pressed.connect(_on_play)
+	duel.pressed.connect(_on_duel)
 	quit.pressed.connect(_on_quit_from_menu)
 
 func _build_pause() -> void:
@@ -158,6 +160,12 @@ func _do_quit() -> void:
 
 func _on_play() -> void:
 	start_play()
+
+## TRIBOLA PLAYGROUND V2: the Combat Lab V1 duel (scenes/combat_lab.tscn). The menu holds the world paused at
+## time scale 0, so the clock is restored before the lab takes over the tree.
+func _on_duel() -> void:
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file("res://scenes/combat_lab.tscn")
 
 func _on_resume() -> void:
 	resume()
