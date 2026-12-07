@@ -11,6 +11,15 @@ const MARGIN := 80.0      # terrain continues this far beyond the playable area,
 const GORGE_X := 128.0    # where the valley is narrowest
 const FORD_X := 205.0     # where the road crosses the stream
 
+# ---- geographic regions (0..5, blended) ----
+# 0 narrow gorge · 1 meadow/clearing · 2 rocky slope · 3 dense forest · 4 open banks · 5 elevated platform
+const REGION_GORGE := 0.0
+const REGION_MEADOW := 1.0
+const REGION_ROCKY := 2.0
+const REGION_FOREST := 3.0
+const REGION_OPEN := 4.0
+const REGION_PLATFORM := 5.0
+
 ## Loose boulders perched on the wall above the road (T1 trap). Each entry: Vector2(x, s) with s = metres up-slope
 ## from the foot of the wall.
 const LOOSE := [Vector2(114.0, 8.0), Vector2(128.0, 9.5), Vector2(142.0, 8.5)]
@@ -57,14 +66,37 @@ func half_width(x: float) -> float:
 func floor_height(x: float) -> float:
 	return 4.0 - 0.012 * x
 
+## Geographic region at x: blended composition index for diverse valley identity.
+func region(x: float) -> float:
+	var g := _gauss((x - GORGE_X) / 22.0)                       # narrow gorge at centre
+	var m := _gauss((x - 55.0) / 26.0) * (1.0 - g)              # meadow upstream
+	var r := _gauss((x - 165.0) / 30.0) * (1.0 - g)             # rocky slope mid-valley
+	var f := _gauss((x - 215.0) / 24.0) * (1.0 - g)             # dense forest downstream
+	var o := _gauss((x - 95.0) / 20.0) * (1.0 - g)              # open banks mid-stream
+	var p := _gauss((x - 140.0) / 18.0) * (1.0 - g)             # elevated platform near ford
+	return g * REGION_GORGE + m * REGION_MEADOW + r * REGION_ROCKY + f * REGION_FOREST + o * REGION_OPEN + p * REGION_PLATFORM
+
 func stream_z(x: float) -> float:
 	return centre(x) + half_width(x) * 0.45
 
 ## The road runs at the foot of the granite wall, crosses the ford and continues on the north bank.
+## Roman-style: two straight alignments meeting at a defined ford crossing (narrower transition).
+## Local platform modifier: flatter, wider shelf where region is platform/meadow; tighter in gorge.
 func road_z(x: float) -> float:
 	var south := centre(x) - half_width(x) * 0.5
 	var north := stream_z(x) + 7.0
-	return lerpf(south, north, smoothstep(FORD_X - 9.0, FORD_X + 9.0, x))
+	var reg := region(x)
+	# platform regions push the road further from the stream/wall, creating shelf space
+	var shelf := smoothstep(4.0, 6.0, reg)   # 0 in gorge, ~1 in platform/meadow
+	var south_off := 3.0 + 4.0 * shelf
+	var north_off := 7.0 + 5.0 * shelf
+	south = centre(x) - half_width(x) * 0.5 - south_off
+	north = stream_z(x) + north_off
+	# preserve narrow ambush points in the gorge
+	var pinch := _gauss((x - GORGE_X) / 14.0)
+	south = lerpf(south, centre(x) - half_width(x) * 0.55, pinch)
+	north = lerpf(north, stream_z(x) + 5.0, pinch)
+	return lerpf(south, north, smoothstep(FORD_X - 5.0, FORD_X + 5.0, x))
 
 func _fordness(x: float) -> float:
 	return 1.0 - smoothstep(4.0, 11.0, absf(x - FORD_X))
@@ -136,19 +168,26 @@ func height(x: float, z: float) -> float:
 	var wallness := clampf(wl / 6.0, 0.0, 1.0)
 	var h := fl + wl + hn
 	var calm := 0.2 + 0.8 * smoothstep(3.0, 12.0, absf(z - stream_z(x)))   # a level floor along the stream
-	h += _relief.get_noise_2d(x, z) * (1.2 + 1.6 * clampf(hn / 8.0, 0.0, 1.0)) * (1.0 - 0.5 * wallness) * calm
+	# ---- geographic diversity: region-scaled relief ----
+	var reg := region(x)
+	var relief_scale := 1.0 + 0.6 * clampf(reg, 0.0, 3.0) / 3.0   # more relief in rocky/forest regions
+	var relief_detail := 0.25 + 0.35 * clampf(reg, 2.0, 5.0) / 5.0   # more detail on platforms/rocky
+	h += _relief.get_noise_2d(x, z) * (1.2 + 1.6 * clampf(hn / 8.0, 0.0, 1.0)) * (1.0 - 0.5 * wallness) * calm * relief_scale
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
-	h += crag * 4.5 * (1.0 - gully(x)) * wallness * (1.0 - clampf((wl - 26.0) / 10.0, 0.0, 1.0))
-	h += _detail.get_noise_2d(x, z) * 0.25 * calm
+	h += crag * 4.5 * (1.0 - gully(x)) * wallness * (1.0 - clampf((wl - 26.0) / 10.0, 0.0, 1.0)) * relief_scale
+	h += _detail.get_noise_2d(x, z) * relief_detail * calm
 	h += dome_height(x, z) * _clear_of_tracks(x, z) * (1.0 - gully(x))
 	# stream channel, shallow at the ford
 	var ds := absf(z - stream_z(x))
 	var depth := lerpf(1.5, 0.4, _fordness(x))
-	h -= depth * (1.0 - smoothstep(1.6, 4.4, ds))
-	# road: a levelled track at floor height
+	h -= depth * (1.0 - smoothstep(2.5, 8.0, ds))
+	# ---- road platform: wider, flatter shelf in platform/meadow regions ----
 	var dr := absf(z - road_z(x))
-	var level := fl + 0.12 - depth * (1.0 - smoothstep(1.6, 4.4, ds)) * _fordness(x)
-	h = lerpf(h, level, (1.0 - smoothstep(2.2, 4.8, dr)) * 0.9)
+	var shelf_width := lerpf(3.0, 7.0, smoothstep(4.0, 6.0, reg))   # wider shelf where platform
+	var shelf_level := fl + 0.12 - depth * (1.0 - smoothstep(1.6, 4.4, ds)) * _fordness(x)
+	h = lerpf(h, shelf_level, (1.0 - smoothstep(1.8, shelf_width, dr)) * 0.92)
+	# ---- rock-free zones: open banks and meadows keep exposed rock low ----
+	var rock_free := smoothstep(0.0, 2.0, reg)   # meadow/open have less exposed rock
 	# small ledges where the loose boulders sit
 	for spot in LOOSE:
 		var lz: float = foot(spot.x) - spot.y
@@ -167,13 +206,19 @@ func loose_position(i: int) -> Vector3:
 # ─────────── masks (0..1) ───────────
 
 func road_mask(x: float, z: float) -> float:
-	return 1.0 - smoothstep(1.7, 2.9, absf(z - road_z(x)))
+	var reg := region(x)
+	var w := lerpf(1.7, 3.2, smoothstep(4.0, 6.0, reg))   # wider road shelf in platform/meadow
+	return 1.0 - smoothstep(w, w + 1.2, absf(z - road_z(x)))
 
 func wet_mask(x: float, z: float) -> float:
-	return 1.0 - smoothstep(1.5, 7.0, absf(z - stream_z(x)))
+	var reg := region(x)
+	var w := lerpf(2.5, 6.0, smoothstep(0.0, 4.0, reg))   # wider wet zone in rocky/forest banks
+	return 1.0 - smoothstep(w, 11.0, absf(z - stream_z(x)))
 
 func water_mask(x: float, z: float) -> float:
-	return 1.0 - smoothstep(1.2, 2.4, absf(z - stream_z(x)))
+	var reg := region(x)
+	var w := lerpf(2.5, 5.0, smoothstep(0.0, 4.0, reg))
+	return 1.0 - smoothstep(w, 5.0, absf(z - stream_z(x)))
 
 ## Woodland density: clumped groves on the heath slope, along the upper wall and up- and downstream on the floor.
 func forest(x: float, z: float) -> float:
@@ -181,16 +226,20 @@ func forest(x: float, z: float) -> float:
 	var wl := wall(x, z)
 	var hn := heath_slope(x, z)
 	var s := wall_distance(x, z)
-	var region := 0.0
-	if hn > 0.6: region = 0.75
+	var reg := region(x)
+	# region base density: dense forest high, meadow/open low, gorge/rocky medium
+	var region_base := 0.0
+	if hn > 0.6: region_base = 0.75
 	elif s > 0.0:
 		var g := _gauss((x - GORGE_X) / 42.0)
 		var top := 24.0 - 8.0 * g
-		region = 0.85 if s > top + 2.0 else (0.12 if wl > 1.0 else 0.4)
+		region_base = 0.85 if s > top + 2.0 else (0.12 if wl > 1.0 else 0.4)
 	else:
-		region = 0.35 * (1.0 - _gauss((x - GORGE_X) / 26.0))
+		region_base = 0.35 * (1.0 - _gauss((x - GORGE_X) / 26.0))
+	# modulate by region: forest zones denser, meadow/open sparser
+	var density_mod := 0.6 + 0.8 * clampf(reg, 2.0, 5.0) / 5.0
 	var keep_clear := smoothstep(5.5, 9.0, absf(z - road_z(x))) * smoothstep(3.5, 6.0, absf(z - stream_z(x)))
-	return region * smoothstep(0.42, 0.66, p) * keep_clear
+	return region_base * density_mod * smoothstep(0.42, 0.66, p) * keep_clear
 
 ## Heath (urze) on open slopes.
 func heath(x: float, z: float) -> float:
@@ -199,7 +248,7 @@ func heath(x: float, z: float) -> float:
 	var keep_clear := smoothstep(3.5, 6.0, absf(z - road_z(x))) * smoothstep(2.5, 4.5, absf(z - stream_z(x)))
 	return clampf(open_slope, 0.0, 1.0) * smoothstep(0.35, 0.6, p) * (1.0 - forest(x, z)) * keep_clear
 
-## Exposed granite: the steep part of the wall plus crags.
+## Exposed granite: the steep part of the wall plus crags. Varied by region — rock-free meadows/open, dense rocky slopes.
 func rock(x: float, z: float) -> float:
 	var wl := wall(x, z)
 	var g := _gauss((x - GORGE_X) / 42.0)
@@ -207,7 +256,10 @@ func rock(x: float, z: float) -> float:
 	var band := smoothstep(1.0, 4.0, wl) * (1.0 - smoothstep(hs - 3.0, hs + 2.0, wl))
 	var crag := pow(_ridge.get_noise_2d(x, z) * 0.5 + 0.5, 2.0)
 	var dome := clampf(dome_height(x, z) / 1.2, 0.0, 1.0) * _clear_of_tracks(x, z)
-	return clampf(band * (0.12 + 0.95 * pow(crag, 1.4)) + dome, 0.0, 1.0) * (1.0 - gully(x))
+	var reg := region(x)
+	# rock-free in meadow/open regions; stronger in rocky/forest zones
+	var rock_mod := 0.15 + 0.85 * clampf(reg, 0.0, 5.0) / 5.0
+	return clampf((band * (0.12 + 0.95 * pow(crag, 1.4)) + dome) * rock_mod, 0.0, 1.0) * (1.0 - gully(x))
 
 ## Dry ground (versus green grass): heath slopes, upper wall and patches on the floor.
 func dry(x: float, z: float) -> float:
