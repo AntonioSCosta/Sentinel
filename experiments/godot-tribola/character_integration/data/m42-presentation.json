@@ -14,8 +14,8 @@
     "equipment": {
       "LUS-EQ-001": {
         "hand": "left",
-        "translation_m": [0.021139, 0.064867, 0.03916],
-        "rotation_deg_xyz": [6.14, 45.59, 166.41]
+        "translation_m": [0.009423, 0.079624, 0.033929],
+        "rotation_deg_xyz": [-44.63, -146.67, 19.20]
       },
       "LUS-EQ-002": {
         "hand": "right",

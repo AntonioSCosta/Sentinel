@@ -4,9 +4,9 @@ extends SceneTree
 ##
 ## Guards against recurrence of:
 ##   A. Double-frequency lateral right-elbow flapping during relaxed march.
-##   B. Left/right humerus over-twist (>80 deg) and proximal shoulder mesh collapse
-##      (candy-wrapper from the broken rest-pose cross-product hinge), plus excessive
-##      left-arm walk abduction and flat 0-deg T-pose clavicles at rest.
+##   B. Left/right humerus over-twist (>80 deg), left forearm hyper-supination
+##      (+103 deg from inverted palm-side caetra socket), and proximal shoulder/elbow
+##      mesh collapse (candy-wrapper), plus left-arm walk abduction and flat clavicles.
 ##   C. Misaligned/wide right hand at rest across all 3 selectable rest alternatives.
 
 const Demo := preload("res://character_integration/character_demo_m42.tscn")
@@ -89,28 +89,28 @@ func _run() -> void:
 	# 5. Elbow anatomical hinge & humerus roll across all spearman states
 	var states_r := {}
 	for row: Array in [
-		["rest", &"guard", false, 30, 55.0, 50.0],
-		["walk_relaxed", &"walk", false, 62, 55.0, 50.0],
-		["run_relaxed", &"run", false, 38, 60.0, 50.0],
-		["run_defensive", &"run", true, 38, 60.0, 40.0],
-		["guard_combat", &"guard", true, 30, 55.0, 40.0],
-		["block", &"block", true, 30, 55.0, 40.0],
+		["rest", &"guard", false, 30, 55.0, 50.0, 25.0],
+		["walk_relaxed", &"walk", false, 62, 55.0, 50.0, 25.0],
+		["run_relaxed", &"run", false, 38, 60.0, 50.0, 25.0],
+		["run_defensive", &"run", true, 38, 60.0, 40.0, 66.0],
+		["guard_combat", &"guard", true, 30, 55.0, 40.0, 66.0],
+		["block", &"block", true, 30, 55.0, 40.0, 66.0],
 	]:
-		states_r[row[0]] = _check_arm_anatomy(visual, "spear_" + String(row[0]), row[1], row[2], row[3], row[4], row[5])
+		states_r[row[0]] = _check_arm_anatomy(visual, "spear_" + String(row[0]), row[1], row[2], row[3], row[4], row[5], false, row[6])
 	report["spearman_anatomy"] = states_r
 
 	# 6. Transition continuity (including rest variant toggles)
 	report["transitions"] = _check_transitions(visual)
 
-	# 7. Swordsman left shoulder also free of candy-wrapper twist
+	# 7. Swordsman left shoulder & forearm also free of candy-wrapper twist
 	demo.select_character(1)
 	var sw = demo.visual
 	for slot: String in sw.actor.mounted:
 		sw.actor.show_slot(slot, true)
 	report["swordsman_anatomy"] = {
-		"rest": _check_arm_anatomy(sw, "sword_rest", &"guard", false, 30, 55.0, 50.0, true),
-		"walk": _check_arm_anatomy(sw, "sword_walk", &"walk", false, 62, 55.0, 50.0, true),
-		"run": _check_arm_anatomy(sw, "sword_run", &"run", false, 38, 60.0, 50.0, true),
+		"rest": _check_arm_anatomy(sw, "sword_rest", &"guard", false, 30, 55.0, 50.0, true, 25.0),
+		"walk": _check_arm_anatomy(sw, "sword_walk", &"walk", false, 62, 55.0, 50.0, true, 25.0),
+		"run": _check_arm_anatomy(sw, "sword_run", &"run", false, 38, 60.0, 50.0, true, 25.0),
 	}
 
 	demo.free()
@@ -297,17 +297,26 @@ func _check_shoulder_mesh(visual) -> Dictionary:
 			b = skel.find_bone(skin.get_bind_name(bi))
 		bmap.append(b)
 	var idxs := {}
+	var elbow_idxs := {}
 	for side: String in ["Left", "Right"]:
 		var pa := skel.get_bone_global_rest(skel.find_bone("mixamorig_" + side + "Arm")).origin
 		var pf := skel.get_bone_global_rest(skel.find_bone("mixamorig_" + side + "ForeArm")).origin
+		var ph := skel.get_bone_global_rest(skel.find_bone("mixamorig_" + side + "Hand")).origin
 		var al := (pf - pa).length()
 		var ad := (pf - pa) / al
+		var fl := (ph - pf).length()
+		var fd := (ph - pf) / fl
 		var arr := PackedInt32Array()
+		var earr := PackedInt32Array()
 		for vi in verts.size():
 			var proj := (verts[vi] - pa).dot(ad) / al
 			if proj >= 0.05 and proj <= 0.22 and ((verts[vi] - pa) - ad * (proj * al)).length() < 0.11:
 				arr.append(vi)
+			var fproj := (verts[vi] - pf).dot(fd) / fl
+			if fproj >= 0.02 and fproj <= 0.26 and ((verts[vi] - pf) - fd * (fproj * fl)).length() < 0.08:
+				earr.append(vi)
 		idxs[side] = arr
+		elbow_idxs[side] = earr
 	var measure := func() -> Dictionary:
 		var mats: Array[Transform3D] = []
 		mats.resize(skin.get_bind_count())
@@ -317,7 +326,9 @@ func _check_shoulder_mesh(visual) -> Dictionary:
 		for side: String in ["Left", "Right"]:
 			var pa := skel.get_bone_global_pose(skel.find_bone("mixamorig_" + side + "Arm")).origin
 			var pf := skel.get_bone_global_pose(skel.find_bone("mixamorig_" + side + "ForeArm")).origin
+			var ph := skel.get_bone_global_pose(skel.find_bone("mixamorig_" + side + "Hand")).origin
 			var ad := (pf - pa).normalized()
+			var fd := (ph - pf).normalized()
 			var s := 0.0
 			var arr: PackedInt32Array = idxs[side]
 			for vi in arr:
@@ -329,6 +340,17 @@ func _check_shoulder_mesh(visual) -> Dictionary:
 						vp += (mats[bones_a[bk + k]] * verts[vi]) * w
 				s += (vp - pa).slide(ad).length()
 			out[side] = snappedf(s / maxf(1, arr.size()) * 1000.0, 0.1)
+			var es := 0.0
+			var earr: PackedInt32Array = elbow_idxs[side]
+			for vi in earr:
+				var vp := Vector3.ZERO
+				var bk := vi * stride
+				for k in stride:
+					var w := weights_a[bk + k]
+					if w > 0.0:
+						vp += (mats[bones_a[bk + k]] * verts[vi]) * w
+				es += (vp - pf).slide(fd).length()
+			out[side + "_elbow"] = snappedf(es / maxf(1, earr.size()) * 1000.0, 0.1)
 		return out
 
 	visual.stance.restore_animation()
@@ -351,11 +373,16 @@ func _check_shoulder_mesh(visual) -> Dictionary:
 			var ratio: float = float(m[side]) / float(ref_idle[side])
 			_check(ratio >= 0.85, "mesh %s %s shoulder preserves volume (>=85%% of raw, was 58%%): %.1f/%.1f mm (%.0f%%)" % [
 				row[0], side, m[side], ref_idle[side], ratio * 100.0])
+			var ek := side + "_elbow"
+			var eratio: float = float(m[ek]) / float(ref_idle[ek])
+			var emin := (0.90 if side == "Left" else 0.84) if not bool(row[2]) else 0.78
+			_check(eratio >= emin, "mesh %s %s elbow/forearm preserves volume (>=%.0f%% of raw): %.1f/%.1f mm (%.0f%%)" % [
+				row[0], side, emin * 100.0, m[ek], ref_idle[ek], eratio * 100.0])
 	return out
 
 
 func _check_arm_anatomy(visual, tag: String, state: StringName, combat: bool, n: int,
-		max_roll_deg: float, max_oop_deg: float, left_only := false) -> Dictionary:
+		max_roll_deg: float, max_oop_deg: float, left_only := false, max_left_fore_deg := 65.0) -> Dictionary:
 	_enter(visual, state, combat, 100)
 	var skel: Skeleton3D = visual.actor.skeleton
 	var stance = visual.stance
@@ -385,7 +412,8 @@ func _check_arm_anatomy(visual, tag: String, state: StringName, combat: bool, n:
 				worst_oop = maxf(worst_oop, rad_to_deg(h.angle_to((ta.basis.orthonormalized() * h_loc).normalized())))
 		var oop_limit := 15.0 if side_i == 1 else max_oop_deg
 		_check(worst_roll_rest < max_roll_deg, "%s %s humerus local twist < %.0f deg: %.1f deg" % [tag, side, max_roll_deg, worst_roll_rest])
-		_check(worst_fore_twist < 108.0, "%s %s forearm local twist < 108 deg: %.1f deg" % [tag, side, worst_fore_twist])
+		var fore_limit := max_left_fore_deg if side_i == 0 else 75.0
+		_check(worst_fore_twist < fore_limit, "%s %s forearm local twist < %.0f deg: %.1f deg" % [tag, side, fore_limit, worst_fore_twist])
 		_check(worst_oop < oop_limit, "%s %s elbow hinge OOP < %.0f deg: %.1f deg" % [tag, side, oop_limit, worst_oop])
 		out[side] = {
 			"max_humerus_twist_deg": snappedf(worst_roll_rest, 0.1),

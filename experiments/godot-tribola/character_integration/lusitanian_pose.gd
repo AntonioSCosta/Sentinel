@@ -110,9 +110,9 @@ const CARRY_UP := Vector2(-0.195, -0.125)  # shield centre, below the hip joint 
 const CARRY_SWING := 0.22                  # share of the clip's fore-aft travel kept
 const CARRY_WALK := 0.050                  # ...capped at this half-amplitude (m)
 const CARRY_RUN := 0.075
-## Face outboard, a little down and forward (~29 deg off +X): a carried shield hangs
-## open and natural beside the hip without pushing forearm supination onto the 180 deg seam.
-const CARRY_FACE := Vector3(0.87, -0.10, 0.48)
+## Face cleanly outboard, slightly forward (~16 deg off +X): matches relaxed standing
+## carry and keeps the trailing rim clear of the swinging left thigh without flaring the arm.
+const CARRY_FACE := Vector3(0.96, -0.04, 0.28)
 const CARRY_TOP := Vector3(-0.02, 0.99, -0.12)
 ## Defensive run: in at the chest, slightly left of the sternum. Far enough to be held,
 ## close enough to be a guard, and lower than the block's eye line so the two states
@@ -177,9 +177,9 @@ var _time := 0.0
 var _arm_ramp := 1.0
 var _held := Vector2.ZERO
 var _stride := Vector2.ZERO
-# Seed left arm roll on the anatomical supination branch (+1.8 rad, matching guard +1.87 rad)
-# so relaxed caetra carry stays in a continuous +90..+136 deg band instead of flipping to -136 deg.
-var _roll := Vector2(1.8, 0.0)
+# Both arms start from neutral zero axial roll; LUS-EQ-001 is mounted knuckles-out
+# (dorsal-distal MCP diagonal) so every shield state lives near neutral pronation/supination.
+var _roll := Vector2.ZERO
 var _free_mix := [0.0, 0.0]
 var _upper_hinge: Array[Basis] = []
 var _fore_hinge: Array[Basis] = []
@@ -522,7 +522,7 @@ func _clip_pole(chain: PackedInt32Array, goal: Vector3) -> Vector3:
 func _caetra(chest: Transform3D, delta: float, brace: float, ik: float, facing: Vector3) -> void:
 	# Keep the brace centered over the ribs. The strike retains its tested clearance.
 	var strike := maxf(_attack_blend, float(_preserve_thrust))
-	var ready := Vector3(0.23, -0.095, 0.25).lerp(Vector3(0.27, -0.07, 0.28), strike)
+	var ready := Vector3(0.23, -0.095, 0.25).lerp(Vector3(0.295, -0.07, 0.28), strike)
 	var drive := _stride.x * _running
 	# The chest-relative carries still blend in chest space, but the carried shield
 	# hangs from the hip the clip swings, so it is solved in world space.
@@ -668,8 +668,8 @@ func _shield_roll(center: Vector3, face: Vector3, top: Vector3, pole: Vector3, f
 		var turn := wish * neutral.inverse()
 		var axial := Vector3(turn.x, turn.y, turn.z).dot(fore)
 		var twist_rad := wrapf(2.0 * atan2(axial, turn.w), -PI, PI)
-		var twist_err := absf(wrapf(twist_rad - 1.85, -PI, PI))
-		var score := _swing_angle(turn, fore) + twist_err * 0.06
+		var twist_err := absf(twist_rad)
+		var score := _swing_angle(turn, fore) + twist_err * 0.22
 		if score < least:
 			least = score
 			best = target
@@ -1030,16 +1030,13 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 	# Unwrapped against last frame's roll before the clamp: wrapping first flipped a
 	# clamped +110 deg to -110 deg as the wish crossed 180, and the arm spun through it.
 	# The other branch is taken only when it is the one the forearm can reach.
-	# Distribute axial supination/pronation across the chain. Because LUS-EQ-001's outer
-	# face points out of the left palm (-Y in T-pose), carrying the caetra outboard while
-	# hanging down needs ~135 deg of total supination; sharing 24% (~33 deg) as external
-	# rotation on the humerus and 76% (~103 deg) on the forearm gives full headroom without
-	# candy-wrapping the shoulder (unlike the old +117..+171 deg broken-hinge twist).
-	# Keeping the left arm on the positive supination branch [-0.6, +2.38] keeps rest,
-	# walk, run, guard and block in a single smooth ~46 deg corridor without a 243 deg flip.
-	var roll_min := -0.60 if index == 0 else -1.92
-	var roll_max := 2.38 if index == 0 else 1.92
-	var humerus_share := 0.22 if index == 0 else 0.12
+	# Distribute axial pronation/supination anatomically across the chain. With LUS-EQ-001
+	# mounted knuckles-out (+140 deg from palm in T-pose), all caetra states (rest, walk,
+	# run, defensive run, guard, block) sit within a gentle neutral band (~ -45..+25 deg)
+	# instead of hyper-supinating +136 deg into an elbow candy-wrapper pinch.
+	var roll_min := -1.35 if index == 0 else -1.92
+	var roll_max := 1.35 if index == 0 else 1.92
+	var humerus_share := 0.20 if index == 0 else 0.12
 	var raw := 2.0 * atan2(axial, turn.w)
 	var near := _roll[index] + wrapf(raw - _roll[index], -PI, PI)
 	if (near < roll_min or near > roll_max):
@@ -1056,8 +1053,9 @@ func _limit_wrist(index: int, desired: Basis, delta: float, limit: float) -> voi
 		_roll[index] = move_toward(_roll[index], twist, 6.0 * delta)
 	else:
 		_roll[index] = lerpf(_roll[index], twist, 1.0 - exp(-17.0 * delta))
+	var fore_share := 0.72 if index == 0 else 1.0
 	_set_world_rotation(chain[0], Basis(upper, _roll[index] * humerus_share) * Kinematics._hinge_basis(upper, hinge) * _upper_hinge[index])
-	_set_world_rotation(chain[1], Basis(fore, _roll[index]) * neutral_fore)
+	_set_world_rotation(chain[1], Basis(fore, _roll[index] * fore_share) * neutral_fore)
 	neutral = (_world(chain[1]).basis.orthonormalized() * _rest_hand[index]).get_rotation_quaternion()
 	_set_world_rotation(chain[2], Basis(neutral.slerp(wish, minf(1.0, limit / maxf(0.001, neutral.angle_to(wish))))))
 	# The fist carrying the caetra may not flick: it is slewed from the rotation it was
