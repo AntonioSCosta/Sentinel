@@ -41,7 +41,8 @@ func _spawn(catalog: Catalog, equipped: bool, relaxed_modes := false) -> Legiona
 
 
 func _resources(catalog: Catalog) -> void:
-	check(catalog.equipment.size() == 7 and catalog.profiles.size() == 5, "M3.5 catalog")
+	# Roman Light V1.1 added ROM-EQ-004 (parma) and ROM-EQ-005 (hasta velitaris) to the M3.5 seven.
+	check(catalog.equipment.size() == 9 and catalog.profiles.size() == 5, "M3.5 catalog + Roman Light V1.1")
 	check(catalog.profile_for("rom", "legionary", "legionario").get("id") == "roman_heavy_infantry", "legionary mapping")
 	check(catalog.profile_for("lus", "viriato", "chefe").is_empty(), "Viriato outside this integration")
 	check((Presenter.asset_basis({"tip_axis": "+Y"}, "+Z") * Vector3.UP).is_equal_approx(Vector3.BACK), "tip +Y to +Z")

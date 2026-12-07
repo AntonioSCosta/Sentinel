@@ -23,12 +23,14 @@ SUITES = [
     ("m42e3", "res://character_integration/test_m42e3.gd", ["--report={out}/m42e3.json"]),
     ("roman_light", "res://character_integration/test_roman_light.gd", ["--report={out}/roman_light.json"]),
     ("combat_lab", "res://scripts/combat_lab_test.gd", []),
-    ("playground", "res://playground/test_playground.gd", ["--report={out}/playground.json"]),
+    ("unit_bridge", "res://character_integration/test_unit_bridge.gd", ["--report={out}/unit_bridge.json"]),
 ]
 # Run and reported, but not gating: later approved milestones changed what these early suites pin down. The
 # M4.2E.2-HOTFIX2 handoff names its regression set as M4.2C, D, E, E.1 and E.2 (M4.2E.2-LANCEIRO.md), and M4.2C
 # replaced the M4.2/M4.2B playback (M4.2C-LUSITANIAN.md §1.1). Both fail the same way on 985b4a8 alone.
 SUPERSEDED = {"m42", "m42b"}
+# Suites whose header asks for --fixed-fps 60 (they measure per-frame motion; a variable delta skews them).
+FIXED_FPS = {"roman_light"}
 
 
 def res_path(script):
@@ -72,7 +74,7 @@ def main():
         main_scene = script is None
         if main_scene:
             os.makedirs(os.path.join(out, name), exist_ok=True)
-        cmd = [a.godot, "--headless", "--path", "."] + (["--fixed-fps", "60"] if main_scene else ["--script", script]) + ["--"] + user
+        cmd = [a.godot, "--headless", "--path", "."] + (["--fixed-fps", "60"] if main_scene or name in FIXED_FPS else []) + ([] if main_scene else ["--script", script]) + ["--"] + user
         log = os.path.join(out, f"{name}.log")
         rc, s = run(cmd, log, a.timeout)
         text = open(log, encoding="utf-8", errors="replace").read()
