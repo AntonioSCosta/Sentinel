@@ -19,6 +19,7 @@ var valley := Valley.new()
 var terrain: Terrain
 var vegetation: Vegetation
 var atmosphere: Atmosphere
+var water: Water
 var cam := Camera3D.new()
 var rig: CameraRig
 var hud_help: Label
@@ -26,13 +27,18 @@ var hud_perf: Label
 var _frames := PackedFloat32Array()
 var _drag := ""
 var _shots_dir := ""
+var _a1_dir := ""
+var _b1_dir := ""
+var _refine := false          # A1 look on (false = the original Claude/T0.1 look, for the A/B toggle)
+var _b := false               # B1 vegetation on (implies A1)
+var hud_mode: Label
 var shell: GameShell
 var build_ms := 0
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	terrain = Terrain.new(valley); add_child(terrain); terrain.build()
-	var water := Water.new(valley); add_child(water); water.build()
+	water = Water.new(valley); add_child(water); water.build()
 	vegetation = Vegetation.new(valley, terrain); add_child(vegetation); vegetation.build()
 	atmosphere = Atmosphere.new(); add_child(atmosphere); atmosphere.build(valley)
 	_build_ambience()
@@ -56,12 +62,16 @@ func _ready() -> void:
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
+		elif arg.begins_with("--a1="): _a1_dir = arg.substr(5)
+		elif arg.begins_with("--b1="): _b1_dir = arg.substr(5)
 		elif arg == "--bench-only": _bench_only = true
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
 		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
-	if _shots_dir != "":
-		(_run_lodseq if _lodseq else _run_shots).call_deferred()
+	if _shots_dir != "" or _a1_dir != "" or _b1_dir != "":
+		if _b1_dir != "": _run_b1.call_deferred()
+		elif _a1_dir != "": _run_a1.call_deferred()
+		else: (_run_lodseq if _lodseq else _run_shots).call_deferred()
 		return
 	var shell_ui := GameShell.new()
 	shell = shell_ui
@@ -192,6 +202,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if key == KEY_F2:
 			var i := Atmosphere.PRESETS.find(atmosphere.preset)
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
+		elif key == KEY_O:
+			_set_refine(not _refine)
+			if not _refine: _set_b(false)
+		elif key == KEY_B:
+			_set_b(not _b)
+		elif key == KEY_F4:
+			vegetation.set_grass_variant((vegetation.grass_variant % 3) + 1)
+			if not _refine: _set_refine(true)
 		elif key == KEY_F3: hud_perf.visible = not hud_perf.visible
 		elif key == KEY_F12: _save_screenshot(OS.get_user_data_dir().path_join("tribola-%d.png" % Time.get_unix_time_from_system()))
 		elif key == KEY_H:
@@ -204,6 +222,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _apply_quality(p: String) -> void:
 	atmosphere.apply_preset(p)
 	vegetation.set_preset(p, _lod_hard)
+
+## The A/B switch the demo uses: nothing moves, nothing is rebuilt, only the look changes (atmosphere, ground,
+## water, grass). Same terrain, camera, resolution and preset on both sides.
+func _set_refine(on: bool) -> void:
+	_refine = on
+	atmosphere.set_refine(on)
+	terrain.set_refine(on)
+	water.set_refine(on)
+	vegetation.set_refine(on)
+	if not on: _set_b(false)
+	if hud_mode != null: hud_mode.text = _mode_text()
+
+func _set_b(on: bool) -> void:
+	_b = on
+	if on: _set_refine(true)
+	vegetation.set_b(on)
+	if hud_mode != null: hud_mode.text = _mode_text()
+
+func _mode_text() -> String:
+	if _b: return "B1 vegetation  ·  B: A1  ·  O: original"
+	return ("A1 refinement  ·  B: B1  ·  O: original   ·  F4: grass %d" % vegetation.grass_variant) if _refine \
+		else "Original T0.1  ·  O: A1 refinement"
 
 func _process(dt: float) -> void:
 	if _paused: return
@@ -223,7 +263,9 @@ func _process(dt: float) -> void:
 	if _shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
 		_shake = maxf(0.0, _shake - dt * 1.6)
+	atmosphere.update_height(cam.global_position.y, terrain.height_at(cam.global_position.x, cam.global_position.z), dt)
 	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
+	if terrain.ground_mat != null: terrain.ground_mat.set_shader_parameter("camera_position", cam.global_position)
 	if match_node != null: _t1_frame(dt)
 	_frames.append(dt * 1000.0)
 	if _frames.size() > 600: _frames = _frames.slice(_frames.size() - 600)
@@ -255,7 +297,7 @@ func _build_hud() -> void:
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
 	hud_help = Label.new()
-	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nF2 quality · F3 performance · F12 screenshot · H hide"
+	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nO: A1 refinement / original · F4: grass variant\nF2 quality · F3 performance · F12 screenshot · H hide"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
 	hud_help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -266,6 +308,15 @@ func _build_hud() -> void:
 	hud_perf.anchor_left = 1.0; hud_perf.anchor_right = 1.0; hud_perf.offset_left = -330; hud_perf.offset_top = 20
 	layer.add_child(hud_perf)
 	if _shots_dir != "": hud_help.visible = false
+	hud_mode = Label.new()
+	hud_mode.add_theme_font_size_override("font_size", 12)
+	hud_mode.add_theme_constant_override("outline_size", 4)
+	hud_mode.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	hud_mode.anchor_top = 1.0; hud_mode.anchor_bottom = 1.0
+	hud_mode.offset_left = 30; hud_mode.offset_top = -30
+	layer.add_child(hud_mode)
+	hud_mode.visible = _a1_dir == "" and _b1_dir == ""
+	hud_mode.text = _mode_text()
 
 func _percentile(p: float) -> float:
 	if _frames.is_empty(): return 0.0
@@ -1496,4 +1547,99 @@ func _run_telecheck() -> void:
 	await _wait_sim(0.25)
 	_save_screenshot(_tele_dir.path_join("tele-3-golpe.jpg"))
 	print("telecheck blocks=%d hits=%d" % [pc.stats["blocks"], pc.stats["hits"]])
+	get_tree().quit()
+
+# ─────────── A1 refinement: comparison run (--a1=<dir>) ───────────
+
+## Original vs A1 from identical cameras, then the benchmark of both looks and of the four grass geometries.
+## Vsync off, medium preset, one resolution, and the same orbit for both sides, so the numbers are comparable.
+func _run_a1() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DirAccess.make_dir_recursive_absolute(_a1_dir)
+	_apply_quality("medium")
+	_set_refine(false)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_a1_dir.path_join("orig-%s.jpg" % VIEWS[i]["name"]))
+	_set_refine(true)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_a1_dir.path_join("a1-%s.jpg" % VIEWS[i]["name"]))
+	var report := {"adapter": RenderingServer.get_video_adapter_name(), "resolution": "1600x900", "preset": "medium",
+		"build_ms": build_ms, "terrain": terrain.stats, "vegetation": vegetation.stats, "modes": [], "grass": []}
+	for mode in [false, true]:
+		_set_refine(mode)
+		_apply_quality("medium")
+		_frame_view(0); rig.yaw = 0.4
+		await _a1_hold(90)
+		report["modes"].append(await _a1_measure("a1" if mode else "original", 8.0, true))
+	# the grass candidates: same camera, same 19 722 instances, only the geometry changes
+	_set_refine(true)
+	_apply_quality("medium")
+	rig.frame(96.0, valley.road_z(96.0), 12.0, -1.62, 0.07)
+	for v in [0, 1, 2, 3]:
+		vegetation.set_grass_variant(v)
+		await _a1_hold(40)
+		_save_screenshot(_a1_dir.path_join("grass-v%d-ground.jpg" % v))
+		var g: Dictionary = await _a1_measure("grass-v%d" % v, 5.0, false)
+		g["triangles_per_tuft"] = vegetation.tuft_triangles(v)
+		report["grass"].append(g)
+	vegetation.set_grass_variant(vegetation.grass_variant)
+	var f := FileAccess.open(_a1_dir.path_join("a1.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(report, "  ")); f.close()
+	print(JSON.stringify(report))
+	get_tree().quit()
+
+func _a1_hold(frames: int) -> void:
+	for f in frames: await get_tree().process_frame
+
+## Frame times (vsync off), FPS, draw calls and rendered triangles over `secs`, optionally on the benchmark orbit.
+func _a1_measure(label: String, secs: float, orbit: bool) -> Dictionary:
+	_frames.clear()
+	var prim := 0.0; var calls := 0.0; var objs := 0.0; var n := 0
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < int(secs * 1000.0):
+		if orbit:
+			rig.yaw += 0.004
+			rig.frame(128.0 + 40.0 * sin(rig.yaw), valley.centre(128.0), 70.0 + 60.0 * (0.5 + 0.5 * cos(rig.yaw * 2.0)), rig.yaw, 0.45)
+		await get_tree().process_frame
+		prim += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		calls += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		objs += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+		n += 1
+	var k := maxf(n, 1)
+	return {"label": label, "frames": n, "fps": snappedf(n / maxf(secs, 0.001), 0.1),
+		"p50_ms": snappedf(_percentile(0.5), 0.01), "p95_ms": snappedf(_percentile(0.95), 0.01), "max_ms": snappedf(_percentile(1.0), 0.01),
+		"draw_calls": int(calls / k), "triangles": int(prim / k), "objects": int(objs / k)}
+
+# ─────────── B1 vegetation: comparison run (--b1=<dir>) ───────────
+
+## A1 vs B1 from identical cameras, then the benchmark of both looks.
+func _run_b1() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DirAccess.make_dir_recursive_absolute(_b1_dir)
+	_apply_quality("medium")
+	_set_b(false)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_b1_dir.path_join("a1-%s.jpg" % VIEWS[i]["name"]))
+	_set_b(true)
+	for i in VIEWS.size():
+		_frame_view(i); _place_camera()
+		await _a1_hold(50)
+		_save_screenshot(_b1_dir.path_join("b1-%s.jpg" % VIEWS[i]["name"]))
+	var report := {"adapter": RenderingServer.get_video_adapter_name(), "resolution": "1600x900", "preset": "medium",
+		"build_ms": build_ms, "terrain": terrain.stats, "vegetation": vegetation.stats, "modes": []}
+	for mode in [false, true]:
+		_set_b(mode)
+		_apply_quality("medium")
+		_frame_view(0); rig.yaw = 0.4
+		await _a1_hold(90)
+		report["modes"].append(await _a1_measure("b1" if mode else "a1", 8.0, true))
+	var f := FileAccess.open(_b1_dir.path_join("b1.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(report, "  ")); f.close()
+	print(JSON.stringify(report))
 	get_tree().quit()

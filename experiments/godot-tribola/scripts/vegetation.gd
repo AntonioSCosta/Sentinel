@@ -21,6 +21,13 @@ var stats := {}
 ## Granite that blocks walking: Vector3(x, z, radius) for every tor block and boulder (not pebbles).
 var blockers: Array[Vector3] = []
 var preset := "medium"
+## A1: refined grass and the geometry variant used for it (0 = the T0.1 tuft, 1..3 = the candidates).
+const A1_GRASS := 1
+var refine := false
+var grass_variant := A1_GRASS
+var b_refine := false
+var _tufts: Array[MultiMeshInstance3D] = []
+var _grass_mat: ShaderMaterial
 var _mats := {}            # cache key -> ShaderMaterial
 var _mat_bands := {}       # ShaderMaterial -> band name
 var _rng := RandomNumberGenerator.new()
@@ -41,6 +48,9 @@ func build() -> void:
 	# understory: heather on open slopes and among the rocks, bracken under and around trees
 	_place("heather", "under", _scatter(play_lo, play_hi, 1.6, func(x, z): return valley.heath(x, z) * 0.9 + valley.rock(x, z) * 0.18, Vector2(0.7, 1.4), 0.1, 0.0), 1.0, 140.0)
 	_place("fern", "under", _scatter(play_lo, play_hi, 1.9, func(x, z): return valley.forest(x, z) * 0.7 + valley.wet_mask(x, z) * 0.12 * (1.0 - valley.water_mask(x, z)), Vector2(0.8, 1.5), 0.1, 0.0), 0.8, 110.0)
+	# B1: denser scrub and extra fern in covered zones (instanced, toggled with b_refine)
+	_place("heather", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.55 + valley.heath(x, z) * 0.25, Vector2(0.3, 0.75), 0.12, 0.0), 0.6, 0.0, "scrub", true)
+	_place("fern", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.65, Vector2(0.4, 0.85), 0.12, 0.0), 0.6, 0.0, "scrub_fern", true)
 	# granite: tors on the wall and on the domes, talus at the foot, scattered blocks and pebbles
 	var tors := _tors(lo, hi)
 	_place("granite_outcrop", "rock", tors[0], 0.0)
@@ -50,7 +60,29 @@ func build() -> void:
 	_place("granite_boulder", "rock", blocks, 0.0)
 	_place("granite_boulder", "rock", _scatter(play_lo, play_hi, 1.5, func(x, z): return _pebbles(x, z), Vector2(0.07, 0.22), 1.0, -0.2), 0.0, 45.0, "pebbles")
 	_build_grass(play_lo, play_hi)
+	# last, so the _rng draws of everything above stay as they were; tagged, so they are not walking blockers
+	_place("granite_boulder", "rock", _stream_rocks(), 0.0, 0.0, "stream_rocks")
 	set_preset(preset)
+
+## Granite boulders in the streambed and banks (E1.2 layout: same noise, positions and relative sizes), sat on the
+## bed and partly buried. E1.2 centred its rocks on the water surface; sat on the ~0.9 m deep bed, the 1.6 factor lets the larger ones break it.
+func _stream_rocks() -> Array:
+	var out := []
+	var noise := FastNoiseLite.new()
+	noise.seed = 73; noise.frequency = 0.09; noise.fractal_octaves = 3
+	var x := -Valley.MARGIN + 3.0
+	while x <= Valley.W + Valley.MARGIN - 3.0:
+		var z := valley.stream_z(x)
+		var reg := clampf(valley.region(x), 0.0, 5.0) / 5.0
+		# sparser in meadow/open banks, denser and larger in rocky zones
+		if noise.get_noise_2d(x * 0.8, z * 0.8) > 0.12 + 0.18 * reg:
+			var cluster := noise.get_noise_2d(x * 0.3, z * 0.3)
+			var zoff := (noise.get_noise_2d(x * 1.3 + 100.0, z * 1.3 + 100.0) * 2.0 - 1.0) * 1.8
+			var s := (0.45 + noise.get_noise_2d(x * 2.1, z * 2.1) * 0.55) * (0.7 + 0.6 * absf(cluster)) * (0.7 + 0.8 * reg)
+			if absf(cluster) > 0.85: s *= 1.6   # occasional large outcrop clusters
+			out.append(_transform(x, z + zoff, s * 1.6, 0.35, -0.4))
+		x += 1.0
+	return out
 
 ## Blocks gather at the foot of the granite wall (scree), clear of the road.
 func _talus(x: float, z: float) -> float:
@@ -110,7 +142,7 @@ func _scatter(lo: Vector2, hi: Vector2, spacing: float, chance: Callable, scale_
 	return out
 
 ## Builds the tiled LOD0/LOD1 MultiMesh nodes for one model.
-func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, tag := "") -> void:
+func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, tag := "", b_extra := false) -> void:
 	var meshes := _load_meshes(id, band, sway)
 	if meshes.is_empty(): return
 	var label := tag if tag != "" else id
@@ -137,6 +169,9 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 			var casts := lod == 0 and (band == "tree" or (band == "rock" and tag == ""))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			if b_extra:
+				mmi.set_meta("b_extra", true)
+				mmi.visible = false
 			mmi.set_meta("lod", lod); mmi.set_meta("band", band); mmi.set_meta("cull", cull)
 			add_child(mmi)
 
@@ -189,6 +224,7 @@ func _material(kind: String, src: BaseMaterial3D, band: String, lod: int, sway: 
 	else:
 		m.set_shader_parameter("roughness", src.roughness)
 	m.set_shader_parameter("lod_index", float(lod))
+	m.set_shader_parameter("b_refine", 0.0)
 	_mats[key] = m; _mat_bands[m] = band
 	return m
 
@@ -213,8 +249,10 @@ func _build_grass(lo: Vector2, hi: Vector2) -> void:
 				Vector3(x, terrain.height_at(x, z), z)), Color(0.9, 1.0, 0.75).lerp(Color(1.3, 1.1, 0.7), dry)])
 			count += 1
 	stats["grass_tufts"] = count
-	var mesh := _tuft_mesh()
+	var mesh := _tuft_mesh(grass_variant)
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/grass_tuft.gdshader")
+	mat.set_shader_parameter("refine", 1.0 if refine else 0.0)
+	_grass_mat = mat
 	for key in tiles:
 		var arr: Array = tiles[key]
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = mesh
@@ -226,24 +264,85 @@ func _build_grass(lo: Vector2, hi: Vector2) -> void:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 85.0; mmi.visibility_range_end_margin = 10.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-		add_child(mmi)
+		add_child(mmi); _tufts.append(mmi)
 
-func _tuft_mesh() -> ArrayMesh:
+## Grass geometry candidates. Variant 0 is the T0.1 tuft exactly (nine broad blades, 9 triangles): the A/B baseline.
+## 1: twelve fine blades, shorter and more upright (12 tris). 2: nine blades bent over two segments (27 tris).
+## 3: twenty very thin short blades in a wider clump, a mat rather than a plant (20 tris).
+func _tuft_mesh(variant := 0) -> ArrayMesh:
 	var v := PackedVector3Array(); var c := PackedColorArray(); var n := PackedVector3Array(); var idx := PackedInt32Array()
-	var blades := 9
-	for b in blades:
-		var a := TAU * b / blades + b * 0.37
-		var h := 0.30 + 0.20 * ((b * 7) % 5) / 4.0
-		var lean := 0.10 + 0.05 * (b % 3)
-		var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * 0.028
-		var base := v.size()
-		v.append_array([dir * 0.03 - side, dir * 0.03 + side, dir * (0.03 + lean) + Vector3(0, h, 0)])
-		for k in 3: n.append(Vector3.UP)
-		c.append_array([Color(0.10, 0.13, 0.05), Color(0.10, 0.13, 0.05), Color(0.42, 0.44, 0.20)])
-		idx.append_array([base, base + 2, base + 1])
+	if variant == 0:
+		var blades := 9
+		for b in blades:
+			var a := TAU * b / blades + b * 0.37
+			var h := 0.30 + 0.20 * ((b * 7) % 5) / 4.0
+			var lean := 0.10 + 0.05 * (b % 3)
+			var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * 0.028
+			var base := v.size()
+			v.append_array([dir * 0.03 - side, dir * 0.03 + side, dir * (0.03 + lean) + Vector3(0, h, 0)])
+			for k in 3: n.append(Vector3.UP)
+			c.append_array([Color(0.10, 0.13, 0.05), Color(0.10, 0.13, 0.05), Color(0.42, 0.44, 0.20)])
+			idx.append_array([base, base + 2, base + 1])
+	else:
+		var blades := 12 if variant == 1 else (9 if variant == 2 else 20)
+		var half: float = [0.0, 0.008, 0.010, 0.006][variant]
+		var radius: float = [0.0, 0.022, 0.030, 0.065][variant]
+		var h_lo: float = [0.0, 0.15, 0.18, 0.10][variant]
+		var h_span: float = [0.0, 0.19, 0.22, 0.19][variant]
+		var tip := Color(0.44, 0.45, 0.22)
+		var root := Color(0.09, 0.12, 0.05)
+		for b in blades:
+			var a := TAU * b / blades + b * 0.61
+			var h := h_lo + h_span * float((b * 7) % 5) / 4.0
+			var lean := 0.06 + 0.05 * (b % 3)
+			var dir := Vector3(cos(a), 0, sin(a)); var side := Vector3(-dir.z, 0, dir.x) * half
+			var base := v.size()
+			if variant == 2:
+				# two segments: the blade rises, then bends away from the clump
+				var mid := dir * (radius + lean * 0.45) + Vector3(0, h * 0.62, 0)
+				var end := dir * (radius + lean * 1.5) + Vector3(0, h * 0.86, 0)
+				v.append_array([dir * radius - side, dir * radius + side, mid - side * 0.7, mid + side * 0.7, end])
+				for k in 5: n.append(Vector3.UP)
+				c.append_array([root, root, root.lerp(tip, 0.55), root.lerp(tip, 0.55), tip])
+				idx.append_array([base, base + 2, base + 1, base + 1, base + 2, base + 3, base + 2, base + 4, base + 3])
+			else:
+				v.append_array([dir * radius - side, dir * radius + side, dir * (radius + lean) + Vector3(0, h, 0)])
+				for k in 3: n.append(Vector3.UP)
+				c.append_array([root, root, tip])
+				idx.append_array([base, base + 2, base + 1])
 	var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = v; arrays[Mesh.ARRAY_COLOR] = c; arrays[Mesh.ARRAY_NORMAL] = n; arrays[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays); return m
+
+## Swaps the grass geometry without touching a single instance transform (same count, same placement).
+func set_grass_variant(v: int) -> void:
+	grass_variant = clampi(v, 0, 3)
+	var mesh := _tuft_mesh(grass_variant)
+	for mmi in _tufts:
+		if mmi.multimesh != null: mmi.multimesh.mesh = mesh
+
+## Triangles a tuft of this variant costs (for the per-instance cost of 19 722 tufts).
+func tuft_triangles(v: int) -> int:
+	return _tuft_mesh(v).surface_get_array_index_len(0) / 3
+
+## A1 grass: the refined shader and the chosen geometry; switching this off restores the original tuft and look.
+func set_refine(on: bool) -> void:
+	refine = on
+	if _grass_mat != null: _grass_mat.set_shader_parameter("refine", 1.0 if on else 0.0)
+	set_grass_variant(A1_GRASS if on else 0)
+
+## B1 vegetation: denser scrub, richer crowns. Implies A1 (refine). Toggles the extra instanced scrub and the
+## b_refine shader branch on every foliage/bark material.
+func set_b(on: bool) -> void:
+	b_refine = on
+	if on: set_refine(true)
+	for c in get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and mmi.has_meta("b_extra"):
+			mmi.visible = on
+	for m in _mats:
+		if m is ShaderMaterial:
+			(m as ShaderMaterial).set_shader_parameter("b_refine", 1.0 if on else 0.0)
 
 ## Quality preset: dither bands, visibility ranges and grass distance. `hard` reproduces the T0 hard switch at 70 m
 ## (for A/B comparisons only).
