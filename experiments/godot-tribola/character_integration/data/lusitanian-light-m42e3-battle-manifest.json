@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "unit": "lusitanian_light",
+  "name": "Lusitanian Light V1 · lanceiro e espadeiro (147 a.C.)",
+  "status": "approved",
+  "approved": "2026-12-07",
+  "milestone": "M4.2E.3",
+  "source_commit": "419629d",
+  "engine": "Godot 4.7.2",
+  "path_base": "character_integration/local/",
+  "in_git": false,
+  "builds_output_dir": "D:/SENTINEL/Builds",
+  "licence": "Meshy, plano pago: Customer Output do cliente (Terms of Use de 2026-12-04, §3.2); animações Meshy = Service Assets, licença limitada ao uso com o modelo (§3.1). Não redistribuir os ficheiros soltos nem publicar no Git público. Ver M4.2E.3-ENCERRAMENTO.md.",
+  "runtime_code": {
+    "presenter": "presenter.gd (montagem rígida BoneAttachment3D + pivot; morphs Grip_Left/Grip_Right)",
+    "visual": "lusitanian_visual.gd (estende legionary_visual.gd; AnimationMixer manual, fases windup/strike/follow/recover, handoff 0.14 s, recuperação 0.24 s)",
+    "pose_solver": "lusitanian_pose.gd (estende equipped_pose.gd; dobradiça anatómica real, caetra resolvida por IK em todos os estados, passe único da lança sem duplo IK, 3 variantes de repouso com Alt. 3 Equilíbrio à cintura por omissão)",
+    "sockets_data": "data/m42-presentation.json (variante lusitan_light_v1_smooth_grip.glb e perfil mixamo28_lusitanian_grip com LUS-EQ-001 reorientado +140° para a diagonal dorsal dos nós dos dedos)",
+    "tests": "test_m42c.gd, test_m42d.gd, test_m42e.gd, test_m42e1.gd, test_m42e2.gd (padrão e --margin=0.010), test_m42e3.gd (7/7 PASS)",
+    "note": "Para TRIBOLA PLAYGROUND V2, ligar Presenter + LusitanianVisual diretamente às unidades lusitanas (lanceiro/espadeiro) sem alterar a matemática congelada de lusitanian_pose.gd."
+  },
+  "character": {
+    "glb": "humanoids/lusitan_light_v1_smooth_grip.glb",
+    "sha256": "6faa18515e697796cddff387a105bc9f14bba6b4c888336b728b68d2d317c953",
+    "bytes": 16835724,
+    "triangles": 18228,
+    "meshes": 1,
+    "materials": 1,
+    "skeleton": {
+      "joints": 28,
+      "names": "mixamorig_* (convenção de 28 ossos Mixamo/Meshy em metros)",
+      "rest": "pose T, metros",
+      "hips_rest_height_m": 0.986
+    },
+    "blend_shapes": ["Grip_Left", "Grip_Right"],
+    "reference_unmorphed_glb": {
+      "file": "humanoids/lusitan_light_v1_smooth.glb",
+      "bytes": 15007728,
+      "sha256": "88a153c5e0756e748855b0648e9b531b0de52d991cd7860d3e1290c506fe9d90"
+    },
+    "animation_library": {
+      "file": "humanoids/lusitan_light_v1_posture_v6.res",
+      "mount_prefix": "preview_idle",
+      "bytes": 180135,
+      "sha256": "20b7b1e915fb9a20a6fd3295266cba36e19539a468d877fcd474d0bd7f4b76c3",
+      "clips_in_library": ["Idle", "Walking", "Running", "Right_Hand_Sword_Slash", "Sneaky_Walk", "Simple_Kick"]
+    },
+    "textures": [
+      {
+        "file": "humanoids/lusitan_light_v1_smooth_grip_texture_0.png",
+        "map": "base_color",
+        "size_px": [2048, 2048],
+        "bytes": 3820587,
+        "sha256": "457429bbb8b2f85cf42bc45a9a1e5601504210ddcb8fee29bc7abc72c064725f"
+      },
+      {
+        "file": "humanoids/lusitan_light_v1_smooth_grip_texture_0_metallic-texture_0_roughness.png",
+        "map": "metallic_roughness",
+        "size_px": [2048, 2048],
+        "bytes": 1605983,
+        "sha256": "cd2aeb3c9233236101469dfb723a949071589d0dd396d1d84e9e13de4c9d5e78"
+      },
+      {
+        "file": "humanoids/lusitan_light_v1_smooth_grip_texture_0_normal.png",
+        "map": "normal",
+        "size_px": [2048, 2048],
+        "bytes": 4184333,
+        "sha256": "d3e6d26aaf7b9fc8f484c71d1e68a0d1d121624c3766a57045a5b5126da60902"
+      }
+    ],
+    "clips_in_glb": 12,
+    "clips_in_posture_library": 6,
+    "clips_used": 4,
+    "unused_clips_note": "Sneaky_Walk está disponível na biblioteca Posture V6 para marcha furtiva/emboscada; os restantes clips embebidos no GLB (Cheer, Female_Crouch_Pick_Throw_Forward, Left_Slash, Simple_Kick, Stand_Up7/8, climbing_up_wall, push_up) não são usados pelos perfis aprovados e podem ser removidos num GLB otimizado de batalha.",
+    "profiles": {
+      "lusitanian_spearman": {
+        "name": "Lanceiro lusitano",
+        "tribola_binding": {"side": "lus", "role": "warrior", "outfits": ["lanceiro", "guerreiro"]},
+        "spearman_flag": true,
+        "slots": {"pole": "LUS-EQ-002", "shield": "LUS-EQ-001", "melee_fallback": "LUS-EQ-003"},
+        "default_rest_variant": 2,
+        "rest_variants": [
+          {"index": 0, "id": "sentinel", "label_pt": "Alt. 1 · Sentinela erguida", "pitch_rad": 0.86, "yaw_rad": 0.08, "roll_deg": -14.0},
+          {"index": 1, "id": "low_carry", "label_pt": "Alt. 2 · Transporte baixo", "pitch_rad": 0.38, "yaw_rad": 0.11, "roll_deg": -20.0},
+          {"index": 2, "id": "waist_balanced", "label_pt": "Alt. 3 · Equilíbrio à cintura", "pitch_rad": 0.56, "yaw_rad": 0.10, "roll_deg": -18.0}
+        ]
+      },
+      "lusitanian_swordsman": {
+        "name": "Espadeiro lusitano",
+        "tribola_binding": {"side": "lus", "role": "warrior", "outfits": ["espadeiro"]},
+        "spearman_flag": false,
+        "slots": {"sword": "LUS-EQ-003", "shield": "LUS-EQ-001"}
+      }
+    },
+    "states": {
+      "idle_relaxed": {
+        "visual_state": "guard",
+        "combat_mode": false,
+        "clip": "preview_idle/Idle",
+        "length_s": 4.00,
+        "speed_scale": 1.0,
+        "loop": true,
+        "caetra": "relaxed_outboard",
+        "weapon": "spear_rest_variant (lanceiro, Alt. 3 por omissão) / clip_free_wrist (espadeiro)"
+      },
+      "walk_relaxed": {
+        "visual_state": "walk",
+        "combat_mode": false,
+        "clip": "preview_idle/Walking",
+        "length_s": 1.03,
+        "speed_scale": 1.0,
+        "loop": true,
+        "ground_speed_m_s": 0.97,
+        "caetra": "relaxed_outboard_damped",
+        "weapon": "single_pass_longitudinal_carry (lanceiro) / clip_free_wrist (espadeiro)"
+      },
+      "run_relaxed": {
+        "visual_state": "run",
+        "combat_mode": false,
+        "clip": "preview_idle/Running",
+        "length_s": 0.63,
+        "speed_scale": 1.0,
+        "loop": true,
+        "ground_speed_m_s": 4.62,
+        "caetra": "relaxed_outboard_stride",
+        "weapon": "single_pass_longitudinal_carry (lanceiro) / clip_free_wrist (espadeiro)"
+      },
+      "guard_combat": {
+        "visual_state": "guard",
+        "combat_mode": true,
+        "clip": "preview_idle/Idle",
+        "length_s": 4.00,
+        "speed_scale": 1.0,
+        "loop": true,
+        "caetra": "combat_front_guard",
+        "weapon": "combat_ready_ik"
+      },
+      "walk_combat": {
+        "visual_state": "walk",
+        "combat_mode": true,
+        "clip": "preview_idle/Walking",
+        "length_s": 1.03,
+        "speed_scale": 1.0,
+        "loop": true,
+        "ground_speed_m_s": 0.97,
+        "caetra": "relaxed_outboard_damped",
+        "weapon": "single_pass_longitudinal_carry (lanceiro) / clip_free_wrist (espadeiro)"
+      },
+      "run_defensive": {
+        "visual_state": "run",
+        "combat_mode": true,
+        "clip": "preview_idle/Running",
+        "length_s": 0.63,
+        "speed_scale": 1.0,
+        "loop": true,
+        "ground_speed_m_s": 4.62,
+        "caetra": "defensive_chest_carry",
+        "weapon": "defensive_ready_blend (0.50)"
+      },
+      "block": {
+        "visual_state": "block",
+        "combat_mode": true,
+        "clip": "preview_idle/Idle",
+        "speed_scale": 1.0,
+        "loop": true,
+        "caetra": "braced_eye_line_block",
+        "weapon": "combat_ready_ik"
+      },
+      "attack": {
+        "visual_state": "attack",
+        "combat_mode": true,
+        "clip": "preview_idle/Right_Hand_Sword_Slash",
+        "authored_length_s": 1.50,
+        "speed_scale": 1.2,
+        "strike_duration_s": 1.25,
+        "handoff_before_end_s": 0.14,
+        "loop": false,
+        "phases": {"windup": [0.0, 0.19], "strike": [0.19, 0.42], "follow": [0.42, 0.62], "recover": [0.62, 1.0]},
+        "caetra": "guard_cover (lanceiro) / strike_open_line (espadeiro)",
+        "weapon": "procedural_overhand_thrust_with_shaft_spread (lanceiro) / authored_slash_clip (espadeiro)"
+      },
+      "recovery": {
+        "visual_state": "recovery",
+        "combat_mode": true,
+        "clip": "preview_idle/Idle",
+        "duration_s": 0.24,
+        "speed_scale": 1.0,
+        "loop": false,
+        "transitions_to": "guard"
+      }
+    }
+  },
+  "equipment": [
+    {
+      "id": "LUS-EQ-001",
+      "name": "Caetra lusitana",
+      "slot": "shield",
+      "hand": "left",
+      "glb": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra.glb",
+      "bytes": 2609976,
+      "sha256": "2203b250a06ae536326bad387d276f3dd58166c7da73b35ea7a6c0bd4acdcfa3",
+      "triangles": 788,
+      "textures": [
+        {"file": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra_Caetra Base Color.png", "map": "base_color", "size_px": [1024, 1024], "sha256": "769c5777470094c41a36465e7a973db573576ed7cd3230c011042b409d9c16e5"},
+        {"file": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra_Caetra Roughness Metallic.png", "map": "metallic_roughness", "size_px": [1024, 1024], "sha256": "4595c416e9c30cacafb6e473a11a6c677d5e1fb339a41c68278393c756aa3138"},
+        {"file": "runtime/equipment/LUS-EQ-001/LUS-EQ-001_caetra_Caetra Tangent Normal.png", "map": "normal", "size_px": [1024, 1024], "sha256": "6f2b0e1c5c7ea7b4332ec169dbf9708770a6ea8c1e72dd4034b3eee4cb353f66"}
+      ]
+    },
+    {
+      "id": "LUS-EQ-002",
+      "name": "Lança lusitana",
+      "slot": "pole",
+      "hand": "right",
+      "glb": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear.glb",
+      "bytes": 2659772,
+      "sha256": "7d05226eb2c5c8c12c6895ba2268fa770da119f865ecfb1dad24f0db2b0dd5f2",
+      "triangles": 304,
+      "textures": [
+        {"file": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear_Lanca Base Color.png", "map": "base_color", "size_px": [1024, 1024], "sha256": "491e7927874011f21fa6129dd6b542dae476ac3bc3cfd91f608b4ef07c21fec8"},
+        {"file": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear_Lanca Roughness Metallic.png", "map": "metallic_roughness", "size_px": [1024, 1024], "sha256": "8f0d1f6f0bca475e93748d2210b30695f40e7735c1695bf2e33656d235481570"},
+        {"file": "runtime/equipment/LUS-EQ-002/LUS-EQ-002_spear_Lanca Tangent Normal.png", "map": "normal", "size_px": [1024, 1024], "sha256": "9f9d60895c7b4d6c668d94b9c42173ecc5675818b185983a74dc94720a0128d6"}
+      ]
+    },
+    {
+      "id": "LUS-EQ-003",
+      "name": "Falcata lusitana",
+      "slot": "sword",
+      "hand": "right",
+      "glb": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel.glb",
+      "bytes": 8070036,
+      "sha256": "c06f2910776be7fec80eac84cfdc31e3105057bd598779444074f7c88e2f8862",
+      "triangles": 960,
+      "textures": [
+        {"file": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel_Image_0.jpg", "map": "base_color", "bytes": 3007736, "sha256": "3d52b82bf06d5ad9405375d26cc73ffc513eddc546fcc8e3a0865041db554885"},
+        {"file": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel_Image_1.png", "map": "metallic_roughness", "size_px": [2048, 2048], "sha256": "ee80b0b5ce481c6dcde4d809bc03320dff3ce7d7b3d4670526357d36130119e7"},
+        {"file": "runtime/equipment/LUS-EQ-003/LUS-EQ-003_falcata_sentinel_Image_2.png", "map": "normal", "size_px": [2048, 2048], "sha256": "cbb6c021c5bc0bd506f90f0761be3c6ecb194326f51cd5532ebef5d23de7af37"}
+      ]
+    },
+    {
+      "id": "LUS-EQ-004",
+      "name": "Funda e projétil lusitano (presentes em local/, pendentes de integração do fundeiro)",
+      "status": "staged_pending_slinger_attachment",
+      "glb_sling": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_sling.glb",
+      "sha256_sling": "4129226b73f770e28c21af0afac92dec87f73e0a9611fbf3fa84e01213e78940",
+      "triangles_sling": 1644,
+      "blend_shapes_sling": ["loaded", "extended"],
+      "glb_projectile": "runtime/equipment/LUS-EQ-004/LUS-EQ-004_projectile.glb",
+      "sha256_projectile": "497de2c5ef54629003683dc2fb50f89d2acb268ddf4298d57781ff7d17f36914",
+      "triangles_projectile": 136
+    }
+  ],
+  "sockets": {
+    "profile_id": "mixamo28_lusitanian_grip",
+    "source": "data/m42-presentation.json (Euler YXZ em graus aplicados sobre asset_basis de data/equipment-manifest.json)",
+    "hand_bones": {
+      "left": ["mixamorig_LeftHand", "mixamorig:LeftHand"],
+      "right": ["mixamorig_RightHand", "mixamorig:RightHand"]
+    },
+    "hand_morphs": {"left": "Grip_Left", "right": "Grip_Right"},
+    "equipment": {
+      "LUS-EQ-001": {
+        "hand": "left",
+        "translation_m": [0.009423, 0.079624, 0.033929],
+        "rotation_deg_xyz": [-44.63, -146.67, 19.20],
+        "note": "Face externa (+Z) orientada +140° a partir da palma em T-pose (nós dos dedos dentro da cavidade do umbo, palma para dentro)."
+      },
+      "LUS-EQ-002": {
+        "hand": "right",
+        "translation_m": [-0.010496, 0.072253, 0.060557],
+        "rotation_deg_xyz": [-48.20, 36.19, 101.17],
+        "tip_axis": "+Z"
+      },
+      "LUS-EQ-003": {
+        "hand": "right",
+        "translation_m": [-0.010496, 0.072253, 0.060557],
+        "rotation_deg_xyz": [-48.20, 36.19, 101.17],
+        "tip_axis": "+Z"
+      }
+    }
+  },
+  "shared_dependencies": [
+    {"file": "attachment-profiles.json", "used_by": "Roman Heavy V2 (demo M4.2 e comparação M4.1F)", "sha256": "d7da565284ac5ae886d66b71bcb7773c4acfc57c0d9f07c747f8ca5cce2d884f"},
+    {"file": "humanoids/roman_heavy_v2_smooth_grip.glb", "used_by": "Roman Heavy V2 (demo M4.2 e regressão M4.1F)", "sha256": "ce0f05b12d17bd6c445d4dbcbbd089bf85e94291309df34467216cd89f7c189b"},
+    {"file": "humanoids/heavy_v2s_m22_anims.res", "used_by": "Roman Heavy V2 (biblioteca M2.2)", "sha256": "ad8222a35f898a97367b67aeb4c2553891afff7c49a29f6dce79699f5aaa0c2c"}
+  ]
+}

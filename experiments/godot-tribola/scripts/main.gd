@@ -5,6 +5,7 @@ extends Node3D
 ## screenshots and frame times with every soldier, animation and physics body active).
 ## Keys: 1–3 bands · right click orders · Space signal · R withdraw · T speed · P pause · Enter start/replay ·
 ##       N new seed · WASD/Q/E/Z/X and mouse camera · F2 quality · F3 performance · F12 screenshot · H help.
+##       F6 approved / Tribola figures (restarts the ambush); --bodies=legacy starts on the Tribola figures.
 
 const VIEWS := [
 	{"name": "01-overview", "x": 128.0, "z": 80.0, "dist": 150.0, "yaw": 0.55, "pitch": 0.42},
@@ -410,6 +411,7 @@ var match_node: Match
 var hud: Hud
 var sfx: Sfx
 var troops: Troops
+var body_factory: UnitFactory   # TRIBOLA PLAYGROUND V2: approved characters in the match
 var nav: NavGrid
 var selected: Squad
 var _place_drag: Squad
@@ -433,7 +435,11 @@ var _seed := 1
 func _setup_t1(p_seed: int) -> void:
 	sfx = Sfx.new(); add_child(sfx)
 	troops = Troops.new()
+	body_factory = UnitFactory.new(troops, Callable(terrain, "height_at"))
+	body_factory.approved = not "--bodies=legacy" in OS.get_cmdline_user_args()
+	add_child(body_factory)
 	match_node = Match.new(valley, terrain, null, troops, sfx)
+	match_node.make_body = body_factory.make
 	match_node.diag_on = "--aidiag" in OS.get_cmdline_user_args()
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
@@ -578,6 +584,11 @@ func _t1_input(ev: InputEvent) -> bool:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var key := (ev as InputEventKey).keycode
 		if key == KEY_V: _toggle_third(); return true
+		if key == KEY_F6:
+			body_factory.approved = not body_factory.approved
+			_new_match(_seed)
+			_say("Figures: %s (the ambush restarts)." % ("approved characters" if body_factory.approved else "Tribola"), 3.0)
+			return true
 		if key == KEY_Q and _third and tp.active and m.phase == "battle": pc.toggle_aim(tp.hero); return true
 		if key >= KEY_1 and key <= KEY_3 and _third and m.phase == "battle":
 			_band_now(m.lus[key - KEY_1], (ev as InputEventKey).shift_pressed); return true

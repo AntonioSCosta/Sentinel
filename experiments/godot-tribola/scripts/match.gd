@@ -21,6 +21,8 @@ var valley: Valley
 var terrain: Terrain
 var nav: NavGrid
 var troops: Troops
+## TRIBOLA PLAYGROUND V2: (side, role, outfit, tunic) -> Node3D body; unset = Troops. The rng draws stay the same.
+var make_body := Callable()
 var sfx: Sfx
 var seed_v := 1
 var rng := RandomNumberGenerator.new()
@@ -74,7 +76,8 @@ func _spawn_boulders() -> void:
 func _agent(side: String, role: String, outfit: String, at: Vector2, sq: Squad) -> Agent:
 	var a := Agent.new()
 	add_child(a)
-	a.setup(self, side, role, troops.make_man(outfit, rng.randi()))
+	var tunic := rng.randi()
+	a.setup(self, side, role, make_body.call(side, role, outfit, tunic) if make_body.is_valid() else troops.make_man(outfit, tunic))
 	a.squad = sq; a.index = sq.members.size(); sq.members.append(a)
 	a.position = Vector3(at.x, terrain.height_at(at.x, at.y), at.y)
 	agents.append(a)
