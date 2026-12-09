@@ -27,6 +27,7 @@ func _run() -> void:
 	_run_contract_checks()
 	_run_fsm_and_resolver_checks()
 	_run_spatial_and_determinism_checks()
+	_run_match_integration_checks()
 	_write_report()
 	print("combat_core done: %d checks, %d failed" % [_checks.size(), _fails])
 	quit(1 if _fails > 0 else 0)
@@ -637,3 +638,98 @@ func _run_spatial_and_determinism_checks() -> void:
 	_check(float(sim_60["knock_dist"]) > 1.9 and not bool(sim_60["dead_in_grid"]),
 		"determinism/death knockback steps without Tween and removes agent from SpatialGrid",
 		"knock_dist=%.2f" % float(sim_60["knock_dist"]))
+
+
+func _run_match_core_mode_trace(seed_val: int) -> Dictionary:
+	var valley := Valley.new()
+	var terrain := Terrain.new(valley)
+	terrain.build()
+	var sfx := Sfx.new()
+	var troops := Troops.new()
+	var nav := NavGrid.new(valley, terrain, [])
+	var m := Match.new(valley, terrain, nav, troops, sfx)
+	m.combat_mode = Match.COMBAT_MODE_CORE_CP5
+	m.record_combat_events = true
+	root.add_child(terrain)
+	root.add_child(sfx)
+	root.add_child(m)
+	m.set_process(false)
+	m.start_new(seed_val)
+	m.phase = "battle"
+	for a: Agent in m.agents:
+		a.controller = AgentController.new()
+		a.has_goal = false
+		a.position = Vector3(5.0, terrain.height_at(5.0, 5.0), 5.0)
+	var lus_a: Agent = m.lus[0].members[0] # Viriato (falcata)
+	var rom_a: Agent = m.rom[1].members[1] # Legionary
+	lus_a.position = Vector3(60.0, terrain.height_at(60.0, 60.0), 60.0)
+	lus_a.yaw = 0.0
+	rom_a.position = Vector3(60.0, terrain.height_at(60.0, 61.6), 61.6)
+	rom_a.yaw = PI
+	rom_a.hp = 60.0
+	rom_a.max_hp = 60.0
+	m.sync_spatial_grid()
+	var emitted := {"batches": 0}
+	m.combat_events_emitted.connect(func(_evs: Array[CombatEvent]) -> void: emitted["batches"] = int(emitted["batches"]) + 1)
+	for t in 180:
+		lus_a.combat.intent.reset()
+		rom_a.combat.intent.reset()
+		lus_a.combat.intent.has_aim = true
+		lus_a.combat.intent.aim_yaw = 0.0
+		rom_a.combat.intent.has_aim = true
+		rom_a.combat.intent.aim_yaw = PI
+		if t == 2 or t == 90:
+			lus_a.combat.intent.action = FighterIntent.Action.PRIMARY
+		if t >= 1 and t <= 28:
+			rom_a.combat.intent.guard = true
+		m._process(STEP)
+	var out := {
+		"default_check_mode": String(m.combat_mode),
+		"emitted_batches": int(emitted["batches"]),
+		"rom_hp": snappedf(rom_a.hp, 0.0001),
+		"rom_alive": rom_a.alive,
+		"lus_hp": snappedf(lus_a.hp, 0.0001),
+		"log": m.combat_event_log,
+	}
+	m.free()
+	sfx.free()
+	terrain.free()
+	return out
+
+
+func _run_match_integration_checks() -> void:
+	var valley := Valley.new()
+	var terrain := Terrain.new(valley)
+	terrain.build()
+	var sfx := Sfx.new()
+	var troops := Troops.new()
+	var nav := NavGrid.new(valley, terrain, [])
+	var m := Match.new(valley, terrain, nav, troops, sfx)
+	root.add_child(terrain)
+	root.add_child(sfx)
+	root.add_child(m)
+	m.set_process(false)
+	m.start_new(1)
+	_check(m.combat_mode == Match.COMBAT_MODE_LEGACY_CP4,
+		"integration/Match defaults to legacy_cp4 reference combat mode")
+	var all_composed := m.agents.size() == 46
+	var seen_ids := {}
+	for a: Agent in m.agents:
+		all_composed = all_composed and a.combat != null and a.combat.profile != null and a.sim_id > 0
+		if a.combat != null:
+			seen_ids[a.combat.profile.id] = true
+	_check(all_composed and seen_ids.has(&"viriato") and seen_ids.has(&"legionario") and seen_ids.has(&"velite") and seen_ids.has(&"fundeiro") and seen_ids.has(&"centuriao"),
+		"integration/all 46 Match agents compose mapped CombatUnit instances",
+		"count=%d profiles=%s" % [m.agents.size(), str(seen_ids.keys())])
+	m.free()
+	sfx.free()
+	terrain.free()
+
+	var trace_a := _run_match_core_mode_trace(5)
+	var trace_b := _run_match_core_mode_trace(5)
+	var log_a: Array = trace_a["log"] as Array
+	var saw_block := log_a.any(func(e: Dictionary) -> bool: return String(e["type"]) in ["BLOCKED", "PARRIED"])
+	var saw_hit := log_a.any(func(e: Dictionary) -> bool: return String(e["type"]) == "HIT_LANDED")
+	_check(JSON.stringify(trace_a) == JSON.stringify(trace_b) and int(trace_a["emitted_batches"]) > 0 and saw_block and saw_hit and float(trace_a["rom_hp"]) < 60.0,
+		"integration/Match core_cp5 mode executes intents deterministically and mirrors HP/blocking",
+		"batches=%d events=%d rom_hp=%.1f" % [int(trace_a["emitted_batches"]), log_a.size(), float(trace_a["rom_hp"])])

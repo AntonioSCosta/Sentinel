@@ -441,6 +441,9 @@ func _setup_t1(p_seed: int) -> void:
 	match_node = Match.new(valley, terrain, null, troops, sfx)
 	match_node.make_body = body_factory.make
 	match_node.diag_on = "--aidiag" in OS.get_cmdline_user_args()
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--combat-mode=core_cp5": match_node.combat_mode = Match.COMBAT_MODE_CORE_CP5
+		elif arg == "--combat-mode=legacy_cp4": match_node.combat_mode = Match.COMBAT_MODE_LEGACY_CP4
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
 	match_node.shook.connect(_on_shake)

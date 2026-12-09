@@ -8,6 +8,7 @@ extends Node3D
 signal ended(stats: Dictionary)
 signal hitstop(sec: float)   # a blow lands: the player view freezes for a moment
 signal shook(strength: float, at: Vector3)
+signal combat_events_emitted(events: Array[CombatEvent])
 
 const SIGHT := 38.0
 const SCOUT_SIGHT := 52.0
@@ -16,6 +17,8 @@ const NOISE_RADIUS := 22.0
 const COLUMN_SPEED := 1.5
 const CART_GUARD_RADIUS := 5.0   # a living Roman this close to the cart stops any looting
 const LOOT_TIME := 2.5           # seconds of work for one bundle
+const COMBAT_MODE_LEGACY_CP4 := &"legacy_cp4"
+const COMBAT_MODE_CORE_CP5 := &"core_cp5"
 
 var valley: Valley
 var terrain: Terrain
@@ -31,6 +34,13 @@ var seed_v := 1
 var rng := RandomNumberGenerator.new()        # gameplay simulation RNG only (no audio/cosmetic draws)
 var visual_rng := RandomNumberGenerator.new() # seeded cosmetic/audio RNG decoupled from gameplay rng
 var spatial_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
+var _unit_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
+var combat_mode: StringName = COMBAT_MODE_LEGACY_CP4
+var combat_weapons: Dictionary = CombatProfiles.default_weapons()
+var combat_timings: CombatTimingTable = CombatTimingTable.load_default()
+var combat_events: Array[CombatEvent] = []
+var record_combat_events := false
+var combat_event_log: Array[Dictionary] = []
 var _next_sim_id := 1
 var _step_index := 0
 var _in_step := false
@@ -78,6 +88,9 @@ func start_new(p_seed: int) -> void:
 	for c in get_children(): c.queue_free()
 	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
 	spatial_grid.clear()
+	_unit_grid.clear()
+	combat_events.clear()
+	combat_event_log.clear()
 	_next_sim_id = 1
 	_step_index = 0
 	_in_step = false
@@ -136,7 +149,7 @@ func _agent(side: String, role: String, outfit: String, at: Vector2, sq: Squad) 
 	add_child(a)
 	register_agent(a)
 	var tunic := visual_rng.randi()
-	a.setup(self, side, role, make_body.call(side, role, outfit, tunic) if make_body.is_valid() else troops.make_man(outfit, tunic))
+	a.setup(self, side, role, make_body.call(side, role, outfit, tunic) if make_body.is_valid() else troops.make_man(outfit, tunic), outfit)
 	a.squad = sq; a.index = sq.members.size(); sq.members.append(a)
 	a.position = Vector3(at.x, terrain.height_at(at.x, at.y), at.y)
 	agents.append(a)
@@ -897,6 +910,7 @@ func _step(dt: float) -> void:
 		if sq.order == "march" and sq.leader.x > Valley.W + 12.0:
 			for a in sq.alive_members(): a.leave()
 	for a in agents: a.tick(dt)
+	_step_combat_core(dt)
 	for b in boulders: b.tick(dt)
 	for j in javelins: j.step(dt)
 	javelins = javelins.filter(func(j: Javelin) -> bool: return not j.done)
@@ -907,6 +921,33 @@ func _step(dt: float) -> void:
 	_step_index += 1
 	_update_march_sound()
 	_check_end()
+
+func _step_combat_core(dt: float) -> void:
+	combat_events.clear()
+	if combat_mode != COMBAT_MODE_CORE_CP5:
+		for a in agents:
+			a.sync_combat_to_core()
+		return
+	var active_units: Array[CombatUnit] = []
+	_unit_grid.clear()
+	for a in agents:
+		if a.combat == null:
+			continue
+		a.sync_combat_to_core()
+		if a.alive and not a.gone:
+			active_units.append(a.combat)
+			_unit_grid.insert(a.sim_id, a.p2(), a.combat)
+	if active_units.is_empty():
+		return
+	CombatResolver.resolve_step(active_units, combat_weapons, combat_timings, dt, _step_index, time, combat_events, _unit_grid)
+	for a in agents:
+		if a.combat != null:
+			a.apply_combat_from_core()
+	if not combat_events.is_empty():
+		if record_combat_events:
+			for ev: CombatEvent in combat_events:
+				combat_event_log.append(ev.to_dict())
+		combat_events_emitted.emit(combat_events)
 
 ## A band's wind (T2.2). Running drains it, walking gives a little back, standing still gives it back fast. At zero the band
 ## drops to a walk and stays there until it has some wind again. A band closing on its target charges the last stretch

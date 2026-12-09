@@ -16,10 +16,12 @@ const ROLE := {
 var match_ref: Match
 var side := "lus"
 var role := "warrior"
+var outfit := ""
 var squad: Squad
 var sim_id := -1
 var index := 0
 var controller: AgentController
+var combat: CombatUnit
 var hp := 100.0
 var max_hp := 100.0
 var alive := true
@@ -63,10 +65,13 @@ var _death_knock_dur := 0.0
 var _death_knock_from := Vector2.ZERO
 var _death_knock_to := Vector2.ZERO
 
-func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
-	match_ref = p_match; side = p_side; role = p_role
+func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfit: String = "") -> void:
+	match_ref = p_match; side = p_side; role = p_role; outfit = p_outfit
+	match_ref.register_agent(self)
 	var r: Array = ROLE[role]
 	hp = r[0]; max_hp = r[0]; walk_speed = r[1]; run_speed = r[2]; melee = r[3]; hit_base = r[4]; ranged = r[5]; shield = r[6]
+	combat = CombatUnit.new(sim_id, StringName(side), CombatProfiles.for_tribola(role, outfit), match_ref.combat_weapons)
+	combat.sync_from_body(p2(), yaw, speed_now, hp, alive, disorder)
 	add_child(body)
 	# The exported figures face +Z (toes ahead of the heels, left hand on +X), which is the agent's forward: yaw =
 	# atan2(dx, dz) turns +Z onto the direction of travel. No extra turn of the body (T1 had a half turn here and the
@@ -92,6 +97,25 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void
 	add_child(ring)
 	_play("Idle", 0.0)
 	ap.seek(match_ref.visual_rng.randf() * 2.0)
+
+func sync_combat_to_core() -> void:
+	if combat == null:
+		return
+	combat.sync_from_body(p2(), yaw, speed_now, hp, alive, disorder)
+
+func apply_combat_from_core() -> void:
+	if combat == null:
+		return
+	var st := combat.state
+	blocking = st.blocking
+	push += st.consume_impulse()
+	if not st.alive and alive:
+		hp = 0.0
+		die()
+	elif alive:
+		hp = st.hp
+		yaw = st.yaw
+		rotation.y = yaw
 
 func p2() -> Vector2:
 	return Vector2(position.x, position.z)
@@ -122,7 +146,7 @@ func tick(dt: float) -> void:
 			var k := 1.0 - windup / maxf(_tele_len, 0.01)
 			_tele.scale = Vector3.ONE * (0.55 + 0.65 * k)
 			(_tele.material_override as StandardMaterial3D).albedo_color.a = 0.45 + 0.55 * k
-	if windup > 0.0:
+	if match_ref.combat_mode == Match.COMBAT_MODE_LEGACY_CP4 and windup > 0.0:
 		windup -= dt
 		if windup <= 0.0 and target != null: match_ref.strike(self, target)
 	controller.think(self, dt)

@@ -37,6 +37,9 @@ func start_duel() -> void:
 	loose_bundles.clear()
 	_clear_missiles()
 	spatial_grid.clear()
+	_unit_grid.clear()
+	combat_events.clear()
+	combat_event_log.clear()
 	_next_sim_id = 1
 	_step_index = 0
 	signal_used = true

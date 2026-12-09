@@ -22,6 +22,7 @@ SUITES = [
     ("m42e2", "res://character_integration/test_m42e2.gd", ["--report={out}/m42e2.json"]),
     ("m42e3", "res://character_integration/test_m42e3.gd", ["--report={out}/m42e3.json"]),
     ("roman_light", "res://character_integration/test_roman_light.gd", ["--report={out}/roman_light.json"]),
+    ("combat_core", "res://scripts/combat/test_combat_core.gd", ["--report={out}/combat_core.json"]),
     ("combat_lab", "res://scripts/combat_lab_test.gd", []),
     ("unit_bridge", "res://character_integration/test_unit_bridge.gd", ["--report={out}/unit_bridge.json"]),
 ]
