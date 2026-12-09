@@ -25,6 +25,7 @@ func _check(ok: bool, label: String, detail: String = "") -> void:
 
 func _run() -> void:
 	_run_contract_checks()
+	_run_fsm_and_resolver_checks()
 	_write_report()
 	print("combat_core done: %d checks, %d failed" % [_checks.size(), _fails])
 	quit(1 if _fails > 0 else 0)
@@ -132,3 +133,347 @@ func _run_contract_checks() -> void:
 	var ev_d := ev.to_dict()
 	_check(ev_d["type"] == "HIT_LANDED" and int(ev_d["attacker_id"]) == 1 and int(ev_d["defender_id"]) == 42 and is_equal_approx(float(ev_d["damage"]), 32.0),
 		"contracts/combat_event typed record")
+
+
+func _make_unit(id: int, side: StringName, unit_key: StringName, pos: Vector2, yaw: float,
+		weapons: Dictionary, units: Dictionary) -> CombatUnit:
+	var profile := (units[unit_key] as UnitCombatProfile).duplicate(true) as UnitCombatProfile
+	var u := CombatUnit.new(id, side, profile, weapons)
+	u.state.position = pos
+	u.state.yaw = yaw
+	return u
+
+
+func _step_pair(pair: Array[CombatUnit], weapons: Dictionary, timings: CombatTimingTable,
+		ticks: int, start_tick: int = 0) -> Array[CombatEvent]:
+	var events: Array[CombatEvent] = []
+	for i in ticks:
+		var t_idx := start_tick + i
+		CombatResolver.resolve_step(pair, weapons, timings, STEP, t_idx, float(t_idx) * STEP, events)
+	return events
+
+
+func _run_scripted_duel(swap_order: bool, seed_val: int) -> Dictionary:
+	var weapons := CombatProfiles.default_weapons()
+	var units := CombatProfiles.default_units()
+	var timings := CombatTimingTable.load_default(true)
+	var a := _make_unit(1, &"lus", &"espadeiro", Vector2(0.0, 0.0), 0.0, weapons, units)
+	var b := _make_unit(2, &"rom", &"legionario", Vector2(0.0, 1.75), PI, weapons, units)
+	var list: Array[CombatUnit] = [b, a]
+	if not swap_order:
+		list = [a, b]
+	var trace: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	for t in 180:
+		a.intent.reset()
+		b.intent.reset()
+		if t % 45 == 0:
+			a.intent.action = FighterIntent.Action.PRIMARY
+			a.intent.attack_hold = (t % 90 == 0)
+		elif t % 90 > 0 and t % 90 < 20:
+			a.intent.attack_hold = true
+		if t >= 35 and t <= 55:
+			b.intent.guard = true
+		elif t % 52 == 10:
+			b.intent.action = FighterIntent.Action.PRIMARY
+		var step_events: Array[CombatEvent] = []
+		CombatResolver.resolve_step(list, weapons, timings, STEP, t, float(t) * STEP, step_events)
+		for ev: CombatEvent in step_events:
+			trace.append(ev.to_dict())
+	return {
+		"events": trace,
+		"a": a.state.snapshot(),
+		"b": b.state.snapshot(),
+	}
+
+
+func _run_fsm_and_resolver_checks() -> void:
+	var weapons := CombatProfiles.default_weapons()
+	var units := CombatProfiles.default_units()
+	var timings := CombatTimingTable.load_default(true)
+
+	# 1. Windup -> Strike -> Recover -> Ready progression and typed events.
+	var solo := _make_unit(1, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	solo.intent.action = FighterIntent.Action.PRIMARY
+	var events: Array[CombatEvent] = []
+	CombatFSM.tick(solo.state, solo.profile, solo.intent, weapons, timings, STEP, 0, 0.0, events)
+	_check(solo.state.phase == CombatState.Phase.WINDUP, "fsm/primary enters WINDUP")
+	solo.intent.reset()
+	var saw_strike := false
+	var saw_recover := false
+	var blocked_spam := false
+	for i in range(1, 140):
+		if solo.state.phase == CombatState.Phase.RECOVER and not blocked_spam:
+			var spam := FighterIntent.new()
+			spam.action = FighterIntent.Action.PRIMARY
+			var prev_id := solo.state.attack_id
+			CombatFSM.tick(solo.state, solo.profile, spam, weapons, timings, STEP, i, float(i) * STEP, events)
+			blocked_spam = solo.state.attack_id == prev_id
+		else:
+			CombatFSM.tick(solo.state, solo.profile, solo.intent, weapons, timings, STEP, i, float(i) * STEP, events)
+		saw_strike = saw_strike or solo.state.phase == CombatState.Phase.STRIKE
+		saw_recover = saw_recover or solo.state.phase == CombatState.Phase.RECOVER
+	var types := events.map(func(e: CombatEvent) -> String: return CombatEvent.type_name(e.type))
+	_check(saw_strike and saw_recover and solo.state.phase == CombatState.Phase.READY,
+		"fsm/completes WINDUP -> STRIKE -> RECOVER -> READY", str(types))
+	_check(types == ["ATTACK_PREP", "ATTACK_ACTIVE", "ATTACK_RECOVER"],
+		"fsm/emits canonical attack lifecycle events", str(types))
+	_check(blocked_spam, "oracle/no new attack starts during recovery")
+
+	# 2. Held charge increases power; overhold drains stamina.
+	var charger := _make_unit(1, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	charger.intent.action = FighterIntent.Action.PRIMARY
+	charger.intent.attack_hold = true
+	var ch_events: Array[CombatEvent] = []
+	CombatFSM.tick(charger.state, charger.profile, charger.intent, weapons, timings, STEP, 0, 0.0, ch_events)
+	var stam_after_start := charger.state.stamina
+	charger.intent.action = FighterIntent.Action.NONE
+	for i in range(1, 120): # 2.0s > hold_max_s (1.0s) and > overhold_s (1.5s)
+		CombatFSM.tick(charger.state, charger.profile, charger.intent, weapons, timings, STEP, i, float(i) * STEP, ch_events)
+	var held_in_windup := charger.state.phase == CombatState.Phase.WINDUP and charger.state.stamina < stam_after_start
+	charger.intent.attack_hold = false
+	CombatFSM.tick(charger.state, charger.profile, charger.intent, weapons, timings, STEP, 120, 2.0, ch_events)
+	var falcata: WeaponProfile = weapons[&"falcata"] as WeaponProfile
+	_check(held_in_windup and charger.state.phase == CombatState.Phase.STRIKE and is_equal_approx(charger.state.power, falcata.charge_max_mult),
+		"oracle/hold charges to max power and overhold drains stamina", "power=%.2f stam=%.2f->%.2f" % [charger.state.power, stam_after_start, charger.state.stamina])
+
+	# 3. Early feint cancels windup into guard.
+	var feinter := _make_unit(1, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	feinter.intent.action = FighterIntent.Action.PRIMARY
+	var f_events: Array[CombatEvent] = []
+	CombatFSM.tick(feinter.state, feinter.profile, feinter.intent, weapons, timings, STEP, 0, 0.0, f_events)
+	feinter.intent.reset()
+	feinter.intent.guard = true
+	CombatFSM.tick(feinter.state, feinter.profile, feinter.intent, weapons, timings, STEP, 1, STEP, f_events)
+	_check(feinter.state.phase == CombatState.Phase.GUARD and feinter.state.blocking and f_events.any(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.ATTACK_FEINTED),
+		"oracle/guard cancels early windup (feint)")
+
+	# 4. Guard cuts recovery short after recover_guard_delay_s.
+	var rec := _make_unit(1, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	rec.intent.action = FighterIntent.Action.PRIMARY
+	var r_events: Array[CombatEvent] = []
+	for i in 60:
+		CombatFSM.tick(rec.state, rec.profile, rec.intent, weapons, timings, STEP, i, float(i) * STEP, r_events)
+		rec.intent.reset()
+		if rec.state.phase == CombatState.Phase.RECOVER:
+			break
+	for i in 8: # ~0.133s > 0.08s recover_guard_delay_s
+		rec.intent.guard = true
+		CombatFSM.tick(rec.state, rec.profile, rec.intent, weapons, timings, STEP, 60 + i, float(60 + i) * STEP, r_events)
+	_check(rec.state.phase == CombatState.Phase.GUARD and rec.state.blocking,
+		"oracle/guard cancels attack recovery after brief delay")
+
+	# 5. Weapon reach & narrow spear cone + close-range damage penalty without auto-swap.
+	var spear_w: WeaponProfile = weapons[&"spear"] as WeaponProfile
+	var gladius_w: WeaponProfile = weapons[&"gladius"] as WeaponProfile
+	var spearman := _make_unit(1, &"lus", &"lanceiro", Vector2.ZERO, 0.0, weapons, units)
+	var foe_24 := _make_unit(2, &"rom", &"legionario", Vector2(0.0, 2.4), PI, weapons, units)
+	var foe_195 := _make_unit(3, &"rom", &"legionario", Vector2(0.0, 1.95), PI, weapons, units)
+	var foe_angle := _make_unit(4, &"rom", &"legionario", Vector2(1.2, 1.2), PI, weapons, units) # 45 deg off +Z
+	_check(CombatResolver.in_weapon_reach(spearman.state, foe_24.state, spear_w)
+		and not CombatResolver.in_weapon_reach(spearman.state, foe_24.state, falcata)
+		and CombatResolver.in_weapon_reach(spearman.state, foe_195.state, falcata)
+		and not CombatResolver.in_weapon_reach(spearman.state, foe_195.state, gladius_w),
+		"resolver/weapon reach distinguishes spear, falcata and gladius")
+	_check(not CombatResolver.in_weapon_reach(spearman.state, foe_angle.state, spear_w)
+		and CombatResolver.in_weapon_reach(spearman.state, foe_angle.state, falcata),
+		"resolver/spear narrow thrust cone vs wide falcata arc")
+	var foe_close := _make_unit(5, &"rom", &"legionario", Vector2(0.0, 0.7), PI, weapons, units)
+	var close_events: Array[CombatEvent] = []
+	var res_close := CombatResolver.resolve_hit(spearman.state, spearman.profile, foe_close.state, foe_close.profile, spear_w, 0, 0.0, close_events, false, false, 1.0, false)
+	var res_ideal := CombatResolver.resolve_hit(spearman.state, spearman.profile, foe_24.state, foe_24.profile, spear_w, 0, 0.0, close_events, false, false, 1.0, false)
+	_check(float(res_close["damage"]) < float(res_ideal["damage"]) and spearman.state.active_weapon_id == &"spear",
+		"resolver/spear inside min_reach lowers damage without auto-swapping",
+		"close=%.1f ideal=%.1f weapon=%s" % [float(res_close["damage"]), float(res_ideal["damage"]), String(spearman.state.active_weapon_id)])
+
+	# 6. Explicit SWAP_WEAPON swaps spear -> falcata only when commanded.
+	spearman.intent.action = FighterIntent.Action.SWAP_WEAPON
+	var sw_events: Array[CombatEvent] = []
+	for i in 30:
+		CombatFSM.tick(spearman.state, spearman.profile, spearman.intent, weapons, timings, STEP, i, float(i) * STEP, sw_events)
+		spearman.intent.reset()
+	_check(spearman.state.active_weapon_id == &"falcata" and spearman.state.secondary_weapon_id == &"spear"
+		and sw_events.any(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.WEAPON_SWAPPED),
+		"fsm/explicit SWAP_WEAPON switches primary and secondary")
+
+	# 7. Facing angle signed oracle (catches PR #66 abs(dot) bug) & wrap_angle.
+	var wrap_ok := is_equal_approx(CombatResolver.wrap_angle(3.0 * PI), PI) \
+		and absf(CombatResolver.wrap_angle(-1.5 * PI) - 0.5 * PI) < 1e-5 \
+		and is_equal_approx(CombatResolver.wrap_angle(0.5), 0.5)
+	_check(wrap_ok, "oracle/wrap_angle reduces to (-PI, PI]")
+	var def_leg := _make_unit(10, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units) # faces +Z
+	var ang_front := CombatResolver.angle_from_facing_deg(0.0, Vector2.ZERO, Vector2(0.0, 2.0))
+	var ang_flank := CombatResolver.angle_from_facing_deg(0.0, Vector2.ZERO, Vector2(2.0, 0.0))
+	var ang_rear := CombatResolver.angle_from_facing_deg(0.0, Vector2.ZERO, Vector2(0.0, -2.0))
+	_check(is_equal_approx(ang_front, 0.0) and is_equal_approx(ang_flank, 90.0) and is_equal_approx(ang_rear, 180.0),
+		"oracle/facing angle distinguishes front (0), flank (90), rear (180)",
+		"front=%.1f flank=%.1f rear=%.1f" % [ang_front, ang_flank, ang_rear])
+	_check(CombatResolver.facing_zone(ang_front, def_leg.profile) == CombatState.FacingZone.FRONT
+		and CombatResolver.facing_zone(ang_flank, def_leg.profile) == CombatState.FacingZone.FLANK
+		and CombatResolver.facing_zone(ang_rear, def_leg.profile) == CombatState.FacingZone.REAR,
+		"oracle/facing_zone matches tactical arc bands")
+
+	# 8. Active shield block frontal vs flank/rear vulnerability + damage scaling clamp (3.0x).
+	var att_esp := _make_unit(11, &"lus", &"espadeiro", Vector2(0.0, 1.5), PI, weapons, units)
+	CombatFSM.begin_guard(def_leg.state, def_leg.profile)
+	def_leg.state.block_t = 0.5 # past experimental parry window
+	var b_events: Array[CombatEvent] = []
+	var r_front := CombatResolver.resolve_hit(att_esp.state, att_esp.profile, def_leg.state, def_leg.profile, falcata, 1, 0.5, b_events, false, false, 1.0, false)
+	_check(r_front["result"] == "blocked" and is_equal_approx(float(r_front["damage"]), 0.0) and float(r_front["stamina_cost"]) > 0.0,
+		"resolver/frontal shield guard blocks damage and spends stamina")
+	var def_flank := _make_unit(12, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	CombatFSM.begin_guard(def_flank.state, def_flank.profile)
+	def_flank.state.block_t = 0.5
+	att_esp.state.position = Vector2(1.5, 0.0)
+	var r_flank := CombatResolver.resolve_hit(att_esp.state, att_esp.profile, def_flank.state, def_flank.profile, falcata, 1, 0.5, b_events, false, false, 1.0, false)
+	var def_rear := _make_unit(13, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	CombatFSM.begin_guard(def_rear.state, def_rear.profile)
+	def_rear.state.block_t = 0.5
+	att_esp.state.position = Vector2(0.0, -1.5)
+	var r_rear := CombatResolver.resolve_hit(att_esp.state, att_esp.profile, def_rear.state, def_rear.profile, falcata, 1, 0.5, b_events, false, false, 1.0, false)
+	_check(r_flank["result"] == "hit" and is_equal_approx(float(r_flank["damage"]), falcata.base_damage * 1.5)
+		and r_rear["result"] == "hit" and is_equal_approx(float(r_rear["damage"]), falcata.base_damage * 2.0),
+		"resolver/flank (1.5x) and rear (2.0x) bypass frontal guard",
+		"flank=%.1f rear=%.1f" % [float(r_flank["damage"]), float(r_rear["damage"])])
+	var def_dis := _make_unit(14, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	def_dis.state.disorder_t = 2.0
+	att_esp.state.charge_t = 1.0
+	var r_cap := CombatResolver.resolve_hit(att_esp.state, att_esp.profile, def_dis.state, def_dis.profile, falcata, 1, 0.5, b_events, false, false, 1.0, false)
+	_check(is_equal_approx(float(r_cap["damage"]), falcata.base_damage * def_dis.profile.max_damage_mult),
+		"oracle/combined damage multiplier clamped at max_damage_mult (3.0x)", "dmg=%.1f" % float(r_cap["damage"]))
+
+	# 9. Guard break applies bleed-through damage (catches PR #66 bug) & uses attacker base_damage.
+	var low_stam := _make_unit(15, &"rom", &"fundeiro", Vector2.ZERO, 0.0, weapons, units)
+	low_stam.profile.has_shield = true
+	low_stam.state.stamina = 4.0
+	CombatFSM.begin_guard(low_stam.state, low_stam.profile)
+	low_stam.state.block_t = 0.5
+	att_esp.state.position = Vector2(0.0, 1.5)
+	att_esp.state.charge_t = 0.0
+	var hp_before := low_stam.state.hp
+	var r_break := CombatResolver.resolve_hit(att_esp.state, att_esp.profile, low_stam.state, low_stam.profile, falcata, 2, 0.6, b_events, false, false, 1.0, false)
+	_check(r_break["result"] == "guard_broken" and is_equal_approx(hp_before - low_stam.state.hp, falcata.base_damage * 0.5)
+		and not low_stam.state.blocking and low_stam.state.phase == CombatState.Phase.STAGGER,
+		"oracle/guard break bleeds 50% attacker damage and staggers defender")
+
+	# 10. Experimental parry, anti-mashing cooldown, disable toggle, and unparryable bash.
+	var p_def := _make_unit(16, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	var p_att := _make_unit(17, &"lus", &"espadeiro", Vector2(0.0, 1.5), PI, weapons, units)
+	CombatFSM.begin_guard(p_def.state, p_def.profile)
+	p_def.state.block_t = 0.10
+	var p_events: Array[CombatEvent] = []
+	var r_parry := CombatResolver.resolve_hit(p_att.state, p_att.profile, p_def.state, p_def.profile, falcata, 3, 0.1, p_events, false, false, 1.0, false)
+	_check(r_parry["result"] == "parried" and p_att.state.phase == CombatState.Phase.STAGGER and is_equal_approx(float(r_parry["damage"]), 0.0),
+		"oracle/experimental parry deflects blow and staggers attacker")
+	CombatFSM.end_guard(p_def.state)
+	p_def.state.since_block_t = 0.10 # < 0.45s parry_cooldown_s
+	CombatFSM.begin_guard(p_def.state, p_def.profile)
+	p_def.state.block_t = 0.05
+	var r_mash := CombatResolver.resolve_hit(p_att.state, p_att.profile, p_def.state, p_def.profile, falcata, 4, 0.25, p_events, false, false, 1.0, false)
+	_check(r_mash["result"] == "blocked", "oracle/guard re-raised within parry_cooldown_s cannot parry")
+	p_def.state.parry_enabled_override = 0
+	CombatFSM.end_guard(p_def.state)
+	p_def.state.since_block_t = 1.0
+	CombatFSM.begin_guard(p_def.state, p_def.profile)
+	p_def.state.block_t = 0.05
+	var r_no_parry := CombatResolver.resolve_hit(p_att.state, p_att.profile, p_def.state, p_def.profile, falcata, 5, 1.3, p_events, false, false, 1.0, false)
+	_check(r_no_parry["result"] == "blocked", "resolver/experimental parry can be disabled via flag")
+	p_def.state.parry_enabled_override = 1
+	var bash_w: WeaponProfile = weapons[CombatProfiles.BASH_WEAPON_ID] as WeaponProfile
+	var r_bash := CombatResolver.resolve_hit(p_att.state, p_att.profile, p_def.state, p_def.profile, bash_w, 6, 1.35, p_events, false, false, 1.0, false)
+	_check(r_bash["result"] != "parried", "resolver/shield bash cannot be parried")
+
+	# 11. Passive shield & missile_blocked oracles from tests/combat.test.mjs.
+	var passive := _make_unit(18, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	passive.profile.passive_shield = true
+	p_att.state.position = Vector2(sin(deg_to_rad(20.0)) * 1.5, cos(deg_to_rad(20.0)) * 1.5)
+	var r_pass_in := CombatResolver.resolve_hit(p_att.state, p_att.profile, passive.state, passive.profile, falcata, 7, 0.0, p_events, false, false, 1.0, false)
+	var r_pass_cost := float(r_pass_in["stamina_cost"])
+	p_att.state.position = Vector2(sin(deg_to_rad(70.0)) * 1.5, cos(deg_to_rad(70.0)) * 1.5)
+	var r_pass_out := CombatResolver.resolve_hit(p_att.state, p_att.profile, passive.state, passive.profile, falcata, 8, 0.0, p_events, false, false, 1.0, false)
+	_check(r_pass_in["result"] == "blocked" and r_pass_cost > passive.profile.shield_block_cost and r_pass_out["result"] == "hit",
+		"oracle/passive shield covers narrow front arc at higher cost")
+	var missile_def := _make_unit(19, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	_check(CombatResolver.missile_blocked(missile_def.state, missile_def.profile, 30.0, false)
+		and not CombatResolver.missile_blocked(missile_def.state, missile_def.profile, 30.0, true)
+		and not CombatResolver.missile_blocked(missile_def.state, missile_def.profile, 80.0, false),
+		"oracle/missile_blocked covers unraised body front, not head or flank")
+
+	# 12. Single hit per target across full strike window & cleave_max cap (2 of 3 foes).
+	var cleaver := _make_unit(20, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	var t1 := _make_unit(21, &"rom", &"legionario", Vector2(0.0, 1.4), PI, weapons, units)
+	var t2 := _make_unit(22, &"rom", &"legionario", Vector2(0.3, 1.55), PI, weapons, units)
+	var t3 := _make_unit(23, &"rom", &"legionario", Vector2(-0.3, 1.75), PI, weapons, units)
+	cleaver.intent.action = FighterIntent.Action.PRIMARY
+	var c_events: Array[CombatEvent] = []
+	var group: Array[CombatUnit] = [cleaver, t1, t2, t3]
+	for i in 90:
+		CombatResolver.resolve_step(group, weapons, timings, STEP, i, float(i) * STEP, c_events)
+		cleaver.intent.reset()
+	var hits_landed := c_events.filter(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.HIT_LANDED)
+	_check(hits_landed.size() == 2 and t1.state.hp < t1.state.max_hp and t2.state.hp < t2.state.max_hp and is_equal_approx(t3.state.hp, t3.state.max_hp),
+		"resolver/one hit per target across strike window respecting cleave_max=2", "hits=%d" % hits_landed.size())
+
+	# 13. Interruption during WINDUP emits INTERRUPTED + STAGGERED.
+	var victim := _make_unit(24, &"rom", &"legionario", Vector2.ZERO, 0.0, weapons, units)
+	victim.intent.action = FighterIntent.Action.PRIMARY
+	var i_events: Array[CombatEvent] = []
+	CombatFSM.tick(victim.state, victim.profile, victim.intent, weapons, timings, STEP, 0, 0.0, i_events)
+	var interrupter := _make_unit(25, &"lus", &"espadeiro", Vector2(0.0, 1.5), PI, weapons, units)
+	CombatResolver.resolve_hit(interrupter.state, interrupter.profile, victim.state, victim.profile, falcata, 1, STEP, i_events, false, false, 1.0, false)
+	_check(victim.state.phase == CombatState.Phase.STAGGER
+		and i_events.any(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.INTERRUPTED),
+		"resolver/hit during windup interrupts attack into STAGGER")
+
+	# 14. Stamina flurry drains stamina so attacks cannot spam indefinitely, then regenerates at rest.
+	var flurry := _make_unit(26, &"lus", &"espadeiro", Vector2.ZERO, 0.0, weapons, units)
+	flurry.profile.stamina_regen = 2.0
+	var fl_events: Array[CombatEvent] = []
+	var swings := 0
+	for i in 2000:
+		flurry.intent.action = FighterIntent.Action.PRIMARY
+		var before_id := flurry.state.attack_id
+		CombatFSM.tick(flurry.state, flurry.profile, flurry.intent, weapons, timings, STEP, i, float(i) * STEP, fl_events)
+		if flurry.state.attack_id > before_id:
+			swings += 1
+		if flurry.state.stamina < falcata.min_attack_stamina:
+			break
+	var exhausted_stam := flurry.state.stamina
+	flurry.intent.reset()
+	flurry.profile.stamina_regen = 28.0
+	for i in 240:
+		CombatFSM.tick(flurry.state, flurry.profile, flurry.intent, weapons, timings, STEP, 2000 + i, float(2000 + i) * STEP, fl_events)
+	_check(swings > 0 and swings < 20 and exhausted_stam < falcata.min_attack_stamina and flurry.state.stamina > 80.0,
+		"fsm/stamina gates attack flurry and recovers at rest", "swings=%d low=%.1f recovered=%.1f" % [swings, exhausted_stam, flurry.state.stamina])
+
+	# 15. Ranged THROW emits PROJECTILE_RELEASED exactly once and decrements ammo.
+	var vel := _make_unit(27, &"rom", &"velite", Vector2.ZERO, 0.0, weapons, units)
+	vel.intent.action = FighterIntent.Action.THROW
+	var th_events: Array[CombatEvent] = []
+	for i in 90:
+		CombatFSM.tick(vel.state, vel.profile, vel.intent, weapons, timings, STEP, i, float(i) * STEP, th_events)
+		vel.intent.reset()
+	var releases := th_events.filter(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.PROJECTILE_RELEASED)
+	_check(releases.size() == 1 and vel.state.ammo == 2 and vel.state.phase == CombatState.Phase.READY,
+		"fsm/throw releases single projectile and decrements ammo", "releases=%d ammo=%d" % [releases.size(), vel.state.ammo])
+
+	# 16. Identical FighterIntent sequence produces byte-identical traces for player-driven and AI-driven runs,
+	#     and is independent of caller array ordering.
+	var run_player := _run_scripted_duel(false, 77)
+	var run_ai_reordered := _run_scripted_duel(true, 77)
+	_check(JSON.stringify(run_player) == JSON.stringify(run_ai_reordered) and (run_player["events"] as Array).size() >= 6,
+		"parity/identical intent sequence yields identical trace independent of array order",
+		"events=%d" % (run_player["events"] as Array).size())
+
+	# 17. Mutual simultaneous lethal strikes on the exact same tick resolve symmetrically.
+	var m1 := _make_unit(1, &"lus", &"espadeiro", Vector2(0.0, 0.0), 0.0, weapons, units)
+	var m2 := _make_unit(2, &"rom", &"espadeiro", Vector2(0.0, 1.5), PI, weapons, units)
+	m1.state.hp = 10.0
+	m2.state.hp = 10.0
+	m1.intent.action = FighterIntent.Action.PRIMARY
+	m2.intent.action = FighterIntent.Action.PRIMARY
+	var sim_ev := _step_pair([m1, m2], weapons, timings, 30)
+	var deaths := sim_ev.filter(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.DIED)
+	_check(not m1.state.alive and not m2.state.alive and deaths.size() == 2,
+		"resolver/simultaneous lethal strikes on same tick kill both symmetrically", "deaths=%d" % deaths.size())
