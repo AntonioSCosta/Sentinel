@@ -23,9 +23,17 @@ var nav: NavGrid
 var troops: Troops
 ## TRIBOLA PLAYGROUND V2: (side, role, outfit, tunic) -> Node3D body; unset = Troops. The rng draws stay the same.
 var make_body := Callable()
+const VISUAL_RNG_SALT := 0x51F15EED
+const SPATIAL_CELL_SIZE := 4.0
+
 var sfx: Sfx
 var seed_v := 1
-var rng := RandomNumberGenerator.new()
+var rng := RandomNumberGenerator.new()        # gameplay simulation RNG only (no audio/cosmetic draws)
+var visual_rng := RandomNumberGenerator.new() # seeded cosmetic/audio RNG decoupled from gameplay rng
+var spatial_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
+var _next_sim_id := 1
+var _step_index := 0
+var _in_step := false
 var phase := "place"            # place | battle | end
 var time := 0.0
 var agents: Array[Agent] = []
@@ -33,6 +41,7 @@ var lus: Array[Squad] = []
 var rom: Array[Squad] = []
 var boulders: Array[Boulder] = []
 var javelins: Array[Javelin] = []     # Viriato's javelins in flight or stuck in the ground
+var _missiles: Array[Dictionary] = [] # AI sling stones and javelins stepped strictly inside _step()
 var cart: Cart
 var loose_bundles: Array[Node3D] = []
 var signal_used := false
@@ -46,15 +55,33 @@ var _loot := {}                  # squad -> seconds
 
 func _init(p_valley: Valley, p_terrain: Terrain, p_nav: NavGrid, p_troops: Troops, p_sfx: Sfx) -> void:
 	valley = p_valley; terrain = p_terrain; nav = p_nav; troops = p_troops; sfx = p_sfx
+	_seed_rngs(seed_v)
 	name = "Match"
+
+func _seed_rngs(p_seed: int) -> void:
+	seed_v = p_seed
+	rng.seed = p_seed
+	visual_rng.seed = p_seed ^ VISUAL_RNG_SALT
+
+func _clear_missiles() -> void:
+	for rec: Dictionary in _missiles:
+		var node: Variant = rec.get("node")
+		if node != null and is_instance_valid(node):
+			(node as Node).queue_free()
+	_missiles.clear()
 
 # ─────────── setup ───────────
 
 func start_new(p_seed: int) -> void:
 	diag = {}; _dg = {}; _dsq = {}; _diag_k = 0
+	_clear_missiles()
 	for c in get_children(): c.queue_free()
 	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
-	seed_v = p_seed; rng.seed = p_seed
+	spatial_grid.clear()
+	_next_sim_id = 1
+	_step_index = 0
+	_in_step = false
+	_seed_rngs(p_seed)
 	phase = "place"; time = 0.0; signal_used = false; officer_dead = false; horn_played = false
 	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
 	nav.compute_reach([Vector2(10.0, valley.road_z(10.0)), Vector2(Valley.GORGE_X, valley.road_z(Valley.GORGE_X)), Vector2(200.0, valley.road_z(200.0))])
@@ -62,6 +89,7 @@ func start_new(p_seed: int) -> void:
 	_spawn_boulders()
 	_spawn_band()
 	_spawn_column()
+	sync_spatial_grid()
 	_march = AudioStreamPlayer3D.new(); _march.stream = sfx.looped("march"); _march.unit_size = 12.0; _march.max_distance = 150.0
 	_march.volume_db = -3.0
 	add_child(_march)
@@ -73,14 +101,46 @@ func _spawn_boulders() -> void:
 		b.setup(self, valley.loose_position(i) + Vector3(0, -0.2, 0), 1.7 + 0.15 * i, 0.9 * i + 0.4)
 		boulders.append(b)
 
+func register_agent(a: Agent) -> void:
+	if a.sim_id < 0:
+		a.sim_id = _next_sim_id
+		_next_sim_id += 1
+
+func sync_spatial_grid() -> void:
+	spatial_grid.clear()
+	for a in agents:
+		register_agent(a)
+		if a.alive and not a.gone:
+			spatial_grid.insert(a.sim_id, a.p2(), a)
+
+func _ensure_spatial_grid() -> void:
+	if _in_step:
+		return
+	var expected := 0
+	var stale := false
+	for a in agents:
+		if a.sim_id < 0:
+			register_agent(a)
+			stale = true
+		if a.alive and not a.gone:
+			expected += 1
+			if not spatial_grid.has_id(a.sim_id) or spatial_grid.position_of(a.sim_id).distance_squared_to(a.p2()) > 0.0001:
+				stale = true
+		elif spatial_grid.has_id(a.sim_id):
+			stale = true
+	if stale or spatial_grid.size() != expected:
+		sync_spatial_grid()
+
 func _agent(side: String, role: String, outfit: String, at: Vector2, sq: Squad) -> Agent:
 	var a := Agent.new()
 	add_child(a)
-	var tunic := rng.randi()
+	register_agent(a)
+	var tunic := visual_rng.randi()
 	a.setup(self, side, role, make_body.call(side, role, outfit, tunic) if make_body.is_valid() else troops.make_man(outfit, tunic))
 	a.squad = sq; a.index = sq.members.size(); sq.members.append(a)
 	a.position = Vector3(at.x, terrain.height_at(at.x, at.y), at.y)
 	agents.append(a)
+	spatial_grid.insert(a.sim_id, at, a)
 	return a
 
 func _spawn_band() -> void:
@@ -171,9 +231,11 @@ func downslope(p: Vector2) -> Vector2:
 	return d.normalized() if d.length() > 0.01 else Vector2(0, 1)
 
 func separation(a: Agent) -> Vector2:
+	_ensure_spatial_grid()
 	var push := Vector2.ZERO
 	var p := a.p2()
-	for o in agents:
+	for raw: Variant in spatial_grid.query_radius(p, 1.2, a.sim_id):
+		var o := raw as Agent
 		if o == a or not o.alive or o.gone: continue
 		var d := p - o.p2()
 		var l := d.length()
@@ -183,10 +245,13 @@ func separation(a: Agent) -> Vector2:
 	return push
 
 func nearest_enemy(a: Agent, radius: float, prefer: Squad = null) -> Agent:
+	_ensure_spatial_grid()
 	var best: Agent = null
 	var bd := radius
 	var p := a.p2()
-	for o in agents:
+	var search_r := radius / 0.6 if prefer != null else radius
+	for raw: Variant in spatial_grid.query_radius(p, search_r, a.sim_id):
+		var o := raw as Agent
 		if o.side == a.side or not o.alive or o.gone: continue
 		if a.side == "rom" and o.squad.hidden: continue
 		var d := p.distance_to(o.p2())
@@ -437,9 +502,9 @@ func strike(a: Agent, t: Agent) -> void:
 		t.hurt(dmg, a.p2())
 		Fx.burst(self, t.position + Vector3(0, 1.2, 0), Fx.DUST, 7, 2.4, 0.16)
 		sfx.play("thud", t.position + Vector3(0, 1.2, 0), -4.0)
-		if rng.randf() < 0.5: sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
+		if visual_rng.randf() < 0.5: sfx.play("clash%d" % (visual_rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -8.0)
 	else:
-		sfx.play("clash%d" % (rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -3.0)
+		sfx.play("clash%d" % (visual_rng.randi() % 3 + 1), t.position + Vector3(0, 1.3, 0), -3.0)
 		if t.shield and t.windup <= 0.0: t.oneshot("Shield_OneShot", 0.4)   # (Sword_Block throws the shield arm out to the side)
 	if t.side == "lus" and t.squad.hidden: _reveal(t.squad)
 
@@ -461,7 +526,7 @@ func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
 	t.push += away * (2.0 + 2.2 * power)
 	var at := t.position + Vector3(0, 1.2, 0)
 	sfx.play("thud", at, 0.0)
-	sfx.play("clash%d" % (rng.randi() % 3 + 1), at, -4.0)
+	sfx.play("clash%d" % (visual_rng.randi() % 3 + 1), at, -4.0)
 	shake(0.18 + 0.25 * (power - 0.8), t.position)
 	hitstop.emit(0.045 + 0.035 * (power - 0.8))
 
@@ -492,13 +557,16 @@ func javelin_hit(a: Agent, t: Agent, at: Vector3) -> void:
 	t.hurt(dmg, from2)
 	if t.alive and not t.squad.alerted: _alert(t.squad, from2, true)
 
+func _missile_arc(from: Vector3, to: Vector3, arc_h: float, u: float) -> Vector3:
+	return from.lerp(to, u) + Vector3(0.0, sin(u * PI) * arc_h, 0.0)
+
 func _throw_stone(a: Agent, t: Agent) -> void:
 	var from := a.position + Vector3(0, 1.7, 0)
 	var to := t.position + Vector3(0, 1.1, 0)
 	var d := from.distance_to(to)
-	var javelin := a.kit.has("javelin")
+	var is_javelin := a.kit.has("javelin")
 	var stone: Node3D
-	if javelin:
+	if is_javelin:
 		stone = troops.piece_node("pilum")   # the velite's javelin (the kit's pilum stands in)
 		a.release_javelin()
 	else:
@@ -510,30 +578,70 @@ func _throw_stone(a: Agent, t: Agent) -> void:
 	stone.position = from
 	sfx.play("sling", from, -6.0)
 	var dur := clampf(d / 26.0, 0.25, 1.4)
-	var tw := create_tween()
-	var arc := func(u: float) -> Vector3: return from.lerp(to, u) + Vector3(0, sin(u * PI) * d * 0.12, 0)
-	tw.tween_method(func(u: float):
-		stone.position = arc.call(u)
-		if javelin:
-			var ahead: Vector3 = arc.call(minf(u + 0.05, 1.0)) - stone.position
-			if ahead.length() > 0.001: stone.look_at(stone.position + ahead, Vector3.UP, true)
-		, 0.0, 1.0, dur)
-	tw.tween_callback(func():
-		stone.queue_free()
-		if not t.alive or t.gone: return
-		var chance := 0.62 - d / 90.0 + (0.2 if t.disorder > 0.0 else 0.0)
+	_missiles.append({
+		"node": stone,
+		"attacker": a,
+		"attacker_pos": a.p2(),
+		"target": t,
+		"from": from,
+		"to": to,
+		"distance": d,
+		"arc_h": d * 0.12,
+		"elapsed": 0.0,
+		"duration": dur,
+		"is_javelin": is_javelin,
+	})
+	if a.squad.hidden: _reveal(a.squad)
+
+## Advances AI stones and velite javelins strictly inside the fixed simulation step (never via frame-bound Tweens).
+func _step_missiles(dt: float) -> void:
+	var keep: Array[Dictionary] = []
+	for rec: Dictionary in _missiles:
+		var elapsed: float = float(rec["elapsed"]) + dt
+		var dur: float = maxf(float(rec["duration"]), 0.001)
+		var u := clampf(elapsed / dur, 0.0, 1.0)
+		var node: Variant = rec.get("node")
+		var from: Vector3 = rec["from"] as Vector3
+		var to: Vector3 = rec["to"] as Vector3
+		var arc_h: float = float(rec["arc_h"])
+		if node != null and is_instance_valid(node):
+			var n3 := node as Node3D
+			n3.position = _missile_arc(from, to, arc_h, u)
+			if bool(rec["is_javelin"]):
+				var ahead := _missile_arc(from, to, arc_h, minf(u + 0.05, 1.0)) - n3.position
+				if ahead.length_squared() > 0.000001:
+					n3.look_at(n3.position + ahead, Vector3.UP, true)
+		if elapsed < dur:
+			rec["elapsed"] = elapsed
+			keep.append(rec)
+			continue
+		if node != null and is_instance_valid(node):
+			(node as Node).queue_free()
+		var t: Variant = rec.get("target")
+		if t == null or not is_instance_valid(t):
+			continue
+		var tgt := t as Agent
+		if not tgt.alive or tgt.gone:
+			continue
+		var a: Variant = rec.get("attacker")
+		var att: Agent = a as Agent if (a != null and is_instance_valid(a)) else null
+		var att_pos: Vector2 = att.p2() if att != null else (rec["attacker_pos"] as Vector2)
+		var d: float = float(rec["distance"])
+		var chance := 0.62 - d / 90.0 + (0.2 if tgt.disorder > 0.0 else 0.0)
 		if rng.randf() < chance:
 			var dmg := rng.randf_range(24.0, 34.0)
-			if t.controller is PlayerController:
-				(t.controller as PlayerController).receive(a, dmg)   # the shield answers a javelin too
-				return
-			var facing := Vector2(sin(t.yaw), cos(t.yaw))
-			if t.shield and facing.dot((a.p2() - t.p2()).normalized()) > 0.3: dmg *= 0.4
-			t.hurt(dmg, a.p2())
+			if tgt.controller is PlayerController:
+				if att != null:
+					(tgt.controller as PlayerController).receive(att, dmg)   # the shield answers a javelin too
+				continue
+			var facing := Vector2(sin(tgt.yaw), cos(tgt.yaw))
+			var dir_to := att_pos - tgt.p2()
+			if tgt.shield and dir_to.length_squared() > 1e-8 and facing.dot(dir_to.normalized()) > 0.3:
+				dmg *= 0.4
+			tgt.hurt(dmg, att_pos)
 			sfx.play("stone_hit", to, -4.0)
-			if t.side == "rom" and not t.squad.alerted: _alert(t.squad, a.p2(), true)
-		)
-	if a.squad.hidden: _reveal(a.squad)
+			if tgt.side == "rom" and not tgt.squad.alerted: _alert(tgt.squad, att_pos, true)
+	_missiles = keep
 
 ## A spear or pilum let fall at a soldier's feet when he draws his sword: it stays on the ground.
 func drop_weapon(a: Agent, held: Node3D) -> void:
@@ -541,8 +649,8 @@ func drop_weapon(a: Agent, held: Node3D) -> void:
 	var name_: String = held.name
 	var w := troops.piece_node(name_)
 	add_child(w)
-	var p := a.p2() + Vector2.from_angle(randf() * TAU) * 0.5
-	var yaw := randf() * TAU
+	var p := a.p2() + Vector2.from_angle(visual_rng.randf() * TAU) * 0.5
+	var yaw := visual_rng.randf() * TAU
 	w.position = Vector3(p.x, terrain.height_at(p.x, p.y) + 0.03, p.y)
 	w.basis = Basis(Vector3.UP, yaw)
 	w.translate_object_local(Vector3(0, 0, -1.0))   # the grip is the origin: centre the shaft on the spot
@@ -555,6 +663,8 @@ func drop_bundle(a: Agent) -> void:
 	loose_bundles.append(b)
 
 func on_death(a: Agent) -> void:
+	if a.sim_id >= 0:
+		spatial_grid.remove(a.sim_id)
 	sfx.play("death", a.position + Vector3(0, 1.0, 0), -2.0)
 	if a.side == "lus": stats["lus_dead"] += 1
 	else:
@@ -562,6 +672,8 @@ func on_death(a: Agent) -> void:
 		if a.role == "officer": officer_dead = true
 
 func on_leave(a: Agent) -> void:
+	if a.sim_id >= 0:
+		spatial_grid.remove(a.sim_id)
 	if a.side == "lus":
 		stats["men_out"] += 1
 		if a.carrying: stats["secured"] += 1
@@ -764,6 +876,8 @@ func _process(dt: float) -> void:
 
 func _step(dt: float) -> void:
 	time += dt
+	sync_spatial_grid()
+	_in_step = true
 	if diag_on:
 		_diag_k += 1
 		if _diag_k % 6 == 0: _diag_sample()
@@ -786,8 +900,11 @@ func _step(dt: float) -> void:
 	for b in boulders: b.tick(dt)
 	for j in javelins: j.step(dt)
 	javelins = javelins.filter(func(j: Javelin) -> bool: return not j.done)
+	_step_missiles(dt)
 	if cart != null: cart.tick(dt)
 	_tasks(dt)
+	_in_step = false
+	_step_index += 1
 	_update_march_sound()
 	_check_end()
 
@@ -874,8 +991,10 @@ func cart_status() -> Array:
 
 ## Living Romans on the field within `r` metres of `p`.
 func romans_near(p: Vector2, r: float) -> int:
+	_ensure_spatial_grid()
 	var n := 0
-	for a in agents:
+	for raw: Variant in spatial_grid.query_radius(p, r):
+		var a := raw as Agent
 		if a.side == "rom" and a.alive and not a.gone and a.p2().distance_to(p) < r: n += 1
 	return n
 

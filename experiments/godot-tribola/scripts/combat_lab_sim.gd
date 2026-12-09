@@ -35,6 +35,10 @@ func start_duel() -> void:
 	boulders.clear()
 	javelins.clear()
 	loose_bundles.clear()
+	_clear_missiles()
+	spatial_grid.clear()
+	_next_sim_id = 1
+	_step_index = 0
 	signal_used = true
 	officer_dead = false
 	horn_played = false
@@ -42,7 +46,7 @@ func start_duel() -> void:
 	time = 0.0
 	events = []
 	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
-	rng.seed = 1
+	_seed_rngs(1)
 	duelStarted.emit()
 
 func advance(dt: float) -> void:

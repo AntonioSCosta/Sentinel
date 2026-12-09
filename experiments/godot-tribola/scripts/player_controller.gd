@@ -337,12 +337,12 @@ func receive(att: Agent, raw: float) -> void:
 		var parry := block_t < PARRY_WINDOW
 		stamina -= BLOCK_COST * (0.35 if parry else 1.0)
 		_regen_wait = REGEN_DELAY
-		m.sfx.play("clash%d" % (m.rng.randi() % 3 + 1), a.position + Vector3(0, 1.3, 0), 0.0)
+		m.sfx.play("clash%d" % (m.visual_rng.randi() % 3 + 1), a.position + Vector3(0, 1.3, 0), 0.0)
 		m.shake(0.35 if parry else 0.2, a.position)
 		var shield_at := a.position + Vector3(0, 1.2, 0) + Vector3(to_att.x, 0, to_att.y) * 0.5
 		if parry:
 			Fx.burst(m, shield_at, Fx.PARRY, 34, 6.5, 0.16, 0.45)
-			m.sfx.play("clash%d" % (m.rng.randi() % 3 + 1), shield_at, 4.0, 0.0)   # the ring of a blow turned back
+			m.sfx.play("clash%d" % (m.visual_rng.randi() % 3 + 1), shield_at, 4.0, 0.0)   # the ring of a blow turned back
 			kick = maxf(kick, 0.7)
 		else:
 			Fx.burst(m, shield_at, Fx.SPARK, 16, 4.5, 0.12)
@@ -379,4 +379,4 @@ func receive(att: Agent, raw: float) -> void:
 		a.die(att.p2()); return
 	state = S.STAGGER; stagger_t = STAGGER_HIT
 	a.blocking = false; a.walk_speed = WALK
-	a.oneshot("Hit_Chest" if m.rng.randf() < 0.6 else "Hit_Head", STAGGER_HIT)
+	a.oneshot("Hit_Chest" if m.visual_rng.randf() < 0.6 else "Hit_Head", STAGGER_HIT)

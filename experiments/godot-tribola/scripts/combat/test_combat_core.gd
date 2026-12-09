@@ -26,6 +26,7 @@ func _check(ok: bool, label: String, detail: String = "") -> void:
 func _run() -> void:
 	_run_contract_checks()
 	_run_fsm_and_resolver_checks()
+	_run_spatial_and_determinism_checks()
 	_write_report()
 	print("combat_core done: %d checks, %d failed" % [_checks.size(), _fails])
 	quit(1 if _fails > 0 else 0)
@@ -477,3 +478,162 @@ func _run_fsm_and_resolver_checks() -> void:
 	var deaths := sim_ev.filter(func(e: CombatEvent) -> bool: return e.type == CombatEvent.Type.DIED)
 	_check(not m1.state.alive and not m2.state.alive and deaths.size() == 2,
 		"resolver/simultaneous lethal strikes on same tick kill both symmetrically", "deaths=%d" % deaths.size())
+
+
+func _run_3v3_trace(use_grid: bool, reverse_input: bool) -> Dictionary:
+	var weapons := CombatProfiles.default_weapons()
+	var units_def := CombatProfiles.default_units()
+	var timings := CombatTimingTable.load_default(true)
+	var roster: Array[CombatUnit] = [
+		_make_unit(1, &"lus", &"espadeiro", Vector2(-0.8, 0.0), 0.0, weapons, units_def),
+		_make_unit(2, &"lus", &"lanceiro", Vector2(0.0, -0.4), 0.0, weapons, units_def),
+		_make_unit(3, &"lus", &"espadeiro", Vector2(0.9, 0.2), -0.35, weapons, units_def),
+		_make_unit(4, &"rom", &"legionario", Vector2(-0.6, 1.6), PI, weapons, units_def),
+		_make_unit(5, &"rom", &"legionario", Vector2(0.2, 1.8), PI, weapons, units_def),
+		_make_unit(6, &"rom", &"legionario", Vector2(1.0, 1.65), PI, weapons, units_def),
+	]
+	if reverse_input:
+		roster.reverse()
+	var grid: SpatialGrid = SpatialGrid.new(2.0) if use_grid else null
+	if grid != null:
+		for u: CombatUnit in roster:
+			grid.insert(u.state.entity_id, u.state.position, u)
+	var trace: Array[Dictionary] = []
+	for t in 260:
+		for u: CombatUnit in roster:
+			u.intent.reset()
+			if not u.state.alive:
+				continue
+			var phase_slot := (t + u.state.entity_id * 13) % 54
+			if phase_slot == 0:
+				u.intent.action = FighterIntent.Action.PRIMARY
+			elif phase_slot >= 22 and phase_slot <= 36:
+				u.intent.guard = true
+			# Small deterministic drift across cell boundaries while alive.
+			var step_x := sin(float(t) * 0.05 + float(u.state.entity_id)) * 0.004
+			u.state.position.x += step_x
+			if grid != null:
+				grid.update(u.state.entity_id, u.state.position)
+		var evs: Array[CombatEvent] = []
+		CombatResolver.resolve_step(roster, weapons, timings, STEP, t, float(t) * STEP, evs, grid)
+		for ev: CombatEvent in evs:
+			trace.append(ev.to_dict())
+	roster.sort_custom(func(a: CombatUnit, b: CombatUnit) -> bool: return a.state.entity_id < b.state.entity_id)
+	var snaps: Array[Dictionary] = []
+	for u: CombatUnit in roster:
+		snaps.append(u.state.snapshot())
+	return {
+		"events": trace,
+		"units": snaps,
+		"grid_alive": grid.size() if grid != null else -1,
+	}
+
+
+func _run_missile_sim(frame_dt: float, total_s: float, seed_val: int, disturb_visual_rng: bool) -> Dictionary:
+	var valley := Valley.new()
+	var terrain := Terrain.new(valley)
+	terrain.build()
+	var sfx := Sfx.new()
+	var troops := Troops.new()
+	var nav := NavGrid.new(valley, terrain, [])
+	var m := Match.new(valley, terrain, nav, troops, sfx)
+	root.add_child(terrain)
+	root.add_child(sfx)
+	root.add_child(m)
+	m.set_process(false)
+	m.start_new(seed_val)
+	m.phase = "battle"
+	if disturb_visual_rng:
+		for i in 19:
+			m.visual_rng.randi()
+	var slinger: Agent = m.lus[2].members[0]
+	var target: Agent = m.rom[0].members[0]
+	slinger.position = Vector3(40.0, terrain.height_at(40.0, 40.0), 40.0)
+	target.position = Vector3(52.0, terrain.height_at(52.0, 40.0), 40.0)
+	m.sync_spatial_grid()
+	# Launch directly via _throw_stone with AI halted by disorder? Keep target standing via zero speed.
+	for a: Agent in m.agents:
+		a.walk_speed = 0.0
+		a.run_speed = 0.0
+	m._throw_stone(slinger, target)
+	var frames := int(round(total_s / frame_dt))
+	for i in frames:
+		m._process(frame_dt)
+	# Also verify fixed-step death knockback advances strictly inside _step().
+	var knocked: Agent = m.rom[0].members[1]
+	var knock_start := knocked.p2()
+	knocked.die(knock_start - Vector2(1.0, 0.0), 2.0)
+	for i in 24:
+		m._process(STEP)
+	var knock_dist := knocked.p2().distance_to(knock_start)
+	var out := {
+		"target_hp": snappedf(target.hp, 0.0001),
+		"target_alive": target.alive,
+		"rng_state": m.rng.state,
+		"missiles_left": m._missiles.size(),
+		"knock_dist": snappedf(knock_dist, 0.0001),
+		"dead_in_grid": m.spatial_grid.has_id(knocked.sim_id),
+		"time": snappedf(m.time, 0.0001),
+	}
+	m.free()
+	sfx.free()
+	terrain.free()
+	return out
+
+
+func _run_spatial_and_determinism_checks() -> void:
+	# 1. Cell boundaries (including negative coords and exact boundary 4.0) & exclude_id.
+	var grid := SpatialGrid.new(4.0)
+	grid.insert(3, Vector2(4.0, 0.0), "at_edge")
+	grid.insert(1, Vector2(3.9, 0.0), "left_of_edge")
+	grid.insert(2, Vector2(-0.05, 0.0), "neg_side")
+	grid.insert(4, Vector2(0.05, 0.0), "pos_side")
+	grid.insert(5, Vector2(50.0, 50.0), "far")
+	_check(Array(grid.query_radius_ids(Vector2(3.95, 0.0), 0.1)) == [1, 3],
+		"spatial/queries seamlessly across positive cell boundary in ascending id order")
+	_check(Array(grid.query_radius_ids(Vector2(0.0, 0.0), 0.1)) == [2, 4],
+		"spatial/queries seamlessly across zero/negative cell boundary")
+	_check(Array(grid.query_radius_ids(Vector2(3.95, 0.0), 0.1, 1)) == [3],
+		"spatial/exclude_id filters out queried self")
+	_check(not Array(grid.query_radius_ids(Vector2(0.0, 0.0), 10.0)).has(5)
+		and Array(grid.query_radius_ids(Vector2(0.0, 0.0), 75.0)).has(5),
+		"spatial/distant target excluded inside small radius and included on large radius")
+
+	# 2. Updating positions moves entity between cells and clears empty buckets.
+	var cells_before := grid.cell_count()
+	grid.update(5, Vector2(0.1, 0.0))
+	_check(Array(grid.query_radius_ids(Vector2(50.0, 50.0), 2.0)).is_empty()
+		and Array(grid.query_radius_ids(Vector2(0.0, 0.0), 0.2)).has(5)
+		and grid.cell_count() == cells_before - 1,
+		"spatial/update migrates cell and prunes empty bucket")
+
+	# 3. Removing an entity drops it from queries immediately.
+	grid.remove(5)
+	_check(not grid.has_id(5) and grid.size() == 4
+		and not Array(grid.query_radius_ids(Vector2(0.0, 0.0), 1.0)).has(5),
+		"spatial/remove excludes removed/dead entity")
+
+	# 4. SpatialGrid-accelerated 3v3 matches brute-force 3v3 byte-for-byte, regardless of array order, and drops dead ids.
+	var brute := _run_3v3_trace(false, false)
+	var accel := _run_3v3_trace(true, false)
+	var accel_rev := _run_3v3_trace(true, true)
+	_check(JSON.stringify(brute["events"]) == JSON.stringify(accel["events"])
+		and JSON.stringify(brute["units"]) == JSON.stringify(accel["units"]),
+		"spatial/3v3 trace with SpatialGrid matches brute-force scan identically",
+		"events=%d" % (accel["events"] as Array).size())
+	_check(JSON.stringify(accel["events"]) == JSON.stringify(accel_rev["events"])
+		and JSON.stringify(accel["units"]) == JSON.stringify(accel_rev["units"]),
+		"determinism/3v3 trace invariant under reversed unit insertion order")
+	var alive_count := (accel["units"] as Array).filter(func(u: Dictionary) -> bool: return bool(u["alive"])).size()
+	_check(int(accel["grid_alive"]) == alive_count and alive_count < 6,
+		"spatial/dead fighters removed from grid during 3v3", "alive=%d grid=%d" % [alive_count, int(accel["grid_alive"])])
+
+	# 5. Match fixed-step missile resolution is invariant across frame delta chunking (60 Hz vs 30 Hz) and visual_rng draws.
+	var sim_60 := _run_missile_sim(1.0 / 60.0, 1.0, 13, false)
+	var sim_30 := _run_missile_sim(1.0 / 30.0, 1.0, 13, true)
+	_check(JSON.stringify(sim_60) == JSON.stringify(sim_30) and int(sim_60["missiles_left"]) == 0,
+		"determinism/Match fixed-step missile & rng match across 60Hz vs 30Hz and visual_rng perturbation",
+		"60Hz=%s" % JSON.stringify(sim_60))
+	_check(float(sim_60["knock_dist"]) > 1.9 and not bool(sim_60["dead_in_grid"]),
+		"determinism/death knockback steps without Tween and removes agent from SpatialGrid",
+		"knock_dist=%.2f" % float(sim_60["knock_dist"]))

@@ -240,7 +240,8 @@ static func resolve_hit(attacker: CombatState, attacker_profile: UnitCombatProfi
 ##    same tick resolve fairly instead of favoring the smaller entity_id.
 ## 4. Applies queued impacts in canonical (attacker_id, distance_sq, defender_id) order and numbers event seq.
 static func resolve_step(units: Array[CombatUnit], weapons: Dictionary, timings: CombatTimingTable,
-		dt: float, tick_idx: int, sim_time: float, out_events: Array[CombatEvent]) -> void:
+		dt: float, tick_idx: int, sim_time: float, out_events: Array[CombatEvent],
+		grid: SpatialGrid = null) -> void:
 	var ordered: Array[CombatUnit] = units.duplicate()
 	ordered.sort_custom(func(a: CombatUnit, b: CombatUnit) -> bool:
 		return a.state.entity_id < b.state.entity_id
@@ -260,8 +261,12 @@ static func resolve_step(units: Array[CombatUnit], weapons: Dictionary, timings:
 		var slots_left := weapon.cleave_max - att.hit_ids.size()
 		if slots_left <= 0:
 			continue
+		var pool: Array = grid.query_radius(att.position, weapon.max_reach, att.entity_id) if grid != null else ordered
 		var candidates: Array[Dictionary] = []
-		for defender_unit: CombatUnit in ordered:
+		for raw_defender: Variant in pool:
+			if not (raw_defender is CombatUnit):
+				continue
+			var defender_unit: CombatUnit = raw_defender as CombatUnit
 			var def := defender_unit.state
 			if def.entity_id == att.entity_id or def.side == att.side or not def.alive:
 				continue
@@ -302,6 +307,8 @@ static func resolve_step(units: Array[CombatUnit], weapons: Dictionary, timings:
 			continue
 		resolve_hit(att_u.state, att_u.profile, def_u.state, def_u.profile, weapon,
 			tick_idx, sim_time, out_events, false, false, float(hit["power"]), true)
+		if grid != null and not def_u.state.alive:
+			grid.remove(def_u.state.entity_id)
 
 	for i in range(event_start, out_events.size()):
 		out_events[i].seq = i - event_start

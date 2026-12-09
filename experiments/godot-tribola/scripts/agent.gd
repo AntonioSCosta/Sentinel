@@ -17,6 +17,7 @@ var match_ref: Match
 var side := "lus"
 var role := "warrior"
 var squad: Squad
+var sim_id := -1
 var index := 0
 var controller: AgentController
 var hp := 100.0
@@ -57,6 +58,10 @@ var slow_t := 0.0             # seconds spent wanting to go somewhere far while 
 var _tele: MeshInstance3D     # a red mark over a man winding up a blow on Viriato (player's hands only)
 var _tele_len := 0.0
 var _throw_t := -1.0          # javelin left the hand: shows again when this runs out
+var _death_knock_t := 0.0
+var _death_knock_dur := 0.0
+var _death_knock_from := Vector2.ZERO
+var _death_knock_to := Vector2.ZERO
 
 func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void:
 	match_ref = p_match; side = p_side; role = p_role
@@ -86,7 +91,7 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D) -> void
 	ring.material_override = rm; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
 	_play("Idle", 0.0)
-	ap.seek(randf() * 2.0)
+	ap.seek(match_ref.visual_rng.randf() * 2.0)
 
 func p2() -> Vector2:
 	return Vector2(position.x, position.z)
@@ -97,6 +102,13 @@ func set_goal(g: Vector2, run := false) -> void:
 func tick(dt: float) -> void:
 	if gone: return
 	if not alive:
+		if _death_knock_dur > 0.0:
+			_death_knock_t = minf(_death_knock_dur, _death_knock_t + dt)
+			var u := _death_knock_t / _death_knock_dur
+			var q := _death_knock_from.lerp(_death_knock_to, u)
+			position = Vector3(q.x, match_ref.terrain.height_at(q.x, q.y), q.y)
+			if _death_knock_t >= _death_knock_dur:
+				_death_knock_dur = 0.0
 		return
 	disorder = maxf(0.0, disorder - dt)
 	cooldown -= dt
@@ -115,7 +127,7 @@ func tick(dt: float) -> void:
 		if windup <= 0.0 and target != null: match_ref.strike(self, target)
 	controller.think(self, dt)
 	_locomote(dt)
-	_animate()
+	_animate(dt)
 
 func _locomote(dt: float) -> void:
 	var p := p2()
@@ -151,6 +163,8 @@ func _locomote(dt: float) -> void:
 	speed_now = (np - p).length() / maxf(dt, 0.001)
 	slow_t = slow_t + dt if has_goal and speed_now < 0.25 and goal.distance_to(np) > 1.5 and windup <= 0.0 else 0.0
 	position = Vector3(np.x, match_ref.terrain.height_at(np.x, np.y), np.y)
+	if sim_id >= 0:
+		match_ref.spatial_grid.update(sim_id, np)
 	var face := yaw
 	if target != null and target.alive and (windup > 0.0 or p.distance_to(target.p2()) < 3.0 or ranged):
 		var t := target.p2() - p
@@ -165,7 +179,7 @@ var _shield_rest := Transform3D.IDENTITY
 var _shield_lift := 0.0
 const SHIELD_RUN_LIFT := 0.17   # metres, in the model frame: the shield held still in the idle pose hangs at the thigh and the shin swings through it when running
 
-func _animate() -> void:
+func _animate(dt: float) -> void:
 	if _oneshot > 0.0: return
 	var clip := "Idle"
 	var fighting := target != null and target.alive and p2().distance_to(target.p2()) < 4.0
@@ -174,16 +188,16 @@ func _animate() -> void:
 	elif crouch: clip = "Crouch_Idle"
 	elif fighting or blocking: clip = "Idle_Shield" if shield else "Sword_Idle"
 	_play(clip, 0.25)
-	_lift_shield(clip in ["Jog_Fwd", "Sprint"])
+	_lift_shield(clip in ["Jog_Fwd", "Sprint"], dt)
 	if clip in ["Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd"]:
 		ap.speed_scale = clampf(speed_now / {"Walk": 1.4, "Jog_Fwd": 3.0, "Sprint": 4.2, "Crouch_Fwd": 1.0}[clip], 0.6, 1.6)
 	else:
 		ap.speed_scale = 1.0
 
 ## Raises the shield while running (and lowers it again), so legs and shield do not share the same space.
-func _lift_shield(running: bool) -> void:
+func _lift_shield(running_now: bool, dt: float) -> void:
 	if not kit.has("shield"): return
-	_shield_lift = move_toward(_shield_lift, 1.0 if running else 0.0, get_process_delta_time() * 6.0)
+	_shield_lift = move_toward(_shield_lift, 1.0 if running_now else 0.0, dt * 6.0)
 	var n := kit["shield"] as Node3D
 	n.transform = Transform3D(_shield_rest.basis, _shield_rest.origin + _shield_rest.basis * Vector3(0, SHIELD_RUN_LIFT * _shield_lift, 0))
 
@@ -248,7 +262,7 @@ func attack(t: Agent) -> void:
 		if t.controller is PlayerController and p2().distance_to(t.p2()) < 2.6:
 			windup = 0.58   # a blow on Viriato is drawn back a little longer, and shows: time to guard or step out
 			_telegraph(windup)
-		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][match_ref.rng.randi() % 3], 0.85)
+		oneshot(["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"][match_ref.visual_rng.randi() % 3], 0.85)
 
 ## Shows one hand weapon (the kit has one weapon visible per hand).
 func _wield(mode: String) -> void:
@@ -275,7 +289,7 @@ func hurt(dmg: float, from: Vector2) -> void:
 	if hp <= 0.0:
 		die(from)
 	elif _oneshot <= 0.0 and windup <= 0.0:
-		oneshot("Hit_Chest" if match_ref.rng.randf() < 0.6 else "Hit_Head", 0.45)
+		oneshot("Hit_Chest" if match_ref.visual_rng.randf() < 0.6 else "Hit_Head", 0.45)
 
 func die(from := Vector2.ZERO, knock := 0.0) -> void:
 	if not alive: return
@@ -288,10 +302,12 @@ func die(from := Vector2.ZERO, knock := 0.0) -> void:
 	ap.play("Death01", 0.1)
 	_clip = "Death01"
 	if knock > 0.0:
-		var away := (p2() - from).normalized()
-		var tw := create_tween()
-		var dest := p2() + away * knock
-		tw.tween_property(self, "position", Vector3(dest.x, match_ref.terrain.height_at(dest.x, dest.y), dest.y), 0.35)
+		var delta := p2() - from
+		var away := delta.normalized() if delta.length_squared() > 1e-8 else Vector2.ZERO
+		_death_knock_from = p2()
+		_death_knock_to = _death_knock_from + away * knock
+		_death_knock_t = 0.0
+		_death_knock_dur = 0.35
 	match_ref.on_death(self)
 
 ## Leaves the field through a map edge (withdrawal or escape).
