@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "note": "CP5.0 provisional combat action timing table (seconds at 1.0x rate). Simulation is authoritative using these fixed values; entries marked provisional must be measured visually on the local PC against approved clips in character_integration/local/ during CP5.1.",
+  "defaults": {
+    "melee": {
+      "windup_s": 0.30,
+      "hit_start_s": 0.30,
+      "hit_end_s": 0.50,
+      "total_s": 0.85,
+      "release_s": -1.0,
+      "feint_cutoff_ratio": 0.60,
+      "recover_guard_delay_s": 0.08,
+      "prep_raise_s": 0.0,
+      "status": "provisional",
+      "source": "cp5.0_default_melee"
+    },
+    "bash": {
+      "windup_s": 0.22,
+      "hit_start_s": 0.22,
+      "hit_end_s": 0.36,
+      "total_s": 0.66,
+      "release_s": -1.0,
+      "feint_cutoff_ratio": 0.50,
+      "recover_guard_delay_s": 0.10,
+      "prep_raise_s": 0.0,
+      "status": "provisional",
+      "source": "cp5.0_conceptual_shield_bash"
+    },
+    "throw": {
+      "windup_s": 0.50,
+      "hit_start_s": 0.50,
+      "hit_end_s": 0.55,
+      "total_s": 0.90,
+      "release_s": 0.50,
+      "feint_cutoff_ratio": 0.65,
+      "recover_guard_delay_s": 0.10,
+      "prep_raise_s": 0.0,
+      "status": "provisional",
+      "source": "player_controller.gd THROW_RELEASE=0.50 THROW_END=0.90"
+    },
+    "swap": {
+      "windup_s": 0.20,
+      "hit_start_s": 0.20,
+      "hit_end_s": 0.25,
+      "total_s": 0.35,
+      "release_s": 0.20,
+      "feint_cutoff_ratio": 0.0,
+      "recover_guard_delay_s": 0.05,
+      "prep_raise_s": 0.0,
+      "status": "provisional",
+      "source": "cp5.0_weapon_swap"
+    }
+  },
+  "archetypes": {
+    "lusitanian_swordsman": {
+      "falcata": {
+        "windup_s": 0.2375,
+        "hit_start_s": 0.2375,
+        "hit_end_s": 0.525,
+        "total_s": 1.35,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.0,
+        "status": "manifest_derived",
+        "source": "lusitanian_visual.gd strike_time=1.25s windup=[0,0.19) strike=[0.19,0.42) handoff=0.14s recovery=0.24s"
+      }
+    },
+    "lusitanian_spearman": {
+      "spear": {
+        "windup_s": 0.2375,
+        "hit_start_s": 0.2375,
+        "hit_end_s": 0.525,
+        "total_s": 1.35,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.0,
+        "status": "manifest_derived",
+        "source": "lusitanian_visual.gd strike_time=1.25s windup=[0,0.19) strike=[0.19,0.42) handoff=0.14s recovery=0.24s"
+      },
+      "falcata": {
+        "windup_s": 0.2375,
+        "hit_start_s": 0.2375,
+        "hit_end_s": 0.525,
+        "total_s": 1.35,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.0,
+        "status": "manifest_derived",
+        "source": "lusitanian_visual.gd melee fallback shares slash phases"
+      }
+    },
+    "roman_heavy": {
+      "gladius": {
+        "windup_s": 0.34,
+        "hit_start_s": 0.34,
+        "hit_end_s": 0.56,
+        "total_s": 1.05,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.25,
+        "status": "provisional",
+        "source": "legionary_visual.gd ATTACK_DURATION=1.05s; contact window pending local clip measurement"
+      }
+    },
+    "roman_light": {
+      "gladius": {
+        "windup_s": 0.28,
+        "hit_start_s": 0.28,
+        "hit_end_s": 0.48,
+        "total_s": 0.88,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "roman-light-v1.1 VL_attack @ 1.15x; contact window pending local clip measurement"
+      },
+      "hasta_velitaris": {
+        "windup_s": 0.56,
+        "hit_start_s": 0.56,
+        "hit_end_s": 0.61,
+        "total_s": 1.11,
+        "release_s": 0.56,
+        "feint_cutoff_ratio": 0.65,
+        "recover_guard_delay_s": 0.10,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "roman_light_demo.gd trim release-0.62 exit=release+0.60 @ 1.1x; exact release pending local export"
+      }
+    },
+    "legacy": {
+      "falcata": {
+        "windup_s": 0.19,
+        "hit_start_s": 0.19,
+        "hit_end_s": 0.31,
+        "total_s": 0.53,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.05,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "player_controller.gd CLIPS Sword_Regular_B [0.19, 0.31, 0.53]"
+      },
+      "gladius": {
+        "windup_s": 0.36,
+        "hit_start_s": 0.36,
+        "hit_end_s": 0.56,
+        "total_s": 0.84,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.05,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "player_controller.gd CLIPS Sword_Attack [0.36, 0.56, 0.84]"
+      },
+      "spear": {
+        "windup_s": 0.28,
+        "hit_start_s": 0.28,
+        "hit_end_s": 0.48,
+        "total_s": 0.88,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.60,
+        "recover_guard_delay_s": 0.06,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "cp5.0_legacy_spear_provisional"
+      },
+      "sling": {
+        "windup_s": 0.55,
+        "hit_start_s": 0.55,
+        "hit_end_s": 0.60,
+        "total_s": 0.90,
+        "release_s": 0.55,
+        "feint_cutoff_ratio": 0.65,
+        "recover_guard_delay_s": 0.10,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "agent.gd ranged windup=0.55 oneshot=0.90"
+      },
+      "hasta_velitaris": {
+        "windup_s": 0.50,
+        "hit_start_s": 0.50,
+        "hit_end_s": 0.55,
+        "total_s": 0.90,
+        "release_s": 0.50,
+        "feint_cutoff_ratio": 0.65,
+        "recover_guard_delay_s": 0.10,
+        "prep_raise_s": 0.0,
+        "status": "provisional",
+        "source": "player_controller.gd THROW_RELEASE=0.50 THROW_END=0.90"
+      }
+    }
+  }
+}
