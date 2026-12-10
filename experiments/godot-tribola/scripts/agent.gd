@@ -64,6 +64,10 @@ var _death_knock_t := 0.0
 var _death_knock_dur := 0.0
 var _death_knock_from := Vector2.ZERO
 var _death_knock_to := Vector2.ZERO
+var vel := Vector2.ZERO
+var core_hit_flash := 0.0
+var core_death_from := Vector2.ZERO
+var core_death_knock := 0.0
 
 func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfit: String = "") -> void:
 	match_ref = p_match; side = p_side; role = p_role; outfit = p_outfit
@@ -71,7 +75,24 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfi
 	var r: Array = ROLE[role]
 	hp = r[0]; max_hp = r[0]; walk_speed = r[1]; run_speed = r[2]; melee = r[3]; hit_base = r[4]; ranged = r[5]; shield = r[6]
 	combat = CombatUnit.new(sim_id, StringName(side), CombatProfiles.for_tribola(role, outfit), match_ref.combat_weapons)
+	if match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5:
+		hp = combat.profile.max_hp
+		max_hp = combat.profile.max_hp
+		walk_speed = combat.profile.walk_speed
+		run_speed = combat.profile.run_speed
+		shield = combat.profile.has_shield
+		var primary_w: WeaponProfile = match_ref.combat_weapons.get(combat.state.active_weapon_id) as WeaponProfile
+		ranged = primary_w != null and primary_w.is_ranged
+		if combat.state.ammo <= 0 and not combat.state.secondary_weapon_id.is_empty():
+			var sec_w: WeaponProfile = match_ref.combat_weapons.get(combat.state.secondary_weapon_id) as WeaponProfile
+			if sec_w != null and sec_w.is_ranged:
+				combat.state.ammo = sec_w.ammo_default
+		ammo = combat.state.ammo
 	combat.sync_from_body(p2(), yaw, speed_now, hp, alive, disorder)
+	vel = Vector2.ZERO
+	core_hit_flash = 0.0
+	core_death_from = Vector2.ZERO
+	core_death_knock = 0.0
 	add_child(body)
 	# The exported figures face +Z (toes ahead of the heels, left hand on +X), which is the agent's forward: yaw =
 	# atan2(dx, dz) turns +Z onto the direction of travel. No extra turn of the body (T1 had a half turn here and the
@@ -82,9 +103,13 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfi
 	if tr.side_material.has(side): body_mesh.material_override = tr.side_material[side]
 	kit = body.get_meta("kit", {})
 	if kit.has("shield"): _shield_rest = (kit["shield"] as Node3D).transform
-	if role == "velite": ammo = 3        # three javelins, then the sword
-	elif role == "slinger": ammo = 24
-	_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") and ranged else ("" if ranged else "sword")))
+	if match_ref.combat_mode == Match.COMBAT_MODE_LEGACY_CP4:
+		if role == "velite": ammo = 3        # three javelins, then the sword
+		elif role == "slinger": ammo = 24
+	if match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5:
+		wield_for_weapon(combat.state.active_weapon_id)
+	else:
+		_wield("pole" if kit.has("pole") else ("javelin" if kit.has("javelin") and ranged else ("" if ranged else "sword")))
 	controller = AIController.new()
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new(); tm.inner_radius = 0.40; tm.outer_radius = 0.52; tm.rings = 20; tm.ring_segments = 6
@@ -98,20 +123,37 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfi
 	_play("Idle", 0.0)
 	ap.seek(match_ref.visual_rng.randf() * 2.0)
 
+## Maps a CP5 WeaponProfile id onto the visible hand slot without dropping the polearm.
+func wield_for_weapon(weapon_id: StringName) -> void:
+	match weapon_id:
+		&"spear":
+			_wield("pole" if kit.has("pole") else ("sword" if kit.has("sword") else ""))
+		&"hasta_velitaris":
+			_wield("javelin" if kit.has("javelin") else ("sword" if kit.has("sword") else ""))
+		&"sling":
+			_wield("")
+		_:
+			_wield("sword" if kit.has("sword") else "")
+
 func sync_combat_to_core() -> void:
 	if combat == null:
 		return
-	combat.sync_from_body(p2(), yaw, speed_now, hp, alive, disorder)
+	var synced_disorder := maxf(combat.state.disorder_t, disorder) if match_ref != null and match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5 else disorder
+	combat.sync_from_body(p2(), yaw, speed_now, hp, alive, synced_disorder)
 
 func apply_combat_from_core() -> void:
 	if combat == null:
 		return
 	var st := combat.state
 	blocking = st.blocking
+	ammo = st.ammo
+	disorder = st.disorder_t
+	var active_w: WeaponProfile = match_ref.combat_weapons.get(st.active_weapon_id) as WeaponProfile
+	ranged = active_w != null and active_w.is_ranged
 	push += st.consume_impulse()
 	if not st.alive and alive:
 		hp = 0.0
-		die()
+		die(core_death_from, core_death_knock)
 	elif alive:
 		hp = st.hp
 		yaw = st.yaw
@@ -134,24 +176,84 @@ func tick(dt: float) -> void:
 			if _death_knock_t >= _death_knock_dur:
 				_death_knock_dur = 0.0
 		return
-	disorder = maxf(0.0, disorder - dt)
-	cooldown -= dt
+	var is_core := match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5 and combat != null
+	if not is_core:
+		disorder = maxf(0.0, disorder - dt)
+		cooldown -= dt
 	if _throw_t > 0.0:
 		_throw_t -= dt
-		if _throw_t <= 0.0: _wield("javelin" if ranged and ammo > 0 else "sword")
+		if _throw_t <= 0.0:
+			if is_core:
+				wield_for_weapon(combat.state.active_weapon_id)
+			else:
+				_wield("javelin" if ranged and ammo > 0 else "sword")
 	_oneshot -= dt
-	if _tele != null and _tele.visible:
+	if not is_core and _tele != null and _tele.visible:
 		if windup <= 0.0 or disorder > 0.0: _tele.visible = false
 		else:
 			var k := 1.0 - windup / maxf(_tele_len, 0.01)
 			_tele.scale = Vector3.ONE * (0.55 + 0.65 * k)
 			(_tele.material_override as StandardMaterial3D).albedo_color.a = 0.45 + 0.55 * k
-	if match_ref.combat_mode == Match.COMBAT_MODE_LEGACY_CP4 and windup > 0.0:
+	if not is_core and windup > 0.0:
 		windup -= dt
 		if windup <= 0.0 and target != null: match_ref.strike(self, target)
 	controller.think(self, dt)
-	_locomote(dt)
+	if is_core:
+		_locomote_core(dt)
+	else:
+		_locomote(dt)
 	_animate(dt)
+
+func _locomote_core(dt: float) -> void:
+	var p := p2()
+	var st := combat.state
+	var prof := combat.profile
+	var intent := combat.intent
+	var move_dir := intent.move_dir
+	var ml_sq := move_dir.length_squared()
+	var unit_dir := move_dir / sqrt(ml_sq) if ml_sq > 1e-8 else Vector2.ZERO
+	var uphill := 0.0
+	if ml_sq > 1e-8:
+		var h0 := match_ref.terrain.height_at(p.x, p.y)
+		var sample := p + unit_dir * 0.5
+		uphill = maxf(0.0, (match_ref.terrain.height_at(sample.x, sample.y) - h0) / 0.5)
+	var in_water := match_ref.valley.water_mask(p.x, p.y) >= 0.1
+	var target_speed := CombatLocomotion.move_speed(prof, st, unit_dir, intent.gait, uphill, in_water, carrying)
+	if match_ref.nav != null:
+		target_speed *= clampf(match_ref.nav.speed_factor(p.x, p.y), 0.55, 1.0)
+	var target_vel := unit_dir * target_speed
+	var accel := CombatLocomotion.ACCEL_PLAYER if (controller is PlayerController) else CombatLocomotion.ACCEL_AI
+	vel = CombatLocomotion.steer(vel, target_vel, accel, dt)
+	running = intent.gait == FighterIntent.Gait.RUN and target_speed > prof.walk_speed + CombatLocomotion.SPRINT_SPEED_MARGIN
+	crouch = intent.gait == FighterIntent.Gait.CROUCH and not running
+	var v := vel + CombatLocomotion.symmetric_separation(sim_id, st.side, p, match_ref.spatial_grid) * 1.55
+	if push.length_squared() > 0.0004:
+		v += push
+		push *= exp(-dt * 7.0)
+	else:
+		push = Vector2.ZERO
+	var np := p + v * dt
+	if match_ref.nav != null and not match_ref.nav.passable(np.x, np.y) and match_ref.nav.passable(p.x, p.y):
+		if match_ref.nav.passable(np.x, p.y) and absf(np.x - p.x) > 0.0005:
+			np = Vector2(np.x, p.y)
+		elif match_ref.nav.passable(p.x, np.y) and absf(np.y - p.y) > 0.0005:
+			np = Vector2(p.x, np.y)
+		elif _stuck < 2.0:
+			np = p
+	np = match_ref.clamp_to_arena(np)
+	_stuck = _stuck + dt if ml_sq > 0.01 and np.distance_to(p) < 0.01 else 0.0
+	speed_now = (np - p).length() / maxf(dt, 0.001)
+	slow_t = slow_t + dt if ml_sq > 0.01 and speed_now < 0.25 and st.phase == CombatState.Phase.READY else 0.0
+	var sprint_rate := CombatLocomotion.sprint_stamina_cost(prof, st, intent.gait, speed_now)
+	if sprint_rate > 0.0:
+		CombatFSM.spend_stamina(st, prof, sprint_rate * dt, match_ref._step_index, match_ref.time, match_ref._pending_locomotion_events)
+	position = Vector3(np.x, match_ref.terrain.height_at(np.x, np.y), np.y)
+	if sim_id >= 0:
+		match_ref.spatial_grid.update(sim_id, np)
+	if (controller is PlayerController) or (controller is AIController):
+		var face := intent.aim_yaw if intent.has_aim else (atan2(vel.x, vel.y) if vel.length_squared() > 0.06 else yaw)
+		yaw = CombatLocomotion.turn_yaw(yaw, face, st.phase, dt)
+		rotation.y = yaw
 
 func _locomote(dt: float) -> void:
 	var p := p2()
@@ -272,6 +374,9 @@ func _telegraph(length: float) -> void:
 
 ## Begin a melee swing or a sling throw at `t` (resolved by Match.strike when the wind-up ends).
 func attack(t: Agent) -> void:
+	if match_ref != null and match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5:
+		match_ref.stats["legacy_path_guarded"] = int(match_ref.stats.get("legacy_path_guarded", 0)) + 1
+		return
 	if windup > 0.0 or cooldown > 0.0 or disorder > 0.0: return
 	target = t
 	if ranged and ammo <= 0:

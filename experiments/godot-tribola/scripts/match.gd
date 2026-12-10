@@ -50,8 +50,10 @@ var agents: Array[Agent] = []
 var lus: Array[Squad] = []
 var rom: Array[Squad] = []
 var boulders: Array[Boulder] = []
-var javelins: Array[Javelin] = []     # Viriato's javelins in flight or stuck in the ground
-var _missiles: Array[Dictionary] = [] # AI sling stones and javelins stepped strictly inside _step()
+var javelins: Array[Javelin] = []     # Viriato's legacy javelins in flight or stuck in the ground
+var _missiles: Array[Dictionary] = [] # legacy AI sling stones and javelins stepped strictly inside _step()
+var _core_projectiles: Array[Dictionary] = [] # core_cp5 ballistic swept projectiles resolved via CombatResolver
+var _agents_by_id: Dictionary = {}    # sim_id -> Agent
 var cart: Cart
 var loose_bundles: Array[Node3D] = []
 var signal_used := false
@@ -79,24 +81,44 @@ func _clear_missiles() -> void:
 		if node != null and is_instance_valid(node):
 			(node as Node).queue_free()
 	_missiles.clear()
+	for rec: Dictionary in _core_projectiles:
+		var node: Variant = rec.get("node")
+		if node != null and is_instance_valid(node):
+			(node as Node).queue_free()
+	_core_projectiles.clear()
+
+func agent_by_id(sim_id: int) -> Agent:
+	var raw: Variant = _agents_by_id.get(sim_id)
+	if raw != null and is_instance_valid(raw):
+		return raw as Agent
+	return null
 
 # ─────────── setup ───────────
 
-func start_new(p_seed: int) -> void:
+func _reset_dynamic_state(p_seed: int) -> void:
 	diag = {}; _dg = {}; _dsq = {}; _diag_k = 0
 	_clear_missiles()
-	for c in get_children(): c.queue_free()
-	agents.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	agents.clear(); _agents_by_id.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
+	cart = null
 	spatial_grid.clear()
 	_unit_grid.clear()
 	combat_events.clear()
+	_pending_locomotion_events.clear()
 	combat_event_log.clear()
 	_next_sim_id = 1
 	_step_index = 0
 	_in_step = false
+	_ai_t = 0.0
+	_acc = 0.0
 	_seed_rngs(p_seed)
 	phase = "place"; time = 0.0; signal_used = false; officer_dead = false; horn_played = false
 	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
+
+func start_new(p_seed: int) -> void:
+	_reset_dynamic_state(p_seed)
 	nav.compute_reach([Vector2(10.0, valley.road_z(10.0)), Vector2(Valley.GORGE_X, valley.road_z(Valley.GORGE_X)), Vector2(200.0, valley.road_z(200.0))])
 	if "--navdump" in OS.get_cmdline_user_args(): nav.save_debug(OS.get_user_data_dir().path_join("navgrid.png"))
 	_spawn_boulders()
@@ -114,10 +136,16 @@ func _spawn_boulders() -> void:
 		b.setup(self, valley.loose_position(i) + Vector3(0, -0.2, 0), 1.7 + 0.15 * i, 0.9 * i + 0.4)
 		boulders.append(b)
 
+var _pending_locomotion_events: Array[CombatEvent] = []
+
 func register_agent(a: Agent) -> void:
 	if a.sim_id < 0:
 		a.sim_id = _next_sim_id
 		_next_sim_id += 1
+	_agents_by_id[a.sim_id] = a
+
+func clamp_to_arena(p: Vector2) -> Vector2:
+	return p
 
 func sync_spatial_grid() -> void:
 	spatial_grid.clear()
@@ -484,6 +512,9 @@ func begin_battle() -> void:
 # ─────────── combat ───────────
 
 func strike(a: Agent, t: Agent) -> void:
+	if combat_mode == COMBAT_MODE_CORE_CP5:
+		stats["legacy_path_guarded"] = int(stats.get("legacy_path_guarded", 0)) + 1
+		return
 	stats["sw_" + a.side] = int(stats.get("sw_" + a.side, 0)) + 1
 	if not t.alive or t.gone: return
 	if a.ranged:
@@ -524,6 +555,9 @@ func strike(a: Agent, t: Agent) -> void:
 ## The player's blow on a Roman (from PlayerController): surprise bonus and alarm as for any ambush strike, damage,
 ## a stagger and a knock back that grow with the charge, and the sound of it.
 func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
+	if combat_mode == COMBAT_MODE_CORE_CP5:
+		stats["legacy_path_guarded"] = int(stats.get("legacy_path_guarded", 0)) + 1
+		return
 	if not signal_used and phase == "battle": give_signal()   # Viriato's first blow is the signal
 	stats["hit_lus"] = int(stats.get("hit_lus", 0)) + 1
 	if t.side == "rom" and not t.squad.alerted:
@@ -545,6 +579,9 @@ func player_hit(a: Agent, t: Agent, dmg: float, power: float) -> void:
 
 ## Viriato's javelin leaves his hand along `vel` (see Javelin.launch_velocity). Throwing is noise: it shows where he is.
 func throw_javelin(a: Agent, from: Vector3, vel: Vector3) -> void:
+	if combat_mode == COMBAT_MODE_CORE_CP5:
+		stats["legacy_path_guarded"] = int(stats.get("legacy_path_guarded", 0)) + 1
+		return
 	var j := Javelin.new()
 	var model := troops.piece_node("pilum")
 	j.add_child(model)
@@ -558,6 +595,9 @@ func throw_javelin(a: Agent, from: Vector3, vel: Vector3) -> void:
 
 ## A javelin meets a Roman. A shield turned toward the thrower takes half of it.
 func javelin_hit(a: Agent, t: Agent, at: Vector3) -> void:
+	if combat_mode == COMBAT_MODE_CORE_CP5:
+		stats["legacy_path_guarded"] = int(stats.get("legacy_path_guarded", 0)) + 1
+		return
 	var dmg := rng.randf_range(38.0, 52.0)
 	var facing := Vector2(sin(t.yaw), cos(t.yaw))
 	var from2 := Vector2(a.position.x, a.position.z) if a != null else t.p2()
@@ -925,9 +965,14 @@ func _step(dt: float) -> void:
 func _step_combat_core(dt: float) -> void:
 	combat_events.clear()
 	if combat_mode != COMBAT_MODE_CORE_CP5:
+		_pending_locomotion_events.clear()
 		for a in agents:
 			a.sync_combat_to_core()
 		return
+	if not _pending_locomotion_events.is_empty():
+		for lev: CombatEvent in _pending_locomotion_events:
+			combat_events.append(lev)
+		_pending_locomotion_events.clear()
 	var active_units: Array[CombatUnit] = []
 	_unit_grid.clear()
 	for a in agents:
@@ -937,17 +982,189 @@ func _step_combat_core(dt: float) -> void:
 		if a.alive and not a.gone:
 			active_units.append(a.combat)
 			_unit_grid.insert(a.sim_id, a.p2(), a.combat)
-	if active_units.is_empty():
-		return
-	CombatResolver.resolve_step(active_units, combat_weapons, combat_timings, dt, _step_index, time, combat_events, _unit_grid)
+	if not active_units.is_empty():
+		CombatResolver.resolve_step(active_units, combat_weapons, combat_timings, dt, _step_index, time, combat_events, _unit_grid)
+	for i in combat_events.size():
+		if combat_events[i].type == CombatEvent.Type.PROJECTILE_RELEASED:
+			_spawn_core_projectile(combat_events[i])
+	_step_core_projectiles(dt)
+	for i in combat_events.size():
+		var ev := combat_events[i]
+		ev.seq = i
+		if ev.type == CombatEvent.Type.HIT_LANDED or ev.type == CombatEvent.Type.GUARD_BROKEN:
+			var def_a := agent_by_id(ev.defender_id)
+			var att_a := agent_by_id(ev.attacker_id)
+			if def_a != null:
+				def_a.core_death_from = att_a.p2() if att_a != null else (ev.position - ev.direction)
+				def_a.core_death_knock = clampf(ev.knockback.length() * 0.45, 0.35, 1.8)
+		var att_ctrl := agent_by_id(ev.attacker_id)
+		if att_ctrl != null and att_ctrl.controller is PlayerController:
+			(att_ctrl.controller as PlayerController).record_core_event(ev, att_ctrl.sim_id)
+		var def_ctrl := agent_by_id(ev.defender_id)
+		if def_ctrl != null and def_ctrl != att_ctrl and def_ctrl.controller is PlayerController:
+			(def_ctrl.controller as PlayerController).record_core_event(ev, def_ctrl.sim_id)
 	for a in agents:
 		if a.combat != null:
 			a.apply_combat_from_core()
+			if a.controller is PlayerController:
+				(a.controller as PlayerController)._sync_from_core(a)
 	if not combat_events.is_empty():
 		if record_combat_events:
 			for ev: CombatEvent in combat_events:
 				combat_event_log.append(ev.to_dict())
 		combat_events_emitted.emit(combat_events)
+
+func _spawn_core_projectile(ev: CombatEvent) -> void:
+	var att := agent_by_id(ev.attacker_id)
+	if att == null or att.combat == null:
+		return
+	var weapon: WeaponProfile = combat_weapons.get(ev.weapon_id) as WeaponProfile
+	if weapon == null:
+		return
+	var fwd2 := ev.direction.normalized() if ev.direction.length_squared() > 1e-8 else CombatFSM.forward_of(att.combat.state.yaw)
+	var from := att.position + Vector3(0.0, 1.55, 0.0) + Vector3(fwd2.x, 0.0, fwd2.y) * 0.45
+	var spd := maxf(weapon.projectile_speed, 8.0)
+	var grav := Javelin.GRAVITY
+	var vel3 := Vector3(fwd2.x * spd, 1.6, fwd2.y * spd)
+	if att.controller is PlayerController:
+		var pc_aim := (att.controller as PlayerController).aim_point
+		if pc_aim.distance_squared_to(from) > 0.25:
+			var to_aim := pc_aim - from
+			var horiz := Vector2(to_aim.x, to_aim.z).length()
+			var flight_t := clampf(horiz / spd, 0.05, 2.5)
+			vel3 = Vector3(to_aim.x / flight_t, (to_aim.y + 0.5 * grav * flight_t * flight_t) / flight_t, to_aim.z / flight_t)
+	elif att.combat.intent.target_id >= 0:
+		var tgt := agent_by_id(att.combat.intent.target_id)
+		if tgt != null and tgt.alive and not tgt.gone:
+			var aim_p := tgt.position + Vector3(0.0, 1.18, 0.0)
+			var horiz_d := att.p2().distance_to(tgt.p2())
+			var flight_t := clampf(horiz_d / spd, 0.05, 2.5)
+			var lead2 := tgt.vel * minf(flight_t * 0.35, 0.35)
+			aim_p.x += lead2.x
+			aim_p.z += lead2.y
+			var to_t := aim_p - from
+			vel3 = Vector3(to_t.x / flight_t, (to_t.y + 0.5 * grav * flight_t * flight_t) / flight_t, to_t.z / flight_t)
+	var node: Node3D
+	var is_jav := weapon.id == &"hasta_velitaris"
+	if is_jav:
+		node = troops.piece_node("pilum")
+	else:
+		var sphere := MeshInstance3D.new()
+		var sm := SphereMesh.new(); sm.radius = 0.06; sm.height = 0.12; sphere.mesh = sm
+		var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.5, 0.48, 0.44); sphere.material_override = mat
+		node = sphere
+	add_child(node)
+	node.position = from
+	_core_projectiles.append({
+		"node": node,
+		"attacker_id": att.sim_id,
+		"attacker_side": att.combat.state.side,
+		"weapon_id": weapon.id,
+		"attack_id": ev.attack_id,
+		"origin": att.p2(),
+		"pos": from,
+		"vel": vel3,
+		"gravity": grav,
+		"hit_radius": 0.52,
+		"age": 0.0,
+		"max_age": 3.5,
+		"is_javelin": is_jav,
+		"power": ev.power if ev.power > 0.0 else 1.0,
+	})
+	if att.squad != null and att.squad.hidden:
+		_reveal(att.squad)
+
+static func _seg_point_dist_sq_2d(a: Vector2, b: Vector2, p: Vector2) -> Dictionary:
+	var ab := b - a
+	var ab_sq := ab.length_squared()
+	var t := 0.0
+	if ab_sq > 1e-10:
+		t = clampf((p - a).dot(ab) / ab_sq, 0.0, 1.0)
+	var closest := a + ab * t
+	return {"t": t, "dist_sq": p.distance_squared_to(closest)}
+
+func _step_core_projectiles(dt: float) -> void:
+	if _core_projectiles.is_empty():
+		return
+	var keep: Array[Dictionary] = []
+	for rec: Dictionary in _core_projectiles:
+		var age: float = float(rec["age"]) + dt
+		var prev: Vector3 = rec["pos"] as Vector3
+		var vel3: Vector3 = rec["vel"] as Vector3
+		vel3.y -= float(rec["gravity"]) * dt
+		var next := prev + vel3 * dt
+		var prev2 := Vector2(prev.x, prev.z)
+		var next2 := Vector2(next.x, next.z)
+		var mid2 := (prev2 + next2) * 0.5
+		var hit_r: float = float(rec["hit_radius"])
+		var search_r := prev2.distance_to(next2) * 0.5 + hit_r + 0.5
+		var att_id: int = int(rec["attacker_id"])
+		var att_side: StringName = rec["attacker_side"] as StringName
+		var hit_agent: Agent = null
+		var best_t := 2.0
+		var hit_y := next.y
+		for raw: Variant in spatial_grid.query_radius(mid2, search_r, att_id):
+			var cand := raw as Agent
+			if cand == null or not cand.alive or cand.gone or cand.combat == null:
+				continue
+			if cand.combat.state.side == att_side:
+				continue
+			var seg := _seg_point_dist_sq_2d(prev2, next2, cand.p2())
+			if float(seg["dist_sq"]) > hit_r * hit_r:
+				continue
+			var t_hit: float = float(seg["t"])
+			var py := lerpf(prev.y, next.y, t_hit)
+			var base_y := cand.position.y
+			var top_y := base_y + (1.35 if cand.crouch else 1.90)
+			if py < base_y - 0.1 or py > top_y:
+				continue
+			if t_hit < best_t or (is_equal_approx(t_hit, best_t) and (hit_agent == null or cand.sim_id < hit_agent.sim_id)):
+				best_t = t_hit
+				hit_agent = cand
+				hit_y = py
+		var node: Variant = rec.get("node")
+		if hit_agent != null:
+			var weapon: WeaponProfile = combat_weapons.get(rec["weapon_id"]) as WeaponProfile
+			var att := agent_by_id(att_id)
+			var att_state: CombatState
+			var att_prof: UnitCombatProfile
+			if att != null and att.combat != null:
+				att_state = att.combat.state
+				att_prof = att.combat.profile
+			else:
+				att_prof = CombatProfiles.default_units().get(&"velite") as UnitCombatProfile
+				att_state = CombatState.new()
+				att_state.entity_id = att_id
+				att_state.side = att_side
+				att_state.position = rec["origin"] as Vector2
+				att_state.attack_id = int(rec["attack_id"])
+			var saved_pos := att_state.position
+			att_state.position = rec["origin"] as Vector2
+			var head_hit := (hit_y - hit_agent.position.y) >= (1.15 if hit_agent.crouch else 1.58)
+			if weapon != null:
+				CombatResolver.resolve_hit(att_state, att_prof, hit_agent.combat.state, hit_agent.combat.profile,
+					weapon, _step_index, time, combat_events, true, head_hit, float(rec["power"]), false)
+				if not hit_agent.combat.state.alive:
+					_unit_grid.remove(hit_agent.sim_id)
+			att_state.position = saved_pos
+			if node != null and is_instance_valid(node):
+				(node as Node).queue_free()
+			continue
+		var ground_y := terrain.height_at(next.x, next.z)
+		if next.y <= ground_y + 0.04 or age >= float(rec["max_age"]) or not on_field(next2):
+			if node != null and is_instance_valid(node):
+				(node as Node).queue_free()
+			continue
+		rec["pos"] = next
+		rec["vel"] = vel3
+		rec["age"] = age
+		if node != null and is_instance_valid(node):
+			var n3 := node as Node3D
+			n3.position = next
+			if bool(rec["is_javelin"]) and vel3.length_squared() > 0.04:
+				n3.look_at(next + vel3, Vector3.UP, true)
+		keep.append(rec)
+	_core_projectiles = keep
 
 ## A band's wind (T2.2). Running drains it, walking gives a little back, standing still gives it back fast. At zero the band
 ## drops to a walk and stays there until it has some wind again. A band closing on its target charges the last stretch

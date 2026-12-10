@@ -52,17 +52,23 @@ const CLIPS := {
 	"Sword_Attack": [0.36, 0.56, 0.84],
 }
 
+const BUFFER_WINDOW_S := 0.15     # bounded attack/action input buffer (prevents dropped taps and stale triggers)
+
 # input (world space; written by ThirdPerson or a bot)
 var move := Vector2.ZERO          # unit direction on the ground, or zero
 var run := false
 var attack_down := false
 var block_down := false
+var bash_pressed := false
+var swap_pressed := false
+var throw_pressed := false
 var aim_yaw := 0.0                # the camera's heading: where a swing or the shield points
 
 # state
 var agent: Agent
 var state := S.FREE
 var stamina := STAMINA_MAX
+var stamina_max := STAMINA_MAX
 var exhausted := false
 var jav := JAVELINS               # javelins left (two a match)
 var aiming := false               # a javelin in hand, aiming (Q)
@@ -79,28 +85,53 @@ var _flip := false
 var _hit := {}
 var _power := 1.0
 var _saved := {}
+var _prev_attack_down := false
+var _buf_action: int = FighterIntent.Action.NONE
+var _buf_t := 0.0
 var kick := 0.0                   # camera punch to hand to ThirdPerson (0..1), read and cleared each frame
 var flash := 0.0                  # hurt flash for the screen edge (0..1), decays in main
 var _wind_t := 0.0                # the swing's clock: the clip position, driven by the wind-up / strike / recover windows
 var _wind_rate := 1.0             # how fast the swing clock runs (the animation speed the clip started at)
 var stats := {"hits": 0, "kills": 0, "blocks": 0, "parries": 0, "damage_taken": 0.0, "guard_breaks": 0, "swings": 0, "full_charges": 0, "javelins": 0, "exhausted": 0}
 
+func _is_core(a: Agent) -> bool:
+	return a != null and a.match_ref != null and a.match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5 and a.combat != null
+
 func attach(a: Agent) -> void:
 	agent = a
 	_saved = {"walk": a.walk_speed, "run": a.run_speed, "controller": a.controller}
-	a.walk_speed = WALK; a.run_speed = RUN
+	if _is_core(a):
+		a.walk_speed = a.combat.profile.walk_speed
+		a.run_speed = a.combat.profile.run_speed
+		_sync_from_core(a)
+	else:
+		a.walk_speed = WALK; a.run_speed = RUN
 	a.controller = self
 	a.has_goal = false
 	a.target = null
+	_prev_attack_down = false
+	_buf_action = FighterIntent.Action.NONE
+	_buf_t = 0.0
+	bash_pressed = false
+	swap_pressed = false
+	throw_pressed = false
 
 func detach() -> void:
 	if agent == null: return
+	var was_core := _is_core(agent)
 	agent.walk_speed = _saved["walk"]; agent.run_speed = _saved["run"]
 	agent.controller = _saved["controller"]
-	agent.face_override = NAN; agent.blocking = false; agent.release_anim()
+	agent.face_override = NAN
+	if was_core:
+		agent.combat.intent.reset()
+	else:
+		agent.blocking = false; agent.release_anim()
+		if aiming and agent.alive: agent._wield("sword")
 	agent.has_goal = false
-	if aiming and agent.alive: agent._wield("sword")
 	aiming = false
+	_prev_attack_down = false
+	_buf_action = FighterIntent.Action.NONE
+	_buf_t = 0.0
 	agent = null
 
 ## Wind spent (running, blows, a throw). At zero Viriato is exhausted until he has got some back.
@@ -118,6 +149,15 @@ func tier() -> int:
 
 ## Q: take a javelin in hand and aim, or put it away (back to sword and shield).
 func toggle_aim(a: Agent) -> void:
+	if _is_core(a):
+		var st := a.combat.state
+		if st.secondary_weapon_id.is_empty():
+			return
+		var sec_w: WeaponProfile = a.match_ref.combat_weapons.get(st.secondary_weapon_id) as WeaponProfile
+		if sec_w != null and sec_w.is_ranged and st.ammo <= 0:
+			return
+		swap_pressed = true
+		return
 	if aiming: aiming = false; a._wield("sword"); return
 	if state != S.FREE or jav <= 0 or not a.kit.has("javelin"): return
 	aiming = true; a.blocking = false
@@ -159,7 +199,123 @@ func _throw(a: Agent, dt: float) -> void:
 func hp_frac() -> float:
 	return clampf(agent.hp / agent.max_hp, 0.0, 1.0) if agent != null else 0.0
 
+func _sync_from_core(a: Agent) -> void:
+	var st := a.combat.state
+	var prof := a.combat.profile
+	stamina = st.stamina
+	stamina_max = prof.stamina_max
+	exhausted = st.exhausted
+	jav = st.ammo
+	block_t = st.block_t
+	var active_w: WeaponProfile = a.match_ref.combat_weapons.get(st.active_weapon_id) as WeaponProfile
+	aiming = active_w != null and active_w.is_ranged
+	var hold_w: WeaponProfile = a.match_ref.combat_weapons.get(st.attack_weapon_id) as WeaponProfile
+	charge = clampf(st.hold_t / hold_w.hold_max_s, 0.0, 1.0) if (st.phase == CombatState.Phase.WINDUP and hold_w != null and hold_w.hold_max_s > 0.0) else 0.0
+	match st.phase:
+		CombatState.Phase.WINDUP: state = S.WINDUP
+		CombatState.Phase.STRIKE: state = S.STRIKE
+		CombatState.Phase.RECOVER: state = S.RECOVER
+		CombatState.Phase.STAGGER: state = S.STAGGER
+		CombatState.Phase.THROW: state = S.THROW
+		_: state = S.FREE
+
+func _think_core(a: Agent, dt: float) -> void:
+	_sync_from_core(a)
+	a.crouch = false
+	a.windup = 0.0
+	a.has_goal = false
+	var st := a.combat.state
+	var intent := a.combat.intent
+	intent.reset()
+
+	var attack_edge := attack_down and not _prev_attack_down
+	_prev_attack_down = attack_down
+	if _buf_t > 0.0:
+		_buf_t = maxf(0.0, _buf_t - dt)
+		if _buf_t <= 0.0:
+			_buf_action = FighterIntent.Action.NONE
+	if swap_pressed:
+		_buf_action = FighterIntent.Action.SWAP_WEAPON
+		_buf_t = BUFFER_WINDOW_S
+		swap_pressed = false
+	elif bash_pressed:
+		_buf_action = FighterIntent.Action.BASH
+		_buf_t = BUFFER_WINDOW_S
+		bash_pressed = false
+	elif throw_pressed:
+		_buf_action = FighterIntent.Action.THROW
+		_buf_t = BUFFER_WINDOW_S
+		throw_pressed = false
+	elif attack_edge:
+		_buf_action = FighterIntent.Action.PRIMARY
+		_buf_t = BUFFER_WINDOW_S
+
+	var wants_cancel_aim := aiming and block_down and st.phase == CombatState.Phase.READY and not st.secondary_weapon_id.is_empty()
+	if wants_cancel_aim:
+		intent.action = FighterIntent.Action.SWAP_WEAPON
+		_buf_action = FighterIntent.Action.NONE
+		_buf_t = 0.0
+	elif _buf_action != FighterIntent.Action.NONE and (st.phase == CombatState.Phase.READY or st.phase == CombatState.Phase.GUARD):
+		var blocked_by_guard := block_down and _buf_action in [FighterIntent.Action.PRIMARY, FighterIntent.Action.THROW]
+		if not blocked_by_guard and (_buf_action == FighterIntent.Action.SWAP_WEAPON or st.attack_gap_t <= 0.0):
+			intent.action = _buf_action
+			_buf_action = FighterIntent.Action.NONE
+			_buf_t = 0.0
+	intent.attack_hold = attack_down
+	intent.guard = block_down and not wants_cancel_aim
+
+	if move.length_squared() > 0.01:
+		intent.move_dir = move.normalized()
+	else:
+		intent.move_dir = Vector2.ZERO
+	intent.gait = FighterIntent.Gait.RUN if (run and not intent.guard and not st.exhausted) else FighterIntent.Gait.WALK
+
+	var desired_yaw := aim_yaw
+	if not intent.guard and not aiming and intent.action == FighterIntent.Action.NONE \
+			and st.phase == CombatState.Phase.READY and intent.move_dir.length_squared() > 0.01:
+		desired_yaw = atan2(intent.move_dir.x, intent.move_dir.y)
+	intent.has_aim = true
+	intent.aim_yaw = CombatLocomotion.turn_yaw(a.yaw, desired_yaw, st.phase, dt)
+
+	if st.phase in [CombatState.Phase.WINDUP, CombatState.Phase.THROW] and a.squad != null and a.squad.hidden:
+		a.match_ref._reveal(a.squad)
+
+## Updates HUD/telemetry counters strictly from authoritative CombatEvent records in core_cp5.
+func record_core_event(ev: CombatEvent, entity_id: int) -> void:
+	if ev.attacker_id == entity_id:
+		match ev.type:
+			CombatEvent.Type.ATTACK_PREP:
+				if ev.weapon_id != &"hasta_velitaris" and ev.weapon_id != &"sling":
+					stats["swings"] = int(stats["swings"]) + 1
+			CombatEvent.Type.ATTACK_ACTIVE:
+				var w: WeaponProfile = agent.match_ref.combat_weapons.get(ev.weapon_id) as WeaponProfile if agent != null and agent.match_ref != null else null
+				if w != null and w.hold_max_s > 0.0 and ev.power >= w.charge_max_mult - 0.01:
+					stats["full_charges"] = int(stats["full_charges"]) + 1
+			CombatEvent.Type.HIT_LANDED:
+				stats["hits"] = int(stats["hits"]) + 1
+			CombatEvent.Type.DIED:
+				stats["kills"] = int(stats["kills"]) + 1
+			CombatEvent.Type.PROJECTILE_RELEASED:
+				stats["javelins"] = int(stats["javelins"]) + 1
+			CombatEvent.Type.EXHAUSTED:
+				stats["exhausted"] = int(stats["exhausted"]) + 1
+	if ev.defender_id == entity_id:
+		match ev.type:
+			CombatEvent.Type.BLOCKED:
+				stats["blocks"] = int(stats["blocks"]) + 1
+			CombatEvent.Type.PARRIED:
+				stats["blocks"] = int(stats["blocks"]) + 1
+				stats["parries"] = int(stats["parries"]) + 1
+			CombatEvent.Type.GUARD_BROKEN:
+				stats["guard_breaks"] = int(stats["guard_breaks"]) + 1
+				stats["damage_taken"] = float(stats["damage_taken"]) + ev.damage
+			CombatEvent.Type.HIT_LANDED:
+				stats["damage_taken"] = float(stats["damage_taken"]) + ev.damage
+
 func think(a: Agent, dt: float) -> void:
+	if _is_core(a):
+		_think_core(a, dt)
+		return
 	a.crouch = false
 	a.windup = 0.0   # the swing is run here, not by Agent.attack
 	_regen_wait -= dt
@@ -327,6 +483,9 @@ func _assist(a: Agent) -> void:
 func receive(att: Agent, raw: float) -> void:
 	var a := agent
 	if a == null or not a.alive: return
+	if _is_core(a):
+		a.match_ref.stats["legacy_path_guarded"] = int(a.match_ref.stats.get("legacy_path_guarded", 0)) + 1
+		return
 	var m := a.match_ref
 	var to_att := (att.p2() - a.p2()).normalized()
 	var facing := Vector2(sin(a.yaw), cos(a.yaw))
