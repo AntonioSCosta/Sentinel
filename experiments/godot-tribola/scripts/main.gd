@@ -542,6 +542,7 @@ func _leave_third() -> void:
 
 ## A blow freezes the game for a few hundredths of a second (real time), then it carries on.
 func _on_hitstop(sec: float) -> void:
+	if match_node != null and match_node.combat_mode == Match.COMBAT_MODE_CORE_CP5: return
 	if _hs_on or not _third or _paused: return
 	_hs_on = true
 	Engine.time_scale = 0.06

@@ -43,6 +43,7 @@ var combat_weapons: Dictionary = CombatProfiles.default_weapons()
 var combat_timings: CombatTimingTable = CombatTimingTable.load_default()
 var combat_director := EngagementDirector.new()
 var combat_ai := CombatAI.new()
+var presentation_bridge := PresentationBridge.new()
 var _core_units_cache: Array[CombatUnit] = []
 var combat_events: Array[CombatEvent] = []
 var record_combat_events := false
@@ -116,6 +117,7 @@ func _reset_dynamic_state(p_seed: int) -> void:
 	combat_event_log.clear()
 	combat_director.reset()
 	combat_ai.reset()
+	presentation_bridge.reset()
 	_core_units_cache.clear()
 	_next_sim_id = 1
 	_step_index = 0
@@ -1210,10 +1212,12 @@ func _step_combat_core(dt: float) -> void:
 			if a.controller is PlayerController:
 				(a.controller as PlayerController)._sync_from_core(a)
 	if not combat_events.is_empty():
+		presentation_bridge.consume_events(self, combat_events)
 		if record_combat_events:
 			for ev: CombatEvent in combat_events:
 				combat_event_log.append(ev.to_dict())
 		combat_events_emitted.emit(combat_events)
+	presentation_bridge.sync_agents(self, dt)
 
 func _spawn_core_projectile(ev: CombatEvent) -> void:
 	var att := agent_by_id(ev.attacker_id)
