@@ -52,14 +52,16 @@ func _build_menu() -> void:
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title := _label("SENTINEL", 46, _title_font, Color(0.93, 0.86, 0.72)); title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var play := _button("Play", true); play.custom_minimum_size = Vector2(340, 52)
+	var skirmish := _button("Skirmish 3v3 · CP5.1", false); skirmish.custom_minimum_size = Vector2(340, 52)
 	var duel := _button("Duel · Combat Lab", false); duel.custom_minimum_size = Vector2(340, 52)
 	var quit := _button("Quit", false); quit.custom_minimum_size = Vector2(340, 52)
-	vb.add_child(title); vb.add_child(play); vb.add_child(duel); vb.add_child(quit)
+	vb.add_child(title); vb.add_child(play); vb.add_child(skirmish); vb.add_child(duel); vb.add_child(quit)
 	panel.add_child(vb)
 	panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
-	panel.offset_left = -180; panel.offset_right = 180; panel.offset_top = -172; panel.offset_bottom = 172
+	panel.offset_left = -180; panel.offset_right = 180; panel.offset_top = -204; panel.offset_bottom = 204
 	add_child(panel); _menu = panel
 	play.pressed.connect(_on_play)
+	skirmish.pressed.connect(_on_skirmish_3v3)
 	duel.pressed.connect(_on_duel)
 	quit.pressed.connect(_on_quit_from_menu)
 
@@ -122,11 +124,21 @@ func toggle_pause() -> void:
 	if screen == PAUSE: close_pause()
 	elif screen == GAME: open_pause()
 
+var _mode := "ambush"
+
 func start_play() -> void:
 	seed = randi()
+	_mode = "ambush"
 	_run_started = true
 	_set_screen(GAME)
 	game.call("start_ambush", seed)
+
+func start_skirmish_3v3() -> void:
+	seed = randi()
+	_mode = "skirmish_3v3"
+	_run_started = true
+	_set_screen(GAME)
+	game.call("start_skirmish_3v3", seed)
 
 func resume() -> void:
 	_set_screen(GAME)
@@ -135,7 +147,10 @@ func resume() -> void:
 func restart() -> void:
 	_pending = ""
 	_set_screen(GAME)
-	game.call("start_ambush", seed)
+	if _mode == "skirmish_3v3":
+		game.call("start_skirmish_3v3", seed)
+	else:
+		game.call("start_ambush", seed)
 
 func return_to_menu() -> void:
 	_set_screen(MENU)
@@ -160,6 +175,9 @@ func _do_quit() -> void:
 
 func _on_play() -> void:
 	start_play()
+
+func _on_skirmish_3v3() -> void:
+	start_skirmish_3v3()
 
 ## TRIBOLA PLAYGROUND V2: the Combat Lab V1 duel (scenes/combat_lab.tscn). The menu holds the world paused at
 ## time scale 0, so the clock is restored before the lab takes over the tree.

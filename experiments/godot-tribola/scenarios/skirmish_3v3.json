@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "id": "skirmish_3v3",
+  "display_name": "Tribola — Escaramuça 3 vs 3 (CP5.1)",
+  "description": "Confronto experimental 3v3 no mesmo Match e núcleo determinístico core_cp5 (Viriato, espadeiro e lanceiro vs 2 legionários e 1 vélite).",
+  "mode": "skirmish",
+  "combat_mode": "core_cp5",
+  "start_phase": "battle",
+  "default_seed": 1,
+  "time_limit_s": 120.0,
+  "difficulty": 1,
+  "terrain_id": "tribola_gorge",
+  "anchor": [180.0, 65.0],
+  "relative_positions": true,
+  "arena_radius_m": 26.0,
+  "spawn_boulders": false,
+  "spawn_cart": false,
+  "allow_routing": false,
+  "allow_scrub_limit": false,
+  "camera": {
+    "x": 180.0,
+    "z": 65.0,
+    "dist": 24.0,
+    "yaw": 0.48,
+    "pitch": 0.56
+  },
+  "factions": {
+    "lus": {
+      "display_name": "Lusitanos",
+      "player_controlled": true
+    },
+    "rom": {
+      "display_name": "Romanos",
+      "player_controlled": false
+    }
+  },
+  "groups": [
+    {
+      "id": "lus_warband",
+      "name": "Bando de Viriato",
+      "side": "lus",
+      "key": 1,
+      "order": "attack",
+      "target_group": "rom_patrol",
+      "alerted": true,
+      "hidden": false,
+      "formation": "line",
+      "position": [0.0, -6.5],
+      "heading_deg": 0.0,
+      "units": [
+        { "archetype": "viriato", "offset": [0.0, 0.0], "is_hero": true },
+        { "archetype": "espadeiro", "offset": [-2.2, -0.4] },
+        { "archetype": "lanceiro", "offset": [2.2, 0.2] }
+      ]
+    },
+    {
+      "id": "rom_patrol",
+      "name": "Patrulha Romana",
+      "side": "rom",
+      "key": 0,
+      "order": "attack",
+      "target_group": "lus_warband",
+      "alerted": true,
+      "hidden": false,
+      "formation": "line",
+      "position": [0.0, 6.5],
+      "heading_deg": 180.0,
+      "units": [
+        { "archetype": "legionario", "offset": [-1.9, 0.0] },
+        { "archetype": "legionario", "offset": [1.9, 0.0] },
+        { "archetype": "velite", "offset": [0.0, -3.0] }
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "defeat_patrol",
+      "side": "lus",
+      "kind": "eliminate_side",
+      "target_side": "rom",
+      "required": true,
+      "label": "Derrotar a patrulha romana (2 legionários e 1 vélite)"
+    }
+  ],
+  "victory_conditions": [
+    { "kind": "eliminate_side", "target_side": "rom" }
+  ],
+  "defeat_conditions": [
+    { "kind": "eliminate_side", "target_side": "lus" }
+  ],
+  "metadata": {
+    "checkpoint": "CP5.1e",
+    "scale": "3v3",
+    "balance_status": "provisional",
+    "timings_status": "provisional"
+  }
+}

@@ -61,6 +61,7 @@ func _ready() -> void:
 		elif arg.begins_with("--t22check="): _t22_dir = arg.substr(11)
 		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
+		elif arg.begins_with("--scenario="): _scenario_arg = arg.substr(11)
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
 		if arg.begins_with("--shots="): _shots_dir = arg.substr(8)
 		elif arg.begins_with("--a1="): _a1_dir = arg.substr(5)
@@ -78,7 +79,7 @@ func _ready() -> void:
 	shell = shell_ui
 	shell.game = self
 	add_child(shell_ui)
-	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _bench_only or _lodseq or _lod_hard)
+	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _scenario_arg != "" or _bench_only or _lodseq or _lod_hard)
 	shell.open_initial()
 	_setup_t1(seed_arg)
 	_place_camera()
@@ -99,6 +100,9 @@ var _head_dir := ""
 var _t2v_dir := ""
 var _cam_dir := ""
 var _tele_dir := ""
+var _scenario_arg := ""
+var _active_scenario_cfg: ScenarioConfig = null
+var _default_combat_mode: StringName = Match.COMBAT_MODE_LEGACY_CP4
 var _test_mv := Vector2.ZERO   # camtest: the keys a player would hold
 var _test_rot := 0.0
 var _test_fast := false
@@ -442,8 +446,12 @@ func _setup_t1(p_seed: int) -> void:
 	match_node.make_body = body_factory.make
 	match_node.diag_on = "--aidiag" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
-		if arg == "--combat-mode=core_cp5": match_node.combat_mode = Match.COMBAT_MODE_CORE_CP5
-		elif arg == "--combat-mode=legacy_cp4": match_node.combat_mode = Match.COMBAT_MODE_LEGACY_CP4
+		if arg == "--combat-mode=core_cp5": _default_combat_mode = Match.COMBAT_MODE_CORE_CP5
+		elif arg == "--combat-mode=legacy_cp4": _default_combat_mode = Match.COMBAT_MODE_LEGACY_CP4
+	match_node.combat_mode = _default_combat_mode
+	if _scenario_arg != "":
+		var sc_path := _scenario_arg if _scenario_arg.begins_with("res://") or _scenario_arg.begins_with("/") else "res://scenarios/%s.json" % _scenario_arg
+		_active_scenario_cfg = ScenarioConfig.load_json(sc_path)
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
 	match_node.shook.connect(_on_shake)
@@ -464,13 +472,20 @@ func _new_match(p_seed: int) -> void:
 	_seed = p_seed
 	nav = NavGrid.new(valley, terrain, vegetation.blockers)
 	match_node.nav = nav
-	match_node.start_new(p_seed)
-	selected = match_node.lus[0]
+	if _active_scenario_cfg != null and match_node.start_scenario(_active_scenario_cfg, p_seed):
+		var c: Dictionary = _active_scenario_cfg.camera
+		var cx := float(c.get("x", _active_scenario_cfg.anchor.x))
+		var cz := float(c.get("z", _active_scenario_cfg.anchor.y))
+		rig.frame(cx, cz, float(c.get("dist", 24.0)), float(c.get("yaw", 0.48)), float(c.get("pitch", 0.56)))
+	else:
+		match_node.combat_mode = _default_combat_mode
+		match_node.start_new(p_seed)
+		rig.frame(Valley.GORGE_X - 4.0, valley.centre(Valley.GORGE_X) + 6.0, 78.0, 0.2, 0.62)
+	selected = match_node.lus[0] if not match_node.lus.is_empty() else null
 	_paused = false
 	_set_speed(1.0)
 	match_node.set_process(true)
 	hud.end_panel.visible = false
-	rig.frame(Valley.GORGE_X - 4.0, valley.centre(Valley.GORGE_X) + 6.0, 78.0, 0.2, 0.62)
 
 func _set_speed(k: float) -> void:
 	_speed = k
@@ -479,8 +494,18 @@ func _set_speed(k: float) -> void:
 ## Public API for the game shell (feature/tribola-game-shell): start a new ambush. The shell resets through here,
 ## so a restart from the menus never builds a second world (no duplicated agents, audio or simulation).
 func start_ambush(p_seed: int) -> void:
+	_active_scenario_cfg = null
 	_new_match(p_seed)
 	hud.visible = true
+
+## Public API for the experimental CP5.1e 3v3 skirmish reusing the same Match and core_cp5 engine.
+func start_skirmish_3v3(p_seed: int) -> bool:
+	_active_scenario_cfg = ScenarioConfig.load_json("res://scenarios/skirmish_3v3.json")
+	if _active_scenario_cfg == null:
+		return false
+	_new_match(p_seed)
+	hud.visible = true
+	return true
 
 func set_paused(p: bool) -> void:
 	_paused = p
@@ -510,8 +535,10 @@ var _hs_on := false
 var _bot_run := false       # the evidence bot's Shift
 
 func _hero() -> Agent:
-	for a in match_node.lus[0].members:
-		if a.role == "viriato": return a
+	if match_node == null or match_node.lus.is_empty(): return null
+	for sq in match_node.lus:
+		for a in sq.members:
+			if a.role == "viriato": return a
 	return null
 
 func _toggle_third() -> void:
@@ -593,9 +620,18 @@ func _t1_input(ev: InputEvent) -> bool:
 			_new_match(_seed)
 			_say("Figures: %s (the ambush restarts)." % ("approved characters" if body_factory.approved else "Tribola"), 3.0)
 			return true
+		if key == KEY_F5 and m.active_scenario != null:
+			_new_match(_seed)
+			_say("Skirmish restarted (seed %d)." % _seed, 2.0)
+			return true
 		if key == KEY_Q and _third and tp.active and m.phase == "battle": pc.toggle_aim(tp.hero); return true
+		if key == KEY_F and _third and tp.active and m.phase == "battle" and m.combat_mode == Match.COMBAT_MODE_CORE_CP5:
+			pc.bash_pressed = true; return true
 		if key >= KEY_1 and key <= KEY_3 and _third and m.phase == "battle":
-			_band_now(m.lus[key - KEY_1], (ev as InputEventKey).shift_pressed); return true
+			var idx_3p := key - KEY_1
+			if idx_3p < m.lus.size():
+				_band_now(m.lus[idx_3p], (ev as InputEventKey).shift_pressed)
+			return true
 		if key == KEY_X and not _third and selected != null and selected.count() > 0:
 			selected.gait_run = not selected.gait_run
 			_say("%s: %s." % [selected.name, "run" if selected.gait_run else "walk"], 1.8)
@@ -611,8 +647,10 @@ func _t1_input(ev: InputEvent) -> bool:
 		if key == KEY_R and _third and selected == tp.hero.squad:
 			_say("To withdraw, the band returns to the tactical camera (V).", 3.0); return true
 		if key >= KEY_1 and key <= KEY_3:
-			var sq: Squad = m.lus[key - KEY_1]
-			if sq.count() > 0: selected = sq
+			var idx_tac := key - KEY_1
+			if idx_tac < m.lus.size():
+				var sq: Squad = m.lus[idx_tac]
+				if sq.count() > 0: selected = sq
 			return true
 		match key:
 			KEY_SPACE:
@@ -861,7 +899,7 @@ func _t1_frame(dt: float) -> void:
 		b.hint_level = 2 if "--hint-all" in OS.get_cmdline_user_args() else 0 if (not indicators or m.phase == "end" or _third) else (2 if ((hover is Boulder and hover == b) or b.state == "prying") else 1)
 	hud.place_tags(m, cam, selected, indicators and not _third, hover)
 	if _third and tp.active:
-		hud.set_hero(indicators, pc.hp_frac(), pc.stamina / PlayerController.STAMINA_MAX,
+		hud.set_hero(indicators, pc.hp_frac(), pc.stamina / maxf(pc.stamina_max, 1.0),
 			pc.charge if pc.state == PlayerController.S.WINDUP else 0.0, tp.hero.blocking, pc.tier(), pc.jav, pc.aiming)
 		_update_jav_preview(pc.aiming and indicators)
 		tp.kick = maxf(tp.kick, pc.kick); pc.kick = 0.0
@@ -944,6 +982,11 @@ func _say(t: String, secs := 3.5) -> void:
 ## The one thing to do now.
 func _objective() -> String:
 	var m := match_node
+	if m.active_scenario != null:
+		if m.phase == "end": return ""
+		if not m.active_scenario.objectives.is_empty():
+			return String(m.active_scenario.objectives[0].get("label", m.active_scenario.display_name))
+		return m.active_scenario.display_name
 	if _third and m.phase == "battle":
 		if not m.signal_used: return "Close in on the column and give the signal (Space)"
 		if m.rom_on_field() > 0: return "Cut the Romans down as Viriato"
@@ -965,6 +1008,10 @@ func _objective() -> String:
 ## Only the orders the chosen band can give right now.
 func _orders() -> String:
 	var m := match_node
+	if m.active_scenario != null:
+		if _third and m.phase == "battle":
+			return "LMB: strike (hold: charge)   RMB: guard   F: shield bash   Q: swap weapon   Shift: run   1: allies   V: tactical AI   F5: restart seed %d" % _seed
+		return "Right click: move / attack   1: select band   V: take control of Viriato   F5: restart seed %d   T: speed   P: pause" % _seed
 	if _third and m.phase == "battle":
 		return "Left click: strike (hold: stronger)     Right click: shield     Shift: run     Q: javelin     1–3: squad carries out its order (Shift: at a run)     Space: signal     V: tactical camera"
 	if m.phase == "place": return "Drag a squad to hide it  ·  right click a Roman, a rock or the cart: order for the signal  ·  Enter: the column advances"

@@ -76,6 +76,16 @@ func _hide_telegraph(a: Agent) -> void:
 		_tele_target.erase(a.sim_id)
 
 
+func _play_sfx(m: Match, clip_name: String, at: Vector3, db: float) -> void:
+	if m != null and m.sfx != null and m.sfx.is_node_ready():
+		m.sfx.play(clip_name, at, db)
+
+
+func _spawn_burst(m: Match, at: Vector3, col: Color, count: int, speed: float, size: float) -> void:
+	if m != null and m.is_inside_tree():
+		Fx.burst(m, at, col, count, speed, size)
+
+
 func _play_scaled(a: Agent, clip: String, target_dur_s: float, hold: bool = false) -> void:
 	if a == null or a.ap == null or not a.ap.has_animation(clip):
 		return
@@ -218,7 +228,7 @@ func _on_attack_active(m: Match, att: Agent, ev: CombatEvent) -> void:
 			_play_scaled(att, "Sword_Attack", rem, false)
 		else:
 			att.ap.speed_scale = 1.25
-	m.sfx.play("clash1", att.position + Vector3(0.0, 1.3, 0.0), -16.0)
+	_play_sfx(m, "clash1", att.position + Vector3(0.0, 1.3, 0.0), -16.0)
 	_record("attack", att.sim_id, "attack_active", status, {
 		"weapon_id": String(ev.weapon_id),
 		"attack_id": ev.attack_id,
@@ -246,7 +256,7 @@ func _on_projectile_released(m: Match, att: Agent, ev: CombatEvent) -> void:
 	var status := _timing_status(att)
 	if ev.weapon_id == &"hasta_velitaris":
 		att.release_javelin()
-	m.sfx.play("sling", att.position + Vector3(0.0, 1.6, 0.0), -3.0)
+	_play_sfx(m, "sling", att.position + Vector3(0.0, 1.6, 0.0), -3.0)
 	if att.controller is PlayerController:
 		var pc := att.controller as PlayerController
 		pc.kick = maxf(pc.kick, 0.22)
@@ -261,8 +271,8 @@ func _on_blocked(m: Match, att: Agent, def: Agent, ev: CombatEvent, parried: boo
 		return
 	var at := def.position + Vector3(0.0, 1.25, 0.0) - Vector3(ev.direction.x, 0.0, ev.direction.y) * 0.35
 	var clash_idx := (m.visual_rng.randi() % 3) + 1
-	m.sfx.play("clash%d" % clash_idx, at, 2.0 if parried else -2.0)
-	Fx.burst(m, at, Fx.PARRY if parried else Fx.SPARK, 26 if parried else 14, 5.8 if parried else 4.2, 0.14)
+	_play_sfx(m, "clash%d" % clash_idx, at, 2.0 if parried else -2.0)
+	_spawn_burst(m, at, Fx.PARRY if parried else Fx.SPARK, 26 if parried else 14, 5.8 if parried else 4.2, 0.14)
 	_play_scaled(def, "Shield_OneShot", 0.32, false)
 	if parried:
 		_actor_freeze_t[def.sim_id] = ACTOR_HITSTOP_S
@@ -288,8 +298,8 @@ func _on_guard_broken(m: Match, def: Agent, ev: CombatEvent) -> void:
 	_hide_telegraph(def)
 	def.core_hit_flash = HIT_FLASH_DUR_S
 	var at := def.position + Vector3(0.0, 1.25, 0.0)
-	m.sfx.play("thud", at, 0.0)
-	Fx.burst(m, at, Fx.SPARK, 18, 4.8, 0.16)
+	_play_sfx(m, "thud", at, 0.0)
+	_spawn_burst(m, at, Fx.SPARK, 18, 4.8, 0.16)
 	var clip := "Hit_Knockback" if (def.ap != null and def.ap.has_animation("Hit_Knockback")) else "Hit_Chest"
 	_play_scaled(def, clip, maxf(ev.stagger_s, 0.45), false)
 	if def.controller is PlayerController:
@@ -319,8 +329,8 @@ func _on_hit_landed(m: Match, att: Agent, def: Agent, ev: CombatEvent) -> void:
 	def.core_hit_flash = HIT_FLASH_DUR_S
 	var at := def.position + Vector3(0.0, 1.25, 0.0) - Vector3(ev.direction.x, 0.0, ev.direction.y) * 0.2
 	var heavy := ev.damage >= HEAVY_DAMAGE_THRESHOLD
-	Fx.burst(m, at, Fx.BLOOD_DARK, 16 if heavy else 10, 3.6 if heavy else 2.8, 0.18)
-	m.sfx.play("thud", at, 0.0 if heavy else -3.0)
+	_spawn_burst(m, at, Fx.BLOOD_DARK, 16 if heavy else 10, 3.6 if heavy else 2.8, 0.18)
+	_play_sfx(m, "thud", at, 0.0 if heavy else -3.0)
 	var clip := "Hit_Chest" if m.visual_rng.randf() < 0.6 else "Hit_Head"
 	if heavy and def.ap != null and def.ap.has_animation("Hit_Knockback"):
 		clip = "Hit_Knockback"

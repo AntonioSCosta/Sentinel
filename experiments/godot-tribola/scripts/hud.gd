@@ -411,6 +411,23 @@ func _state(sq: Squad) -> String:
 
 func show_end(s: Dictionary, seed_v: int) -> void:
 	var t := int(s.get("time", 0.0))
+	if String(s.get("scenario_id", "")) != "":
+		var labels := {
+			ScenarioConfig.OUTCOME_VICTORY: "Victory — Roman patrol defeated",
+			ScenarioConfig.OUTCOME_DEFEAT: "Defeat — Lusitanian band defeated",
+			ScenarioConfig.OUTCOME_DRAW: "Draw — mutual elimination",
+			ScenarioConfig.OUTCOME_TIMEOUT: "Time limit reached",
+			ScenarioConfig.OUTCOME_RETREAT: "Withdrawn",
+		}
+		var out_key := String(s.get("outcome", ""))
+		var title: String = String(labels.get(out_key, "Skirmish ended"))
+		var lus_alive := int(s.get("lus_alive", int(s["lus_total"]) - int(s["lus_dead"])))
+		var rom_alive := int(s.get("rom_alive", int(s["rom_total"]) - int(s["rom_dead"])))
+		end_text.text = "Skirmish (%s) — %s\n\nLusitanians standing: %d of %d (losses: %d)\nRomans standing: %d of %d (losses: %d)\nDuration: %d:%02d · seed %d\n\nEnter / F5: replay same seed · N: new seed" % [
+			String(s.get("scenario_id", "")), title, lus_alive, int(s["lus_total"]), int(s["lus_dead"]),
+			rom_alive, int(s["rom_total"]), int(s["rom_dead"]), t / 60, t % 60, seed_v]
+		end_panel.visible = true
+		return
 	var verdict := "The load is yours." if s["secured"] > 0 else ("The band got away empty-handed." if s["men_out"] > 0 else "The band did not come back.")
 	end_text.text = "Ambush over — %s\n\nBundles brought out: %d\nMen who got out: %d of %d\nLusitanian losses: %d\nRomans killed: %d of %d · fled or passed: %d\nCart %s\nDuration: %d:%02d · seed %d\n\nEnter: again · N: new seed" % [
 		verdict, s["secured"], s["men_out"], s["lus_total"], s["lus_dead"], s["rom_dead"], s["rom_total"], s["rom_escaped"],

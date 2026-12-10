@@ -1365,9 +1365,10 @@ func _step_core_projectiles(dt: float) -> void:
 		rec["age"] = age
 		if node != null and is_instance_valid(node):
 			var n3 := node as Node3D
-			n3.position = next
 			if bool(rec["is_javelin"]) and vel3.length_squared() > 0.04:
-				n3.look_at(next + vel3, Vector3.UP, true)
+				n3.look_at_from_position(next, next + vel3, Vector3.UP, true)
+			else:
+				n3.position = next
 		keep.append(rec)
 	_core_projectiles = keep
 
