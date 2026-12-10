@@ -3,7 +3,10 @@ extends AgentController
 ## Soldier AI inside a squad: keep a formation slot, fight the nearest foe when engaged, follow squad orders
 ## (move, march, hold, attack, retreat, pry a boulder, take cargo).
 
-func think(a: Agent, _dt: float) -> void:
+func think(a: Agent, dt: float) -> void:
+	if a.match_ref != null and a.match_ref.combat_mode == Match.COMBAT_MODE_CORE_CP5 and a.combat != null:
+		_think_core(a, dt)
+		return
 	var sq := a.squad
 	var m := a.match_ref
 	a.crouch = sq.side == "lus" and sq.hidden and not a.running
@@ -182,3 +185,118 @@ func _follow_spot(a: Agent, hero: Agent) -> Vector2:
 	for c in cands:
 		if nav.passable(c.x, c.y) and nav._clear_line(h, c): return c
 	return h - fwd * 1.2
+
+func _move_intent(a: Agent, dest: Vector2, run_now: bool, crouch_now := false, stop_dist := 0.35) -> void:
+	var intent := a.combat.intent
+	intent.reset()
+	var delta := dest - a.p2()
+	var dist := delta.length()
+	if dist > stop_dist:
+		var dir := delta / dist
+		intent.move_dir = dir
+		intent.has_aim = true
+		intent.aim_yaw = atan2(dir.x, dir.y)
+		if crouch_now and not run_now:
+			intent.gait = FighterIntent.Gait.CROUCH
+		else:
+			intent.gait = FighterIntent.Gait.RUN if run_now else FighterIntent.Gait.WALK
+	else:
+		intent.gait = FighterIntent.Gait.CROUCH if crouch_now else FighterIntent.Gait.WALK
+	a.has_goal = false
+
+func _core_fight(a: Agent, dt: float, max_range: float, prefer_sq: Squad = null) -> bool:
+	var m := a.match_ref
+	var prefer_ids: Dictionary = {}
+	if prefer_sq != null:
+		for member: Agent in prefer_sq.alive_members():
+			prefer_ids[member.sim_id] = true
+	var vis := Callable(m, "core_can_see")
+	var opts := {
+		"max_range": max_range,
+		"visible_check": vis,
+		"prefer_ids": prefer_ids,
+		"velocity": a.vel,
+		"near_boundary": m.is_near_arena_edge(a.p2()),
+	}
+	m.combat_ai.decide_unit(a.combat, m._core_units_cache, m.combat_weapons, m.combat_director, m.rng, dt, m.combat_difficulty, opts)
+	var tid := a.combat.intent.target_id
+	a.target = m.agent_by_id(tid) if tid >= 0 else null
+	a.has_goal = false
+	return tid >= 0
+
+func _think_core(a: Agent, dt: float) -> void:
+	var sq := a.squad
+	var m := a.match_ref
+	var hide_crouch := sq != null and sq.side == "lus" and sq.hidden and not a.running
+	if a.combat.state.disorder_t > 0.0:
+		a.combat.intent.reset()
+		a.target = null
+		a.has_goal = false
+		return
+	if sq == null:
+		_core_fight(a, dt, CombatAI.VISION_RANGE_M)
+		return
+	match sq.order:
+		"retreat":
+			m.combat_ai.set_target(a.sim_id, -1, m.rng)
+			a.target = null
+			var g := _trail(a)
+			if a._stuck > 2.5 or a.slow_t > 2.5:
+				var way := m.nav.find_path(a.p2(), sq.exit_point)
+				for q in way:
+					if q.distance_to(a.p2()) > 1.5:
+						g = q
+						break
+			_move_intent(a, g, true, false, 0.2)
+			if not m.on_field(a.p2()):
+				a.leave()
+			return
+		"pry":
+			if sq.target_obj != null and a == sq.worker():
+				m.combat_ai.set_target(a.sim_id, -1, m.rng)
+				var sp: Vector2 = (sq.target_obj as Boulder).stand_point()
+				_move_intent(a, sp if a.p2().distance_to(sp) < 4.0 or sq.path_i >= sq.path.size() else sq.leader, false, hide_crouch)
+				return
+		"take":
+			if sq.target_obj != null and sq.detour and not a.carrying:
+				_move_intent(a, _trail(a), true)
+				return
+			if sq.target_obj != null:
+				if _core_fight(a, dt, 2.8):
+					return
+				var c: Vector2 = (sq.target_obj as Cart).p2()
+				var dest := sq.slot(a.index) if a.carrying else c + Vector2.from_angle(a.index * 1.3) * 1.6
+				_move_intent(a, dest, sq.running and not a.carrying)
+				return
+		"follow":
+			var hero := sq.follow_hero
+			if hero != null and hero.alive and not hero.gone and a != hero:
+				if not sq.hidden and _core_fight(a, dt, 6.5):
+					return
+				m.combat_ai.set_target(a.sim_id, -1, m.rng)
+				a.target = null
+				var spot := _follow_spot(a, hero)
+				var run_follow := hero.speed_now > 2.6 or a.p2().distance_to(spot) > 4.0
+				_move_intent(a, spot, run_follow, hero.crouch, 0.45)
+				return
+		"attack":
+			var near_r := 3.5
+			if sq.detour:
+				if _core_fight(a, dt, near_r, sq.target_squad):
+					return
+				a.target = null
+				_move_intent(a, _trail(a), true)
+				return
+			if _core_fight(a, dt, 60.0, sq.target_squad):
+				return
+	if not sq.hidden:
+		var w: WeaponProfile = m.combat_weapons.get(a.combat.state.active_weapon_id) as WeaponProfile
+		var is_ranged := w != null and w.is_ranged and a.combat.state.ammo > 0
+		var react_r := w.ranged_max_range if is_ranged else 3.8
+		if (sq.order != "move" or is_ranged) and _core_fight(a, dt, react_r):
+			return
+	m.combat_ai.set_target(a.sim_id, -1, m.rng)
+	a.target = null
+	var slot_dest := sq.walk_slot(a.index, m.nav)
+	_move_intent(a, slot_dest, sq.running or (not hide_crouch and a.p2().distance_to(slot_dest) > 4.0), hide_crouch)
+

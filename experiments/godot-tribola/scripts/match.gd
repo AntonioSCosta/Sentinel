@@ -36,8 +36,12 @@ var visual_rng := RandomNumberGenerator.new() # seeded cosmetic/audio RNG decoup
 var spatial_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
 var _unit_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
 var combat_mode: StringName = COMBAT_MODE_LEGACY_CP4
+var combat_difficulty: int = 1
 var combat_weapons: Dictionary = CombatProfiles.default_weapons()
 var combat_timings: CombatTimingTable = CombatTimingTable.load_default()
+var combat_director := EngagementDirector.new()
+var combat_ai := CombatAI.new()
+var _core_units_cache: Array[CombatUnit] = []
 var combat_events: Array[CombatEvent] = []
 var record_combat_events := false
 var combat_event_log: Array[Dictionary] = []
@@ -108,6 +112,9 @@ func _reset_dynamic_state(p_seed: int) -> void:
 	combat_events.clear()
 	_pending_locomotion_events.clear()
 	combat_event_log.clear()
+	combat_director.reset()
+	combat_ai.reset()
+	_core_units_cache.clear()
 	_next_sim_id = 1
 	_step_index = 0
 	_in_step = false
@@ -146,6 +153,30 @@ func register_agent(a: Agent) -> void:
 
 func clamp_to_arena(p: Vector2) -> Vector2:
 	return p
+
+func is_near_arena_edge(_p: Vector2) -> bool:
+	return false
+
+func allow_scrub_limit() -> bool:
+	return true
+
+## Symmetric visibility predicate consumed by CombatAI (no omniscient reads across cover or terrain crests).
+func core_can_see(observer_id: int, target_id: int) -> bool:
+	var obs := agent_by_id(observer_id)
+	var tgt := agent_by_id(target_id)
+	if obs == null or tgt == null or not obs.alive or not tgt.alive or obs.gone or tgt.gone:
+		return false
+	if obs.side == "rom" and tgt.squad != null and tgt.squad.hidden:
+		return false
+	if obs.side == "rom" and allow_scrub_limit() and absf(tgt.position.z - valley.road_z(tgt.position.x)) > (38.0 if tgt == obs.target else 34.0):
+		return false
+	var a3 := obs.position + Vector3(0.0, 1.6, 0.0)
+	var b3 := tgt.position + Vector3(0.0, 1.0 if tgt.crouch else 1.5, 0.0)
+	for k in range(1, 7):
+		var q := a3.lerp(b3, float(k) / 7.0)
+		if terrain.height_at(q.x, q.z) > q.y:
+			return false
+	return true
 
 func sync_spatial_grid() -> void:
 	spatial_grid.clear()
@@ -718,6 +749,7 @@ func drop_bundle(a: Agent) -> void:
 func on_death(a: Agent) -> void:
 	if a.sim_id >= 0:
 		spatial_grid.remove(a.sim_id)
+		combat_ai.clear_unit(a.sim_id)
 	sfx.play("death", a.position + Vector3(0, 1.0, 0), -2.0)
 	if a.side == "lus": stats["lus_dead"] += 1
 	else:
@@ -727,6 +759,7 @@ func on_death(a: Agent) -> void:
 func on_leave(a: Agent) -> void:
 	if a.sim_id >= 0:
 		spatial_grid.remove(a.sim_id)
+		combat_ai.clear_unit(a.sim_id)
 	if a.side == "lus":
 		stats["men_out"] += 1
 		if a.carrying: stats["secured"] += 1
@@ -949,6 +982,8 @@ func _step(dt: float) -> void:
 			sq.update(dt, nav)
 		if sq.order == "march" and sq.leader.x > Valley.W + 12.0:
 			for a in sq.alive_members(): a.leave()
+	if combat_mode == COMBAT_MODE_CORE_CP5:
+		_refresh_combat_director()
 	for a in agents: a.tick(dt)
 	_step_combat_core(dt)
 	for b in boulders: b.tick(dt)
@@ -961,6 +996,19 @@ func _step(dt: float) -> void:
 	_step_index += 1
 	_update_march_sound()
 	_check_end()
+
+func _refresh_combat_director() -> void:
+	_core_units_cache.clear()
+	for a in agents:
+		if a.combat == null:
+			continue
+		a.sync_combat_to_core()
+		if a.alive and not a.gone:
+			_core_units_cache.append(a.combat)
+	_core_units_cache.sort_custom(func(x: CombatUnit, y: CombatUnit) -> bool:
+		return x.state.entity_id < y.state.entity_id
+	)
+	combat_director.refresh(_core_units_cache, combat_ai.current_targets(), combat_weapons, combat_difficulty)
 
 func _step_combat_core(dt: float) -> void:
 	combat_events.clear()
