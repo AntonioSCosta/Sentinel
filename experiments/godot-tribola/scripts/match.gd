@@ -37,6 +37,8 @@ var spatial_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
 var _unit_grid := SpatialGrid.new(SPATIAL_CELL_SIZE)
 var combat_mode: StringName = COMBAT_MODE_LEGACY_CP4
 var combat_difficulty: int = 1
+var active_scenario: ScenarioConfig = null
+var _groups_by_id: Dictionary = {}    # ScenarioConfig group id -> Squad
 var combat_weapons: Dictionary = CombatProfiles.default_weapons()
 var combat_timings: CombatTimingTable = CombatTimingTable.load_default()
 var combat_director := EngagementDirector.new()
@@ -105,7 +107,7 @@ func _reset_dynamic_state(p_seed: int) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	agents.clear(); _agents_by_id.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
+	agents.clear(); _agents_by_id.clear(); _groups_by_id.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
 	cart = null
 	spatial_grid.clear()
 	_unit_grid.clear()
@@ -122,9 +124,10 @@ func _reset_dynamic_state(p_seed: int) -> void:
 	_acc = 0.0
 	_seed_rngs(p_seed)
 	phase = "place"; time = 0.0; signal_used = false; officer_dead = false; horn_played = false
-	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0}
+	stats = {"secured": 0, "men_out": 0, "lus_dead": 0, "rom_dead": 0, "rom_escaped": 0, "cart_escaped": false, "lus_total": 0, "rom_total": 0, "outcome": ScenarioConfig.OUTCOME_NONE, "outcome_reason": "", "scenario_id": ""}
 
 func start_new(p_seed: int) -> void:
+	active_scenario = null
 	_reset_dynamic_state(p_seed)
 	nav.compute_reach([Vector2(10.0, valley.road_z(10.0)), Vector2(Valley.GORGE_X, valley.road_z(Valley.GORGE_X)), Vector2(200.0, valley.road_z(200.0))])
 	if "--navdump" in OS.get_cmdline_user_args(): nav.save_debug(OS.get_user_data_dir().path_join("navgrid.png"))
@@ -132,8 +135,129 @@ func start_new(p_seed: int) -> void:
 	_spawn_band()
 	_spawn_column()
 	sync_spatial_grid()
+	_spawn_march_audio()
+
+## Validates and starts a parameterized ScenarioConfig on this Match instance.
+## Returns false without mutating live Match state if validation fails.
+func start_scenario(config: ScenarioConfig, p_seed: int = -1) -> bool:
+	if config == null:
+		push_error("Match.start_scenario: config is null")
+		return false
+	var errs := config.validate()
+	if not errs.is_empty():
+		push_error("Match.start_scenario('%s') invalid: %s" % [config.id, "; ".join(errs)])
+		return false
+	var resolved_seed := p_seed if p_seed >= 0 else config.default_seed
+	active_scenario = config.duplicate(true) as ScenarioConfig
+	combat_mode = StringName(active_scenario.combat_mode)
+	combat_difficulty = active_scenario.difficulty
+	_reset_dynamic_state(resolved_seed)
+	stats["scenario_id"] = active_scenario.id
+	if nav != null:
+		nav.compute_reach([active_scenario.anchor])
+	if active_scenario.spawn_boulders:
+		_spawn_boulders()
+	var lus_count := 0
+	var rom_count := 0
+	var next_lus_key := 1
+	for g: Dictionary in active_scenario.groups:
+		var sq := Squad.new()
+		var gid := String(g.get("id", ""))
+		sq.name = String(g.get("name", gid))
+		sq.side = String(g.get("side", "lus"))
+		if sq.side == "lus":
+			sq.key = int(g.get("key", next_lus_key))
+			next_lus_key += 1
+		sq.order = String(g.get("order", "attack" if active_scenario.start_phase == "battle" else "hold"))
+		sq.alerted = bool(g.get("alerted", active_scenario.mode == "skirmish"))
+		sq.hidden = bool(g.get("hidden", false))
+		sq.discovered = not sq.hidden
+		sq.column = String(g.get("formation", "line")) == "column" or bool(g.get("column", false))
+		sq.speed = 1.6 if sq.side == "lus" else 1.4
+		sq.leader = _nearest_passable(active_scenario.group_world_position(g), 6.0)
+		sq.heading = deg_to_rad(float(g.get("heading_deg", 0.0 if sq.side == "lus" else 180.0)))
+		var fwd := CombatFSM.forward_of(sq.heading)
+		var right := Vector2(fwd.y, -fwd.x)
+		var units := ScenarioConfig.expand_group_units(g)
+		var formation := String(g.get("formation", "line"))
+		for ui in units.size():
+			var ud: Dictionary = units[ui]
+			var arch := String(ud.get("archetype", "espadeiro"))
+			var mapped := ScenarioConfig.archetype_to_tribola(arch)
+			var role_s := String(ud.get("role", mapped["role"]))
+			var outfit_s := String(ud.get("outfit", mapped["outfit"]))
+			var spawn_pos := sq.leader
+			if ud.has("position"):
+				var wp := ScenarioConfig._parse_vec2(ud["position"], sq.leader)
+				spawn_pos = active_scenario.anchor + wp if active_scenario.relative_positions else wp
+			elif ud.has("offset"):
+				var off := ScenarioConfig._parse_vec2(ud["offset"], Vector2.ZERO)
+				spawn_pos = sq.leader + right * off.x + fwd * off.y
+			elif formation == "line":
+				var local_off := CombatLocomotion.centered_slot_offset(ui, 3, 1.9, 1.9)
+				spawn_pos = sq.leader + right * local_off.x + fwd * local_off.y
+			else:
+				spawn_pos = sq.slot(ui)
+			spawn_pos = clamp_to_arena(_nearest_passable(spawn_pos, 4.0))
+			var a := _agent(sq.side, role_s, outfit_s, spawn_pos, sq)
+			var unit_yaw := deg_to_rad(float(ud.get("heading_deg", rad_to_deg(sq.heading))))
+			a.yaw = unit_yaw
+			a.rotation.y = unit_yaw
+			if a.combat != null:
+				var pw := String(ud.get("primary_weapon", ""))
+				var sw := String(ud.get("secondary_weapon", ""))
+				if not pw.is_empty():
+					a.combat.profile.primary_weapon_id = StringName(pw)
+				if not sw.is_empty():
+					a.combat.profile.secondary_weapon_id = StringName(sw)
+				if not pw.is_empty() or not sw.is_empty():
+					a.combat.state.configure(a.sim_id, StringName(sq.side), a.combat.profile, combat_weapons)
+					if a.combat.state.ammo <= 0 and not a.combat.state.secondary_weapon_id.is_empty():
+						var sec_w: WeaponProfile = combat_weapons.get(a.combat.state.secondary_weapon_id) as WeaponProfile
+						if sec_w != null and sec_w.is_ranged:
+							a.combat.state.ammo = sec_w.ammo_default
+					a.ammo = a.combat.state.ammo
+					var act_w: WeaponProfile = combat_weapons.get(a.combat.state.active_weapon_id) as WeaponProfile
+					a.ranged = act_w != null and act_w.is_ranged
+					a.wield_for_weapon(a.combat.state.active_weapon_id)
+				a.sync_combat_to_core()
+			if sq.side == "lus":
+				lus_count += 1
+			else:
+				rom_count += 1
+		sq.start_count = sq.members.size()
+		_groups_by_id[gid] = sq
+		if sq.side == "lus":
+			lus.append(sq)
+		else:
+			rom.append(sq)
+	for g: Dictionary in active_scenario.groups:
+		var gid := String(g.get("id", ""))
+		var tg := String(g.get("target_group", ""))
+		if not tg.is_empty() and _groups_by_id.has(gid) and _groups_by_id.has(tg):
+			(_groups_by_id[gid] as Squad).target_squad = _groups_by_id[tg] as Squad
+	stats["lus_total"] = lus_count
+	stats["rom_total"] = rom_count
+	phase = active_scenario.start_phase
+	sync_spatial_grid()
+	_spawn_march_audio()
+	return true
+
+func _nearest_passable(p: Vector2, max_r: float) -> Vector2:
+	if nav == null or (nav.passable(p.x, p.y) and valley.water_mask(p.x, p.y) < 0.1 and on_field(p)):
+		return p
+	var r := 0.8
+	while r <= max_r:
+		for k in 8:
+			var q := p + Vector2.from_angle(float(k) * TAU / 8.0) * r
+			if nav.passable(q.x, q.y) and valley.water_mask(q.x, q.y) < 0.1 and on_field(q):
+				return q
+		r += 0.8
+	return p
+
+func _spawn_march_audio() -> void:
 	_march = AudioStreamPlayer3D.new(); _march.stream = sfx.looped("march"); _march.unit_size = 12.0; _march.max_distance = 150.0
-	_march.volume_db = -3.0
+	_march.volume_db = -80.0 if active_scenario != null else -3.0
 	add_child(_march)
 
 func _spawn_boulders() -> void:
@@ -152,12 +276,21 @@ func register_agent(a: Agent) -> void:
 	_agents_by_id[a.sim_id] = a
 
 func clamp_to_arena(p: Vector2) -> Vector2:
+	if active_scenario != null and active_scenario.arena_radius_m > 0.0:
+		var delta := p - active_scenario.anchor
+		var r := active_scenario.arena_radius_m
+		if delta.length_squared() > r * r:
+			return active_scenario.anchor + delta.normalized() * r
 	return p
 
-func is_near_arena_edge(_p: Vector2) -> bool:
+func is_near_arena_edge(p: Vector2) -> bool:
+	if active_scenario != null and active_scenario.arena_radius_m > 0.0:
+		return p.distance_to(active_scenario.anchor) >= maxf(0.0, active_scenario.arena_radius_m - 2.2)
 	return false
 
 func allow_scrub_limit() -> bool:
+	if active_scenario != null:
+		return active_scenario.allow_scrub_limit
 	return true
 
 ## Symmetric visibility predicate consumed by CombatAI (no omniscient reads across cover or terrain crests).
@@ -805,6 +938,26 @@ func _cover(p: Vector2) -> float:
 	return maxf(maxf(valley.forest(p.x, p.y), valley.heath(p.x, p.y) * 0.9), valley.rock(p.x, p.y) * 0.8)
 
 func _ai_tick() -> void:
+	if active_scenario != null and active_scenario.mode == "skirmish":
+		_detours()
+		for sq in rom:
+			if sq.count() == 0 or sq.routed:
+				continue
+			if active_scenario.allow_routing and (sq.losses() >= 0.55 or (officer_dead and sq.losses() >= 0.3)):
+				_rout(sq)
+				continue
+			if sq.order == "attack" and (sq.target_squad == null or sq.target_squad.count() == 0):
+				var best_l: Squad = null
+				var bd := INF
+				for lsq in lus:
+					if lsq.count() == 0:
+						continue
+					var d := sq.centroid().distance_to(lsq.centroid())
+					if d < bd:
+						bd = d
+						best_l = lsq
+				sq.target_squad = best_l
+		return
 	# Lusitanian concealment
 	for sq in lus:
 		var quiet := sq.order in ["hold", "move", "pry", "follow"] and not sq.running
@@ -1328,13 +1481,67 @@ func rom_on_field() -> int:
 		if a.side == "rom" and a.alive and not a.gone: n += 1
 	return n
 
-func _check_end() -> void:
-	if lus_on_field() == 0:
-		phase = "end"
+func _eval_condition(cond: Dictionary) -> bool:
+	var kind := String(cond.get("kind", ""))
+	match kind:
+		"eliminate_side":
+			var ts := String(cond.get("target_side", ""))
+			return (rom_on_field() == 0) if ts == "rom" else (lus_on_field() == 0)
+		"eliminate_group":
+			var gid := String(cond.get("group_id", ""))
+			var sq: Squad = _groups_by_id.get(gid) as Squad
+			return sq == null or sq.count() == 0
+		"hero_dead":
+			var hs := String(cond.get("side", "lus"))
+			for a in agents:
+				if a.side == hs and (a.role == "viriato" or a.role == "officer"):
+					if a.alive and not a.gone:
+						return false
+			return true
+		"survive_time":
+			return time >= float(cond.get("seconds", 0.0))
+	return false
+
+func _finish_match(outcome: String, reason: String) -> void:
+	phase = "end"
+	if _march != null and is_instance_valid(_march):
 		_march.stop()
-		stats["time"] = time
-		stats["cart_bundles_left"] = cart.bundles if cart != null else 0
-		ended.emit(stats)
+	stats["time"] = time
+	stats["lus_alive"] = lus_on_field()
+	stats["rom_alive"] = rom_on_field()
+	stats["outcome"] = outcome
+	stats["outcome_reason"] = reason
+	stats["cart_bundles_left"] = cart.bundles if cart != null else 0
+	ended.emit(stats)
+
+func _check_end() -> void:
+	if active_scenario != null:
+		var won := false
+		var win_reason := ""
+		for vc: Dictionary in active_scenario.victory_conditions:
+			if _eval_condition(vc):
+				won = true
+				win_reason = String(vc.get("kind", "victory"))
+				break
+		var lost := false
+		var loss_reason := ""
+		for dc: Dictionary in active_scenario.defeat_conditions:
+			if _eval_condition(dc):
+				lost = true
+				loss_reason = String(dc.get("kind", "defeat"))
+				break
+		if won and lost:
+			_finish_match(ScenarioConfig.OUTCOME_DRAW, "mutual")
+		elif won:
+			_finish_match(ScenarioConfig.OUTCOME_VICTORY, win_reason)
+		elif lost:
+			_finish_match(ScenarioConfig.OUTCOME_DEFEAT, loss_reason)
+		elif active_scenario.time_limit_s > 0.0 and time >= active_scenario.time_limit_s:
+			_finish_match(ScenarioConfig.OUTCOME_TIMEOUT, "time_limit")
+		return
+	if lus_on_field() == 0:
+		var legacy_out := ScenarioConfig.OUTCOME_VICTORY if int(stats.get("secured", 0)) > 0 else (ScenarioConfig.OUTCOME_RETREAT if int(stats.get("men_out", 0)) > 0 else ScenarioConfig.OUTCOME_DEFEAT)
+		_finish_match(legacy_out, "lus_left_field")
 
 # ─────────── behaviour diagnostics (--aidiag): what a playtester would call "strange" ───────────
 
