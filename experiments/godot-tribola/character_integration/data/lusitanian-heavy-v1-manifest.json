@@ -9,7 +9,25 @@
     "public_repo": "AntonioSCosta/Sentinel (este manifesto, scripts e documentação; sem recursos Meshy)",
     "private_repo": "AntonioSCosta/sentinel-assets (privado, Git LFS), pasta lusitanian_heavy_v1/",
     "restore": "python character_integration/tools/lusitanian_heavy/restore_assets.py (ver LUSITANIAN-HEAVY-V1.md, secção Restauro)",
-    "local_path": "character_integration/local/lusitanian_heavy_v1/ (fora do Git)"
+    "local_path": "character_integration/local/lusitanian_heavy_v1/ (fora do Git)",
+    "published": {
+      "date": "2026-12-11",
+      "private_repo_visibility": "private",
+      "main_commit": "8707631",
+      "lfs_objects_on_server": "31/31 (batch API, download actions)",
+      "restore_checks": [
+        "checkout limpo nesta sessão: 33/33 SHA-256",
+        "sessão cloud separada: 33/33 SHA-256, exit 0"
+      ],
+      "zip_backup": {
+        "branch": "backup/lusitanian-heavy-v1-zip",
+        "commit": "6f10b90",
+        "path": "backups/lusitanian_heavy_v1_assets.zip",
+        "bytes": 134951073,
+        "sha256": "dc3fe5a748dd11c22c571c2665170d6d9a4c83c6f5db663d19e9a1388b8cc381",
+        "note": "Git LFS num ramo à parte: clones do main não o descarregam. Releases GitHub não permitidas a partir da sessão cloud."
+      }
+    }
   },
   "licence": {
     "character": "Meshy, plano pago: Customer Output do cliente (Terms of Use de 2026-12-04, §3.2, lidos na V1.1 a 2026-12-07; não relidos a 2026-12-11: www.meshy.ai bloqueado neste ambiente). Animações Meshy = Service Assets (§3.1): só aplicadas à personagem; não redistribuir os GLB de animação soltos. Só em repositório privado.",

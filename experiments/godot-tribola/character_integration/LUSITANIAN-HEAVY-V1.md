@@ -8,6 +8,7 @@ Não altera nenhuma personagem aprovada, nem o CP5.1.
 |---|---|
 | Branch | `art/lusitanian-heavy-v1`, cortada de `ff99905` (o `main` não tem `experiments/godot-tribola`) |
 | Recursos | repositório privado `AntonioSCosta/sentinel-assets` (Git LFS), pasta `lusitanian_heavy_v1/` |
+| Publicação | `sentinel-assets` `main` @ `8707631` (31 objetos LFS confirmados no servidor); backup ZIP no ramo `backup/lusitanian-heavy-v1-zip` @ `6f10b90`; restauro 33/33 num checkout limpo e numa sessão cloud separada |
 | Manifesto | [`data/lusitanian-heavy-v1-manifest.json`](data/lusitanian-heavy-v1-manifest.json): 33 ficheiros com tamanho e SHA-256, tarefas Meshy, licenças, encaixes |
 | Validação Godot | `tools/lusitanian_heavy/godot/validate.gd`: 37/40 a passar, 5 avisos (secção 5) |
 | Créditos Meshy | **58 de 60** (saldo 1 099 → 1 041) |
