@@ -4,6 +4,9 @@ Quarta personagem do pipeline Meshy → Blender → Godot, feita com o método d
 (`ROMAN-LIGHT-V1.1-ENCERRAMENTO.md`, commit `ff99905`). **Aguarda aprovação visual: não está integrada no jogo.**
 Não altera nenhuma personagem aprovada, nem o CP5.1.
 
+> **V1.1** (afinação de postura, caetra e ataque, sem novo modelo): ver `LUSITANIAN-HEAVY-V1.1.md`. Esta V1 fica como
+> checkpoint recuperável.
+
 | | |
 |---|---|
 | Branch | `art/lusitanian-heavy-v1`, cortada de `ff99905` (o `main` não tem `experiments/godot-tribola`) |

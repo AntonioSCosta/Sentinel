@@ -3,7 +3,9 @@
 Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
 writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
 (data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
-usage: python package_assets.py <private repo checkout>"""
+usage: python package_assets.py <private repo checkout> [--v11]
+--v11: stage V1.1 instead (lusitanian_heavy_v1_1/: runtime GLB, cooked clips, review media and reports, from
+local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched."""
 import glob
 import hashlib
 import json
@@ -67,16 +69,43 @@ def meshy_log():
     return tasks
 
 
+# V1.1: private repo path -> local path (relative to local/lusitanian_heavy_v1_1/). No Meshy sources: V1.1 derives from
+# V1's runtime GLB, which stays in lusitanian_heavy_v1/.
+LOCAL11 = os.path.join(CI, "local", "lusitanian_heavy_v1_1")
+FILES11 = {"runtime/lusitanian_heavy_v1_1.glb": "tmp/lh_v11.glb", "intermediate/clips_v11.json": "tmp/clips_v11.json"}
+for sub in ("gif/*.gif", "stills/*.png", "closeups/*.png", "*.json"):
+    for g in sorted(glob.glob(os.path.join(LOCAL11, "review", sub))):
+        FILES11["review/" + os.path.relpath(g, os.path.join(LOCAL11, "review"))] = os.path.relpath(g, LOCAL11)
+
+
+def stage(repo, dst, local, files):
+    entries = []
+    for rel, src in files.items():
+        d = os.path.join(repo, dst, rel)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copyfile(os.path.join(local, src), d)
+        entries.append({"path": f"{dst}/{rel}", "bytes": os.path.getsize(d), "sha256": sha(d)})
+    return entries
+
+
+def main_v11(repo):
+    entries = stage(repo, "lusitanian_heavy_v1_1", LOCAL11, FILES11)
+    path = os.path.join(CI, "data", "lusitanian-heavy-v1.1-manifest.json")
+    manifest = json.load(open(path, encoding="utf-8"))  # hand-written metadata; only the file list is regenerated
+    manifest["files"] = entries
+    for p in (os.path.join(repo, "lusitanian_heavy_v1_1", "MANIFEST.json"), path):
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+    print(f"staged {len(entries)} files, {sum(e['bytes'] for e in entries) / 1e6:.1f} MB")
+
+
 def main():
     repo = sys.argv[1]
+    if "--v11" in sys.argv:
+        return main_v11(repo)
     out = os.path.join(repo, DST_DIR)
-    entries = []
-    for rel, src in FILES.items():
-        s = os.path.join(LOCAL, src)
-        d = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(d), exist_ok=True)
-        shutil.copyfile(s, d)
-        entries.append({"path": f"{DST_DIR}/{rel}", "bytes": os.path.getsize(d), "sha256": sha(d)})
+    entries = stage(repo, DST_DIR, LOCAL, FILES)
     log = meshy_log()
     with open(os.path.join(out, "meshy_tasks.json"), "w") as f:
         json.dump(log, f, indent=2)  # ids and credits only: the task snapshots carry signed URLs
