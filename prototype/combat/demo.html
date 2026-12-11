@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>SENTINEL — Combat Prototype</title>
+	<style>
+		body { background: #0b0e14; color: #e8e6e3; font-family: Georgia, serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+		h1 { font-size: 28px; letter-spacing: 6px; font-weight: normal; margin: 24px 0 4px; }
+		h2 { font-size: 14px; font-weight: normal; letter-spacing: 2px; color: #9a97a3; margin: 0 0 20px; }
+		.hud { display: flex; gap: 48px; margin-bottom: 28px; }
+		.side { width: 260px; }
+		.side .name { font-size: 13px; letter-spacing: 2px; color: #9a97a3; margin-bottom: 6px; }
+		.bar { height: 14px; border: 1px solid #555; background: #161a22; }
+		.bar > div { height: 100%; background: #c0392b; width: 100%; }
+		.bar.enemy > div { background: #2b6bc0; }
+		.side .hp { font-size: 12px; color: #9a97a3; margin-top: 4px; }
+		.controls { display: flex; gap: 12px; margin-bottom: 24px; }
+		button { background: #1c2230; color: #e8e6e3; border: 1px solid #444; padding: 10px 22px; font-family: inherit; font-size: 14px; letter-spacing: 1px; cursor: pointer; }
+		button:hover { background: #2a3246; }
+		button:disabled { opacity: .45; cursor: default; }
+		.log { max-width: 560px; font-size: 12px; color: #9a97a3; min-height: 120px; white-space: pre-wrap; }
+	</style>
+</head>
+<body>
+	<h1>SENTINEL</h1>
+	<h2>COMBAT PROTOTYPE — ROMAN VS LUSITANIAN</h2>
+	<div class="hud">
+		<div class="side"><div class="name">ROMAN</div><div class="bar"><div id="romanBar"></div></div><div class="hp" id="romanHp">100 / 100</div></div>
+		<div class="side"><div class="name">LUSITANIAN</div><div class="bar enemy"><div id="lusitanoBar"></div></div><div class="hp" id="lusitanoHp">90 / 90</div></div>
+	</div>
+	<div class="controls">
+		<button id="btnAttack" type="button">ATTACK</button>
+		<button id="btnBlock" type="button">BLOCK</button>
+		<button id="btnReset" type="button">RESET</button>
+	</div>
+	<div class="log" id="log"></div>
+
+	 <script type="module">
+		import { createDemoBattle, demoTick, demoInputFor, DEMO_TICK_RATE } from './demo.mjs';
+
+		let b = createDemoBattle();
+		const logEl = document.getElementById('log');
+		const romanBar = document.getElementById('romanBar');
+		const lusitanoBar = document.getElementById('lusitanoBar');
+		const romanHp = document.getElementById('romanHp');
+		const lusitanoHp = document.getElementById('lusitanoHp');
+
+		function render() {
+			romanBar.style.width = Math.max(0, (b.fighters[0].hp / b.fighters[0].maxhp) * 100) + '%';
+			lusitanoBar.style.width = Math.max(0, (b.fighters[1].hp / b.fighters[1].maxhp) * 100) + '%';
+			romanHp.textContent =	Math.max(0, Math.ceil(b.fighters[0].hp)) + ' / ' + Math.ceil(b.fighters[0].maxhp);
+			lusitanoHp.textContent = Math.max(0, Math.ceil(b.fighters[1].hp)) + ' / ' + Math.ceil(b.fighters[1].maxhp);
+			logEl.textContent = 'time ' + b.time.toFixed(2) + ' | events ' + b.events.length;
+		}
+
+		function tick() { const evs = demoTick(b, 1 / DEMO_TICK_RATE); render(); }
+		document.getElementById('btnAttack').addEventListener('click', () => { b.demoInput = { attack: true, release: true, dir: 'thrust' }; });
+		document.getElementById('btnBlock').addEventListener('click', () => { b.demoInput = { block: true, blockKind: 'shield' }; });
+		document.getElementById('btnReset').addEventListener('click', () => { b = createDemoBattle(); b.demoInput = null; });
+
+		render();
+		setInterval(tick, 16);
+		</script>
+</body>
+</html>
