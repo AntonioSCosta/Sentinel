@@ -55,6 +55,7 @@ func _init() -> void:
 	_check_equipment()
 	if v11:
 		_check_caetra()
+		_check_weapon_arm()
 		_check_attack()
 		_check_spin()
 		_check_leaks()
@@ -416,6 +417,19 @@ func _check_equipment() -> void:
 	_kit("LH_guard")
 
 
+## Wrist bend (forearm line vs the hand's own rest line) and forearm twist (its local turn from rest about its long
+## axis, swing-twist split), degrees, of one arm in the current pose.
+func _arm_strain(side: String) -> Vector2:
+	var fore := _g(side + "ForeArm")
+	var hand := _g(side + "Hand")
+	var fore_dir := (hand.origin - fore.origin).normalized()
+	var straight := hand.basis.orthonormalized() * (_gr(side + "Hand").basis.orthonormalized().inverse() * (_gr(side + "Hand").origin - _gr(side + "ForeArm").origin).normalized())
+	var fid := skel.find_bone(P + side + "ForeArm")
+	var delta := skel.get_bone_rest(fid).basis.get_rotation_quaternion().inverse() * skel.get_bone_pose_rotation(fid)
+	var axis := skel.get_bone_rest(skel.find_bone(P + side + "Hand")).origin.normalized()
+	return Vector2(rad_to_deg(fore_dir.angle_to(straight)), absf(rad_to_deg(2.0 * atan2(Vector3(delta.x, delta.y, delta.z).dot(axis), delta.w))))
+
+
 # ---- V1.1 ----------------------------------------------------------------------------------------------------------
 ## Caetra per clip: face direction (out to the flank in the relaxed carry, to the threat in combat, never turned in
 ## toward the body), clearance from the shield arm's upper arm, board angular speed, wrist bend and forearm twist
@@ -447,16 +461,9 @@ func _check_caetra() -> void:
 			if f > 0:
 				spin = maxf(spin, rad_to_deg(Quaternion(prev).angle_to(Quaternion(x.basis.orthonormalized()))) * FPS)
 			prev = x.basis.orthonormalized()
-			var fore := _g("LeftForeArm")
-			var hand := _g("LeftHand")
-			var fore_dir := (hand.origin - fore.origin).normalized()
-			var straight := hand.basis.orthonormalized() * (_gr("LeftHand").basis.orthonormalized().inverse() * (_gr("LeftHand").origin - _gr("LeftForeArm").origin).normalized())
-			wrist = maxf(wrist, rad_to_deg(fore_dir.angle_to(straight)))
-			# forearm twist: its local turn from rest, about its own long axis (toward the hand), swing-twist split
-			var fid := skel.find_bone(P + "LeftForeArm")
-			var delta := skel.get_bone_rest(fid).basis.get_rotation_quaternion().inverse() * skel.get_bone_pose_rotation(fid)
-			var axis := skel.get_bone_rest(skel.find_bone(P + "LeftHand")).origin.normalized()
-			twist = maxf(twist, absf(rad_to_deg(2.0 * atan2(Vector3(delta.x, delta.y, delta.z).dot(axis), delta.w))))
+			var st := _arm_strain("Left")
+			wrist = maxf(wrist, st.x)
+			twist = maxf(twist, st.y)
 			if kit["falcata"]:
 				var inv := x.affine_inverse()
 				for p in _blade_points():
@@ -475,6 +482,30 @@ func _check_caetra() -> void:
 			"forearm twist up to %.1f° (limit %d°), wrist bend up to %.1f°" % [twist, 66 if combat else 25, wrist])
 		if kit["falcata"]:
 			_check("%s: falcata does not cross the caetra" % clip, cross == 0, "%d blade samples inside the board" % cross)
+
+
+## Weapon hand per armed clip: the same wrist and forearm measures as the shield hand (the V1.1 review found the
+## falcata hand bent and twisted in the armed walk and run, which no check covered: wrist up to 114°, forearm 85°).
+## Relaxed carries: forearm twist < 25° (M4.2E.3, as the shield hand) and wrist bend ≤ 60° (inside the wrist's own
+## range: flexion about 80°, extension 70°, ulnar deviation 35°; the unarmed V1 run alone reaches 41°). Combat clips
+## are measured only: their twist is counted from the T-pose's palm-down forearm, not from a neutral grip.
+func _check_weapon_arm() -> void:
+	for clip: String in FACE:
+		var kit := _kit(clip)
+		if not (kit["falcata"] or kit["spear"]):
+			continue
+		var anim := player.get_animation(clip)
+		var wrist := 0.0
+		var twist := 0.0
+		for f in int(anim.length * FPS) + 1:
+			_pose(clip, min(f / FPS, anim.length))
+			var st := _arm_strain("Right")
+			wrist = maxf(wrist, st.x)
+			twist = maxf(twist, st.y)
+		metrics["weapon_arm/" + clip] = {"wrist_bend_deg": snappedf(wrist, 0.1), "forearm_twist_deg": snappedf(twist, 0.1)}
+		if FACE[clip] == "out":
+			_check("%s: weapon wrist and forearm" % clip, twist < 25.0 and wrist <= 60.0,
+				"forearm twist up to %.1f° (limit 25°), wrist bend up to %.1f° (limit 60°)" % [twist, wrist])
 
 
 ## The compact cut: balanced, moderate trunk, head on the opponent, short, back to guard.
@@ -690,7 +721,7 @@ func _capture(dir: String) -> void:
 			if OS.has_environment("CAP_DEBUG"):
 				print("CAPDBG %s %.2f falcata z %s o %s" % [clip, at, _xf("falcata").basis.z.normalized(), _xf("falcata").origin])
 			var c := Vector3(hips.x, height, hips.z)
-			var yaw := deg_to_rad(views[view])
+			var yaw := deg_to_rad(views.get(view, float(view)))  # a named view or degrees
 			cam.position = c + Vector3(sin(yaw), 0.05, cos(yaw)) * dist
 			cam.look_at(c)
 			await RenderingServer.frame_post_draw

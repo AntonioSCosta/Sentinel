@@ -35,14 +35,13 @@ const CAETRA := {
 }
 
 ## Weapon-hand placements, same frame and keys: "dir" the item's +Z (blade tip, spear head) in the chest frame; the
-## roll about it is the one with the least wrist strain, picked once.
+## roll about it is the one with the least wrist strain, picked once. "fk": no IK, the clip's own arm and swing, the
+## hand turned once (in its own frame) so the blade droops toward "dir" on average: an IK target fixed in the chest
+## bent the wrist up to 114° and twisted the forearm 85° as the arm swung (V1.1 review, armed walk and run).
 const RIGHT := {
-	"falcata_rest": {"rel": Vector3(-0.02, 0.05, 0.05), "dir": Vector3(-0.25, -0.55, 0.8), "sway": 0.9,
-		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.3, -1.0, -0.4)},
-	"falcata_walk": {"rel": Vector3(-0.03, 0.05, 0.04), "dir": Vector3(-0.3, -0.55, 0.78), "sway": 0.85,
-		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.3, -1.0, -0.4)},
-	"falcata_run": {"rel": Vector3(-0.03, 0.05, 0.04), "dir": Vector3(-0.3, -0.45, 0.84), "sway": 0.7,
-		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.3, -1.0, -0.4)},
+	"falcata_rest": {"fk": true, "dir": Vector3(-0.25, -0.55, 0.8), "follow": Vector2(0.5, 0.5)},
+	"falcata_walk": {"fk": true, "dir": Vector3(-0.3, -0.55, 0.78), "follow": Vector2(0.5, 0.5)},
+	"falcata_run": {"fk": true, "dir": Vector3(-0.3, -0.45, 0.84), "follow": Vector2(0.5, 0.5)},
 	# guard: grip at the belt, in front of the right hip, the point forward and up at the opponent's face, the
 	# blade beside the caetra's right rim (V1's guard held it at the thigh, behind the body)
 	"falcata_guard": {"c": Vector3(-0.26, -0.26, 0.28), "dir": Vector3(-0.16, 0.42, 0.89), "sway": 0.3,
@@ -430,8 +429,12 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 	var own := {"Left": [], "Right": []}
 	var mean := {"Left": Vector3.ZERO, "Right": Vector3.ZERO}
 	var specs := _specs(recipe)
+	var fk: Dictionary = RIGHT.get(String(recipe.get("right", "")), {})
+	var fk_dir := Vector3.ZERO  # fk: the wanted blade direction in the hand's own frame, summed over the clip
 	for t in times:
 		_body(recipe, t)
+		if fk.get("fk", false):
+			fk_dir += _g("RightHand").basis.orthonormalized().inverse() * (_chest_frame(fk["follow"]) * (fk["dir"] as Vector3).normalized())
 		for side: String in specs:
 			var spec: Dictionary = specs[side][0]
 			var frame := _chest_frame(spec["follow"])
@@ -451,6 +454,22 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 			if strain < best:
 				best = strain
 				rolls[side] = TAU * k / 36.0
+	var fk_turn := Basis()
+	var fk_roll := 0.0
+	if fk.get("fk", false):
+		var blade: Vector3 = (arms["Right"]["grip_inv"] as Transform3D).affine_inverse().basis.z.normalized()
+		var want := fk_dir.normalized()
+		# first a forearm roll (pronation) about the forearm line, up to "max_roll", toward the wanted side
+		var line: Vector3 = (arms["Right"]["straight"] as Vector3).normalized()
+		var bp := (blade - line * blade.dot(line)).normalized()
+		var wp := (want - line * want.dot(line)).normalized()
+		fk_roll = clampf(bp.signed_angle_to(wp, line), -deg_to_rad(float(fk.get("max_roll", 30.0))), deg_to_rad(float(fk.get("max_roll", 30.0))))
+		var rolled := blade.rotated(line, fk_roll)
+		# then the wrist, at most its own range (ulnar deviation about 35°): past it the blade follows the forearm
+		var turn := minf(rolled.angle_to(want), deg_to_rad(float(fk.get("max_turn", 35.0))))
+		fk_turn = Basis(rolled.cross(want).normalized(), turn) * Basis(line, fk_roll)
+		if OS.has_environment("COOK_DEBUG"):
+			print("DBG fk ", name, " roll %.1f° wrist %.1f° of %.1f° left" % [rad_to_deg(fk_roll), rad_to_deg(turn), rad_to_deg(rolled.angle_to(want))])
 	var frames := []
 	_cont = {}
 	for i in count:
@@ -470,6 +489,11 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 			if OS.has_environment("COOK_DEBUG") and (i == 0 or (name == "LH_attack" and side == "Right")):
 				var got := _item_now(arms[specs[side][2]])
 				print("DBG ", name, " ", side, " t %.3f" % t, " want z ", target.basis.z.normalized(), " got z ", got.basis.z.normalized(), " edge ", got.basis.y.normalized(), " elbow ", _g(side + "ForeArm").origin)
+		if fk.get("fk", false):
+			var hand := _g("RightHand").basis.orthonormalized() * fk_turn
+			var fore := _g("RightForeArm")
+			_set_global("RightForeArm", Basis((_g("RightHand").origin - fore.origin).normalized(), fk_roll * 0.5) * fore.basis.orthonormalized())  # half the roll in the forearm, as _solve does
+			_set_global("RightHand", hand)
 		frames.append(_snap())
 	if name == "LH_guard":  # the attack starts and ends on this pose, kit placements included
 		_body(recipe, times[0])
@@ -526,7 +550,7 @@ func _specs(recipe: Dictionary) -> Dictionary:
 	if recipe.has("caetra"):
 		var c: Variant = recipe["caetra"]
 		s["Left"] = [CAETRA[c[0]], CAETRA[c[1]], "Left"] if c is Array else [CAETRA[c], null, "Left"]
-	if recipe.has("right"):
+	if recipe.has("right") and not RIGHT[recipe["right"]].get("fk", false):
 		s["Right"] = [RIGHT[recipe["right"]], null, "RightSpear" if String(recipe["right"]).begins_with("spear") else "Right"]
 	return s
 

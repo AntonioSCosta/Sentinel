@@ -9,7 +9,7 @@ Refinamento da apresentação da V1 (`LUSITANIAN-HEAVY-V1.md`). Mudam a postura,
 |---|---|
 | Créditos Meshy | **0** |
 | GLB V1.1 | `lusitanian_heavy_v1_1/runtime/lusitanian_heavy_v1_1.glb` no repositório privado. 11 clips, 11 428 696 bytes, SHA-256 `0c9a3a75…ff91` |
-| Validação Godot 4.7.2 | **140/140**, 0 avisos (`validate.gd`). A V1 no mesmo validador dá 37/40 e 7 avisos |
+| Validação Godot 4.7.2 | **144/144**, 0 avisos (`validate.gd`). A V1 no mesmo validador dá 37/40 e 7 avisos |
 | Checkpoint V1 | intacto: Sentinel `baba3bc`, `sentinel-assets` `8707631`, pasta `lusitanian_heavy_v1/` sem alterações |
 | Manifesto | [`data/lusitanian-heavy-v1.1-manifest.json`](data/lusitanian-heavy-v1.1-manifest.json) |
 
@@ -74,11 +74,11 @@ O GLB tem 11 clips, cozinhados por `cook_v11.gd` a partir do rig V1.
 | Clip | Origem | Correção |
 |---|---|---|
 | `LH_idle` | `LH_idle` V1 (UAL Idle_Loop) | cabeça a 4°, olhar em frente; respiração de 1,2° por ciclo (peito e ombros); pistas completas |
-| `LH_idle_falcata` | idem | caetra ao flanco com a face para fora, falcata pendente para a frente e para baixo |
+| `LH_idle_falcata` | idem | caetra ao flanco com a face para fora, falcata na mão do próprio clip, pulso a ≤ 30° (secção 4.1) |
 | `LH_idle_spear` | idem | lança vertical ao lado, conto à frente do pé; caetra ao flanco |
 | `LH_walk`, `LH_run` | V1 | **inalterados**: os mesmos canais e os mesmos bytes |
-| `LH_walk_armed` | marcha V1 | pernas, tronco e cabeça da V1; braços por IK, caetra ao flanco a oscilar com o braço |
-| `LH_run_armed` | corrida V1 | idem, caetra mais solta (oscilação 0,2), face a 39° do flanco |
+| `LH_walk_armed` | marcha V1 | pernas, tronco e cabeça da V1; caetra por IK, ao flanco a oscilar com o braço; braço da falcata da própria marcha (secção 4.1) |
+| `LH_run_armed` | corrida V1 | idem, caetra mais solta (oscilação 0,2), face a 39° do flanco; braço da falcata da própria corrida |
 | `LH_defrun` | corrida V1 | corrida defensiva: caetra ao peito, virada à ameaça; falcata pronta |
 | `LH_guard` | guarda V1 | anca centrada, tronco a 9° (antes 17°), cabeça no adversário; caetra à frente do peito (rebordo ao queixo); falcata à cintura, ponta para a frente e para cima |
 | `LH_block` | **procedural** sobre a guarda | a caetra avança em 0,12 s, a anca desce 5 cm, o ombro esquerdo fica atrás do escudo; volta à guarda aos 0,8 s |
@@ -151,7 +151,7 @@ pose T, +Z à frente, uma guarda cozinhada e encaixes de arma. **Nenhuma outra p
 - a falcata não cruza a caetra (0 amostras);
 - distância mínima ao corpo: lâmina 0,137 m, caetra 0,126 m.
 
-## 4. Caetra por estado
+## 4. Caetra e falcata por estado
 
 | Estado | Clip | Face | Folga ao braço | Rotação máx. | Torção antebraço | Pulso |
 |---|---|---|---|---|---|---|
@@ -177,6 +177,47 @@ Em todos os estados:
 - O pulso fica em grande parte escondido atrás do escudo.
 - Correção completa: uma segunda relação mão/escudo (punho rodado sobre a pega) para os estados descontraídos. Isso
   muda o encaixe, por isso fica para a integração, se a aprovares.
+
+
+### 4.1 Braço da falcata no transporte (correção depois da revisão)
+
+**O que viste:** na marcha e na corrida armadas, braço da falcata rígido e mão torcida sobre o punho.
+
+**Causa, medida:** a IK prendia a lâmina a uma direção fixa no peito (para a frente e para baixo) enquanto o braço
+balançava com o clip. O pulso absorvia a diferença:
+
+| Clip | pulso antes | torção do antebraço antes | pulso depois | torção depois |
+|---|---|---|---|---|
+| `LH_idle_falcata` | 58,6° | 91,0° | 27,6° | 4,3° |
+| `LH_walk_armed` | 76,2° | 81,3° | 55,6° | 17,9° |
+| `LH_run_armed` | **113,8°** | 85,0° | 55,6° | 17,9° |
+| `LH_walk` / `LH_run` sem armas (referência) | 26,4° / 41,4° | 2,9° | | |
+
+**Correção (`cook_v11.gd`, colocações com `"fk": true`):**
+- O braço é o do próprio clip, sem IK: ombro, cotovelo e balanço da marcha e da corrida V1.
+- A mão roda uma vez, no seu próprio referencial, para a lâmina descair na direção pedida:
+  - primeiro pronação, até 30°, metade no antebraço e metade no pulso, como o `_solve`;
+  - depois o pulso, até 35°, o desvio cubital do pulso humano.
+- O que falta para a direção pedida (49–88°) não é forçado: a lâmina acompanha o antebraço.
+  - Na corrida, sobe quando o braço vai à frente e desce quando vai atrás.
+- Testei 40° de pronação: só ganha 4° e fica encostado aos limites (22,9° e 58,3°), por isso não foi adotada.
+
+**Teste novo:** `weapon wrist and forearm`, nos transportes descontraídos (repouso armado, marchas, corrida). Limites:
+- antebraço < 25° (M4.2E.3, o mesmo da mão da caetra);
+- pulso ≤ 60°, dentro da amplitude do pulso (flexão cerca de 80°, extensão 70°, desvio cubital 35°).
+
+O GLB anterior chumbava neste teste.
+
+**Nos clips de combate não mudou nada; ficam medidos, sem limite:**
+- guarda: pulso 4,9°, torção 100,4°;
+- bloqueio: pulso 4,4°, torção 97,6°;
+- ataque: pulso 75,5°, torção 125,5°;
+- corrida defensiva: pulso 29,5°, torção 81,4°.
+
+A torção conta a partir da pose T, de palma para baixo, por isso segurar a falcata de polegar para cima já dá cerca
+de 90°. Visualmente a mão fecha bem no punho nesses clips, mas este teste não os valida.
+
+Imagens: `review/stills/weapon_arm_*.png` (V1.1 anterior | V1.1 corrigida).
 
 ## 5. Validação
 
@@ -211,7 +252,8 @@ Em todos os estados:
 | Face da caetra | ≤ 40° da ameaça (combate), ≤ 50° do flanco (transporte), nunca para dentro | passa nos 8 clips |
 | Folga do rebordo ao braço | > −0,015 m (como as interseções da V1) | ≥ 0,105 m |
 | Rotação da caetra | ≤ 400 °/s; 900 no ataque e no bloqueio | ≤ 99 °/s |
-| Torção do antebraço | < 25° descontraído, < 66° em combate (M4.2E.3) | ≤ 18,3° |
+| Torção do antebraço (caetra) | < 25° descontraído, < 66° em combate (M4.2E.3) | ≤ 18,3° |
+| Pulso e antebraço da falcata no transporte | antebraço < 25°, pulso ≤ 60° (secção 4.1) | ≤ 17,9° e ≤ 55,6° |
 | Falcata dentro da caetra | 0 amostras | 0 |
 | Ataque compacto e a terminar na guarda | ≤ 1,2 s; ≤ 3° do 1.º fotograma da guarda | 1,0 s; 0,0° |
 | Anca no ataque | ≤ 0,08 m abaixo da guarda | 0,035 m |
@@ -267,6 +309,7 @@ Mínimo, média e máximo de cada clip:
 | Sensação em jogo, câmara do jogo, LOD | sem integração antes da aprovação |
 | Pulso esquerdo no transporte descontraído | 77–92°, limitação descrita na secção 4 |
 | Cabeça na corrida defensiva | herdada da corrida V1, que tem de ficar igual: até 11° para cima |
+| Mão da falcata na guarda, bloqueio, ataque e corrida defensiva | medida (torção 81–126°, contada da pose T), sem limite: secção 4.1 |
 | Visualizador do telemóvel | usa three.js, não o Godot: as misturas entre clips são do three.js. Os GIF e as imagens vêm do Godot |
 
 ## 7. Ficheiros
@@ -290,14 +333,15 @@ Mínimo, média e máximo de cada clip:
 | `runtime/` | GLB V1.1 |
 | `intermediate/` | `clips_v11.json` (1 MB): reconstrói o GLB sem o Godot |
 | `review/gif/` | 18 GIF, V1 e V1.1 |
-| `review/stills/` | 12 pares V1 \| V1.1 |
+| `review/stills/` | 12 pares V1 \| V1.1 e 4 pares do braço da falcata (antes \| depois) |
 | `review/closeups/` | 12 grandes planos de falcata e caetra |
 | `review/` | relatórios e métricas JSON |
 
 As fontes Meshy não são duplicadas: a V1.1 deriva do `runtime/lusitanian_heavy_v1.glb` da V1.
 
-Publicação: `sentinel-assets` `e413fcd` (49 ficheiros, 43 em LFS, 21,2 MB). Restauro a partir do GitHub num
-destino vazio: 82/82 ficheiros (V1 33 + V1.1 49) com tamanho e SHA-256 conformes.
+Publicação: `sentinel-assets` `e413fcd` (49 ficheiros, 43 em LFS, 21,2 MB); correção do braço da falcata em
+`72999d0` (53 ficheiros, 22,3 MB). Restauro a partir do GitHub num destino vazio: 86/86 ficheiros (V1 33 + V1.1 53)
+com tamanho e SHA-256 conformes.
 
 ## 8. Restauro e reconstrução
 
@@ -312,7 +356,7 @@ V1=local/sentinel-assets/lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb
 godot --headless --path tools/lusitanian_heavy/godot -s cook_v11.gd -- --glb $V1 --out clips_v11.json
 python tools/lusitanian_heavy/inject_clips.py $V1 clips_v11.json lusitanian_heavy_v1_1.glb --keep LH_walk LH_run
 godot --headless --path tools/lusitanian_heavy/godot -s validate.gd -- --glb lusitanian_heavy_v1_1.glb \
-  --kit ../assets/kit/models --ref $V1 --report report.json          # 140/140
+  --kit ../assets/kit/models --ref $V1 --report report.json          # 144/144
 GODOT=godot python tools/lusitanian_heavy/review_v11.py $V1 lusitanian_heavy_v1_1.glb review/   # xvfb-run
 ```
 
