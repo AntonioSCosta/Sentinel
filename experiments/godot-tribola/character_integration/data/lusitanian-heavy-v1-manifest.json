@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "unit": "lusitanian_heavy",
+  "name": "Lusitanian Heavy V1 · guerreiro pesado veterano (147 a.C.)",
+  "status": "awaiting visual approval",
+  "created": "2026-12-11",
+  "branch": "art/lusitanian-heavy-v1",
+  "storage": {
+    "public_repo": "AntonioSCosta/Sentinel (este manifesto, scripts e documentação; sem recursos Meshy)",
+    "private_repo": "AntonioSCosta/sentinel-assets (privado, Git LFS), pasta lusitanian_heavy_v1/",
+    "restore": "python character_integration/tools/lusitanian_heavy/restore_assets.py (ver LUSITANIAN-HEAVY-V1.md, secção Restauro)",
+    "local_path": "character_integration/local/lusitanian_heavy_v1/ (fora do Git)"
+  },
+  "licence": {
+    "character": "Meshy, plano pago: Customer Output do cliente (Terms of Use de 2026-12-04, §3.2, lidos na V1.1 a 2026-12-07; não relidos a 2026-12-11: www.meshy.ai bloqueado neste ambiente). Animações Meshy = Service Assets (§3.1): só aplicadas à personagem; não redistribuir os GLB de animação soltos. Só em repositório privado.",
+    "ual_clips": "LH_idle e LH_attack2: Quaternius Universal Animation Library 1, CC0 1.0 (assets/CREDITS.md)",
+    "equipment": "kit militar de Tribola (assets/kit/), original do projeto (ASSETS.md)"
+  },
+  "tools": {
+    "meshy_cli": "0.4.0",
+    "blender": "5.3.1 (módulo bpy, PyPI)",
+    "godot": "4.7.2.stable.official.ed1daf0bf",
+    "python": "3.13",
+    "ffmpeg": "sistema"
+  },
+  "character": {
+    "runtime_glb": "lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb",
+    "triangles": 19570,
+    "meshes": 1,
+    "materials": 1,
+    "textures": "embebidas no GLB: base color, normal, metallic-roughness, 2048x2048",
+    "height_m": 1.76,
+    "hips_rest_height_m": 1.0,
+    "skeleton": {
+      "joints": 28,
+      "names": "mixamorig_* no Godot (mixamorig:* no Blender): 24 do Meshy + HandMiddle4 e Toe_End",
+      "rest": "pose T, metros, rolls do Meshy (não comparados com o Roman Heavy V2: recursos só no D:)"
+    },
+    "blend_shapes": [
+      "Grip_Left",
+      "Grip_Right"
+    ],
+    "grip_lines_gltf": {
+      "Left": {
+        "center": [
+          0.8069,
+          1.3667,
+          -0.0352
+        ],
+        "axis": [
+          0,
+          0,
+          -1
+        ]
+      },
+      "Right": {
+        "center": [
+          -0.8121,
+          1.3607,
+          -0.0641
+        ],
+        "axis": [
+          0,
+          0,
+          -1
+        ]
+      }
+    },
+    "clips": {
+      "LH_idle": {
+        "source": "UAL Idle_Loop (retarget em espaço mundo)",
+        "loop": true,
+        "length_s": 2.5
+      },
+      "LH_walk": {
+        "source": "Meshy rigging, walking",
+        "loop": true,
+        "length_s": 1.0333,
+        "ground_speed_m_s": 1.5
+      },
+      "LH_run": {
+        "source": "Meshy rigging, running",
+        "loop": true,
+        "length_s": 0.6333,
+        "ground_speed_m_s": 5.15,
+        "note": "velocidade medida no pé apoiado; a V1.1 usou speed_scale 0.8"
+      },
+      "LH_guard": {
+        "source": "Meshy ação 89 Combat Idle",
+        "loop": true,
+        "length_s": 1.6667
+      },
+      "LH_block": {
+        "source": "Meshy ação 146 Block10",
+        "loop": false,
+        "length_s": 0.5333
+      },
+      "LH_attack": {
+        "source": "Meshy ação 240 Thrust Slash",
+        "loop": false,
+        "length_s": 3.0
+      },
+      "LH_attack2": {
+        "source": "UAL Sword_Attack (retarget em espaço mundo)",
+        "loop": false,
+        "length_s": 1.5333,
+        "note": "levanta o braço esquerdo acima da cabeça: melhor sem escudo"
+      }
+    }
+  },
+  "equipment_validated": [
+    {
+      "item": "falcata",
+      "file": "assets/kit/models/falcata.glb",
+      "sha256": "54f07a2cf407c22378d5ea8418e6f31b8ada084f7031d84a5c16e8096098c4e2",
+      "hand": "Right",
+      "socket": "linha da pega Right; base Rot(Z,180°): lâmina +Z do lado do polegar, gancho do pomo sobre os dedos"
+    },
+    {
+      "item": "lança",
+      "file": "assets/kit/models/spear.glb",
+      "sha256": "50d0f53cda0028b1022caca3d40b2040f45a2a4dd15f189b326860bc944c0144",
+      "hand": "Right",
+      "socket": "linha da pega Right; base identidade"
+    },
+    {
+      "item": "caetra",
+      "file": "assets/kit/models/caetra.glb",
+      "sha256": "ce7aa4b16da1ea2846e92d7cda5e6b016dd96957f083d86f64046f89e27436ba",
+      "hand": "Left",
+      "socket": "pega da caetra (z=-0,06) na linha da pega Left; face ao longo do antebraço"
+    }
+  ],
+  "meshy": {
+    "budget_credits": 60,
+    "consumed_credits": 58,
+    "balance_before": 1099,
+    "balance_after": 1041,
+    "tasks": [
+      {
+        "id": "01a2666c-7c1b-71ef-a914-056a06c4f494",
+        "type": "text-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797014716503,
+        "finished_at": 1797014731424
+      },
+      {
+        "id": "01a2666d-2c33-73ed-a1fb-711fa1b9b519",
+        "type": "image-to-3d",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 30,
+        "created_at": 1797014761817,
+        "finished_at": 1797014829894
+      },
+      {
+        "id": "01a2666f-da60-7614-ba98-9acd61c4acdd",
+        "type": "remesh",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "created_at": 1797014936225,
+        "finished_at": 1797015025455
+      },
+      {
+        "id": "01a26671-cacc-72bb-8561-c892758078d3",
+        "type": "rig",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "created_at": 1797015067522,
+        "finished_at": 1797015082406
+      },
+      {
+        "id": "01a26672-dbd7-72f6-a8a5-fa43da424bfb",
+        "type": "animate",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797015133384,
+        "finished_at": 1797015139911
+      },
+      {
+        "id": "01a26673-2130-7456-97bd-cb9a6a53cff5",
+        "type": "animate",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797015151188,
+        "finished_at": 1797015156614
+      },
+      {
+        "id": "01a26673-2423-777e-99e9-badd0e4efeec",
+        "type": "animate",
+        "name": "",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797015151825,
+        "finished_at": 1797015160543
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb",
+      "bytes": 11361572,
+      "sha256": "9069f929a66d09118546c7014990d0fd612cacd116c4b7717e264a517b91a9a5"
+    },
+    {
+      "path": "lusitanian_heavy_v1/intermediate/lusheavy_v1_rig_nogrip.glb",
+      "bytes": 11232336,
+      "sha256": "c5e0f1f4fa72b6d7797a239f9fe395face75f66c4c06226c6050284e1b6728fc"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/lusheavy_v1_source.glb",
+      "bytes": 41917060,
+      "sha256": "eb8feed8a96e116ab2515675c5aedef745a8c728505212a55875f2302e5c4333"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/lusheavy_v1_remesh_quad.glb",
+      "bytes": 10639212,
+      "sha256": "9babeedbebf98e1ae1002870eae4e224301b43fd920e6fa12d675ce2b405a0f9"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/lusheavy_v1_meshy_rigged.glb",
+      "bytes": 11311024,
+      "sha256": "91dd0a39231ff93fe278edee6af9dfd500a8c4f338619d1a89f6c59062af947b"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/anims/meshy_walking.glb",
+      "bytes": 11291784,
+      "sha256": "abc5baa83f7c9c8ca8a4338dfab9a5d937101580abd92e17fe7b7000463cbb16"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/anims/meshy_running.glb",
+      "bytes": 11281200,
+      "sha256": "2a8f7cc3e43e8a2bda57fd9bdf4fe05e8e5852f599d9b68af0e0f444d1819350"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/anims/meshy_89_guard.glb",
+      "bytes": 11308584,
+      "sha256": "626ad4f9075f0164bda959ecedaafab4f96fb4780aefdf0ca8238747782b131d"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/anims/meshy_146_block.glb",
+      "bytes": 11278512,
+      "sha256": "1a6be09d14a8fd70eb28d38be2b53bd974688fa063a009588f019c62c6469773"
+    },
+    {
+      "path": "lusitanian_heavy_v1/source/anims/meshy_240_attack.glb",
+      "bytes": 11343980,
+      "sha256": "b17166f1424e6cbe04d5a07c8aeb3d25466b3d69674b7921abf4d2e6d5868bc7"
+    },
+    {
+      "path": "lusitanian_heavy_v1/reference/lusheavy_v1_reference.png",
+      "bytes": 837670,
+      "sha256": "9079db1cde6888f19e56902962bf40156e0f6cb7f8d21601e3f8ad40b52dc169"
+    },
+    {
+      "path": "lusitanian_heavy_v1/reference/prompt_reference.txt",
+      "bytes": 1541,
+      "sha256": "646d506e03117ce1067b42660bc1cf06d969c1287b7de4f5d3eb684a8ab66219"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/final_front.png",
+      "bytes": 1213280,
+      "sha256": "67713510f28567d81a2a4f0df9cfe62f54f1d7ca970bc9248dabc8f7cbc9f57e"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/final_side.png",
+      "bytes": 1079648,
+      "sha256": "0045f57fd0045be352097b2f2943c37d9f7ed0ef06c090a2f2e1bfd1a8618c3d"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/final_back.png",
+      "bytes": 1170443,
+      "sha256": "f893c197d3cc651e8f48af8355195122d5915946a2d1b642137827234f1f3ef5"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/source_sheet.jpg",
+      "bytes": 106143,
+      "sha256": "8370372f45561a3aa95b7ae8871ce8880128f2b74c20ac7105a7a901c1245e6e"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/remesh_sheet.jpg",
+      "bytes": 104069,
+      "sha256": "488a2b5fdc2b870ad283ca7adca05aaa3810fc9579ceb9e7fb4b6bcdc591dcfd"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/rig_tpose_sheet.jpg",
+      "bytes": 74296,
+      "sha256": "48397df85c1635b9ffcc47b5fa36a942d9b4420b4592378705b81cbdc42df383"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/clips_sheet.jpg",
+      "bytes": 210896,
+      "sha256": "8e7acef9243734477f5ac4ca739df2e766f43940be590d6a5e78304bccd9106e"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/stress_upper.jpg",
+      "bytes": 77856,
+      "sha256": "653556b7f5a512c7b29a207e5ac1ea87115ee84f451bc26265fb3ef70a1b7cc9"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/stress_lower.jpg",
+      "bytes": 108802,
+      "sha256": "e2196116ae6b5e904b9b9891132accd55739ddbe58a1376bbb53ba079e4b9482"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/grip_sheet.jpg",
+      "bytes": 23786,
+      "sha256": "a9b305203f7a8ab8a89c7a8c01966de8b27faeab421955038aa7970f39dccf10"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/godot_sheet.jpg",
+      "bytes": 66858,
+      "sha256": "199777856cfa61493cff99da8da502d28945d877138b5c2930e8ef06a7b295df"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/godot_report.json",
+      "bytes": 7985,
+      "sha256": "c328caf81dee8201bcb57b0ab64f6db0cc0087b7e0ccc288d5582dc1f9061fcb"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/all_clips.mp4",
+      "bytes": 571633,
+      "sha256": "1a87664864c49c79b4ae6dedb5a4b7f71e29496767ea95505c1ef68f9a36d2d1"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_attack2_three.gif",
+      "bytes": 367391,
+      "sha256": "ce447e8bb06c4f2d60ce716dd590766dff70e28020959aa982c06dbba47ca022"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_attack_three.gif",
+      "bytes": 784387,
+      "sha256": "d92884ed50417e2a7bf176a1db1faa5a9f34197c9cee1ce00b1ea17a9fb8b1f2"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_block_three.gif",
+      "bytes": 125867,
+      "sha256": "42579d7f3c2410bcfaa9a396a9948a22433eb443d776de348f6f98a217c58278"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_guard_three.gif",
+      "bytes": 364242,
+      "sha256": "475d4c0ce6e3f49a25ec2887713ce8003bbcb45d7a7989ba9b9e5ad129aa6636"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_idle_three.gif",
+      "bytes": 437815,
+      "sha256": "aabc71c5b6fd04f411daae0fd9674b05f37f9b01e705eca66da24c16e3e9d485"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_run_side.gif",
+      "bytes": 163266,
+      "sha256": "2d4eeb7ba91df484efc10d2e2801b8de6467045f5aa768e7fe3f7fa8ca25219c"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/LH_walk_three.gif",
+      "bytes": 250398,
+      "sha256": "077ba894189d6f75f12470bc3b9e34055011b414f019332dafd82cab0dd23666"
+    },
+    {
+      "path": "lusitanian_heavy_v1/review/gif/spear_three.gif",
+      "bytes": 507370,
+      "sha256": "3be44363432a29154a87654697fab14177b0086e9c87a7c087903f705b694cc5"
+    }
+  ]
+}

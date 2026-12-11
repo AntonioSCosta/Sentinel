@@ -1,0 +1,56 @@
+"""Restore the Lusitanian Heavy V1 assets from the private repository and verify them against the public manifest.
+
+Clones (or updates) AntonioSCosta/sentinel-assets with Git LFS into character_integration/local/sentinel-assets/
+(git-ignored), then checks the size and SHA-256 of every file listed in data/lusitanian-heavy-v1-manifest.json.
+Exit code 0 only if every file is present and matches. Needs read access to the private repository.
+usage: python restore_assets.py [--url <git url>] [--dest <dir>]"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CI = os.path.normpath(os.path.join(HERE, "..", ".."))
+MANIFEST = os.path.join(CI, "data", "lusitanian-heavy-v1-manifest.json")
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def git(*args, cwd=None):
+    subprocess.run(["git", *args], cwd=cwd, check=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--url", default="https://github.com/AntonioSCosta/sentinel-assets.git")
+    ap.add_argument("--dest", default=os.path.join(CI, "local", "sentinel-assets"))
+    a = ap.parse_args()
+    if os.path.isdir(os.path.join(a.dest, ".git")):
+        git("pull", "--ff-only", cwd=a.dest)
+    else:
+        git("clone", a.url, a.dest)
+    git("lfs", "pull", cwd=a.dest)
+    manifest = json.load(open(MANIFEST, encoding="utf-8"))
+    bad = 0
+    for e in manifest["files"]:
+        p = os.path.join(a.dest, e["path"])
+        if not os.path.isfile(p):
+            print("MISSING", e["path"])
+            bad += 1
+        elif os.path.getsize(p) != e["bytes"] or sha(p) != e["sha256"]:
+            print("MISMATCH", e["path"], "(an LFS pointer instead of the file means git-lfs did not fetch it)")
+            bad += 1
+    print(f"{len(manifest['files']) - bad}/{len(manifest['files'])} files verified in {a.dest}")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

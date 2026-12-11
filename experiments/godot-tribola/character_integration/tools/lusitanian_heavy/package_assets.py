@@ -1,0 +1,94 @@
+"""Stage the Lusitanian Heavy V1 assets for the private assets repository and write the SHA-256 manifest.
+
+Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
+writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
+(data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
+usage: python package_assets.py <private repo checkout>"""
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CI = os.path.normpath(os.path.join(HERE, "..", ".."))
+LOCAL = os.path.join(CI, "local", "lusitanian_heavy_v1")
+DST_DIR = "lusitanian_heavy_v1"
+
+FILES = {  # private repo path -> local path (relative to LOCAL)
+    "runtime/lusitanian_heavy_v1.glb": "out/lusitanian_heavy_v1.glb",
+    "intermediate/lusheavy_v1_rig_nogrip.glb": "out/lusheavy_v1_rig.glb",
+    "source/lusheavy_v1_source.glb": "source/lusheavy_v1_source.glb",
+    "source/lusheavy_v1_remesh_quad.glb": "game/lusheavy_v1_remesh_quad.glb",
+    "source/lusheavy_v1_meshy_rigged.glb": "rig/lusheavy_v1_rigged.glb",
+    "source/anims/meshy_walking.glb": "anims/meshy_walking.glb",
+    "source/anims/meshy_running.glb": "anims/meshy_running.glb",
+    "source/anims/meshy_89_guard.glb": "anims/meshy_89_guard.glb",
+    "source/anims/meshy_146_block.glb": "anims/meshy_146_block.glb",
+    "source/anims/meshy_240_attack.glb": "anims/meshy_240_attack.glb",
+    "reference/lusheavy_v1_reference.png": "reference/image_0.png",
+    "reference/prompt_reference.txt": "prompt_reference.txt",
+    "review/final_front.png": "review/final_front.png",
+    "review/final_side.png": "review/final_side.png",
+    "review/final_back.png": "review/final_back.png",
+    "review/source_sheet.jpg": "review/source_sheet.jpg",
+    "review/remesh_sheet.jpg": "review/remesh_sheet.jpg",
+    "review/rig_tpose_sheet.jpg": "review/rig_tpose_sheet.jpg",
+    "review/clips_sheet.jpg": "review/clips_v1.jpg",
+    "review/stress_upper.jpg": "review/stress_upper.jpg",
+    "review/stress_lower.jpg": "review/stress_lower.jpg",
+    "review/grip_sheet.jpg": "review/grip_sheet.jpg",
+    "review/godot_sheet.jpg": "review/godot_sheet.jpg",
+    "review/godot_report.json": "review/godot_report.json",
+    "review/all_clips.mp4": "review/gif/all_clips.mp4",
+}
+for g in sorted(glob.glob(os.path.join(LOCAL, "review", "gif", "*.gif"))):
+    FILES["review/gif/" + os.path.basename(g)] = os.path.relpath(g, LOCAL)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def meshy_log():
+    proj = glob.glob(os.path.join(LOCAL, "2026*"))[0]
+    tasks = []
+    for p in sorted(glob.glob(os.path.join(proj, "task_*.json"))):
+        t = json.load(open(p))
+        if "id" not in t:  # CLI envelope around the API task
+            t = t.get("result", t).get("task", t.get("result", t))
+        tasks.append({k: t.get(k) for k in ("id", "type", "name", "status", "consumed_credits", "created_at", "finished_at")
+                      if t.get(k) is not None})
+    return tasks
+
+
+def main():
+    repo = sys.argv[1]
+    out = os.path.join(repo, DST_DIR)
+    entries = []
+    for rel, src in FILES.items():
+        s = os.path.join(LOCAL, src)
+        d = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copyfile(s, d)
+        entries.append({"path": f"{DST_DIR}/{rel}", "bytes": os.path.getsize(d), "sha256": sha(d)})
+    log = meshy_log()
+    with open(os.path.join(out, "meshy_tasks.json"), "w") as f:
+        json.dump(log, f, indent=2)  # ids and credits only: the task snapshots carry signed URLs
+    manifest = json.load(open(os.path.join(CI, "data", "lusitanian-heavy-v1-manifest.json")))
+    manifest["files"] = entries
+    manifest["meshy"]["tasks"] = log
+    for path in (os.path.join(out, "MANIFEST.json"), os.path.join(CI, "data", "lusitanian-heavy-v1-manifest.json")):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+    print(f"staged {len(entries)} files, {sum(e['bytes'] for e in entries) / 1e6:.1f} MB")
+
+
+if __name__ == "__main__":
+    main()
