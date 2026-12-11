@@ -36,7 +36,7 @@ export function cartBlocksGroup(carts, group, x, y) {
     && cartDistance(cart, next) <= cartDistance(cart, group));
 }
 
-function traversable(field, cart) {
+export function convoyFootprintTraversable(field, cart) {
   const { rear, front, width } = cart.footprint;
   // Sample the whole envelope, including the team ahead of the axle.
   for (const along of [-rear, 0, front / 2, front]) {
@@ -65,7 +65,7 @@ export function moveConvoyTraffic(field, gate, carts, groups, held) {
     let pose = { ...cart, moving: false };
     if (!stopped && station > cart.station) {
       const candidate = { ...cart, ...field.roadAt(station), station, moving: true };
-      if (traversable(field, candidate) && !living.some(({ group, extent }) => cartDistance(candidate, group) < extent
+      if (convoyFootprintTraversable(field, candidate) && !living.some(({ group, extent }) => cartDistance(candidate, group) < extent
         && cartDistance(candidate, group) <= cartDistance(cart, group))) {
         pose = { ...candidate, distanceTravelled: (cart.distanceTravelled ?? 0) + station - cart.station,
           delivered: crossedDeliveryGate(cart, candidate, gate) };
