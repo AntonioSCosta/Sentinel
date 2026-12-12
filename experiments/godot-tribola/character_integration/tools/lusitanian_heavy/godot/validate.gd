@@ -120,7 +120,8 @@ func _init() -> void:
 			_check_helmet()
 		else:
 			_check("helmet: file given (--helmet)", false, "V1.2 is validated with its helmet")
-	var report := {"version": "V1.4" if v14 else "V1.2" if v12 else "V1.1" if v11 else "V1", "fails": fails, "warnings": warns, "checks": results, "metrics": metrics}
+	var v15 := v14 and skel.get_bone_rest(skel.find_bone(P + "LeftForeArm")).origin.length() < 0.99 * float(S.FOREARM_V1["Left"])  # reshape_v15.py arms
+	var report := {"version": "V1.5" if v15 else "V1.4" if v14 else "V1.2" if v12 else "V1.1" if v11 else "V1", "fails": fails, "warnings": warns, "checks": results, "metrics": metrics}
 	if args.has("report"):
 		var f := FileAccess.open(args["report"], FileAccess.WRITE)
 		if f == null:  # a relative path resolves against --path, not the shell's folder
@@ -375,8 +376,9 @@ func _attach(bone: String, node: Node3D, model_xf: Transform3D) -> Node3D:
 
 
 func _equip() -> void:
-	var gl := _v(args.get("grip-left", "%f,%f,%f" % [S.GRIP_LEFT.x, S.GRIP_LEFT.y, S.GRIP_LEFT.z]))
-	var grr := _v(args.get("grip-right", "%f,%f,%f" % [S.GRIP_RIGHT.x, S.GRIP_RIGHT.y, S.GRIP_RIGHT.z]))
+	var gl := _v(args["grip-left"]) if args.has("grip-left") else S.grip_for(skel, "Left")
+	var grr := _v(args["grip-right"]) if args.has("grip-right") else S.grip_for(skel, "Right")
+	print("GRIPS left %s right %s" % [gl, grr])
 	var old: bool = args.get("kit-sockets", "v11") == "v1"  # V1 and the first V1.1 review: V1's falcata, punch grip only
 	sockets = {"falcata": ["RightHand", S.falcata_v1(grr) if old else S.falcata(grr, args.get("blade-flip", "0") != "0")], "spear": ["RightHand", S.spear(grr)],
 		"caetra": ["LeftHand", S.caetra(gl), gl, old]}

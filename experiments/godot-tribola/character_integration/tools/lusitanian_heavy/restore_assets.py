@@ -1,10 +1,11 @@
-"""Restore the Lusitanian Heavy assets (V1 to V1.4) from the private repository and verify them against the public
+"""Restore the Lusitanian Heavy assets (V1 to V1.5) from the private repository and verify them against the public
 manifests.
 
 Clones (or updates) AntonioSCosta/sentinel-assets with Git LFS into character_integration/local/sentinel-assets/
 (git-ignored), then checks the size and SHA-256 of every file listed in data/lusitanian-heavy-v1-manifest.json,
 data/lusitanian-heavy-v1.1-manifest.json, data/lusitanian-heavy-v1.2-manifest.json,
-data/lusitanian-heavy-v1.3-manifest.json and data/lusitanian-heavy-v1.4-manifest.json.
+data/lusitanian-heavy-v1.3-manifest.json, data/lusitanian-heavy-v1.4-manifest.json and
+data/lusitanian-heavy-v1.5-manifest.json.
 Exit code 0 only if every file is present and matches. Needs read access to the private repository.
 usage: python restore_assets.py [--url <git url>] [--dest <dir>]"""
 import argparse
@@ -16,7 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CI = os.path.normpath(os.path.join(HERE, "..", ".."))
-MANIFESTS = [os.path.join(CI, "data", f"lusitanian-heavy-{v}-manifest.json") for v in ("v1", "v1.1", "v1.2", "v1.3", "v1.4")]
+MANIFESTS = [os.path.join(CI, "data", f"lusitanian-heavy-{v}-manifest.json") for v in ("v1", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5")]
 
 
 def sha(path):

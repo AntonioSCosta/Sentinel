@@ -3,7 +3,7 @@
 Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
 writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
 (data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
-usage: python package_assets.py <private repo checkout> [--v11 | --v12 | --v13 | --v14]
+usage: python package_assets.py <private repo checkout> [--v11 | --v12 | --v13 | --v14 | --v15]
 --v11: stage V1.1 instead (lusitanian_heavy_v1_1/: runtime GLB, cooked clips, review media and reports, from
 local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched.
 --v12: the same for V1.2 (lusitanian_heavy_v1_2/: runtime GLB, helmet GLB, cooked clips, review media and report, from
@@ -11,7 +11,9 @@ local/lusitanian_heavy_v1_2/) and data/lusitanian-heavy-v1.2-manifest.json. V1's
 --v13: the same for V1.3 (lusitanian_heavy_v1_3/: runtime GLB, bronze helmet GLB, cooked clips, review media, report,
 the rejected Meshy helmet preview and its task log without signed URLs) and data/lusitanian-heavy-v1.3-manifest.json.
 --v14: the same for V1.4 (lusitanian_heavy_v1_4/: runtime GLB, disc cuirass GLB and its proxy, cooked clips, review
-media and report; no Meshy files) and data/lusitanian-heavy-v1.4-manifest.json."""
+media and report; no Meshy files) and data/lusitanian-heavy-v1.4-manifest.json.
+--v15: the same for V1.5 (lusitanian_heavy_v1_5/: runtime GLB, the reshaped base GLB, cooked clips, review media and
+report; no cuirass, no Meshy files) and data/lusitanian-heavy-v1.5-manifest.json."""
 import glob
 import hashlib
 import json
@@ -126,6 +128,15 @@ for sub in ("gif/*.gif", "compare/*.gif", "armor/*", "*.json"):
     for g in sorted(glob.glob(os.path.join(LOCAL14, "review", sub))):
         FILES14["review/" + os.path.relpath(g, os.path.join(LOCAL14, "review"))] = os.path.relpath(g, LOCAL14)
 
+# V1.5: runtime GLB, the reshaped base it was cooked on (reshape_v15.py: arms and hands at 90 %, leaner body), cooked
+# clips, review media and report. No cuirass; the helmet is V1.3's.
+LOCAL15 = os.path.join(CI, "local", "lusitanian_heavy_v1_5")
+FILES15 = {"runtime/lusitanian_heavy_v1_5.glb": "tmp/lh_v15.glb", "intermediate/base_v15.glb": "tmp/base_v15.glb",
+           "intermediate/clips_v15.json": "tmp/clips_v15.json"}
+for sub in ("gif/*.gif", "compare/*.gif", "body/*", "*.json"):
+    for g in sorted(glob.glob(os.path.join(LOCAL15, "review", sub))):
+        FILES15["review/" + os.path.relpath(g, os.path.join(LOCAL15, "review"))] = os.path.relpath(g, LOCAL15)
+
 def meshy_log13():
     """Ids, status and credits of the V1.3 Meshy tasks; never the signed asset URLs the snapshots carry."""
     out = []
@@ -162,6 +173,8 @@ def main():
         with open(os.path.join(repo, "lusitanian_heavy_v1_3", "meshy_tasks.json"), "w") as f:
             json.dump(log, f, indent=2)
         return main_v11(repo, "lusitanian_heavy_v1_3", LOCAL13, FILES13, "lusitanian-heavy-v1.3-manifest.json")
+    if "--v15" in sys.argv:
+        return main_v11(repo, "lusitanian_heavy_v1_5", LOCAL15, FILES15, "lusitanian-heavy-v1.5-manifest.json")
     if "--v14" in sys.argv:
         return main_v11(repo, "lusitanian_heavy_v1_4", LOCAL14, FILES14, "lusitanian-heavy-v1.4-manifest.json")
     out = os.path.join(repo, DST_DIR)

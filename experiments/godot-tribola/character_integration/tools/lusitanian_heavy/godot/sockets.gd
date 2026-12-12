@@ -4,6 +4,17 @@
 
 const GRIP_LEFT := Vector3(0.8069, 1.3667, -0.0352)
 const GRIP_RIGHT := Vector3(-0.8121, 1.3607, -0.0641)
+# V1's forearm bone lengths (m). A rig with shorter arms (V1.5, reshape_v15.py: the arm scaled about the shoulder ball)
+# has its fist, and so its grip, at the same fraction of the way out from that ball.
+const FOREARM_V1 := {"Left": 0.2385006, "Right": 0.2414169}
+
+
+## The grip point of `side`'s fist on this skeleton (model space, T-pose rest): GRIP_LEFT/GRIP_RIGHT scaled about the
+## shoulder ball by the forearm's length against V1's. V1 to V1.4 give the constants back (ratio 1).
+static func grip_for(skel: Skeleton3D, side: String) -> Vector3:
+	var a := skel.get_bone_global_rest(skel.find_bone("mixamorig_" + side + "Arm")).origin
+	var k := skel.get_bone_rest(skel.find_bone("mixamorig_" + side + "ForeArm")).origin.length() / float(FOREARM_V1[side])
+	return a + k * ((GRIP_LEFT if side == "Left" else GRIP_RIGHT) - a)
 
 
 ## Falcata: grip at its origin, blade +Z on the thumb side, edge and pommel hook (+Y, the blade lies in its YZ plane)
