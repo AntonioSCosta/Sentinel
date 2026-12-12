@@ -1,0 +1,254 @@
+{
+  "checks": [
+    {
+      "detail": "len=1.200",
+      "label": "locomotion/steer clamps acceleration to accel*dt",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/steer snaps cleanly when within max step",
+      "ok": true
+    },
+    {
+      "detail": "run=3.60 fwd=1.60 lat=1.36 back=0.96 crouch=1.04",
+      "label": "locomotion/directional, sprint and crouch speed ordering",
+      "ok": true
+    },
+    {
+      "detail": "slope=1.76 water=1.15",
+      "label": "locomotion/uphill slope and water reduce speed symmetrically",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/combat phase speed ordering (READY>WINDUP>RECOVER>STRIKE>STAGGER)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/sprint drains stamina while walking does not",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/yaw locked during STRIKE and slower during WINDUP than READY",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/footwork lunges on windup, backs on recovery/crowding and orbits outer ring",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/symmetric separation resolves exact overlap with opposite deterministic vectors",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "locomotion/centered_slot_offset keeps extra rows centered without diagonal skew",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/director limits inner ring to 2 engaged slots and holds 3rd in outer ring",
+      "ok": true
+    },
+    {
+      "detail": "slot1=0 slot2=-105",
+      "label": "ai/director assigns 2nd attacker to flank/rear angle instead of frontal pile-on",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/director caps concurrent attackers to 1 on Normal even when target is staggered",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/director allows 2 concurrent attackers on Hard",
+      "ok": true
+    },
+    {
+      "detail": "early=false reacted=true",
+      "label": "ai/natural reaction delay prevents instant 0-frame snap-block",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/does not turtle against distant windup outside threat range",
+      "ok": true
+    },
+    {
+      "detail": "assign=false guarded=true",
+      "label": "ai/outer-ring waiter still defends against nearby windup aimed at it",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/zero feints below Hard difficulty tier",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "ai/exhausted fighter steps back unguarded instead of attacking to recover stamina",
+      "ok": true
+    },
+    {
+      "detail": "picked=52",
+      "label": "ai/prioritizes enemy flanking or rear-attacking an ally",
+      "ok": true
+    },
+    {
+      "detail": "back=true swap_open=false bash=true swap_early=false",
+      "label": "ai/spearman backs off in open ground and shield-bashes when pinned without distance-only auto-swap",
+      "ok": true
+    },
+    {
+      "detail": "lof=true throw=true kite=-0.96 swap=4",
+      "label": "ai/velite sidesteps friendly LOF, throws when clear, kites when closed and swaps to gladius at ammo=0",
+      "ok": true
+    },
+    {
+      "detail": "[]",
+      "label": "scenario/skirmish_3v3.json loads and passes schema validation",
+      "ok": true
+    },
+    {
+      "detail": "{ \"lus\": 3, \"rom\": 3 }",
+      "label": "scenario/skirmish_3v3 declares 3 Lusitanians vs 3 Romans",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "scenario/to_dict -> from_dict roundtrip preserves validity",
+      "ok": true
+    },
+    {
+      "detail": "count=10",
+      "label": "scenario/invalid ScenarioConfig reports explicit validation errors",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "scenario/Match.start_scenario returns true for valid config",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "scenario/Match.start_scenario rejects invalid config with zero state mutation",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "core/Match.start_new preserves legacy_cp4 default reference mode",
+      "ok": true
+    },
+    {
+      "detail": "events=9 pc_hits=1",
+      "label": "core/PlayerController and raw AI FighterIntent resolve identically inside Match",
+      "ok": true
+    },
+    {
+      "detail": "guarded=6",
+      "label": "core/all legacy combat/damage hooks are blocked in core_cp5 (no duplicate damage)",
+      "ok": true
+    },
+    {
+      "detail": "{ \"spear\": true, \"falcata\": false, \"gladius\": false }",
+      "label": "core/differential weapon reach in Match at 2.40m (spear hits, falcata/gladius miss)",
+      "ok": true
+    },
+    {
+      "detail": "{ \"front\": 0.0, \"flank\": 40.8, \"rear\": 54.4 }",
+      "label": "core/frontal guard blocks while flank and rear deal escalating damage in Match",
+      "ok": true
+    },
+    {
+      "detail": "outcome=draw",
+      "label": "core/simultaneous lethal strikes kill both fighters and end Match as explicit draw",
+      "ok": true
+    },
+    {
+      "detail": "sprint=85.3 rest=100.0",
+      "label": "core/sprint drains stamina and standing still recovers it via CombatFSM",
+      "ok": true
+    },
+    {
+      "detail": "fired=true expired=true ids=1->2",
+      "label": "core/PlayerController input buffer fires timely click (0.08s) and expires stale click",
+      "ok": true
+    },
+    {
+      "detail": "ammo=2 hp=100.0->72.0",
+      "label": "core/velite swept projectile launches on PROJECTILE_RELEASED and hits ally via CombatResolver",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "presentation/VISUAL_SYNC_APPROVED remains false pending local private-clip measurement",
+      "ok": true
+    },
+    {
+      "detail": "{ \"attack\": 10, \"guard\": 1, \"block\": 1, \"interrupt\": 2, \"hit\": 2, \"death\": 1, \"weapon_swap\": 1 }",
+      "label": "presentation/PresentationBridge records all 7 combat channels (attack, guard, block, interrupt, hit, death, swap)",
+      "ok": true
+    },
+    {
+      "detail": "provisional=9",
+      "label": "presentation/explicitly tags provisional cues while private clips are absent",
+      "ok": true
+    },
+    {
+      "detail": "dir=(0.00,1.00)",
+      "label": "presentation/death knockback origin comes from attacking combatant",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "presentation/enabling or disabling PresentationBridge does not alter simulation trace",
+      "ok": true
+    },
+    {
+      "detail": "lus=[\"espadeiro\", \"lanceiro\", \"viriato\"] rom=[\"legionario\", \"legionario\", \"velite\"]",
+      "label": "skirmish_3v3/spawns exact 3v3 roster (viriato, espadeiro, lanceiro vs 2 legionarios, velite)",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "skirmish_3v3/supports direct Viriato control toggle, ally squad follow and zero ambush props",
+      "ok": true
+    },
+    {
+      "detail": "outcome=victory t=20.1s events=72",
+      "label": "skirmish_3v3/deterministic across separate runs with identical seed",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "label": "skirmish_3v3/frame-rate independent across 60Hz, 30Hz and mixed variable deltas",
+      "ok": true
+    },
+    {
+      "detail": "s1:victory@20s s2:victory@9s s3:victory@19s s4:victory@9s s5:victory@9s s6:victory@16s",
+      "label": "skirmish_3v3/concludes decisively across seeds 1-6 with manpower conservation and zero NaNs",
+      "ok": true
+    },
+    {
+      "detail": "max_severe_ratio=0.0000 min_dist=0.49m",
+      "label": "skirmish_3v3/avoids excessive soldier crowding across seeds 1-6",
+      "ok": true
+    },
+    {
+      "detail": "agents=6 events=56",
+      "label": "skirmish_3v3/same-Match restart with same seed produces byte-identical initial and battle states",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "passed": 49,
+  "suite": "combat_cp51",
+  "total": 49,
+  "visual_sync_approved": false
+}
