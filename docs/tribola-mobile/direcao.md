@@ -20,7 +20,7 @@ Proponho uma batalha de 4–7 minutos na primeira aprendizagem, repetível com a
 | Sair, 20–60 s | Recuar uma ala preserva a opção de voltar. Retirar o bando fecha o ataque. Confirmar quem está a sair, quem está em contacto e se Viriato está a salvo. | Reutilizar saídas reais, perseguição e quebra. A fase termina na resolução física da saída ou quando já não há adversário operacional. Verificar a derrota e a expiração sem bloquear o jogador. |
 | Compreender e repetir, 15–30 s | Lê quem voltou, quem se dispersou, qual o objetivo obtido e um acontecimento que explica as perdas. Repete a seed e altera uma decisão. | Mostrar só causas registadas. Conservar no ensaio a comparação entre tentativas. Uma futura campanha consome um único resultado validado. |
 
-Os tempos são orçamentos iniciais. Encurtar os trechos em que ninguém muda de intenção. A aproximação rápida deve abrandar ao primeiro contacto ou descoberta. No ensaio a marcha abranda junto à curva e a interrupção na decisão é deliberada. Só vale a pena conservar essa pausa se o jogador a usar para decidir.
+Os tempos são orçamentos iniciais. Encurtar os trechos em que ninguém muda de intenção. A aproximação rápida deve abrandar ao primeiro contacto ou descoberta. A marcha abranda junto à curva. No primeiro ensaio havia uma pausa para decidir. No segundo, a batalha continua a 0,16× durante seis segundos reais e a decisão fica no mapa.
 
 ### Gramática de controlo
 
@@ -76,5 +76,5 @@ Cada ponto termina com uma decisão de avançar, corrigir ou cortar. As metas s�
 1. **A vitória mínima é voltar em ordem depois de dispersar os vélites?** Recomendo a regra do ensaio como introdução, com 11/15 provisório. Exigir também a unidade pesada criaria um problema nas colunas com vélites atrás. Se preferires o saque como núcleo, testar uma única carga em vez dessa unidade.
 2. **O combate definitivo fica no Match Godot?** Recomendo que sim, condicionado à reconciliação do T2.2 e à prova de controlo híbrido. Manter o CP4 como referência até essa aceitação. Nenhuma mudança do modo por omissão nesta entrega.
 3. **Viriato é opcional no contacto e a sua queda invalida a missão?** Recomendo intervenção opcional com risco real, saída viva válida e derrota da missão se cair. O destino posterior na campanha fica em aberto.
-4. **Há pausa ao decidir a retirada?** Recomendo testar a pausa do ensaio contra uma breve desaceleração. Só manter a interrupção se melhorar a leitura sem cortar a tensão.
+4. **Há pausa ao decidir a retirada?** Recomendo testar a pausa do primeiro ensaio contra a desaceleração do segundo. Só manter a interrupção se melhorar a leitura sem cortar a tensão.
 5. **Quando começa a integração estratégica?** Recomendo autorizá-la apenas depois de uma escolha repetível e compreendida em playtest. Esta aprovação é independente de aprovar a experiência, a arte ou o merge.
