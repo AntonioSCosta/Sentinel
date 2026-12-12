@@ -3,11 +3,13 @@
 Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
 writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
 (data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
-usage: python package_assets.py <private repo checkout> [--v11 | --v12]
+usage: python package_assets.py <private repo checkout> [--v11 | --v12 | --v13]
 --v11: stage V1.1 instead (lusitanian_heavy_v1_1/: runtime GLB, cooked clips, review media and reports, from
 local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched.
 --v12: the same for V1.2 (lusitanian_heavy_v1_2/: runtime GLB, helmet GLB, cooked clips, review media and report, from
-local/lusitanian_heavy_v1_2/) and data/lusitanian-heavy-v1.2-manifest.json. V1's and V1.1's folders are left untouched."""
+local/lusitanian_heavy_v1_2/) and data/lusitanian-heavy-v1.2-manifest.json. V1's and V1.1's folders are left untouched.
+--v13: the same for V1.3 (lusitanian_heavy_v1_3/: runtime GLB, bronze helmet GLB, cooked clips, review media, report,
+the rejected Meshy helmet preview and its task log without signed URLs) and data/lusitanian-heavy-v1.3-manifest.json."""
 import glob
 import hashlib
 import json
@@ -100,6 +102,29 @@ for sub in ("gif/*.gif", "closeups/*.png", "*.json"):
         FILES12["review/" + os.path.relpath(g, os.path.join(LOCAL12, "review"))] = os.path.relpath(g, LOCAL12)
 
 
+# V1.3: runtime GLB, procedural bronze helmet (build_helmet_v13.gd), cooked clips, review media and report, plus the one
+# Meshy text-to-3D preview of a helmet that was tried and rejected (kept as a record of what the credits bought).
+LOCAL13 = os.path.join(CI, "local", "lusitanian_heavy_v1_3")
+FILES13 = {"runtime/lusitanian_heavy_v1_3.glb": "tmp/lh_v13.glb", "runtime/lusitanian_helmet_v1_3.glb": "tmp/helmet_v13.glb",
+           "intermediate/clips_v13.json": "tmp/clips_v13.json",
+           "rejected/meshy_helmet_preview.glb": "meshy_helmet/preview.glb",
+           "rejected/meshy_helmet_preview.png": "meshy_helmet/preview_thumb.png"}
+for sub in ("gif/*.gif", "compare/*.gif", "helmet/*", "closeups/*.png", "*.json", "*.txt"):
+    for g in sorted(glob.glob(os.path.join(LOCAL13, "review", sub))):
+        FILES13["review/" + os.path.relpath(g, os.path.join(LOCAL13, "review"))] = os.path.relpath(g, LOCAL13)
+
+
+def meshy_log13():
+    """Ids, status and credits of the V1.3 Meshy tasks; never the signed asset URLs the snapshots carry."""
+    out = []
+    for p in sorted(glob.glob(os.path.join(LOCAL13, "meshy_helmet", "task_*.json"))):
+        t = json.load(open(p))
+        if "id" in t and "status" in t:
+            out.append({k: t.get(k) for k in ("id", "mode", "status", "consumed_credits", "created_at", "finished_at",
+                                              "prompt", "art_style") if t.get(k) is not None})
+    return out
+
+
 def main_v11(repo, dst="lusitanian_heavy_v1_1", local=LOCAL11, files=FILES11, name="lusitanian-heavy-v1.1-manifest.json"):
     entries = stage(repo, dst, local, files)
     path = os.path.join(CI, "data", name)
@@ -118,6 +143,13 @@ def main():
         return main_v11(repo)
     if "--v12" in sys.argv:
         return main_v11(repo, "lusitanian_heavy_v1_2", LOCAL12, FILES12, "lusitanian-heavy-v1.2-manifest.json")
+    if "--v13" in sys.argv:
+        log = meshy_log13()
+        assert log and all("http" not in json.dumps(t) for t in log), "Meshy log missing or carries URLs"
+        os.makedirs(os.path.join(repo, "lusitanian_heavy_v1_3"), exist_ok=True)
+        with open(os.path.join(repo, "lusitanian_heavy_v1_3", "meshy_tasks.json"), "w") as f:
+            json.dump(log, f, indent=2)
+        return main_v11(repo, "lusitanian_heavy_v1_3", LOCAL13, FILES13, "lusitanian-heavy-v1.3-manifest.json")
     out = os.path.join(repo, DST_DIR)
     entries = stage(repo, DST_DIR, LOCAL, FILES)
     log = meshy_log()

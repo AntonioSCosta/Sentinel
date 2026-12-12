@@ -110,3 +110,39 @@ As fases são publicadas para o sistema de combate.
 ## GDD Update Required?
 
 Não (sem GDD). A documentação da personagem ganha `LUSITANIAN-HEAVY-V1.2.md`.
+
+## V1.3 (2026-12-12): pega anatómica, estocadas e capacete histórico
+
+**Type**: Tweak (mesma personagem, mesmos clips; sem estados novos)
+
+Pedido: estocadas com pega natural e preparação, extensão e recuperação legíveis, alta distinta da baixa; guarda
+equilibrada; transporte da lança e da caetra sem pulsos impossíveis; capacete historicamente correto para um
+lusitano de elite, c. 147 a.C. (Meshy só para o capacete).
+
+Novas regras e valores:
+- Limites do pulso fixados antes de cozinhar:
+
+  | Movimento | Limite |
+  |---|---|
+  | Flexão | 50° |
+  | Extensão | 45° |
+  | Desvio ulnar | 32° |
+  | Desvio radial | 15° |
+  | Pronação | 75° |
+  | Supinação | 80° |
+  | Variação por fotograma | 12° |
+
+- Guarda baixa: mão à anca, cotovelo dobrado, ponta 30° acima e 3° para fora.
+- Estocada baixa com a ponta de 30° a 12° e o braço a esticar; estocada alta ascendente, com a ponta a 22°. Não
+  há troca de pega.
+- Capacete de bronze da família Montefortino, despojado: botão, rebordo em corda, guarda-nuca curta, sem penacho
+  nem paragnátides. O capacete de nervo da V1.2 fica disponível como alternativa comum (Estrabão III, 3, 6).
+
+Acceptance Criteria:
+- [x] Os dois pulsos dentro dos limites em todos os clips armados (`validate.gd`: 193/193; a V1.2 falha 9)
+- [x] Capacete sem penetração em nenhum fotograma, coroa ≤ 25 mm, revisto pelo art-director
+- [x] Poses do three.js iguais às do Godot (≤ 0,001 mm, ≤ 0,10°)
+- [x] 20 créditos Meshy, só no capacete; personagem, rig, outras personagens e CP5.1 inalterados
+- [ ] Aprovação visual do utilizador antes de qualquer integração
+
+Documento: `experiments/godot-tribola/character_integration/LUSITANIAN-HEAVY-V1.3.md`.

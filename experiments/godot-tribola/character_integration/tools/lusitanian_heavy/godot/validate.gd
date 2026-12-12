@@ -63,7 +63,7 @@ func _init() -> void:
 			for f in int(player.get_animation(tr).length * FPS) + 1:
 				_pose(tr, f / FPS)
 				var sd := OS.get_environment("ARM_SIDE") if OS.has_environment("ARM_SIDE") else "Right"
-				print("TR %.3f %s strain %s hand %s spear %.1f°" % [f / FPS, _arm_shape(sd).map(func(x): return snappedf(x, 0.1)), _arm_strain(sd), _g(sd + "Hand").origin - _g(sd + "Arm").origin, rad_to_deg(asin(clampf(_xf("spear").basis.z.normalized().y, -1.0, 1.0)))])
+				print("TR %.3f %s strain %s wrist %s hand %s spear %.1f°" % [f / FPS, _arm_shape(sd).map(func(x): return snappedf(x, 0.1)), _arm_strain(sd), _wrist_parts(sd).map(func(x): return snappedf(x, 0.1)), _g(sd + "Hand").origin - _g(sd + "Arm").origin, rad_to_deg(asin(clampf(_xf("spear").basis.z.normalized().y, -1.0, 1.0)))])
 			quit()
 			return
 		for clip: String in clips:
@@ -103,6 +103,7 @@ func _init() -> void:
 			_check_unchanged()
 	if v12:
 		_check_arms()
+		_check_wrists()
 		if items.has("helmet"):
 			_check_helmet()
 		else:
@@ -110,6 +111,10 @@ func _init() -> void:
 	var report := {"version": "V1.2" if v12 else "V1.1" if v11 else "V1", "fails": fails, "warnings": warns, "checks": results, "metrics": metrics}
 	if args.has("report"):
 		var f := FileAccess.open(args["report"], FileAccess.WRITE)
+		if f == null:  # a relative path resolves against --path, not the shell's folder
+			printerr("cannot write report %s: %s" % [args["report"], error_string(FileAccess.get_open_error())])
+			quit(2)
+			return
 		f.store_string(JSON.stringify(report, "  "))
 	print("RESULT %d/%d checks passed, %d warnings" % [results.size() - fails - warns, results.size() - warns, warns])
 	if args.has("capture"):
@@ -139,7 +144,8 @@ func _v(s: String) -> Vector3:
 func _scene(path: String) -> Node3D:
 	var doc := GLTFDocument.new()
 	var st := GLTFState.new()
-	assert(doc.append_from_file(path, st) == OK, "cannot read " + path)
+	var err := doc.append_from_file(path, st)  # outside assert: release builds drop the expression
+	assert(err == OK, "cannot read " + path)
 	return doc.generate_scene(st)
 
 
@@ -535,6 +541,33 @@ func _arm_strain(side: String) -> Vector2:
 	return Vector2(rad_to_deg(fore_dir.angle_to(straight)), absf(rad_to_deg(2.0 * atan2(Vector3(delta.x, delta.y, delta.z).dot(axis), delta.w))))
 
 
+## Wrist and forearm as an anatomist reads them, degrees: [0] flexion (+, palm toward the forearm) / extension (-),
+## [1] ulnar (+, toward the little finger) / radial (-) deviation, both of the hand against the forearm's line; [2]
+## pronation (+) / supination (-) of the whole forearm from mid-prone, where the thumb points to the upper arm's side of
+## the elbow's bending plane (with the elbow bent 90° and the forearm level: thumb up). Rest frames: fingers along the
+## arm, palm down (-Y), thumb forward (+Z). [2] is NAN when the elbow is too straight for the plane (< 15°).
+func _wrist_parts(side: String) -> Array:
+	var s := _g(side + "Arm").origin
+	var e := _g(side + "ForeArm").origin
+	var hand := _g(side + "Hand")
+	var fd := (hand.origin - e).normalized()
+	var rb := _gr(side + "Hand").basis.orthonormalized().inverse()
+	var f0 := rb * (_gr(side + "Hand").origin - _gr(side + "ForeArm").origin).normalized()
+	var n0 := rb * Vector3.DOWN
+	var t0 := rb * Vector3.BACK
+	var fh := hand.basis.orthonormalized().inverse() * fd
+	var flex := rad_to_deg(atan2(-fh.dot(n0), fh.dot(f0)))
+	var ulnar := rad_to_deg(atan2(fh.dot(t0), fh.dot(f0)))
+	var up := s - e
+	var ref := up - fd * up.dot(fd)
+	var thumb := hand.basis.orthonormalized() * t0
+	var tp := thumb - fd * thumb.dot(fd)
+	var pron := NAN
+	if rad_to_deg(fd.angle_to(-up.normalized())) > 15.0 and ref.length() > 1e-4 and tp.length() > 1e-4:
+		pron = rad_to_deg(ref.normalized().signed_angle_to(tp.normalized(), fd)) * (1.0 if side == "Left" else -1.0)
+	return [flex, ulnar, pron]
+
+
 ## Shape of one arm in the current pose, degrees: [0] elevation (upper arm vs the trunk's own down line), [1] elbow
 ## flexion, [2] abduction (upper arm out of the chest's sagittal plane, to its own side: with the elbow bent this is
 ## the "chicken wing"), [3] shoulder shrug and [4] protraction (the clavicle's shoulder-joint end, up and forward of
@@ -609,6 +642,50 @@ func _check_arms() -> void:
 				% [a[0], top, a[1], a[2], a[3], low, a[4], a[5]])
 
 
+## Wrists and forearms, both hands, in every clip with the spear (V1.3, limits fixed from anatomy before the V1.3 cook):
+## a hand that holds a load stays inside flexion 50°, extension 45°, ulnar deviation 32°, radial deviation 15°,
+## pronation 75° and supination 80° (anatomical maxima about 80/70/35/20/80/85; functional range 40/40/30/10), and the
+## forearm turns at most 12° between two frames at 30 fps (no flip). V1.2 fails it: its solver held the wrist in a 40°
+## cone in any direction (radial 40° in the rest with the spear) and the forearm past 80° of pronation in the guard.
+const WRIST := {"flex": 50.0, "ext": 45.0, "ulnar": 32.0, "radial": 15.0, "pron": 75.0, "sup": 80.0, "step": 12.0}
+func _check_wrists() -> void:
+	for clip: String in clips:
+		if not _kit(clip)["spear"]:
+			continue
+		var anim := player.get_animation(clip)
+		for side in ["Right", "Left"]:
+			var m := {"flex": -INF, "ext": -INF, "ulnar": -INF, "radial": -INF, "pron": -INF, "sup": -INF, "step": 0.0}
+			var prev := NAN
+			var frames := int(anim.length * 30.0 + 1e-4) + 1  # the key at t = length too
+			var measured := 0  # frames where the forearm roll is defined (elbow bent ≥ 15°)
+			for f in frames:
+				_pose(clip, min(f / 30.0, anim.length))
+				var w := _wrist_parts(side)
+				m["flex"] = maxf(m["flex"], w[0])
+				m["ext"] = maxf(m["ext"], -w[0])
+				m["ulnar"] = maxf(m["ulnar"], w[1])
+				m["radial"] = maxf(m["radial"], -w[1])
+				if not is_nan(w[2]):
+					measured += 1
+					m["pron"] = maxf(m["pron"], w[2])
+					m["sup"] = maxf(m["sup"], -w[2])
+					if not is_nan(prev):
+						m["step"] = maxf(m["step"], absf(w[2] - prev))
+				prev = w[2]
+			# a roll never measured is not a pass: fail it as not assessed instead of reading -inf as inside the limit
+			var ok := measured > 0
+			if measured == 0:
+				m["pron"] = 0.0
+				m["sup"] = 0.0
+			for k: String in WRIST:
+				ok = ok and m[k] <= WRIST[k]
+			metrics["wrist/%s/%s" % [clip, side]] = m.keys().reduce(func(d, k): d[k] = snappedf(m[k], 0.1); return d, {"roll_frames": measured, "frames": frames})
+			_check("%s: %s wrist and forearm inside anatomy" % [clip, side.to_lower()], ok,
+				("flexion %.1f° (50), extension %.1f° (45), ulnar %.1f° (32), radial %.1f° (15), pronation %.1f° (75), supination %.1f° (80), forearm step %.1f°/frame (12); roll measured in %d of %d frames"
+				% [m["flex"], m["ext"], m["ulnar"], m["radial"], m["pron"], m["sup"], m["step"], measured, frames])
+				if measured > 0 else "NOT ASSESSED: forearm roll undefined in all %d frames (elbow straight)" % frames)
+
+
 ## Lowest shrug of one arm over a clip (a dropped shoulder), degrees.
 func _arm_low(clip: String, side: String) -> float:
 	var anim := player.get_animation(clip)
@@ -630,6 +707,13 @@ func _check_helmet() -> void:
 		var xf: Transform3D = items["helmet"].global_transform.affine_inverse() * m.global_transform if m != items["helmet"] else Transform3D()
 		tms.append([m.mesh.generate_triangle_mesh(), xf.affine_inverse()])
 	var c: Vector3 = S.HELMET_CENTER
+	_top_tris = PackedVector3Array()
+	for t: Array in tms:
+		var f: PackedVector3Array = (t[0] as TriangleMesh).get_faces()
+		var back: Transform3D = (t[1] as Transform3D).affine_inverse()
+		for i in range(0, f.size(), 3):
+			if (((f[i] + f[i + 1] + f[i + 2]) / 3.0) - c).normalized().y > TOP_COS - 0.1:
+				_top_tris.append_array([back * f[i], back * f[i + 1], back * f[i + 2]])
 	var arr := mesh.mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var b: PackedInt32Array = arr[Mesh.ARRAY_BONES]
@@ -713,7 +797,39 @@ func _helmet_depth(tms: Array, c: Vector3, p: Vector3) -> float:
 		var hit: Dictionary = (t[0] as TriangleMesh).intersect_ray(xf * c, (xf.basis * dir).normalized())
 		if not hit.is_empty():
 			first = minf(first, (xf.affine_inverse() * (hit["position"] as Vector3)).distance_to(c))
+	if dir.y > TOP_COS:  # always: a hit on the knob or rope must not hide a dropped crown triangle nearer the head
+		first = minf(first, _top_hit(c, dir))
 	return -1e9 if first > 1e8 else c.distance_to(p) - first
+
+
+## V1.3: TriangleMesh.intersect_ray drops triangles whose determinant is under Godot's CMP_EPSILON (1e-5): near a bowl's
+## top, where the grid's columns meet, every triangle is that small and a cone about 13° round the vertical saw no
+## helmet at all (V1.2 and V1.3 alike: 7 of the 147 head-only vertices went unchecked and the crown gap read 1e12 mm).
+## Rays up there are tested exactly (two-sided Möller-Trumbore) against the triangles within 35° of the top.
+const TOP_COS := 0.82  # cos 35°
+var _top_tris := PackedVector3Array()  # helmet-space -> node space already applied: triangles round the top, 3 per entry
+func _top_hit(c: Vector3, d: Vector3) -> float:
+	var best := 1e9
+	for i in range(0, _top_tris.size(), 3):
+		var a := _top_tris[i]
+		var e1 := _top_tris[i + 1] - a
+		var e2 := _top_tris[i + 2] - a
+		var pv := d.cross(e2)
+		var det := e1.dot(pv)
+		if absf(det) < 1e-14:
+			continue
+		var tv := c - a
+		var u := tv.dot(pv) / det
+		if u < 0.0 or u > 1.0:
+			continue
+		var q := tv.cross(e1)
+		var v := d.dot(q) / det
+		if v < 0.0 or u + v > 1.0:
+			continue
+		var t := e2.dot(q) / det
+		if t > 0.0:
+			best = minf(best, t)
+	return best
 
 
 # ---- V1.1 ----------------------------------------------------------------------------------------------------------
