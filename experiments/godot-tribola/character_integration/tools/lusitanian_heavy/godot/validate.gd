@@ -6,7 +6,7 @@ extends SceneTree
 ##
 ## usage: godot --path <this folder> -s validate.gd -- --glb <character.glb> --kit <kit models dir>
 ##        [--ref <V1 glb>] [--report out.json] [--capture <frames dir>] [--plan [before>]clip[~bare]:view[:dist[:height[:time]]],...]
-##        [--grip-left x,y,z] [--grip-right x,y,z] [--blade-flip 1]
+##        [--grip-left x,y,z] [--grip-right x,y,z] [--blade-flip 1] [--kit-sockets v1 (V1 falcata socket, punch-grip caetra only)]
 
 const S := preload("sockets.gd")
 const P := "mixamorig_"
@@ -297,8 +297,9 @@ func _attach(bone: String, node: Node3D, model_xf: Transform3D) -> Node3D:
 func _equip() -> void:
 	var gl := _v(args.get("grip-left", "%f,%f,%f" % [S.GRIP_LEFT.x, S.GRIP_LEFT.y, S.GRIP_LEFT.z]))
 	var grr := _v(args.get("grip-right", "%f,%f,%f" % [S.GRIP_RIGHT.x, S.GRIP_RIGHT.y, S.GRIP_RIGHT.z]))
-	sockets = {"falcata": ["RightHand", S.falcata(grr, args.get("blade-flip", "0") != "0")], "spear": ["RightHand", S.spear(grr)],
-		"caetra": ["LeftHand", S.caetra(gl)]}
+	var old: bool = args.get("kit-sockets", "v11") == "v1"  # V1 and the first V1.1 review: V1's falcata, punch grip only
+	sockets = {"falcata": ["RightHand", S.falcata_v1(grr) if old else S.falcata(grr, args.get("blade-flip", "0") != "0")], "spear": ["RightHand", S.spear(grr)],
+		"caetra": ["LeftHand", S.caetra(gl), gl, old]}
 	for n: String in sockets:
 		items[n] = _attach(sockets[n][0], _item(n + ".glb"), sockets[n][1])
 	_kit("LH_guard")
@@ -312,6 +313,10 @@ func _kit(clip: String) -> Dictionary:
 		k = {"falcata": false, "spear": false, "caetra": false}
 	elif clip.ends_with("_spear") or clip == "spear":
 		k = {"falcata": false, "spear": true, "caetra": v11}
+	# V1.1 relaxed carries hold the caetra on the rest socket (face on the back of the hand), combat on the punch grip
+	var gl: Vector3 = sockets["caetra"][2]
+	sockets["caetra"][1] = S.caetra_carry(gl) if v11 and not sockets["caetra"][3] and FACE.get(clip, "") == "out" else S.caetra(gl)
+	items["caetra"].get_parent().transform = _gr("LeftHand").affine_inverse() * (sockets["caetra"][1] as Transform3D)
 	for n: String in k:
 		items[n].visible = k[n]
 	for i in mesh.mesh.get_blend_shape_count():
@@ -487,8 +492,9 @@ func _check_caetra() -> void:
 ## Weapon hand per armed clip: the same wrist and forearm measures as the shield hand (the V1.1 review found the
 ## falcata hand bent and twisted in the armed walk and run, which no check covered: wrist up to 114°, forearm 85°).
 ## Relaxed carries: forearm twist < 25° (M4.2E.3, as the shield hand) and wrist bend ≤ 60° (inside the wrist's own
-## range: flexion about 80°, extension 70°, ulnar deviation 35°; the unarmed V1 run alone reaches 41°). Combat clips
-## are measured only: their twist is counted from the T-pose's palm-down forearm, not from a neutral grip.
+## range: flexion about 80°, extension 70°, ulnar deviation 35°; the unarmed V1 run alone reaches 41°). Combat clips:
+## forearm twist < 66° (M4.2E.3's combat limit for the shield hand) and the same wrist limit; the second V1.1 review
+## found the guard's forearm twisted 100° and the cut's 125° with the wrist at 75°, which were only measured then.
 func _check_weapon_arm() -> void:
 	for clip: String in FACE:
 		var kit := _kit(clip)
@@ -503,9 +509,9 @@ func _check_weapon_arm() -> void:
 			wrist = maxf(wrist, st.x)
 			twist = maxf(twist, st.y)
 		metrics["weapon_arm/" + clip] = {"wrist_bend_deg": snappedf(wrist, 0.1), "forearm_twist_deg": snappedf(twist, 0.1)}
-		if FACE[clip] == "out":
-			_check("%s: weapon wrist and forearm" % clip, twist < 25.0 and wrist <= 60.0,
-				"forearm twist up to %.1f° (limit 25°), wrist bend up to %.1f° (limit 60°)" % [twist, wrist])
+		var limit := 25.0 if FACE[clip] == "out" else 66.0
+		_check("%s: weapon wrist and forearm" % clip, twist < limit and wrist <= 60.0,
+			"forearm twist up to %.1f° (limit %d°), wrist bend up to %.1f° (limit 60°)" % [twist, limit, wrist])
 
 
 ## The compact cut: balanced, moderate trunk, head on the opponent, short, back to guard.

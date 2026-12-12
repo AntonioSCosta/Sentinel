@@ -8,8 +8,8 @@ Refinamento da apresentação da V1 (`LUSITANIAN-HEAVY-V1.md`). Mudam a postura,
 | | |
 |---|---|
 | Créditos Meshy | **0** |
-| GLB V1.1 | `lusitanian_heavy_v1_1/runtime/lusitanian_heavy_v1_1.glb` no repositório privado. 11 clips, 11 428 696 bytes, SHA-256 `0c9a3a75…ff91` |
-| Validação Godot 4.7.2 | **144/144**, 0 avisos (`validate.gd`). A V1 no mesmo validador dá 37/40 e 7 avisos |
+| GLB V1.1 | `lusitanian_heavy_v1_1/runtime/lusitanian_heavy_v1_1.glb` no repositório privado. 11 clips, 11 428 696 bytes, SHA-256 `1680e940…7d50` |
+| Validação Godot 4.7.2 | **148/148**, 0 avisos (`validate.gd`). A V1 no mesmo validador (`--kit-sockets v1`) dá 37/40 e 7 avisos |
 | Checkpoint V1 | intacto: Sentinel `baba3bc`, `sentinel-assets` `8707631`, pasta `lusitanian_heavy_v1/` sem alterações |
 | Manifesto | [`data/lusitanian-heavy-v1.1-manifest.json`](data/lusitanian-heavy-v1.1-manifest.json) |
 
@@ -74,13 +74,13 @@ O GLB tem 11 clips, cozinhados por `cook_v11.gd` a partir do rig V1.
 | Clip | Origem | Correção |
 |---|---|---|
 | `LH_idle` | `LH_idle` V1 (UAL Idle_Loop) | cabeça a 4°, olhar em frente; respiração de 1,2° por ciclo (peito e ombros); pistas completas |
-| `LH_idle_falcata` | idem | caetra ao flanco com a face para fora, falcata na mão do próprio clip, pulso a ≤ 30° (secção 4.1) |
+| `LH_idle_falcata` | idem | caetra ao flanco, segura de lado (encaixe de transporte, secção 4.2), face para fora; falcata na mão do próprio clip (secção 4.1) |
 | `LH_idle_spear` | idem | lança vertical ao lado, conto à frente do pé; caetra ao flanco |
 | `LH_walk`, `LH_run` | V1 | **inalterados**: os mesmos canais e os mesmos bytes |
-| `LH_walk_armed` | marcha V1 | pernas, tronco e cabeça da V1; caetra por IK, ao flanco a oscilar com o braço; braço da falcata da própria marcha (secção 4.1) |
-| `LH_run_armed` | corrida V1 | idem, caetra mais solta (oscilação 0,2), face a 39° do flanco; braço da falcata da própria corrida |
+| `LH_walk_armed` | marcha V1 | pernas, tronco e cabeça da V1; braço da caetra da própria marcha (oscilação 0,6), caetra ao flanco; braço da falcata da própria marcha (secções 4.1 e 4.2) |
+| `LH_run_armed` | corrida V1 | idem, braço da caetra com oscilação 0,2, face a 33° do flanco; braço da falcata da própria corrida |
 | `LH_defrun` | corrida V1 | corrida defensiva: caetra ao peito, virada à ameaça; falcata pronta |
-| `LH_guard` | guarda V1 | anca centrada, tronco a 9° (antes 17°), cabeça no adversário; caetra à frente do peito (rebordo ao queixo); falcata à cintura, ponta para a frente e para cima |
+| `LH_guard` | guarda V1 | anca centrada, tronco a 9° (antes 17°), cabeça no adversário; caetra à frente do peito (rebordo ao queixo); cotovelo junto às costelas, antebraço à frente, falcata com a ponta para a frente (secção 4.2) |
 | `LH_block` | **procedural** sobre a guarda | a caetra avança em 0,12 s, a anca desce 5 cm, o ombro esquerdo fica atrás do escudo; volta à guarda aos 0,8 s |
 | `LH_attack` | **procedural** sobre a guarda | corte compacto de falcata, 1,0 s (secção 3) |
 
@@ -122,16 +122,19 @@ pose T, +Z à frente, uma guarda cozinhada e encaixes de arma. **Nenhuma outra p
 | tronco, inclinação (°) | 0 | −3 | 0 | 0 | 0 |
 | parte da rotação na anca | 40 % | | | | |
 | anca (m, x/y/z) | 0 | 0/0/−0,03 | 0/−0,03/0,05 | 0/−0,035/0,06 | 0 |
-| pega da falcata (m) | 0 | −0,02/0,34/−0,16 | 0,16/0,20/0,28 | 0,16/−0,02/0,22 | 0 |
-| direção da lâmina | guarda | atrás do ombro (−0,2/0,85/−0,45) | à frente (0,35/−0,15/0,92) | em baixo à esquerda (0,55/−0,5/0,67) | guarda |
+| pega da falcata (m) | 0 | −0,05/0,40/−0,25 (aos 0,1 s: −0,08/0,12/−0,08) | 0,03/0,14/0,26 | 0,16/−0,24/0,12 | 0 |
+| direção da lâmina | guarda | atrás do ombro (−0,15/0,55/−0,82; aos 0,1 s: −0,3/0,95/0,1) | à frente e para cima (0,12/0,55/0,83) | à frente e para baixo (0,35/−0,35/0,87) | guarda |
+| sugestão do cotovelo | −0,6/−0,8/−0,2 | −0,7/0,4/−0,3 (aos 0,1 s: −0,7/−0,3/−0,3) | −0,3/0,8/0,4 | −0,4/−0,4/0,4 | −0,6/−0,8/−0,2 |
 | caetra (m) | 0 | −0,02/0,02/0,02 | 0,07/−0,03/−0,09 | 0,13/−0,04/−0,11 | 0 |
 | clavícula direita (°) | 0 | −6 | 8 | 8 | 0 |
 
 **Regras que tornam o corte credível** (cada uma corrigiu um defeito medido durante a V1.1):
 
-1. **Aresta por transporte paralelo.** A aresta da guarda roda com a lâmina pelo arco mais curto, sem rolamento
-   próprio.
-   - Derivá-la do varrimento rodava a mão uma volta inteira sobre o antebraço: 9 146 °/s na mão.
+1. **Braço anatómico** (`ARM_RANGE`, `_solve_within`, secção 4.2).
+   - A mão parte da posição neutra do antebraço; o rolamento sobre o antebraço fica em ±80° (metade no antebraço) e o
+     pulso em ≤ 40°.
+   - A aresta deixou de ser imposta: sai do braço. O que o pulso não alcança fica por fazer, em vez de torcer a mão.
+   - O cotovelo segue a sugestão das chaves (peso `pull` 0,6), entre 72 candidatos no círculo do cotovelo.
 2. **IK contínua entre fotogramas.**
    - O cotovelo prefere o lado do fotograma anterior.
    - A torção do pulso é desenrolada, em vez de saltar 180° ao passar ±180°.
@@ -145,19 +148,21 @@ pose T, +Z à frente, uma guarda cozinhada e encaixes de arma. **Nenhuma outra p
 6. **Cabeça fixa no adversário:** 8° para baixo, rotação 0°.
 
 **Resultado:**
-- pico de rotação 1 547 °/s, na mão direita aos 0,34 s (Meshy 240: 1 283; UAL: 3 857);
+- pico de rotação 1 107 °/s, na mão direita aos 0,40 s (Meshy 240: 1 283; UAL: 3 857);
 - torção peito/bacia até 16°;
 - tronco até 10°;
 - a falcata não cruza a caetra (0 amostras);
-- distância mínima ao corpo: lâmina 0,137 m, caetra 0,126 m.
+- distância mínima ao corpo: lâmina 0,064 m, caetra 0,126 m;
+- antebraço até 40,0°, pulso até 39,9° (limites 66° e 60°);
+- no golpe, a lâmina sobe cerca de 35° acima do horizonte: é o alcance de uma pega de martelo com o pulso a 40°.
 
 ## 4. Caetra e falcata por estado
 
 | Estado | Clip | Face | Folga ao braço | Rotação máx. | Torção antebraço | Pulso |
 |---|---|---|---|---|---|---|
-| Repouso, ao flanco | `LH_idle_falcata` | 3,4° do flanco | 0,203 m | 8 °/s | 1,5° | 76,9° |
-| Marcha | `LH_walk_armed` | 13,6° do flanco, nunca para dentro | 0,105 m | 50 °/s | 18,3° | 91,6° |
-| Corrida | `LH_run_armed` | 38,9° do flanco | 0,110 m | 99 °/s | 15,4° | 43,8° |
+| Repouso, ao flanco | `LH_idle_falcata` | 4,1° do flanco | 0,079 m | 10 °/s | 6,0° | 20,2° |
+| Marcha | `LH_walk_armed` | 18,0° do flanco, nunca para dentro | 0,041 m | 310 °/s | 17,9° | 12,9° |
+| Corrida | `LH_run_armed` | 33,4° do flanco | 0,072 m | 292 °/s | 2,7° | 18,0° |
 | Corrida defensiva | `LH_defrun` | 12,0° da ameaça | 0,287 m | 63 °/s | 14,5° | 21,2° |
 | Guarda | `LH_guard` | 8,4° da ameaça | 0,246 m | 9 °/s | 3,0° | 16,2° |
 | Bloqueio | `LH_block` | 9,8° da ameaça | 0,241 m | 40 °/s | 6,8° | 44,3° |
@@ -166,17 +171,9 @@ pose T, +Z à frente, uma guarda cozinhada e encaixes de arma. **Nenhuma outra p
 Em todos os estados:
 - falcata e caetra não se cruzam (0 amostras);
 - nenhum fotograma com a face virada para o corpo;
-- distância da caetra ao corpo ≥ 0,126 m.
+- distância da caetra ao corpo ≥ 0,052 m (repouso), ≥ 0,126 m nos clips de combate.
 
-**Limitação, não resolvida:** no repouso e na marcha, o pulso esquerdo dobra 77–92°.
-- Causa: a caetra tem pega central, de punho, e o encaixe põe a face ao longo do antebraço. Com o braço pendente e a
-  face para fora, o pulso tem de dobrar.
-- Variantes medidas (oscilação, deslocamentos, cotovelo): todas as de braço pendente ficam em 85–88°.
-- Alternativa medida: cotovelo fletido, escudo à anca, com 40–52° de pulso. Visualmente fica menos descontraída, por
-  isso não foi adotada.
-- O pulso fica em grande parte escondido atrás do escudo.
-- Correção completa: uma segunda relação mão/escudo (punho rodado sobre a pega) para os estados descontraídos. Isso
-  muda o encaixe, por isso fica para a integração, se a aprovares.
+O pulso esquerdo de 77–92° no transporte, limitação da primeira versão, foi resolvido na segunda revisão (secção 4.2).
 
 
 ### 4.1 Braço da falcata no transporte (correção depois da revisão)
@@ -208,16 +205,59 @@ balançava com o clip. O pulso absorvia a diferença:
 
 O GLB anterior chumbava neste teste.
 
-**Nos clips de combate não mudou nada; ficam medidos, sem limite:**
-- guarda: pulso 4,9°, torção 100,4°;
-- bloqueio: pulso 4,4°, torção 97,6°;
-- ataque: pulso 75,5°, torção 125,5°;
-- corrida defensiva: pulso 29,5°, torção 81,4°.
-
-A torção conta a partir da pose T, de palma para baixo, por isso segurar a falcata de polegar para cima já dá cerca
-de 90°. Visualmente a mão fecha bem no punho nesses clips, mas este teste não os valida.
+Nesta primeira correção, os clips de combate ficaram por tratar (torção 81–126°). Foram corrigidos na segunda revisão
+(secção 4.2), e o teste passou a cobri-los.
 
 Imagens: `review/stills/weapon_arm_*.png` (V1.1 anterior | V1.1 corrigida).
+
+### 4.2 Segunda revisão: braço da caetra e braço da falcata em combate
+
+**O que viste (vídeo):** braço da caetra torcido com ela equipada, em várias situações; braço da espada "todo parvo"
+no ataque e não só.
+
+**Causas, medidas:**
+- **Caetra no transporte:** a caetra tem pega de punho e o encaixe põe a face ao longo do antebraço. Com o braço
+  pendente e a face para fora, o pulso dobrava 77–92° e a mão ficava deitada.
+- **Falcata, encaixe:** o encaixe V1 punha o gume do lado da palma. Na pega de martelo, o gume fica ao longo do
+  antebraço; com o encaixe V1, a IK tinha de torcer a mão até 180° para pôr o gume à frente.
+- **Falcata em combate:** a IK impunha a orientação da lâmina e o pulso e o antebraço absorviam o resto:
+  - guarda e bloqueio: torção 97–100°, cotovelo para fora ("asa de galinha"), lâmina em gancho;
+  - ataque: torção 125,5°, pulso 75,5°, antebraço a atravessar a cara;
+  - o alvo da guarda estava no referencial do peito, que está rodado 52° na guarda: a mão ficava 0,46 m ao lado.
+
+**Correções (`sockets.gd`, `cook_v11.gd`):**
+- `caetra_carry`: segundo encaixe da caetra, rodado 90° sobre a pega, com a face nas costas da mão. É usado nos clips
+  descontraídos (`LH_idle_falcata`, `LH_idle_spear`, `LH_walk_armed`, `LH_run_armed`). O braço é o do próprio clip
+  (FK), com uma rotação limitada da mão (`_within`) e a oscilação amortecida (0,6 na marcha, 0,2 na corrida).
+- `falcata`: o gume passa para o lado do antebraço (pega de martelo). O encaixe antigo fica como `falcata_v1`, só para
+  medir a V1 (`validate.gd --kit-sockets v1`).
+- IK anatómica do braço da arma (`ARM_RANGE` 80°/40°, `ELBOW_PULL` 1,0):
+  - a mão parte da posição neutra do antebraço;
+  - o rolamento sobre o antebraço fica em ±80°, metade no antebraço;
+  - o pulso fica em ≤ 40°;
+  - o cotovelo puxa para baixo, junto às costelas;
+  - o rolamento é desenrolado entre fotogramas.
+- Guarda no referencial do mundo (`follow.x` 0), com a pega mais baixa: cotovelo junto às costelas e lâmina à frente.
+- Ataque com as chaves novas da secção 3, incluindo uma chave aos 0,1 s que leva a mão para trás e para a direita
+  antes de subir, para a lâmina não cruzar a caetra.
+
+**Antes → depois:**
+
+| | antebraço | pulso |
+|---|---|---|
+| caetra, repouso | 1,5° → 6,0° | 76,9° → 20,2° |
+| caetra, marcha | 18,3° → 17,9° | 91,6° → 12,9° |
+| caetra, corrida | 15,4° → 2,7° | 43,8° → 18,0° |
+| falcata, guarda | 100,4° → 33,0° | 4,9° → 40,0° |
+| falcata, bloqueio | 97,6° → 33,0° | 4,4° → 39,8° |
+| falcata, ataque | 125,5° → 40,0° | 75,5° → 39,9° |
+| falcata, corrida defensiva | 81,4° → 40,0° | 29,5° → 40,0° |
+
+O teste `weapon wrist and forearm` passou a cobrir os clips de combate, com os limites da M4.2E.3 (< 66° em combate,
+pulso ≤ 60°). O GLB anterior chumbava.
+
+Imagens: `review/stills/arms_*.png`, 10 pares (V1.1 anterior | V1.1 corrigida): caetra em repouso, marcha e corrida;
+guarda a três quartos e de perfil; bloqueio; ataque na preparação, no golpe e no seguimento.
 
 ## 5. Validação
 
@@ -230,7 +270,7 @@ Imagens: `review/stills/weapon_arm_*.png` (V1.1 anterior | V1.1 corrigida).
 | Rig, malha, material, morphs | passa | passa |
 | Pés no chão, loops | passa | passa (11 clips) |
 | Transições: pico ≤ max(1,25 × o do clip, 1500 °/s) | **falha** repouso → guarda (2 606 °/s, fuga) | passa (16 pares) |
-| Falcata para a frente na guarda | passa (0,46 m) | passa (0,50 m) |
+| Falcata para a frente na guarda | passa (0,46 m) | passa (0,59 m) |
 | Falcata e caetra livres do corpo | **falha** ataque; avisos repouso, marcha, corrida | passa (9 clips) |
 | Lança livre do corpo | **falha** (−0,041 m na marcha) | passa (0,056 m) |
 | Caetra em encaixe fixo | 4 avisos | substituída pela IK por estado |
@@ -250,17 +290,17 @@ Imagens: `review/stills/weapon_arm_*.png` (V1.1 anterior | V1.1 corrigida).
 |---|---|---|
 | Deslize da anca na transição | ≤ 0,12 m (V1: 0,38 m na guarda) | ≤ 0,060 m |
 | Face da caetra | ≤ 40° da ameaça (combate), ≤ 50° do flanco (transporte), nunca para dentro | passa nos 8 clips |
-| Folga do rebordo ao braço | > −0,015 m (como as interseções da V1) | ≥ 0,105 m |
-| Rotação da caetra | ≤ 400 °/s; 900 no ataque e no bloqueio | ≤ 99 °/s |
-| Torção do antebraço (caetra) | < 25° descontraído, < 66° em combate (M4.2E.3) | ≤ 18,3° |
-| Pulso e antebraço da falcata no transporte | antebraço < 25°, pulso ≤ 60° (secção 4.1) | ≤ 17,9° e ≤ 55,6° |
+| Folga do rebordo ao braço | > −0,015 m (como as interseções da V1) | ≥ 0,041 m |
+| Rotação da caetra | ≤ 400 °/s; 900 no ataque e no bloqueio | ≤ 310 °/s |
+| Torção do antebraço (caetra) | < 25° descontraído, < 66° em combate (M4.2E.3) | ≤ 17,9°; pulso ≤ 44,3° |
+| Pulso e antebraço da falcata | antebraço < 25° descontraído, < 66° em combate; pulso ≤ 60° (secções 4.1 e 4.2) | transporte ≤ 17,9° e ≤ 55,6°; combate ≤ 40,0° e ≤ 40,0° |
 | Falcata dentro da caetra | 0 amostras | 0 |
 | Ataque compacto e a terminar na guarda | ≤ 1,2 s; ≤ 3° do 1.º fotograma da guarda | 1,0 s; 0,0° |
 | Anca no ataque | ≤ 0,08 m abaixo da guarda | 0,035 m |
 | Tronco no ataque | ≤ 15°; cabeça ≥ rest − 0,25 m | 10,0°; 1,36 m |
 | Torção no ataque | ≤ 35° | 15,6° |
 | Cabeça no adversário | rotação ≤ 25°, para baixo ≤ 20° | 0,0° / 8,0° |
-| Ossos sem rotação excessiva, 120 Hz | ≤ 2 500 °/s (acima de Meshy 240 e dos pés da corrida, abaixo do UAL e dos saltos de IK) | pico 1 917 °/s (pés da corrida V1); ataque 1 547 |
+| Ossos sem rotação excessiva, 120 Hz | ≤ 2 500 °/s (acima de Meshy 240 e dos pés da corrida, abaixo do UAL e dos saltos de IK) | pico 1 917 °/s (pés da corrida V1); ataque 1 107 |
 | Independência do clip anterior | ≤ 5° sem reposição | 0,1° |
 | Marcha e corrida iguais à V1 | ≤ 0,05° em todos os ossos | 0,000° |
 | Marchas armadas e corrida defensiva | pernas, tronco e cabeça ≤ 0,05° da V1 | 0,050°: é a oscilação de 0,05° posta de propósito nos ossos que ficariam constantes |
@@ -281,11 +321,11 @@ Mistura entre clips no Godot. Pico das rotações durante a mistura e deslize da
 | repouso → marcha | 0,25 s | 819 °/s | 0,011 m |
 | marcha ↔ corrida | 0,20 s | 1 252 / 1 270 °/s | 0,035 / 0,028 m |
 | corrida armada → defensiva → guarda | 0,20 / 0,30 s | 1 243 / 793 °/s | 0,027 / 0,034 m |
-| repouso armado ↔ guarda | 0,40 s | 595 / 409 °/s | 0,010 / 0,011 m |
-| guarda ↔ ataque | 0,15 / 0,30 s | 788 / 511 °/s | 0,013 / 0,060 m |
+| repouso armado ↔ guarda | 0,40 s | 595 / 262 °/s | 0,010 / 0,011 m |
+| guarda ↔ ataque | 0,15 / 0,30 s | 1 058 / 321 °/s | 0,013 / 0,060 m |
 | guarda ↔ bloqueio | 0,12 / 0,25 s | 729 / 319 °/s | 0,013 / 0,011 m |
-| marcha armada → guarda | 0,30 s | 611 °/s | 0,034 m |
-| repouso lança → falcata | 0,40 s | 570 °/s | 0,008 m |
+| marcha armada → guarda | 0,30 s | 534 °/s | 0,034 m |
+| repouso lança → falcata | 0,40 s | 216 °/s | 0,008 m |
 
 
 ### 5.4 Comparação de postura V1 → V1.1
@@ -307,9 +347,10 @@ Mínimo, média e máximo de cada clip:
 | Equipamento **LUS-EQ** aprovado | só existe no D:. Usei o kit de Tribola: `assets/kit/models` |
 | **FootPlanner** (IK dos pés em terreno) | existe em `roman_light_demo.gd`, mas exige a classe `Unit` da integração, que não corri. Os clips mantêm os pés por IK de duas cadeias em chão plano |
 | Sensação em jogo, câmara do jogo, LOD | sem integração antes da aprovação |
-| Pulso esquerdo no transporte descontraído | 77–92°, limitação descrita na secção 4 |
+| Troca do encaixe da caetra entre clips | o encaixe de transporte e o de combate diferem 90°. O validador e o visualizador trocam-no no início do clip; no jogo, a troca tem de ser interpolada durante a mistura (secção 8) |
 | Cabeça na corrida defensiva | herdada da corrida V1, que tem de ficar igual: até 11° para cima |
-| Mão da falcata na guarda, bloqueio, ataque e corrida defensiva | medida (torção 81–126°, contada da pose T), sem limite: secção 4.1 |
+| Lâmina no golpe | sobe cerca de 35° acima do horizonte, o alcance da pega de martelo com o pulso a 40°. Um golpe mais alto exigiria torcer a mão |
+| Pulso da falcata em combate | fica no limite que escolhi (40°, `ARM_RANGE`), dentro do teste (≤ 60°). É uma escolha anatómica, não uma medição de referência |
 | Visualizador do telemóvel | usa three.js, não o Godot: as misturas entre clips são do three.js. Os GIF e as imagens vêm do Godot |
 
 ## 7. Ficheiros
@@ -333,15 +374,16 @@ Mínimo, média e máximo de cada clip:
 | `runtime/` | GLB V1.1 |
 | `intermediate/` | `clips_v11.json` (1 MB): reconstrói o GLB sem o Godot |
 | `review/gif/` | 18 GIF, V1 e V1.1 |
-| `review/stills/` | 12 pares V1 \| V1.1 e 4 pares do braço da falcata (antes \| depois) |
+| `review/stills/` | 12 pares V1 \| V1.1, 4 pares do braço da falcata (1.ª revisão) e 10 pares `arms_*` (2.ª revisão) |
 | `review/closeups/` | 12 grandes planos de falcata e caetra |
 | `review/` | relatórios e métricas JSON |
 
 As fontes Meshy não são duplicadas: a V1.1 deriva do `runtime/lusitanian_heavy_v1.glb` da V1.
 
 Publicação: `sentinel-assets` `e413fcd` (49 ficheiros, 43 em LFS, 21,2 MB); correção do braço da falcata em
-`72999d0` (53 ficheiros, 22,3 MB). Restauro a partir do GitHub num destino vazio: 86/86 ficheiros (V1 33 + V1.1 53)
-com tamanho e SHA-256 conformes.
+`72999d0` (53 ficheiros, 22,3 MB); segunda revisão (caetra e braço da falcata em combate) em `8307a5e` (63 ficheiros,
+24,5 MB). Restauro a partir do GitHub num destino vazio: 96/96 ficheiros (V1 33 + V1.1 63) com tamanho e SHA-256
+conformes.
 
 ## 8. Restauro e reconstrução
 
@@ -356,7 +398,7 @@ V1=local/sentinel-assets/lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb
 godot --headless --path tools/lusitanian_heavy/godot -s cook_v11.gd -- --glb $V1 --out clips_v11.json
 python tools/lusitanian_heavy/inject_clips.py $V1 clips_v11.json lusitanian_heavy_v1_1.glb --keep LH_walk LH_run
 godot --headless --path tools/lusitanian_heavy/godot -s validate.gd -- --glb lusitanian_heavy_v1_1.glb \
-  --kit ../assets/kit/models --ref $V1 --report report.json          # 144/144
+  --kit ../assets/kit/models --ref $V1 --report report.json          # 148/148 (V1: --kit-sockets v1)
 GODOT=godot python tools/lusitanian_heavy/review_v11.py $V1 lusitanian_heavy_v1_1.glb review/   # xvfb-run
 ```
 
@@ -368,4 +410,5 @@ GLB é só para o visualizador, nunca para o jogo.
 - kit por clip, como em `validate.gd` `_kit`: sem armas em `LH_idle`, `LH_walk` e `LH_run`; lança e caetra em
   `LH_idle_spear`; falcata e caetra no resto;
 - morphs de pega só na mão que segura;
-- encaixes de `sockets.gd`.
+- encaixes de `sockets.gd`: `falcata`; `caetra_carry` nos clips descontraídos e `caetra` nos de combate, com a troca
+  interpolada durante a mistura (diferem 90°).

@@ -46,11 +46,11 @@ CLOSE = {
 }
 
 
-def capture(glb, out, jobs):
+def capture(glb, out, jobs, sockets="v11"):
     os.makedirs(out, exist_ok=True)
     cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", GODOT, "--rendering-driver", "opengl3", "--path",
            os.path.join(HERE, "godot"), "-s", "validate.gd", "--", "--glb", glb, "--kit", KIT, "--capture", out,
-           "--plan", ",".join(jobs)]
+           "--plan", ",".join(jobs), "--kit-sockets", sockets]
     log = subprocess.run(cmd, capture_output=True, text=True).stdout
     assert "CAPTURED" in log, log[-2000:]
 
@@ -78,15 +78,15 @@ def main():
     raw = os.path.join(out, "frames")
     glbs = {"v1": v1, "v11": v11}
     for ver, jobs in CLIPS.items():
-        capture(glbs[ver], os.path.join(raw, ver), jobs)
+        capture(glbs[ver], os.path.join(raw, ver), jobs, "v1" if ver == "v1" else "v11")
         os.makedirs(os.path.join(out, "gif"), exist_ok=True)
         for job in jobs:
             clip, view = job.split(":")[:2]
             frames = sorted(glob.glob(os.path.join(raw, ver, "%s_%s_[0-9][0-9][0-9].png" % (clip, view))))
             gif(frames, os.path.join(out, "gif", "%s_%s_%s.gif" % (ver, clip, view)))
     for ver in glbs:
-        capture(glbs[ver], os.path.join(raw, ver + "_still"), [p[1 if ver == "v1" else 2] for p in PAIRS])
-        capture(glbs[ver], os.path.join(raw, ver + "_close"), CLOSE[ver])
+        capture(glbs[ver], os.path.join(raw, ver + "_still"), [p[1 if ver == "v1" else 2] for p in PAIRS], "v1" if ver == "v1" else "v11")
+        capture(glbs[ver], os.path.join(raw, ver + "_close"), CLOSE[ver], "v1" if ver == "v1" else "v11")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     for name, a, b in PAIRS:
         ia = label(Image.open(os.path.join(raw, "v1_still", frame_name(a))).convert("RGB"), "V1  " + a.split(":")[0].replace("~bare", ""))

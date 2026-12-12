@@ -41,8 +41,8 @@
       "LH_idle_spear": "repouso com lança e caetra",
       "LH_walk": "marcha V1, inalterada",
       "LH_run": "corrida V1, inalterada",
-      "LH_walk_armed": "marcha V1 com falcata e caetra por IK",
-      "LH_run_armed": "corrida V1 com falcata e caetra por IK",
+      "LH_walk_armed": "marcha V1 com falcata e caetra no braço da própria marcha (encaixe de transporte)",
+      "LH_run_armed": "corrida V1 com falcata e caetra no braço da própria corrida (encaixe de transporte)",
       "LH_defrun": "corrida defensiva, caetra ao peito",
       "LH_guard": "guarda, loop 1,67 s",
       "LH_block": "bloqueio procedural, 0,8 s",
@@ -52,81 +52,81 @@
       "LH_attack2"
     ],
     "kit_per_clip": "sem armas: LH_idle, LH_walk, LH_run; lança e caetra: LH_idle_spear; falcata e caetra: os restantes",
-    "sockets": "tools/lusitanian_heavy/godot/sockets.gd (os mesmos da V1)",
-    "integration_note": "repor o esqueleto ao trocar de clip, ou manter as pistas completas da V1.1"
+    "sockets": "tools/lusitanian_heavy/godot/sockets.gd: falcata com o fio do lado dos nós dos dedos (2.ª revisão; a da V1 fica em falcata_v1); caetra_carry em LH_idle_falcata, LH_idle_spear, LH_walk_armed e LH_run_armed, caetra (pega de punho) no resto",
+    "integration_note": "repor o esqueleto ao trocar de clip, ou manter as pistas completas da V1.1; o encaixe da caetra muda 90° sobre a pega entre os clips de transporte e os de combate: interpolar o encaixe durante a mistura"
   },
   "validation": {
     "tool": "tools/lusitanian_heavy/godot/validate.gd",
-    "v1_1": "144/144, 0 avisos",
-    "v1_same_harness": "37/40, 7 avisos",
+    "v1_1": "148/148, 0 avisos",
+    "v1_same_harness": "37/40, 7 avisos (--kit-sockets v1)",
     "report": "lusitanian_heavy_v1_1/review/report_v11.json",
     "not_validated": [
       "rest do Roman Heavy V2 (disco D:)",
       "equipamento LUS-EQ (disco D:)",
       "FootPlanner (exige a Unit da integração)",
-      "pulso esquerdo 77–92° no transporte descontraído (pega central)"
+      "troca do encaixe da caetra entre transporte e combate (90° sobre a pega): só na integração"
     ]
   },
   "files": [
     {
       "path": "lusitanian_heavy_v1_1/runtime/lusitanian_heavy_v1_1.glb",
       "bytes": 11428696,
-      "sha256": "199966b483ceadd24c9ee6c544ff877145ec03c051da28ceb7d449bcd40d26bd"
+      "sha256": "1680e9406fd2109f284811a25480b6c354c4e21f401db922966396a0046b7d50"
     },
     {
       "path": "lusitanian_heavy_v1_1/intermediate/clips_v11.json",
-      "bytes": 1000335,
-      "sha256": "45a13de7cf7a721b0494269442e09f89e855b50aab0ae18fba69f0b312ad40f6"
+      "bytes": 999834,
+      "sha256": "773e830d93410e88904e8735b23b5f92795860a59e6938b6eb9794b85092aea1"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_attack_front.gif",
-      "bytes": 163732,
-      "sha256": "d3c0e60d6e662097073b364afe55841b2cb172d421de5afce3258faebcc84868"
+      "bytes": 157619,
+      "sha256": "f6d93fc0f2d76eb3712ef1feccaec6c3873c3af607dde9b12e357b5db0e9e6fd"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_attack_side.gif",
-      "bytes": 180041,
-      "sha256": "3ce34ff1e5f4994cfc01d405ad51071fefb35ae8534c4340290a7f4914e7d975"
+      "bytes": 182445,
+      "sha256": "3402e8c94686dd1cdf667c2de88431722b21be83dc789b5e523619181d2513d3"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_attack_three.gif",
-      "bytes": 144048,
-      "sha256": "8d4161364586a7971684d2961e15f5dedb062975218a92edb91e538c2690683a"
+      "bytes": 143896,
+      "sha256": "243dad2156c214512a196d17d15bd7b41095c2e6ea49d2c36c8eb2072b1cb685"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_block_three.gif",
-      "bytes": 119470,
-      "sha256": "bb942b63b511a4d448c6ef94bc904ef23feff5b5cdd8077565fc7c97c3522846"
+      "bytes": 118659,
+      "sha256": "9bdf544cc8e0b7f9135db9085aabc0379d12576c0be684fa9aa8ce0f728cbb53"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_defrun_three.gif",
-      "bytes": 102521,
-      "sha256": "914e15508b84e3e5aed8900b5aa122d4efa11bc0c757680a642186d10740dc8a"
+      "bytes": 105819,
+      "sha256": "f4b35dd33864ee7e793a2da5bd59f77a16f334821a0f7457f02b9cd216c98592"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_guard_three.gif",
-      "bytes": 219790,
-      "sha256": "3dc34e9e208704b0bd29e606afa2cb79d09430cd62b7f2e90d47a8f3703333ab"
+      "bytes": 218332,
+      "sha256": "23979c90924682f5ea4e272e631272cf3bc194d19bb5aa9e81c12c8ae523c10b"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_idle_falcata_three.gif",
-      "bytes": 343795,
-      "sha256": "1bce86cc65601bf08862a1406af8ef39d1d8af2aff9d82bd1b9c3548e489e2ac"
+      "bytes": 361737,
+      "sha256": "35ee8ae936802d047f0c3b3cd3b0d9e433694df51036292ba1cfe2ce464639d7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_idle_spear_three.gif",
-      "bytes": 429251,
-      "sha256": "d9dcf51a5d054df0d3a7e940033333c02858ec907ae6369cf6249168aae7c7c5"
+      "bytes": 441003,
+      "sha256": "932d50cbbd3a627dabc8a2f492bdba8cdd49338ea402a1cf3f4b0534b4ac5366"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_run_armed_side.gif",
-      "bytes": 110081,
-      "sha256": "e4a4288c0418c8976a8b4e1e8b3b7036f401a868659b627ecc399b92b60b1b47"
+      "bytes": 112635,
+      "sha256": "67de147de3f28490854fb95fa8ba168d7b6fd860fd07ae2ab8904850d5fc4c88"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v11_LH_walk_armed_three.gif",
-      "bytes": 166385,
-      "sha256": "650b73d723553f299ceaa77371acc7eac1f48b9534dd2eea611590543ff5074c"
+      "bytes": 169991,
+      "sha256": "3a77cd6a029a3afdf1c976f97e77bae976a4ca1866cd001097adfef2cb7e2e8c"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/gif/v1_LH_attack2_side.gif",
@@ -169,44 +169,94 @@
       "sha256": "3c657a2a4b4c7c8d4c05a35368425afd82e95a637013117fc14a2ca3db703d94"
     },
     {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_attack_follow.png",
+      "bytes": 189057,
+      "sha256": "b5a6e614942cb019c64be07dd44b3d284f1efa66e30a5c5f8c85d31a2dac1ef7"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_attack_strike.png",
+      "bytes": 221527,
+      "sha256": "19ee683e7f600e9b78eb2bdf8ba0090b7e5697e36259274fe5ee6bb5da94576e"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_attack_windup.png",
+      "bytes": 204917,
+      "sha256": "f709629a6b07d564d90200778723b5a8e019fab92c10871757f82e1bb558dd72"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_block_three.png",
+      "bytes": 224766,
+      "sha256": "44ca73dc9d213f346aba34e73d3ec9b4e1703041753b198237c26229fa799975"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_caetra_rest_back.png",
+      "bytes": 200153,
+      "sha256": "bfb64bba353321c09c1f2158394f4a98b9af09d0d599c134c2977b6611ac6280"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_caetra_rest_side.png",
+      "bytes": 246208,
+      "sha256": "bca60e3d427d48b6b962d0a2004cbed3199a3806ea1e12894299f658b6bb6a50"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_caetra_run_back.png",
+      "bytes": 187006,
+      "sha256": "dd4a94e99047380903b0dcac00beea76d2e236f03a1ba1574b1bfdfe5a2b9e22"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_caetra_walk_side.png",
+      "bytes": 282732,
+      "sha256": "a8597bdcab7215262dac45ead6bbd006740cc0addc95cba27a055b12a7f5b8a1"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_guard_profile.png",
+      "bytes": 202838,
+      "sha256": "ed1a2ad84cb037b72aa76195692ce98252db7f7cbe018bbe46023ddf66a418b2"
+    },
+    {
+      "path": "lusitanian_heavy_v1_1/review/stills/arms_guard_three.png",
+      "bytes": 223585,
+      "sha256": "4bf8d844b082b7e00c45ab821294a8d666887f68cbf4fdd92303b67aa633dbc8"
+    },
+    {
       "path": "lusitanian_heavy_v1_1/review/stills/attack_strike_front.png",
-      "bytes": 184157,
-      "sha256": "3a24e643093cd82406428e122cd825e3633c514a6562d5a82df9d5bc374dd9ec"
+      "bytes": 183792,
+      "sha256": "c00f37413ed99ef3a92a1b64c817720e7b95e08dfdccf6d59fdadbeeeee0866a"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/attack_strike_side.png",
-      "bytes": 227031,
-      "sha256": "c0c21bd58210b63a687175a3be51fb85188ac8c510b77da24d0678b6cf599cb1"
+      "bytes": 229006,
+      "sha256": "6d5ca8a0a9fad9a23a1605287a3d92120f5db8016a264a98b07e5b8e046197cb"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/attack_windup_side.png",
-      "bytes": 217247,
-      "sha256": "35b546ddf1bf1fb20df4d3bb2d7a60a76312e0301d764407838e901e05307bde"
+      "bytes": 217390,
+      "sha256": "7370004412e6667392bd42e5964efe9e84956143b14da8bc1e32650dcb6262f7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/block_three.png",
-      "bytes": 200821,
-      "sha256": "54f6815af4a35fbcf5c7e4bff2cb6a309ed0223352aa76b8000a42bc6e01e472"
+      "bytes": 203239,
+      "sha256": "3946d3b62e007f9ce5484fe749fb8034280049a8266ee3bb27ea52e9c9ae4c24"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/guard_side.png",
-      "bytes": 202989,
-      "sha256": "acc55d23eba51da77840e18b59e403ba9cc62d6cb010b9d2c1f9eb4eb9606e2e"
+      "bytes": 206179,
+      "sha256": "937ec4f92642ef2cda6b8c42fa03d72efa7f576b76ef035b4141a57e7860e229"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/guard_three.png",
-      "bytes": 180731,
-      "sha256": "666172b2ca30b0f2107272b01fc73e8ddfcf9cc848ef9c28543c8cdf9141270a"
+      "bytes": 181874,
+      "sha256": "134aa0683e0e2d9c18544d8cd715d09cb333b83d41ba829ba4a17c133f633ca2"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/rest_armed_front.png",
-      "bytes": 198760,
-      "sha256": "fc7154cdb022c3f628716158127f00ac0e4ee233a7dab53140396e073117bf8b"
+      "bytes": 201317,
+      "sha256": "713d38da9363ec7401b680354dc8329a25e8592b0e2e1d2eda173b97efc00671"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/rest_armed_side.png",
-      "bytes": 159389,
-      "sha256": "f2dd7119a6b7068724d16e27a08f843ddeba918bc88709f90300cf6dbb34f447"
+      "bytes": 159417,
+      "sha256": "6fcc435a7633360d46f66d717289e0ac15085d4b77223d92398ed8e25ec64638"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/stills/rest_as_reviewed_front.png",
@@ -250,48 +300,48 @@
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_attack_three_044.png",
-      "bytes": 133669,
-      "sha256": "f61d02b68ce3f0129312d01facf47770c99d8d76ec2838854f11ac28a0433d7e"
+      "bytes": 132172,
+      "sha256": "f442cd85cbeae93af723d9951b657f80794ac2591d746e383f8e47489cd46ef3"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_attack_three_058.png",
-      "bytes": 123913,
-      "sha256": "bdd7e1df99b2640aaf97d1aa91a56175e09696494a79486a7ebb7591ae9d9878"
+      "bytes": 113609,
+      "sha256": "6f2db5cacabafffb39848a7df30cbd6a673f112e06e475fbd149f06ea7303bb7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_block_three_030.png",
-      "bytes": 192972,
-      "sha256": "7223d7d5b3e2153d9cfa4cba38d78006f949849f099543b4f8a0831f332ef261"
+      "bytes": 192714,
+      "sha256": "e6751d371f842b149bfbc25c4b919cf3871cc5ce168a7f89848c23ff0d2aaaf5"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_defrun_three_020.png",
-      "bytes": 157910,
-      "sha256": "9a8c76abf00c231335f3e9e308cdb931c4e7dba8048fa32acae9b5fd80d960d1"
+      "bytes": 162696,
+      "sha256": "b84191166fdc9b38894f5c94caf1713e0df21e21d3951774e8388d256fb944c7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_guard_three_000.png",
-      "bytes": 188555,
-      "sha256": "ca64f5d22247c648e504ed7f5f4625e1ce7c304f57d72e424acb57e10ecdad91"
+      "bytes": 190066,
+      "sha256": "789aef495c5e45e29aa61b585396c1701cb0e3ad466e87b6840ac7af1a96a2b7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_idle_falcata_threeleft_100.png",
-      "bytes": 277550,
-      "sha256": "f0b77e2c2817e88f29c63e9cf60fba345639c9dc3110b0caaca2c7ce72003af8"
+      "bytes": 269437,
+      "sha256": "d4d3949ec704ddad12e6026b6796d8040befe5a6267840f4e3d20d2f1726c33a"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_idle_spear_three_100.png",
-      "bytes": 158823,
-      "sha256": "7b5c2cc78a68268db8ef969399b7d5d1604a2ac7b125e74712c6de5037208e6c"
+      "bytes": 162899,
+      "sha256": "db1c44fc04c67e30407c3b8129bc5d95cab9138a27b0e1ecded4e37b18ce1231"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_run_armed_threeleft_020.png",
-      "bytes": 232778,
-      "sha256": "31efd63dff6dc9d00bd82a5b7c740748cff6c5eda370dc92e175aa2deece01d1"
+      "bytes": 233499,
+      "sha256": "670666514962ed7a3357da952843e4971a44fb0a77a2560e1c45b7de59b8daf8"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v11_LH_walk_armed_threeleft_030.png",
-      "bytes": 222520,
-      "sha256": "bfbcd163e92635421a5c65416794f1eb897c01a70c9d9820b41633d0eab1473c"
+      "bytes": 226712,
+      "sha256": "09cfe32b12fe62cc5591d834229632a901e810f2ad644896d63b971282031809"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/closeups/v1_LH_attack2_three_090.png",
@@ -325,8 +375,8 @@
     },
     {
       "path": "lusitanian_heavy_v1_1/review/report_v11.json",
-      "bytes": 28435,
-      "sha256": "580e2b63c3fec396a1b96d31885bbe4bf08186d002cfb6bd72f70df8842cf930"
+      "bytes": 29172,
+      "sha256": "daedd16970533c2f5f387c39a1dd8dae2a6cdc9fdf42f8e9504aaed3c04754c7"
     },
     {
       "path": "lusitanian_heavy_v1_1/review/report_v1_same_harness.json",

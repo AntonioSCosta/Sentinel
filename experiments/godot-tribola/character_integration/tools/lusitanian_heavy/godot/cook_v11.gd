@@ -19,13 +19,14 @@ const SPINE := ["Spine", "Spine1", "Spine2"]
 ## Caetra placements, Roman Light V1.1 PARMA format: centre "c" from the chest (Spine2) in metres, in the chest frame
 ## turned by follow.x of its yaw and follow.y of its lean (x left, y up, z forward), or "rel": offset from the clip's
 ## own mean grip in that frame; face "yaw" degrees from straight ahead toward the left, "tilt" degrees up; "sway"
-## share of the clip's own hand swing kept; "elbow" the way the elbow prefers to point.
+## share of the clip's own hand swing kept; "elbow" the way the elbow prefers to point; "carry": held on the rest
+## socket (sockets.gd caetra_carry, face on the back of the hand) instead of the punch grip.
 const CAETRA := {
 	# at the flank, face out, the arm hanging and swinging with the clip
-	"relaxed": {"rel": Vector3(0.04, 0.05, 0.03), "yaw": 80.0, "tilt": 0.0, "sway": 0.8, "follow": Vector2(0.5, 0.5),
-		"elbow": Vector3(0.3, -1.0, -0.4)},
-	"relaxed_run": {"rel": Vector3(0.04, 0.05, 0.03), "yaw": 60.0, "tilt": 0.0, "sway": 0.2, "follow": Vector2(0.5, 0.5),
-		"elbow": Vector3(0.3, -1.0, -0.4)},
+	# the clip's own arm on the rest socket, the hand turned toward the face direction as the falcata carry (RIGHT fk)
+	# "sway": share of the clip's own arm swing kept about its mean (a 3 kg board damps it)
+	"relaxed": {"fk": true, "carry": true, "yaw": 80.0, "tilt": 0.0, "follow": Vector2(0.5, 0.5), "sway": 0.6},
+	"relaxed_run": {"fk": true, "carry": true, "yaw": 60.0, "tilt": 0.0, "follow": Vector2(0.5, 0.5), "sway": 0.2},
 	# in front of the chest, face to the threat, bottom rim tipped out, top rim at the chin
 	"defensive": {"c": Vector3(0.12, -0.10, 0.42), "yaw": 6.0, "tilt": 8.0, "sway": 0.3, "follow": Vector2(0.25, 0.5),
 		"elbow": Vector3(0.6, -1.0, -0.2)},
@@ -38,17 +39,24 @@ const CAETRA := {
 ## roll about it is the one with the least wrist strain, picked once. "fk": no IK, the clip's own arm and swing, the
 ## hand turned once (in its own frame) so the blade droops toward "dir" on average: an IK target fixed in the chest
 ## bent the wrist up to 114° and twisted the forearm 85° as the arm swung (V1.1 review, armed walk and run).
+## Weapon arm's range in combat (degrees): forearm roll either way from the neutral grip (pronation/supination about
+## 80°), wrist turn (flexion 80°, extension 70°, ulnar deviation 35°: 40° keeps every direction inside).
+const ARM_RANGE := Vector2(80.0, 40.0)
+## Weight of the elbow hint against the item's direction in _solve_within (per radian off): the elbow stays near the
+## ribs and the blade gives up a few degrees, instead of the elbow flaring out to the side to get them (V1.1 review).
+const ELBOW_PULL := 1.0
+
 const RIGHT := {
 	"falcata_rest": {"fk": true, "dir": Vector3(-0.25, -0.55, 0.8), "follow": Vector2(0.5, 0.5)},
 	"falcata_walk": {"fk": true, "dir": Vector3(-0.3, -0.55, 0.78), "follow": Vector2(0.5, 0.5)},
 	"falcata_run": {"fk": true, "dir": Vector3(-0.3, -0.45, 0.84), "follow": Vector2(0.5, 0.5)},
 	# guard: grip at the belt, in front of the right hip, the point forward and up at the opponent's face, the
 	# blade beside the caetra's right rim (V1's guard held it at the thigh, behind the body)
-	"falcata_guard": {"c": Vector3(-0.26, -0.26, 0.28), "dir": Vector3(-0.16, 0.42, 0.89), "sway": 0.3,
-		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.5, -0.9, -0.3)},
+	"falcata_guard": {"c": Vector3(-0.20, -0.31, 0.30), "dir": Vector3(-0.05, 0.57, 0.82), "sway": 0.3,
+		"follow": Vector2(0.0, 0.5), "elbow": Vector3(-0.2, -1.0, -0.15), "range": ARM_RANGE},
 	# defensive run: the guard's grip a little lower and wider, point forward, clear of the bouncing caetra
 	"falcata_defrun": {"c": Vector3(-0.30, -0.30, 0.24), "dir": Vector3(-0.3, 0.2, 0.93), "sway": 0.5,
-		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.5, -0.9, -0.3)},
+		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.5, -0.9, -0.3), "range": ARM_RANGE},
 	# shaft at the hip, head up and a little forward: a sentry at ease
 	"spear_rest": {"c": Vector3(-0.34, -0.28, 0.26), "dir": Vector3(-0.04, 0.98, 0.12), "sway": 0.4,
 		"follow": Vector2(0.5, 0.5), "elbow": Vector3(-0.3, -1.0, -0.5)},
@@ -81,6 +89,7 @@ const RECIPES := {
 ## Phases published for the combat system (seconds): windup 0-0.28, strike 0.28-0.44, follow 0.44-0.58, recover 0.58-1.0.
 const ATTACK := {
 	"length": 1.0,
+	"pull": 0.6,  # elbow hint weight (ELBOW_PULL), the hint keyed below
 	"phases": {"windup": [0.0, 0.26], "strike": [0.26, 0.46], "follow": [0.46, 0.58], "recover": [0.58, 1.0]},
 	"trunk_yaw": [[0.0, 0.0], [0.26, -16.0], [0.46, 16.0], [0.58, 20.0], [1.0, 0.0]],
 	"trunk_pitch": [[0.0, 0.0], [0.26, -3.0], [0.46, 0.0], [0.58, 0.0], [1.0, 0.0]],
@@ -88,10 +97,18 @@ const ATTACK := {
 	"hips": [[0.0, Vector3.ZERO], [0.26, Vector3(0.0, 0.0, -0.03)], [0.46, Vector3(0.0, -0.03, 0.05)],
 		[0.58, Vector3(0.0, -0.035, 0.06)], [1.0, Vector3.ZERO]],
 	"clav_r": [[0.0, 0.0], [0.26, -6.0], [0.46, 8.0], [0.58, 8.0], [1.0, 0.0]],
-	"grip": [[0.0, Vector3.ZERO], [0.26, Vector3(-0.02, 0.34, -0.16)], [0.46, Vector3(0.16, 0.20, 0.28)],
-		[0.58, Vector3(0.16, -0.02, 0.22)], [1.0, Vector3.ZERO]],
-	"dir": [[0.0, "guard"], [0.26, Vector3(-0.2, 0.85, -0.45)], [0.46, Vector3(0.35, -0.15, 0.92)],
-		[0.58, Vector3(0.55, -0.5, 0.67)], [1.0, "guard"]],
+	# the hand over the right shoulder, out at chest height right of the sternum (the arm near straight: the blade can
+	# only rise from it, toward the opponent's head), down past the left hip; the blade back over the shoulder, at the
+	# head, forward and down: each inside the hammer grip's reach (the blade
+	# at least 50° from the forearm, ARM_RANGE), so the arm is not folded across the chest to chase it (V1.1 review)
+	"grip": [[0.0, Vector3.ZERO], [0.1, Vector3(-0.08, 0.12, -0.08)], [0.26, Vector3(-0.05, 0.40, -0.25)], [0.46, Vector3(0.03, 0.14, 0.26)],
+		[0.58, Vector3(0.16, -0.24, 0.12)], [1.0, Vector3.ZERO]],
+	"dir": [[0.0, "guard"], [0.1, Vector3(-0.3, 0.95, 0.1)], [0.26, Vector3(-0.15, 0.55, -0.82)], [0.46, Vector3(0.12, 0.55, 0.83)],
+		[0.58, Vector3(0.35, -0.35, 0.87)], [1.0, "guard"]],
+	# where the elbow prefers to point (world): down at the guard, out and up over the shoulder, high and forward so the
+	# forearm points down into the cut and the blade comes level, down again in the follow-through
+	"elbow": [[0.0, Vector3(-0.6, -0.8, -0.2)], [0.1, Vector3(-0.7, -0.3, -0.3)], [0.26, Vector3(-0.7, 0.4, -0.3)], [0.46, Vector3(-0.3, 0.8, 0.4)],
+		[0.58, Vector3(-0.4, -0.4, 0.4)], [1.0, Vector3(-0.6, -0.8, -0.2)]],
 	"shield": [[0.0, Vector3.ZERO], [0.26, Vector3(-0.02, 0.02, 0.02)], [0.46, Vector3(0.07, -0.03, -0.09)],
 		[0.58, Vector3(0.13, -0.04, -0.11)], [1.0, Vector3.ZERO]],
 }
@@ -137,6 +154,7 @@ func _init() -> void:
 	arms["Left"] = _arm_setup("Left", S.caetra())
 	arms["Right"] = _arm_setup("Right", S.falcata())
 	arms["RightSpear"] = _arm_setup("Right", S.spear())
+	arms["LeftCarry"] = _arm_setup("Left", S.caetra_carry())
 	var clips := {}
 	var order: Array = RECIPES.keys()
 	order.erase("LH_guard")
@@ -318,7 +336,9 @@ func _chest_frame(follow: Vector2) -> Basis:
 var _cont := {}  # side -> [forearm twist (rad), elbow direction] of the previous frame (final pass only)
 ## [key] set: the frame follows the previous one of that key, so the elbow does not jump to the other side of its
 ## circle and the wrist twist is unwrapped instead of flipping 180° when it passes ±180° (the V1.1 cut did both).
-func _solve(arm: Dictionary, target: Transform3D, frame: Basis, elbow_hint: Vector3, key := "") -> Array:
+func _solve(arm: Dictionary, target: Transform3D, frame: Basis, elbow_hint: Vector3, key := "", lim := Vector2.ZERO, pull := ELBOW_PULL) -> Array:
+	if lim != Vector2.ZERO:
+		return _solve_within(arm, target, frame, elbow_hint, key, lim, pull)
 	var side: String = arm["side"]
 	var upper: float = arm["upper"]
 	var fore: float = arm["fore"]
@@ -361,6 +381,79 @@ func _solve(arm: Dictionary, target: Transform3D, frame: Basis, elbow_hint: Vect
 		_cont[key] = [angle, du]
 	fore_b = Basis(df, angle * 0.5) * fore_b
 	return [upper_b, fore_b, hand_b, df.angle_to(wants) + absf(angle) * 0.25]
+
+
+## The hand turned within the arm's own range so the item's +Z points as near [want] as it can: first a forearm roll
+## (pronation/supination) about the forearm [line] up to lim.x, then the wrist up to lim.y. All in one frame (the hand's
+## own for fk, skeleton space for _solve). Returns [turn of the hand, roll, angle still off the wanted direction].
+## [prev]: the previous frame's roll; the wanted roll is unwrapped toward it, so past the limit it does not jump from
+## one end of the range to the other.
+func _within(item: Vector3, line: Vector3, want: Vector3, lim: Vector2, prev := NAN) -> Array:
+	var ip := item - line * item.dot(line)
+	var wp := want - line * want.dot(line)
+	var roll := 0.0 if is_nan(prev) else prev
+	if ip.length() > 0.05 and wp.length() > 0.05:
+		var a := ip.normalized().signed_angle_to(wp.normalized(), line)
+		if not is_nan(prev):
+			a += TAU * roundf((prev - a) / TAU)
+		roll = clampf(a, -lim.x, lim.x)
+	var rolled := item.rotated(line, roll)
+	var axis := rolled.cross(want)
+	var turn := minf(rolled.angle_to(want), lim.y)
+	var t := Basis(axis.normalized(), turn) if axis.length() > 1e-5 else Basis()
+	return [t * Basis(line, roll), roll, rolled.angle_to(want) - turn]
+
+
+## Arm solve that only aims the item: the hand is the forearm's own (no twist on the elbow's hinge), turned within the
+## arm's range (_within, lim = [forearm roll, wrist turn] radians) toward the target's +Z, and the elbow is the point on
+## its circle from which that lands nearest, with the elbow hint and the previous frame (key) as tie-breakers. The item's
+## roll about its +Z follows from the arm instead of being imposed: imposing it twisted the V1.1 guard's forearm 100°
+## and the cut's 125° (V1.1 review). Same return as _solve; the strain is the angle the item is still off.
+func _solve_within(arm: Dictionary, target: Transform3D, frame: Basis, elbow_hint: Vector3, key: String, lim: Vector2, pull: float) -> Array:
+	var side: String = arm["side"]
+	var upper: float = arm["upper"]
+	var fore: float = arm["fore"]
+	var item: Vector3 = (arm["grip_inv"] as Transform3D).affine_inverse().basis.z.normalized()  # item +Z, hand frame
+	var want := target.basis.z.normalized()
+	var shoulder := _g(side + "Arm").origin
+	var hand_at := (target * (arm["grip_inv"] as Transform3D)).origin
+	var hint := (frame * elbow_hint).normalized()
+	var out := []
+	for it in 2:  # the hand's origin depends on its turn: solve, put the grip back on the target, solve again
+		var reach := hand_at - shoulder
+		var length := clampf(reach.length(), absf(upper - fore) + 0.01, upper + fore - 0.005)
+		var axis := reach.normalized()
+		var wrist := shoulder + axis * length
+		var along := (upper * upper - fore * fore + length * length) / (2.0 * length)
+		var radius := sqrt(maxf(upper * upper - along * along, 0.0))
+		var u := axis.cross(Vector3.UP if absf(axis.y) < 0.95 else Vector3.RIGHT).normalized()
+		var v := axis.cross(u)
+		var best := -INF
+		for k in 72:
+			var e := shoulder + axis * along + (u * cos(TAU * k / 72.0) + v * sin(TAU * k / 72.0)) * radius
+			var du := (e - shoulder).normalized()
+			var df := (wrist - e).normalized()
+			var bend := du.cross(df)
+			var h := bend.normalized() if bend.length() > 0.01 else frame * (arm["hinge"] as Vector3)
+			var fb: Basis = _frame_of(df, h) * (arm["rest_fore"] as Basis)
+			var hn: Basis = fb * (arm["wrist_rest"] as Basis)
+			var got := _within(hn * item, df, want, lim, float(_cont[key][0]) if _cont.has(key) else NAN)
+			var score := -float(got[2]) + pull * du.dot(hint)
+			if _cont.has(key):
+				score += 0.6 * du.dot(_cont[key][1])
+			if score > best:
+				best = score
+				out = [_frame_of(du, h) * (arm["rest_upper"] as Basis), Basis(df, float(got[1]) * 0.5) * fb, (got[0] as Basis) * hn, float(got[2]), du, float(got[1])]
+		hand_at = target.origin - (out[2] as Basis) * (arm["grip_local"] as Vector3)
+	if key != "":
+		_cont[key] = [out[5], out[4]]
+	return [out[0], out[1], out[2], out[3]]
+
+
+## A placement's arm range as _solve's lim (radians), or zero (the placement imposes the whole item basis).
+func _lim(spec: Dictionary) -> Vector2:
+	var r: Vector2 = spec.get("range", Vector2.ZERO)
+	return Vector2(deg_to_rad(r.x), deg_to_rad(r.y))
 
 
 func _apply_arm(side: String, solved: Array) -> void:
@@ -429,12 +522,24 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 	var own := {"Left": [], "Right": []}
 	var mean := {"Left": Vector3.ZERO, "Right": Vector3.ZERO}
 	var specs := _specs(recipe)
-	var fk: Dictionary = RIGHT.get(String(recipe.get("right", "")), {})
-	var fk_dir := Vector3.ZERO  # fk: the wanted blade direction in the hand's own frame, summed over the clip
+	var fks := _fk_specs(recipe)
+	var fk_mean := {}  # fk side -> the clip's mean local arm rotations ("sway" keeps that share of the swing about it)
+	for side: String in fks:
+		var sum := [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+		for t in times:
+			_body(recipe, t)
+			var loc := _local_arm(side)
+			for k in 3:
+				var q: Quaternion = loc[k]
+				var v := Vector4(q.x, q.y, q.z, q.w)
+				sum[k] += v if v.dot(sum[k]) >= 0.0 else -v
+		fk_mean[side] = sum.map(func(v): return Quaternion(v.x, v.y, v.z, v.w).normalized())
+	var fk_dir := {}  # fk side -> the wanted item direction in the hand's own frame, summed over the clip
 	for t in times:
 		_body(recipe, t)
-		if fk.get("fk", false):
-			fk_dir += _g("RightHand").basis.orthonormalized().inverse() * (_chest_frame(fk["follow"]) * (fk["dir"] as Vector3).normalized())
+		for side: String in fks:
+			_blend_arm(side, fk_mean[side], float(fks[side][0].get("sway", 1.0)))
+			fk_dir[side] = fk_dir.get(side, Vector3.ZERO) + _g(side + "Hand").basis.orthonormalized().inverse() * (_chest_frame(fks[side][0]["follow"]) * (fks[side][2] as Vector3))
 		for side: String in specs:
 			var spec: Dictionary = specs[side][0]
 			var frame := _chest_frame(spec["follow"])
@@ -450,26 +555,20 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 		var best := INF
 		for k in 36:
 			var target := _target(side, specs[side], recipe, 0, times[0], own, mean, TAU * k / 36.0)
-			var strain: float = _solve(arms[specs[side][2]], target, _chest_frame(specs[side][0]["follow"]), specs[side][0]["elbow"])[3]
+			var strain: float = _solve(arms[specs[side][2]], target, _chest_frame(specs[side][0]["follow"]), specs[side][0]["elbow"], "", _lim(specs[side][0]))[3]
 			if strain < best:
 				best = strain
 				rolls[side] = TAU * k / 36.0
-	var fk_turn := Basis()
-	var fk_roll := 0.0
-	if fk.get("fk", false):
-		var blade: Vector3 = (arms["Right"]["grip_inv"] as Transform3D).affine_inverse().basis.z.normalized()
-		var want := fk_dir.normalized()
-		# first a forearm roll (pronation) about the forearm line, up to "max_roll", toward the wanted side
-		var line: Vector3 = (arms["Right"]["straight"] as Vector3).normalized()
-		var bp := (blade - line * blade.dot(line)).normalized()
-		var wp := (want - line * want.dot(line)).normalized()
-		fk_roll = clampf(bp.signed_angle_to(wp, line), -deg_to_rad(float(fk.get("max_roll", 30.0))), deg_to_rad(float(fk.get("max_roll", 30.0))))
-		var rolled := blade.rotated(line, fk_roll)
-		# then the wrist, at most its own range (ulnar deviation about 35°): past it the blade follows the forearm
-		var turn := minf(rolled.angle_to(want), deg_to_rad(float(fk.get("max_turn", 35.0))))
-		fk_turn = Basis(rolled.cross(want).normalized(), turn) * Basis(line, fk_roll)
+	var fk_turn := {}  # fk side -> [hand turn in its own frame, forearm roll]
+	for side: String in fks:
+		var fk: Dictionary = fks[side][0]
+		var arm: Dictionary = arms[fks[side][1]]
+		var item: Vector3 = (arm["grip_inv"] as Transform3D).affine_inverse().basis.z.normalized()
+		var lim := Vector2(deg_to_rad(float(fk.get("max_roll", 30.0))), deg_to_rad(float(fk.get("max_turn", 35.0))))
+		var got := _within(item, (arm["straight"] as Vector3).normalized(), (fk_dir[side] as Vector3).normalized(), lim)
+		fk_turn[side] = [got[0], got[1]]
 		if OS.has_environment("COOK_DEBUG"):
-			print("DBG fk ", name, " roll %.1f° wrist %.1f° of %.1f° left" % [rad_to_deg(fk_roll), rad_to_deg(turn), rad_to_deg(rolled.angle_to(want))])
+			print("DBG fk ", name, " ", side, " roll %.1f° , %.1f° off the wanted direction" % [rad_to_deg(got[1]), rad_to_deg(got[2])])
 	var frames := []
 	_cont = {}
 	for i in count:
@@ -481,30 +580,32 @@ func _cook(name: String, recipe: Dictionary) -> Dictionary:
 			var spec: Dictionary = specs[side][0]
 			var target := _target(side, specs[side], recipe, i, t, own, mean, rolls[side])
 			var held := _local_arm(side) if recipe["src"] != "attack" else ["Arm", "ForeArm", "Hand"].map(func(b): return _guard0["right_local"]["Right" + b])
-			_apply_arm(side, _solve(arms[specs[side][2]], target, _chest_frame(spec["follow"]), spec["elbow"],
-				side if recipe["src"] == "attack" and side == "Right" else ""))
+			var hint: Vector3 = _key(ATTACK["elbow"], t) if recipe["src"] == "attack" and side == "Right" else spec["elbow"]
+			_apply_arm(side, _solve(arms[specs[side][2]], target, _chest_frame(spec["follow"]), hint,
+				side if recipe["src"] == "attack" and side == "Right" else "", _lim(spec), float(spec.get("pull", ELBOW_PULL))))
 			if recipe["src"] == "attack" and side == "Right":
 				# the guard's own arm at both ends (its elbow, not the solver's), the solved cut in between
 				_blend_arm(side, held, smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.8, 1.0, t)))
 			if OS.has_environment("COOK_DEBUG") and (i == 0 or (name == "LH_attack" and side == "Right")):
 				var got := _item_now(arms[specs[side][2]])
 				print("DBG ", name, " ", side, " t %.3f" % t, " want z ", target.basis.z.normalized(), " got z ", got.basis.z.normalized(), " edge ", got.basis.y.normalized(), " elbow ", _g(side + "ForeArm").origin)
-		if fk.get("fk", false):
-			var hand := _g("RightHand").basis.orthonormalized() * fk_turn
-			var fore := _g("RightForeArm")
-			_set_global("RightForeArm", Basis((_g("RightHand").origin - fore.origin).normalized(), fk_roll * 0.5) * fore.basis.orthonormalized())  # half the roll in the forearm, as _solve does
-			_set_global("RightHand", hand)
+		for side: String in fks:
+			_blend_arm(side, fk_mean[side], float(fks[side][0].get("sway", 1.0)))
+			var hand := _g(side + "Hand").basis.orthonormalized() * (fk_turn[side][0] as Basis)
+			var fore := _g(side + "ForeArm")
+			_set_global(side + "ForeArm", Basis((_g(side + "Hand").origin - fore.origin).normalized(), float(fk_turn[side][1]) * 0.5) * fore.basis.orthonormalized())  # half the roll in the forearm, as _solve does
+			_set_global(side + "Hand", hand)
 		frames.append(_snap())
 	if name == "LH_guard":  # the attack starts and ends on this pose, kit placements included
 		_body(recipe, times[0])
 		for side: String in specs:
 			var sp: Dictionary = specs[side][0]
 			var target := _target(side, specs[side], recipe, 0, times[0], own, mean, rolls[side])
-			_apply_arm(side, _solve(arms[specs[side][2]], target, _chest_frame(sp["follow"]), sp["elbow"]))
+			_apply_arm(side, _solve(arms[specs[side][2]], target, _chest_frame(sp["follow"]), sp["elbow"], "", _lim(sp)))
 		var f0 := Transform3D(_chest_frame(CAETRA["defensive"]["follow"]), _g("Spine2").origin)
 		var item := _item_now(arms["Right"])
 		_guard0 = {"caetra": f0.affine_inverse() * _item_now(arms["Left"]), "grip": item.origin, "dir": item.basis.z.normalized(),
-			"basis": item.basis.orthonormalized(), "right_local": {}}
+			"right_local": {}}
 		for b in ["RightShoulder", "RightArm", "RightForeArm", "RightHand"]:
 			_guard0["right_local"][b] = skel.get_bone_pose_rotation(ids[b])
 	var rot := {}
@@ -545,13 +646,28 @@ func _specs(recipe: Dictionary) -> Dictionary:
 	var s := {}
 	if recipe["src"] == "attack":
 		s["Left"] = [CAETRA["defensive"], null, "Left"]
-		s["Right"] = [{"follow": Vector2.ZERO, "elbow": Vector3(-0.6, -0.8, -0.2)}, null, "Right"]
+		s["Right"] = [{"follow": Vector2.ZERO, "elbow": Vector3(-0.6, -0.8, -0.2), "range": ARM_RANGE, "pull": ATTACK["pull"]}, null, "Right"]
 		return s
 	if recipe.has("caetra"):
 		var c: Variant = recipe["caetra"]
-		s["Left"] = [CAETRA[c[0]], CAETRA[c[1]], "Left"] if c is Array else [CAETRA[c], null, "Left"]
+		if c is Array:
+			s["Left"] = [CAETRA[c[0]], CAETRA[c[1]], "Left"]
+		elif not CAETRA[c].get("fk", false):
+			s["Left"] = [CAETRA[c], null, "Left"]
 	if recipe.has("right") and not RIGHT[recipe["right"]].get("fk", false):
 		s["Right"] = [RIGHT[recipe["right"]], null, "RightSpear" if String(recipe["right"]).begins_with("spear") else "Right"]
+	return s
+
+
+## side -> [spec, arm key, wanted item +Z in the chest frame] for the arms a recipe carries on their own clip (fk).
+func _fk_specs(recipe: Dictionary) -> Dictionary:
+	var s := {}
+	var r: Dictionary = RIGHT.get(String(recipe.get("right", "")), {})
+	if r.get("fk", false):
+		s["Right"] = [r, "Right", (r["dir"] as Vector3).normalized()]
+	var c: Variant = recipe.get("caetra", "")
+	if c is String and CAETRA.get(c, {}).get("fk", false):
+		s["Left"] = [CAETRA[c], "LeftCarry" if CAETRA[c].get("carry", false) else "Left", _normal(CAETRA[c])]
 	return s
 
 
@@ -666,21 +782,12 @@ func _attack_body(t: float) -> void:
 	_head(float(guard["head"]))
 
 
-## Attack targets: the caetra on its defensive placement plus the shield offset; the falcata on the keyed grip path,
-## its edge leading the blade's own sweep (the direction the tip moves), held through the recovery.
+## Attack targets: the caetra on its defensive placement plus the shield offset; the falcata on the keyed grip path and
+## blade direction. Its roll about the blade is the arm's own (_solve_within): the hammer grip keeps the edge leading.
 func _attack_target(side: String, t: float, roll: float) -> Transform3D:
 	if side == "Left":  # the guard's own board, riding the chest as in the guard, plus the shield offset
 		var f := Transform3D(_chest_frame(CAETRA["defensive"]["follow"]), _g("Spine2").origin) * (_guard0["caetra"] as Transform3D)
 		return Transform3D(f.basis, f.origin + (_key(ATTACK["shield"], t) as Vector3))
 	var dir: Vector3 = (_key(ATTACK["dir"], t) as Vector3).normalized()
 	var grip: Vector3 = (_guard0["grip"] as Vector3) + (_key(ATTACK["grip"], t) as Vector3)
-	# the guard's edge carried along with the blade by the shortest turn from the guard's direction to this one
-	# (parallel transport): no roll of its own, so the hand never spins about the forearm, and the edge is the
-	# guard's again when the blade is. (Deriving it from the sweep rolled the hand a full turn through the cut.)
-	var g_dir: Vector3 = _guard0["dir"]
-	var axis := g_dir.cross(dir)
-	var edge: Vector3 = (_guard0["basis"] as Basis).y
-	if axis.length() > 1e-5:
-		edge = edge.rotated(axis.normalized(), g_dir.angle_to(dir))
-	edge = (edge - dir * edge.dot(dir)).normalized()
-	return Transform3D(Basis(edge.cross(dir), edge, dir), grip)
+	return Transform3D(_item_basis(dir, roll), grip)

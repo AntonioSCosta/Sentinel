@@ -6,10 +6,12 @@ const GRIP_LEFT := Vector3(0.8069, 1.3667, -0.0352)
 const GRIP_RIGHT := Vector3(-0.8121, 1.3607, -0.0641)
 
 
-## Falcata: grip at its origin, blade +Z, pommel hook (+Y) over the fingers, which wrap under the handle.
-## flip: blade on the little-finger side (reverse grip) instead of the thumb side.
+## Falcata: grip at its origin, blade +Z on the thumb side, edge and pommel hook (+Y, the blade lies in its YZ plane)
+## on the knuckles' side, along the forearm (-X at the T-pose): a hammer grip, so with the thumb up the edge leads the
+## cut and the flat faces sideways. (V1 had the edge on the palm side, -Y: the blade showed its flat to the opponent and
+## curved sideways out of the cut, V1.1 review.) flip: blade on the little-finger side (reverse grip).
 static func falcata(grip := GRIP_RIGHT, flip := false) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, PI) if flip else Basis(Vector3.FORWARD, PI), grip)
+	return Transform3D(Basis(Vector3.UP, PI) if flip else Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)), grip)
 
 
 ## Spear: grip at its origin, head +Z.
@@ -17,7 +19,21 @@ static func spear(grip := GRIP_RIGHT) -> Transform3D:
 	return Transform3D(Basis(), grip)
 
 
+## V1's falcata socket (edge and hook on the palm side, -Y at the T-pose), kept to render V1 and the first V1.1 review
+## as they were (validate.gd --kit-sockets v1).
+static func falcata_v1(grip := GRIP_RIGHT) -> Transform3D:
+	return Transform3D(Basis(Vector3.FORWARD, PI), grip)
+
+
 ## Caetra: handle along its X at z = -0.06, face +Z; handle -> fist axis (Z), face -> along the forearm (+X).
 static func caetra(grip := GRIP_LEFT) -> Transform3D:
 	var b := Basis(Vector3(0, 0, 1), Vector3(0, -1, 0), Vector3(1, 0, 0))
+	return Transform3D(b, grip - b * Vector3(0, 0, -0.06))
+
+
+## Caetra carried at rest: the same handle in the same fist, the board turned 90° about the handle so the face lies on
+## the back of the hand (+Y at the T-pose) instead of along the forearm. With the arm hanging the board then hangs at the
+## flank, face out, and the wrist stays straight; the punch grip (caetra) needs the wrist bent 77-92° for the same board.
+static func caetra_carry(grip := GRIP_LEFT) -> Transform3D:
+	var b := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
 	return Transform3D(b, grip - b * Vector3(0, 0, -0.06))
