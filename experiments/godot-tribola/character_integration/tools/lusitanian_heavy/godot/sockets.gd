@@ -27,6 +27,14 @@ static func spear_diag(grip := GRIP_RIGHT) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, -deg_to_rad(SPEAR_DIAG)), grip)
 
 
+## Spear in the V1.4 overhand grip (the high guard and the overhead thrust): the same diagonal line through the fist as
+## spear_diag, turned end for end (180° about the back of the hand's axis), so the head leaves the little-finger side:
+## with the hand by the ear and the knuckles up, the point runs forward and down past the thumb's opposite side, as in the
+## overarm grip of Greek vase painting and of reenactors' over-the-shield thrusts.
+static func spear_over(grip := GRIP_RIGHT) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI - deg_to_rad(SPEAR_DIAG)), grip)
+
+
 ## V1.2 helmet (build_helmet.gd): built in model space at the T-pose rest, so its socket on the Head bone is the identity
 ## model transform. HELMET_CENTER: the skull centre its shape is measured from (model space, m), shared with validate.gd.
 const HELMET_CENTER := Vector3(-0.0025, 1.66, -0.016)
@@ -51,4 +59,13 @@ static func caetra(grip := GRIP_LEFT) -> Transform3D:
 ## flank, face out, and the wrist stays straight; the punch grip (caetra) needs the wrist bent 77-92° for the same board.
 static func caetra_carry(grip := GRIP_LEFT) -> Transform3D:
 	var b := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+	return Transform3D(b, grip - b * Vector3(0, 0, -0.06))
+
+
+## V1.4 carry: the same fist on the same handle, the board turned CARRY_TILT about the handle so the knuckles, not the
+## wrist, lie against its back (with caetra_carry the wrist joint sat 1.5 cm behind the back face and its skin came
+## through the board: validate.gd shield-arm check).
+const CARRY_TILT := -25.0
+static func caetra_carry_v14(grip := GRIP_LEFT) -> Transform3D:
+	var b := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)) * Basis(Vector3.RIGHT, deg_to_rad(CARRY_TILT))
 	return Transform3D(b, grip - b * Vector3(0, 0, -0.06))

@@ -3,13 +3,15 @@
 Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
 writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
 (data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
-usage: python package_assets.py <private repo checkout> [--v11 | --v12 | --v13]
+usage: python package_assets.py <private repo checkout> [--v11 | --v12 | --v13 | --v14]
 --v11: stage V1.1 instead (lusitanian_heavy_v1_1/: runtime GLB, cooked clips, review media and reports, from
 local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched.
 --v12: the same for V1.2 (lusitanian_heavy_v1_2/: runtime GLB, helmet GLB, cooked clips, review media and report, from
 local/lusitanian_heavy_v1_2/) and data/lusitanian-heavy-v1.2-manifest.json. V1's and V1.1's folders are left untouched.
 --v13: the same for V1.3 (lusitanian_heavy_v1_3/: runtime GLB, bronze helmet GLB, cooked clips, review media, report,
-the rejected Meshy helmet preview and its task log without signed URLs) and data/lusitanian-heavy-v1.3-manifest.json."""
+the rejected Meshy helmet preview and its task log without signed URLs) and data/lusitanian-heavy-v1.3-manifest.json.
+--v14: the same for V1.4 (lusitanian_heavy_v1_4/: runtime GLB, disc cuirass GLB and its proxy, cooked clips, review
+media and report; no Meshy files) and data/lusitanian-heavy-v1.4-manifest.json."""
 import glob
 import hashlib
 import json
@@ -114,6 +116,16 @@ for sub in ("gif/*.gif", "compare/*.gif", "helmet/*", "closeups/*.png", "*.json"
         FILES13["review/" + os.path.relpath(g, os.path.join(LOCAL13, "review"))] = os.path.relpath(g, LOCAL13)
 
 
+# V1.4: runtime GLB, procedural disc cuirass (build_armor_v14.gd) with its analytic proxy, cooked clips, review media and
+# report. The helmet is V1.3's, unchanged, and is not copied again.
+LOCAL14 = os.path.join(CI, "local", "lusitanian_heavy_v1_4")
+FILES14 = {"runtime/lusitanian_heavy_v1_4.glb": "tmp/lh_v14.glb", "runtime/lusitanian_armor_v1_4.glb": "tmp/armor_v14.glb",
+           "runtime/lusitanian_armor_v1_4.glb.json": "tmp/armor_v14.glb.json",
+           "intermediate/clips_v14.json": "tmp/clips_v14.json"}
+for sub in ("gif/*.gif", "compare/*.gif", "armor/*", "*.json"):
+    for g in sorted(glob.glob(os.path.join(LOCAL14, "review", sub))):
+        FILES14["review/" + os.path.relpath(g, os.path.join(LOCAL14, "review"))] = os.path.relpath(g, LOCAL14)
+
 def meshy_log13():
     """Ids, status and credits of the V1.3 Meshy tasks; never the signed asset URLs the snapshots carry."""
     out = []
@@ -150,6 +162,8 @@ def main():
         with open(os.path.join(repo, "lusitanian_heavy_v1_3", "meshy_tasks.json"), "w") as f:
             json.dump(log, f, indent=2)
         return main_v11(repo, "lusitanian_heavy_v1_3", LOCAL13, FILES13, "lusitanian-heavy-v1.3-manifest.json")
+    if "--v14" in sys.argv:
+        return main_v11(repo, "lusitanian_heavy_v1_4", LOCAL14, FILES14, "lusitanian-heavy-v1.4-manifest.json")
     out = os.path.join(repo, DST_DIR)
     entries = stage(repo, DST_DIR, LOCAL, FILES)
     log = meshy_log()
