@@ -3,9 +3,11 @@
 Copies the files listed in FILES from character_integration/local/lusitanian_heavy_v1/ into <repo>/lusitanian_heavy_v1/,
 writes the Meshy task log without signed download URLs, and writes the same manifest to the public repository
 (data/lusitanian-heavy-v1-manifest.json: hashes and metadata only, no asset bytes).
-usage: python package_assets.py <private repo checkout> [--v11]
+usage: python package_assets.py <private repo checkout> [--v11 | --v12]
 --v11: stage V1.1 instead (lusitanian_heavy_v1_1/: runtime GLB, cooked clips, review media and reports, from
-local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched."""
+local/lusitanian_heavy_v1_1/) and write data/lusitanian-heavy-v1.1-manifest.json. V1's folder is left untouched.
+--v12: the same for V1.2 (lusitanian_heavy_v1_2/: runtime GLB, helmet GLB, cooked clips, review media and report, from
+local/lusitanian_heavy_v1_2/) and data/lusitanian-heavy-v1.2-manifest.json. V1's and V1.1's folders are left untouched."""
 import glob
 import hashlib
 import json
@@ -88,12 +90,22 @@ def stage(repo, dst, local, files):
     return entries
 
 
-def main_v11(repo):
-    entries = stage(repo, "lusitanian_heavy_v1_1", LOCAL11, FILES11)
-    path = os.path.join(CI, "data", "lusitanian-heavy-v1.1-manifest.json")
+# V1.2 (spearman): runtime GLB, the helmet GLB (build_helmet.gd), cooked clips, review media and report. No Meshy sources
+# either: V1.2 derives from V1's runtime GLB too.
+LOCAL12 = os.path.join(CI, "local", "lusitanian_heavy_v1_2")
+FILES12 = {"runtime/lusitanian_heavy_v1_2.glb": "tmp/lh_v12.glb", "runtime/lusitanian_helmet_v1_2.glb": "tmp/helmet.glb",
+           "intermediate/clips_v12.json": "tmp/clips_v12.json"}
+for sub in ("gif/*.gif", "closeups/*.png", "*.json"):
+    for g in sorted(glob.glob(os.path.join(LOCAL12, "review", sub))):
+        FILES12["review/" + os.path.relpath(g, os.path.join(LOCAL12, "review"))] = os.path.relpath(g, LOCAL12)
+
+
+def main_v11(repo, dst="lusitanian_heavy_v1_1", local=LOCAL11, files=FILES11, name="lusitanian-heavy-v1.1-manifest.json"):
+    entries = stage(repo, dst, local, files)
+    path = os.path.join(CI, "data", name)
     manifest = json.load(open(path, encoding="utf-8"))  # hand-written metadata; only the file list is regenerated
     manifest["files"] = entries
-    for p in (os.path.join(repo, "lusitanian_heavy_v1_1", "MANIFEST.json"), path):
+    for p in (os.path.join(repo, dst, "MANIFEST.json"), path):
         with open(p, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, ensure_ascii=False)
             f.write("\n")
@@ -104,6 +116,8 @@ def main():
     repo = sys.argv[1]
     if "--v11" in sys.argv:
         return main_v11(repo)
+    if "--v12" in sys.argv:
+        return main_v11(repo, "lusitanian_heavy_v1_2", LOCAL12, FILES12, "lusitanian-heavy-v1.2-manifest.json")
     out = os.path.join(repo, DST_DIR)
     entries = stage(repo, DST_DIR, LOCAL, FILES)
     log = meshy_log()

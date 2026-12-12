@@ -7,6 +7,7 @@ extends SceneTree
 ## usage: godot --path <this folder> -s validate.gd -- --glb <character.glb> --kit <kit models dir>
 ##        [--ref <V1 glb>] [--report out.json] [--capture <frames dir>] [--plan [before>]clip[~bare]:view[:dist[:height[:time]]],...]
 ##        [--grip-left x,y,z] [--grip-right x,y,z] [--blade-flip 1] [--kit-sockets v1 (V1 falcata socket, punch-grip caetra only)]
+##        [--helmet <V1.2 helmet.glb>]
 
 const S := preload("sockets.gd")
 const P := "mixamorig_"
@@ -17,10 +18,15 @@ const V11_CLIPS := ["LH_idle", "LH_idle_falcata", "LH_idle_spear", "LH_walk", "L
 	"LH_defrun", "LH_guard", "LH_block", "LH_attack"]
 const V11_LOOPS := ["LH_idle", "LH_idle_falcata", "LH_idle_spear", "LH_walk", "LH_walk_armed", "LH_run", "LH_run_armed",
 	"LH_defrun", "LH_guard"]
+## V1.2 (spearman): the V1.1 set without the falcata idle, plus the high thrust; spear and caetra in every armed clip
+const V12_CLIPS := ["LH_idle", "LH_idle_spear", "LH_walk", "LH_walk_armed", "LH_run", "LH_run_armed", "LH_defrun",
+	"LH_guard", "LH_block", "LH_attack", "LH_attack_high"]
+const V12_LOOPS := ["LH_idle", "LH_idle_spear", "LH_walk", "LH_walk_armed", "LH_run", "LH_run_armed", "LH_defrun", "LH_guard"]
+const ATTACKS := ["LH_attack", "LH_attack_high"]
 const COMBAT := ["LH_guard", "LH_block", "LH_attack", "LH_attack2"]
 ## V1.1 caetra face per clip: "out" = to the left flank (relaxed carry), "threat" = to +Z (defensive)
 const FACE := {"LH_idle_falcata": "out", "LH_idle_spear": "out", "LH_walk_armed": "out", "LH_run_armed": "out",
-	"LH_defrun": "threat", "LH_guard": "threat", "LH_block": "threat", "LH_attack": "threat"}
+	"LH_defrun": "threat", "LH_guard": "threat", "LH_block": "threat", "LH_attack": "threat", "LH_attack_high": "threat"}
 ## V1.1 clips whose legs, spine and head must be V1's: clip -> V1 source
 const SAME_BODY := {"LH_walk": "LH_walk", "LH_run": "LH_run", "LH_walk_armed": "LH_walk", "LH_run_armed": "LH_run",
 	"LH_defrun": "LH_run"}
@@ -37,6 +43,7 @@ var model: Node3D
 var items := {}
 var sockets := {}  # item -> [hand bone, model-space transform at rest]
 var v11 := false
+var v12 := false  # V1.2 also runs every V1.1 check (v11 stays true)
 var clips: Array = V1_CLIPS
 var loops: Array = V1_LOOPS
 var metrics := {}
@@ -48,6 +55,39 @@ func _init() -> void:
 		args[a[i].trim_prefix("--")] = a[i + 1]
 	await process_frame
 	_load()
+	if OS.has_environment("ARM_PROBE"):  # print every clip's arm shapes and stop
+		_equip()
+		var tr := OS.get_environment("ARM_TRACE")  # one clip, frame by frame: right arm shape and wrist
+		if tr != "":
+			_kit(tr)
+			for f in int(player.get_animation(tr).length * FPS) + 1:
+				_pose(tr, f / FPS)
+				var sd := OS.get_environment("ARM_SIDE") if OS.has_environment("ARM_SIDE") else "Right"
+				print("TR %.3f %s strain %s hand %s spear %.1f°" % [f / FPS, _arm_shape(sd).map(func(x): return snappedf(x, 0.1)), _arm_strain(sd), _g(sd + "Hand").origin - _g(sd + "Arm").origin, rad_to_deg(asin(clampf(_xf("spear").basis.z.normalized().y, -1.0, 1.0)))])
+			quit()
+			return
+		for clip: String in clips:
+			var r := _arm_range(clip)
+			for side: String in r:
+				print("ARM %s %s elev %.1f flex %.1f-%.1f abd(bent) %.1f shrug %.1f prot %.1f" % ([clip, side] + r[side]))
+			if v12:
+				print("SPEAR %s elevation %.1f..%.1f°, butt min %.3f m" % ([clip] + _spear_range(clip)))
+				_kit(clip)
+				_pose(clip, 0.0)
+				var x := _xf("spear")
+				var inv := _xf("caetra").affine_inverse()
+				var hits := []
+				for k in 93:
+					var q: Vector3 = inv * (x * Vector3(0, 0, -0.85 + k * 0.025))
+					if absf(q.z) < 0.03 and Vector2(q.x, q.y).length() < 0.27:
+						hits.append("%.2f" % (-0.85 + k * 0.025))
+				var body := []
+				for z in [-0.8, -0.6, -0.4, -0.2]:
+					body.append("%.1f:%.3f" % [z, _body_clearance([x * Vector3(0, 0, z)])])
+				print("  t0 hand %s dir %s butt %s | board crossings at z %s | body %s" % [_g("RightHand").origin, x.basis.z.normalized(), x * Vector3(0, 0, -0.85), hits, body])
+				print("  caetra centre %s face %s" % [_xf("caetra").origin, _xf("caetra").basis.z.normalized()])
+		quit()
+		return
 	_check_rig()
 	_check_clips()
 	_check_transitions()
@@ -61,7 +101,13 @@ func _init() -> void:
 		_check_leaks()
 		if args.has("ref"):
 			_check_unchanged()
-	var report := {"version": "V1.1" if v11 else "V1", "fails": fails, "warnings": warns, "checks": results, "metrics": metrics}
+	if v12:
+		_check_arms()
+		if items.has("helmet"):
+			_check_helmet()
+		else:
+			_check("helmet: file given (--helmet)", false, "V1.2 is validated with its helmet")
+	var report := {"version": "V1.2" if v12 else "V1.1" if v11 else "V1", "fails": fails, "warnings": warns, "checks": results, "metrics": metrics}
 	if args.has("report"):
 		var f := FileAccess.open(args["report"], FileAccess.WRITE)
 		f.store_string(JSON.stringify(report, "  "))
@@ -105,9 +151,10 @@ func _load() -> void:
 	for m in model.find_children("*", "MeshInstance3D", true, false):
 		if m.mesh and m.mesh.get_blend_shape_count() > 0:
 			mesh = m
-	v11 = player.has_animation("LH_idle_falcata")
-	clips = V11_CLIPS if v11 else V1_CLIPS
-	loops = V11_LOOPS if v11 else V1_LOOPS
+	v12 = player.has_animation("LH_attack_high")
+	v11 = v12 or player.has_animation("LH_idle_falcata")
+	clips = V12_CLIPS if v12 else V11_CLIPS if v11 else V1_CLIPS
+	loops = V12_LOOPS if v12 else V11_LOOPS if v11 else V1_LOOPS
 
 
 func _g(bone: String) -> Transform3D:
@@ -236,6 +283,14 @@ func _check_transitions() -> void:
 			["LH_idle_falcata", "LH_guard", 0.4], ["LH_guard", "LH_idle_falcata", 0.4], ["LH_guard", "LH_attack", 0.15],
 			["LH_attack", "LH_guard", 0.3], ["LH_guard", "LH_block", 0.12], ["LH_block", "LH_guard", 0.25],
 			["LH_walk_armed", "LH_guard", 0.3], ["LH_idle_spear", "LH_idle_falcata", 0.4]]
+	if v12:  # the spearman: the spear idle is the armed rest, both thrusts leave and return to the guard
+		pairs = [["LH_idle", "LH_walk", 0.25], ["LH_walk", "LH_run", 0.2], ["LH_run", "LH_walk", 0.2],
+			["LH_idle_spear", "LH_walk_armed", 0.25], ["LH_walk_armed", "LH_idle_spear", 0.25],
+			["LH_walk_armed", "LH_run_armed", 0.2], ["LH_run_armed", "LH_walk_armed", 0.2], ["LH_run_armed", "LH_defrun", 0.2],
+			["LH_defrun", "LH_guard", 0.3], ["LH_idle_spear", "LH_guard", 0.4], ["LH_guard", "LH_idle_spear", 0.4],
+			["LH_guard", "LH_attack", 0.15], ["LH_attack", "LH_guard", 0.3], ["LH_guard", "LH_attack_high", 0.15],
+			["LH_attack_high", "LH_guard", 0.3], ["LH_guard", "LH_block", 0.12], ["LH_block", "LH_guard", 0.25],
+			["LH_walk_armed", "LH_guard", 0.3]]
 	for pr in pairs:
 		var own: float = max(_peak(pr[0], 0.0, player.get_animation(pr[0]).length), _peak(pr[1], 0.0, player.get_animation(pr[1]).length))
 		_pose(pr[0], player.get_animation(pr[0]).length * 0.6)
@@ -300,8 +355,12 @@ func _equip() -> void:
 	var old: bool = args.get("kit-sockets", "v11") == "v1"  # V1 and the first V1.1 review: V1's falcata, punch grip only
 	sockets = {"falcata": ["RightHand", S.falcata_v1(grr) if old else S.falcata(grr, args.get("blade-flip", "0") != "0")], "spear": ["RightHand", S.spear(grr)],
 		"caetra": ["LeftHand", S.caetra(gl), gl, old]}
+	if v12:
+		sockets["spear"] = ["RightHand", S.spear_diag(grr)]
 	for n: String in sockets:
 		items[n] = _attach(sockets[n][0], _item(n + ".glb"), sockets[n][1])
+	if v12 and args.has("helmet"):  # V1.2's own helmet (build_helmet.gd), not a Tribola kit piece
+		items["helmet"] = _attach("Head", _scene(args["helmet"]), S.helmet())
 	_kit("LH_guard")
 
 
@@ -311,7 +370,7 @@ func _kit(clip: String) -> Dictionary:
 	var k := {"falcata": true, "spear": false, "caetra": true}
 	if clip == "rest" or (v11 and clip in ["LH_idle", "LH_walk", "LH_run"]):
 		k = {"falcata": false, "spear": false, "caetra": false}
-	elif clip.ends_with("_spear") or clip == "spear":
+	elif clip.ends_with("_spear") or clip == "spear" or v12:
 		k = {"falcata": false, "spear": true, "caetra": v11}
 	# V1.1 relaxed carries hold the caetra on the rest socket (face on the back of the hand), combat on the punch grip
 	var gl: Vector3 = sockets["caetra"][2]
@@ -319,6 +378,8 @@ func _kit(clip: String) -> Dictionary:
 	items["caetra"].get_parent().transform = _gr("LeftHand").affine_inverse() * (sockets["caetra"][1] as Transform3D)
 	for n: String in k:
 		items[n].visible = k[n]
+	if items.has("helmet"):  # worn in every clip; hidden only on the bare rest
+		items["helmet"].visible = clip != "rest"
 	for i in mesh.mesh.get_blend_shape_count():
 		var s: String = mesh.mesh.get_blend_shape_name(i)
 		if s == "Grip_Left":
@@ -361,6 +422,15 @@ func _blade_points() -> Array:
 	return [0.2, 0.35, 0.5, 0.64].map(func(z): return x * Vector3(0, 0.09, z))
 
 
+## The whole shaft, butt to point, every 2.5 cm (finer than the board's 6 cm thickness test band).
+func _spear_points() -> Array:
+	var x := _xf("spear")
+	var pts := []
+	for k in 93:
+		pts.append(x * Vector3(0, 0, -0.85 + k * 0.025))
+	return pts
+
+
 func _shield_points() -> Array:
 	var x := _xf("caetra")
 	var pts := [x * Vector3(0, 0, 0.04)]
@@ -373,9 +443,13 @@ func _shield_points() -> Array:
 func _check_equipment() -> void:
 	_kit("LH_guard")
 	_pose("LH_guard", 0.0)
-	var tip: Vector3 = _xf("falcata") * Vector3(0, 0, 0.64)
-	var fwd := tip - _g("RightHand").origin
-	_check("falcata: blade forward in guard", fwd.z > 0.2, "tip %.2f m ahead of the hand" % fwd.z)
+	if v12:
+		var point: Vector3 = _xf("spear") * Vector3(0, 0, 1.45)
+		_check("spear: point forward in guard", point.z - _g("RightHand").origin.z > 0.5, "point %.2f m ahead of the hand" % (point.z - _g("RightHand").origin.z))
+	else:
+		var tip: Vector3 = _xf("falcata") * Vector3(0, 0, 0.64)
+		var fwd := tip - _g("RightHand").origin
+		_check("falcata: blade forward in guard", fwd.z > 0.2, "tip %.2f m ahead of the hand" % fwd.z)
 	for clip: String in clips:
 		var kit := _kit(clip)
 		if not kit["falcata"] and not kit["caetra"]:
@@ -406,6 +480,10 @@ func _check_equipment() -> void:
 		elif bad_s > (n + 1) * 0.05:
 			_warn("%s: caetra placement" % clip, "static hand socket; the V1.1 shield-carry IK (_carry_parma with caetra values) places it per state")
 	# spear: V1 checked it on the relaxed clips with the falcata grip; V1.1 carries it in its own idle
+	if v12:
+		_check_spear()
+		_kit("LH_guard")
+		return
 	var worst := 1e9
 	var where := ""
 	for clip in (["LH_idle_spear"] if v11 else ["LH_idle", "LH_walk", "LH_guard"]):
@@ -422,6 +500,28 @@ func _check_equipment() -> void:
 	_kit("LH_guard")
 
 
+## V1.2 spear in every armed clip: shaft clear of the body, butt above the ground (the grip sits 0.85 m from the butt).
+func _check_spear() -> void:
+	for clip: String in clips:
+		if not _kit(clip)["spear"]:
+			continue
+		var anim := player.get_animation(clip)
+		var worst := 1e9
+		var where := ""
+		var butt := 9.0
+		for f in int(anim.length * FPS) + 1:
+			_pose(clip, min(f / FPS, anim.length))
+			var x := _xf("spear")
+			var d := _body_clearance([-0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.8, 1.2].map(func(z): return x * Vector3(0, 0, z)))
+			if d < worst:
+				worst = d
+				where = "%s, t %.2f" % [_closest, f / FPS]
+			butt = minf(butt, (x * Vector3(0, 0, -0.85)).y)
+		metrics["spear/" + clip] = {"clearance_m": snappedf(worst, 0.001), "butt_min_m": snappedf(butt, 0.001)}
+		_check("%s: spear clear of the body, butt off the ground" % clip, worst > -0.015 and butt >= 0.03,
+			"min clearance %.3f m (%s), butt down to %.3f m" % [worst, where, butt])
+
+
 ## Wrist bend (forearm line vs the hand's own rest line) and forearm twist (its local turn from rest about its long
 ## axis, swing-twist split), degrees, of one arm in the current pose.
 func _arm_strain(side: String) -> Vector2:
@@ -435,12 +535,195 @@ func _arm_strain(side: String) -> Vector2:
 	return Vector2(rad_to_deg(fore_dir.angle_to(straight)), absf(rad_to_deg(2.0 * atan2(Vector3(delta.x, delta.y, delta.z).dot(axis), delta.w))))
 
 
+## Shape of one arm in the current pose, degrees: [0] elevation (upper arm vs the trunk's own down line), [1] elbow
+## flexion, [2] abduction (upper arm out of the chest's sagittal plane, to its own side: with the elbow bent this is
+## the "chicken wing"), [3] shoulder shrug and [4] protraction (the clavicle's shoulder-joint end, up and forward of
+## its rest direction in the chest's frame).
+func _arm_shape(side: String) -> Array:
+	var up := (_g("Neck").origin - _g("Hips").origin).normalized()
+	var chest := _g("Spine2").basis.orthonormalized() * _gr("Spine2").basis.orthonormalized().inverse()
+	var out := (chest * (Vector3.RIGHT if side == "Left" else Vector3.LEFT)).normalized()
+	var s := _g(side + "Arm").origin
+	var e := _g(side + "ForeArm").origin
+	var h := _g(side + "Hand").origin
+	var du := (e - s).normalized()
+	var flex := rad_to_deg(du.angle_to((h - e).normalized()))
+	var abd := rad_to_deg(asin(clampf(du.dot(out), -1.0, 1.0)))
+	var c := chest.inverse() * (s - _g(side + "Shoulder").origin).normalized()
+	var c0 := (_gr(side + "Arm").origin - _gr(side + "Shoulder").origin).normalized()
+	var shrug := rad_to_deg(asin(clampf(c.y, -1.0, 1.0)) - asin(clampf(c0.y, -1.0, 1.0)))
+	var prot := rad_to_deg(asin(clampf(c.z, -1.0, 1.0)) - asin(clampf(c0.z, -1.0, 1.0)))
+	return [rad_to_deg(du.angle_to(-up)), flex, abd, shrug, prot]
+
+
+## Arm shapes over a clip, per side: [max elevation, min flexion, max flexion, max abduction with the elbow bent
+## past 45°, max shrug, max |protraction|].
+func _arm_range(clip: String) -> Dictionary:
+	var anim := player.get_animation(clip)
+	var r := {}
+	for side in ["Left", "Right"]:
+		r[side] = [0.0, 999.0, 0.0, -90.0, -90.0, 0.0]
+	for f in int(anim.length * FPS) + 1:
+		_pose(clip, min(f / FPS, anim.length))
+		for side: String in r:
+			var a := _arm_shape(side)
+			var w: Array = r[side]
+			r[side] = [maxf(w[0], a[0]), minf(w[1], a[1]), maxf(w[2], a[1]), maxf(w[3], a[2] if a[1] > 45.0 else -90.0),
+				maxf(w[4], a[3]), maxf(w[5], absf(a[4]))]
+	return r
+
+
+## Spear over a clip: [lowest and highest head elevation above the horizon (degrees), lowest butt height (m)].
+func _spear_range(clip: String) -> Array:
+	_kit(clip)
+	var anim := player.get_animation(clip)
+	var r := [90.0, -90.0, 9.0]
+	for f in int(anim.length * FPS) + 1:
+		_pose(clip, min(f / FPS, anim.length))
+		var x := _xf("spear")
+		var el := rad_to_deg(asin(clampf(x.basis.z.normalized().y, -1.0, 1.0)))
+		r = [minf(r[0], el), maxf(r[1], el), minf(r[2], (x * Vector3(0, 0, -0.85)).y)]
+	return r
+
+
+# ---- V1.2 ----------------------------------------------------------------------------------------------------------
+## Shoulders and arms, both sides, in every clip with the kit. Limits set before the V1.2 cook, from the V1 mocap
+## clips (the natural envelope: abduction ≤ 36°, shrug -13..+4°, protraction ≤ 9.2°) and the V1.1 guard, whose right
+## clavicle Meshy's own guard sets (shrug -22°, protraction 20.6°): elevation ≤ 95° (≤ 110° in the high thrust, below
+## the elevation where Meshy's shoulder skin folds), elbow 5–150°, abduction ≤ 40° with the elbow bent past 45°
+## (the "chicken wing"), shrug -25..+10°, protraction ≤ 30° (a thrust reaches with the shoulder blade).
+func _check_arms() -> void:
+	for clip: String in clips:
+		if not _kit(clip)["spear"]:
+			continue
+		var r := _arm_range(clip)
+		var top := 110.0 if clip == "LH_attack_high" else 95.0
+		for side: String in r:
+			var a: Array = r[side]
+			metrics["arm/%s/%s" % [clip, side]] = {"elev_max": snappedf(a[0], 0.1), "flex_min": snappedf(a[1], 0.1), "flex_max": snappedf(a[2], 0.1),
+				"abd_bent_max": snappedf(a[3], 0.1), "shrug_max": snappedf(a[4], 0.1), "prot_max": snappedf(a[5], 0.1)}
+			var low := _arm_low(clip, side)
+			_check("%s: %s shoulder and arm natural" % [clip, side.to_lower()],
+				a[0] <= top and a[1] >= 5.0 and a[2] <= 150.0 and a[3] <= 40.0 and a[4] <= 10.0 and low >= -25.0 and a[5] <= 30.0,
+				"elevation ≤ %.1f° (limit %d), elbow %.1f–%.1f° (5–150), abduction bent ≤ %.1f° (40), shrug %.1f..%.1f° (-25..+10), protraction ≤ %.1f° (30)"
+				% [a[0], top, a[1], a[2], a[3], low, a[4], a[5]])
+
+
+## Lowest shrug of one arm over a clip (a dropped shoulder), degrees.
+func _arm_low(clip: String, side: String) -> float:
+	var anim := player.get_animation(clip)
+	var low := 90.0
+	for f in int(anim.length * 30.0) + 1:
+		_pose(clip, min(f / 30.0, anim.length))
+		low = minf(low, _arm_shape(side)[3])
+	return low
+
+
+## Helmet vs head: rays from the helmet's centre through each head vertex (skinned on the CPU, brought back to the
+## Head bone's rest frame, where the helmet is built) must reach the vertex before the helmet's first (inner) surface.
+## Vertices skinned to the Head alone move with the helmet, so they are checked once in the rest pose; vertices the
+## Head shares with the neck are checked in every frame of every clip, at 30 fps. Crown gap: inner surface over the
+## highest head vertex.
+func _check_helmet() -> void:
+	var tms := []  # [TriangleMesh, helmet-space -> node-space]
+	for m in items["helmet"].find_children("*", "MeshInstance3D", true, false) + ([items["helmet"]] if items["helmet"] is MeshInstance3D else []):
+		var xf: Transform3D = items["helmet"].global_transform.affine_inverse() * m.global_transform if m != items["helmet"] else Transform3D()
+		tms.append([m.mesh.generate_triangle_mesh(), xf.affine_inverse()])
+	var c: Vector3 = S.HELMET_CENTER
+	var arr := mesh.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var b: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var n := b.size() / v.size()
+	var head := skel.find_bone(P + "Head")
+	var bind := []
+	for j in mesh.skin.get_bind_count():
+		bind.append(skel.find_bone(mesh.skin.get_bind_name(j)) if mesh.skin.get_bind_name(j) != "" else mesh.skin.get_bind_bone(j))
+	var rigid := []
+	var shared := []  # [vertex, [[bone, bind index, weight]...]]
+	for i in v.size():
+		var hw := 0.0
+		var infl := []
+		for k in n:
+			var wk := w[i * n + k]
+			if wk > 0.0:
+				infl.append([bind[b[i * n + k]], b[i * n + k], wk])
+				if bind[b[i * n + k]] == head:
+					hw += wk
+		if hw >= 0.999:
+			rigid.append(mesh.transform * v[i])
+		elif hw > 0.0:
+			shared.append([v[i], infl])
+	var worst := -1e9  # deepest vertex past the inner surface (m, > 0 = through it)
+	var where := ""
+	var hits := 0
+	var crown := Vector3(0, -9, 0)
+	for p: Vector3 in rigid:
+		var d := _helmet_depth(tms, c, p)
+		if d > -1e8:
+			hits += 1
+		if d > worst:
+			worst = d
+			where = "rest, vertex at %s" % p
+		if p.y > crown.y:
+			crown = p
+	var gap := -_helmet_depth(tms, c, crown)
+	# the rest-pose skinning must give the mesh's own positions, or the per-frame test measures nothing
+	skel.reset_bone_poses()
+	var drift := 0.0
+	for s: Array in shared:
+		drift = maxf(drift, _skin(s).distance_to(mesh.transform * (s[0] as Vector3)))
+	var frames := 0
+	for clip: String in clips:
+		_kit(clip)
+		var anim := player.get_animation(clip)
+		for f in int(anim.length * 30.0) + 1:
+			_pose(clip, min(f / 30.0, anim.length))
+			frames += 1
+			var back := _gr("Head") * _g("Head").affine_inverse()
+			for s: Array in shared:
+				var d := _helmet_depth(tms, c, back * _skin(s))
+				if d > worst:
+					worst = d
+					where = "%s t %.2f, neck vertex" % [clip, f / 30.0]
+	metrics["helmet"] = {"rigid_vertices": rigid.size(), "covered": hits, "shared_vertices": shared.size(), "frames": frames,
+		"worst_depth_m": snappedf(worst, 0.0001), "crown_gap_m": snappedf(gap, 0.0001), "rest_skin_drift_m": snappedf(drift, 0.00001)}
+	_check("helmet: rest skinning matches the mesh", drift < 0.001, "max %.5f m over %d neck-shared vertices" % [drift, shared.size()])
+	_check("helmet: no head vertex through it, any frame of any clip", worst <= 0.0,
+		"closest vertex %.4f m %s the inner surface (%s); %d head-only vertices (%d under the helmet), %d shared, %d frames"
+		% [absf(worst), "past" if worst > 0.0 else "inside", where, rigid.size(), hits, shared.size(), frames])
+	_check("helmet: crown gap ≤ 25 mm", gap >= 0.0 and gap <= 0.025, "inner surface %.1f mm over the top of the head" % (gap * 1000.0))
+
+
+## Linear blend skinning of one vertex in skeleton space ([vertex, [[bone, bind index, weight]...]]).
+func _skin(s: Array) -> Vector3:
+	var p := Vector3.ZERO
+	for e: Array in s[1]:
+		p += (skel.get_bone_global_pose(e[0]) * mesh.skin.get_bind_pose(e[1]) * (s[0] as Vector3)) * float(e[2])
+	return p
+
+
+## Signed distance of a point past the helmet's first surface along the ray from the centre (m, > 0 = through it);
+## -1e9 when the ray misses the helmet (below the rim).
+func _helmet_depth(tms: Array, c: Vector3, p: Vector3) -> float:
+	var dir := (p - c).normalized()
+	var first := 1e9
+	for t: Array in tms:
+		var xf: Transform3D = t[1]
+		var hit: Dictionary = (t[0] as TriangleMesh).intersect_ray(xf * c, (xf.basis * dir).normalized())
+		if not hit.is_empty():
+			first = minf(first, (xf.affine_inverse() * (hit["position"] as Vector3)).distance_to(c))
+	return -1e9 if first > 1e8 else c.distance_to(p) - first
+
+
 # ---- V1.1 ----------------------------------------------------------------------------------------------------------
 ## Caetra per clip: face direction (out to the flank in the relaxed carry, to the threat in combat, never turned in
 ## toward the body), clearance from the shield arm's upper arm, board angular speed, wrist bend and forearm twist
 ## (limits from M4.2E.3, test_m42e3.gd: forearm twist < 25° relaxed, < 66° in combat), blade vs board crossings.
 func _check_caetra() -> void:
 	for clip: String in FACE:
+		if not clip in clips:
+			continue
 		var kit := _kit(clip)
 		var anim := player.get_animation(clip)
 		var n := int(anim.length * FPS)
@@ -469,9 +752,9 @@ func _check_caetra() -> void:
 			var st := _arm_strain("Left")
 			wrist = maxf(wrist, st.x)
 			twist = maxf(twist, st.y)
-			if kit["falcata"]:
+			if kit["falcata"] or (v12 and kit["spear"]):
 				var inv := x.affine_inverse()
-				for p in _blade_points():
+				for p in (_blade_points() if kit["falcata"] else _spear_points()):
 					var q: Vector3 = inv * p
 					cross += int(absf(q.z) < 0.03 and Vector2(q.x, q.y).length() < 0.27)
 		var combat: bool = FACE[clip] == "threat"
@@ -487,6 +770,8 @@ func _check_caetra() -> void:
 			"forearm twist up to %.1f° (limit %d°), wrist bend up to %.1f°" % [twist, 66 if combat else 25, wrist])
 		if kit["falcata"]:
 			_check("%s: falcata does not cross the caetra" % clip, cross == 0, "%d blade samples inside the board" % cross)
+		elif v12 and kit["spear"]:  # V1.2 only: V1.1 keeps its own check list
+			_check("%s: spear does not cross the caetra" % clip, cross == 0, "%d shaft samples inside the board" % cross)
 
 
 ## Weapon hand per armed clip: the same wrist and forearm measures as the shield hand (the V1.1 review found the
@@ -497,6 +782,8 @@ func _check_caetra() -> void:
 ## found the guard's forearm twisted 100° and the cut's 125° with the wrist at 75°, which were only measured then.
 func _check_weapon_arm() -> void:
 	for clip: String in FACE:
+		if not clip in clips:
+			continue
 		var kit := _kit(clip)
 		if not (kit["falcata"] or kit["spear"]):
 			continue
@@ -514,13 +801,19 @@ func _check_weapon_arm() -> void:
 			"forearm twist up to %.1f° (limit %d°), wrist bend up to %.1f° (limit 60°)" % [twist, limit, wrist])
 
 
-## The compact cut: balanced, moderate trunk, head on the opponent, short, back to guard.
+## The compact cut (V1.2: both thrusts): balanced, moderate trunk, head on the opponent, short, back to guard.
 func _check_attack() -> void:
-	var anim := player.get_animation("LH_attack")
+	for clip: String in (ATTACKS if v12 else ["LH_attack"]):
+		_check_attack_clip(clip)
+
+
+func _check_attack_clip(clip: String) -> void:
+	var anim := player.get_animation(clip)
+	var tag := clip.trim_prefix("LH_")
 	var rest_head := _gr("Head").origin.y
 	var r := {"hips_drop": 0.0, "head_low": 9.0, "pitch": 0.0, "twist": 0.0, "head_yaw": 0.0, "head_down": 0.0}
 	for f in int(anim.length * FPS) + 1:
-		_pose("LH_attack", min(f / FPS, anim.length))
+		_pose(clip, min(f / FPS, anim.length))
 		var trunk := _g("Neck").origin - _g("Hips").origin
 		var pelvis := _g("RightUpLeg").origin - _g("LeftUpLeg").origin
 		var chest := _g("RightArm").origin - _g("LeftArm").origin
@@ -531,7 +824,7 @@ func _check_attack() -> void:
 		r["twist"] = maxf(r["twist"], absf(rad_to_deg(wrapf(atan2(-chest.z, chest.x) - atan2(-pelvis.z, pelvis.x), -PI, PI))))
 		r["head_yaw"] = maxf(r["head_yaw"], absf(rad_to_deg(atan2(face.x, face.z))))
 		r["head_down"] = maxf(r["head_down"], rad_to_deg(atan2(-face.y, Vector2(face.x, face.z).length())))
-	_pose("LH_attack", anim.length)
+	_pose(clip, anim.length)
 	var end := _rots()
 	_pose("LH_guard", 0.0)
 	var start := _rots()
@@ -542,13 +835,13 @@ func _check_attack() -> void:
 		if d > back:
 			back = d
 			back_bone = skel.get_bone_name(i).trim_prefix(P)
-	metrics["attack"] = r.merged({"length_s": anim.length, "end_vs_guard_deg": snappedf(back, 0.1)})
-	_check("attack: compact (≤ 1.2 s) and ends on the guard", anim.length <= 1.2 and back <= 3.0, "%.2f s, last pose %.1f° from the guard's first (%s)" % [anim.length, back, back_bone])
-	_check("attack: hips stay up (≤ 0.08 m below the guard)", r["hips_drop"] <= 0.08 + (_gr("Hips").origin.y - _guard_hips()), "drop %.3f m (guard itself %.3f m)" % [r["hips_drop"], _gr("Hips").origin.y - _guard_hips()])
-	_check("attack: trunk not folded toward the ground", r["pitch"] <= 15.0 and r["head_low"] >= rest_head - 0.25,
+	metrics[tag] = r.merged({"length_s": anim.length, "end_vs_guard_deg": snappedf(back, 0.1)})
+	_check(tag + ": compact (≤ 1.2 s) and ends on the guard", anim.length <= 1.2 and back <= 3.0, "%.2f s, last pose %.1f° from the guard's first (%s)" % [anim.length, back, back_bone])
+	_check(tag + ": hips stay up (≤ 0.08 m below the guard)", r["hips_drop"] <= 0.08 + (_gr("Hips").origin.y - _guard_hips()), "drop %.3f m (guard itself %.3f m)" % [r["hips_drop"], _gr("Hips").origin.y - _guard_hips()])
+	_check(tag + ": trunk not folded toward the ground", r["pitch"] <= 15.0 and r["head_low"] >= rest_head - 0.25,
 		"trunk pitch up to %.1f°, head down to %.2f m (rest %.2f m)" % [r["pitch"], r["head_low"], rest_head])
-	_check("attack: moderate trunk twist (≤ 35°)", r["twist"] <= 35.0, "chest vs pelvis up to %.1f°" % r["twist"])
-	_check("attack: head on the opponent", r["head_yaw"] <= 25.0 and r["head_down"] <= 20.0,
+	_check(tag + ": moderate trunk twist (≤ 35°)", r["twist"] <= 35.0, "chest vs pelvis up to %.1f°" % r["twist"])
+	_check(tag + ": head on the opponent", r["head_yaw"] <= 25.0 and r["head_down"] <= 20.0,
 		"head yaw up to %.1f° off +Z, pitch up to %.1f° down" % [r["head_yaw"], r["head_down"]])
 
 

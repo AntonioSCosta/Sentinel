@@ -19,6 +19,21 @@ static func spear(grip := GRIP_RIGHT) -> Transform3D:
 	return Transform3D(Basis(), grip)
 
 
+## Spear in the V1.2 underhand grip: the shaft crosses the palm diagonally, as a fist closes on a pole (from the heel of
+## the hand to the root of the index finger), so the head leaves the thumb side tilted SPEAR_DIAG degrees toward the
+## fingers (-X at the T-pose, palm down) instead of square to the forearm. The grip point stays the fist's handle line.
+const SPEAR_DIAG := 25.0
+static func spear_diag(grip := GRIP_RIGHT) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, -deg_to_rad(SPEAR_DIAG)), grip)
+
+
+## V1.2 helmet (build_helmet.gd): built in model space at the T-pose rest, so its socket on the Head bone is the identity
+## model transform. HELMET_CENTER: the skull centre its shape is measured from (model space, m), shared with validate.gd.
+const HELMET_CENTER := Vector3(-0.0025, 1.66, -0.016)
+static func helmet() -> Transform3D:
+	return Transform3D()
+
+
 ## V1's falcata socket (edge and hook on the palm side, -Y at the T-pose), kept to render V1 and the first V1.1 review
 ## as they were (validate.gd --kit-sockets v1).
 static func falcata_v1(grip := GRIP_RIGHT) -> Transform3D:
