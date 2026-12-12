@@ -19,6 +19,12 @@ async function copy(path) {
 }
 await copy(app+'play.js');
 await copy(app+'screen.css');
+const fonts=['cinzel-latin-500-normal','cinzel-latin-700-normal','eb-garamond-latin-400-normal','eb-garamond-latin-600-normal'];
+for (const path of [app+'valley.jpg',app+'pass.jpg',app+'fonts-OFL.txt', ...fonts.map(f=>'vendor/fonts/files/'+f+'.woff2')]) {
+  await mkdir(dirname(join(dest,path)),{recursive:true});
+  await writeFile(join(dest,path),await readFile(join(root,path)),{flag:'wx'});
+  visited.add(path);
+}
 const html = (await readFile(join(root,app,'index.html'),'utf8')).replace('href="screen.css"','href="'+app+'screen.css"').replace('src="play.js"','src="'+app+'play.js"');
 await writeFile(join(dest,'index.html'),html,{flag:'wx'});
 console.log('Exported index and '+visited.size+' dependencies');
