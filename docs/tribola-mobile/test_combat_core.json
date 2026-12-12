@@ -1,0 +1,295 @@
+{
+  "checks": [
+    {
+      "check": "contracts/fighter_intent roundtrip",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/fighter_intent reset",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/weapons valid",
+      "detail": "count=6",
+      "ok": true
+    },
+    {
+      "check": "contracts/weapon reach ordering (spear > falcata > gladius)",
+      "detail": "spear=2.75 falcata=2.05 gladius=1.85",
+      "ok": true
+    },
+    {
+      "check": "oracle/charge_power clamps between 0.6 and 1.6 over 1.2s",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/all 7 unit profiles valid",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/regular infantry lethality is 3-4 clean hits",
+      "detail": "falcata->leg=4 gladius->esp=4 spear->leg=4",
+      "ok": true
+    },
+    {
+      "check": "contracts/spearman keeps distance without distance-only auto-swap",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/for_tribola binding map",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/combat_timing_table valid",
+      "detail": "[]",
+      "ok": true
+    },
+    {
+      "check": "contracts/lusitanian timing matches M4.2E.3 manifest",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/telegraph_scale lengthens windup window",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/combat_state configure",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "contracts/combat_event typed record",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "fsm/primary enters WINDUP",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "fsm/completes WINDUP -> STRIKE -> RECOVER -> READY",
+      "detail": "[\"ATTACK_PREP\", \"ATTACK_ACTIVE\", \"ATTACK_RECOVER\"]",
+      "ok": true
+    },
+    {
+      "check": "fsm/emits canonical attack lifecycle events",
+      "detail": "[\"ATTACK_PREP\", \"ATTACK_ACTIVE\", \"ATTACK_RECOVER\"]",
+      "ok": true
+    },
+    {
+      "check": "oracle/no new attack starts during recovery",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/hold charges to max power and overhold drains stamina",
+      "detail": "power=1.60 stam=93.00->88.17",
+      "ok": true
+    },
+    {
+      "check": "oracle/guard cancels early windup (feint)",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/guard cancels attack recovery after brief delay",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/weapon reach distinguishes spear, falcata and gladius",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/spear narrow thrust cone vs wide falcata arc",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/spear inside min_reach lowers damage without auto-swapping",
+      "detail": "close=16.8 ideal=28.0 weapon=spear",
+      "ok": true
+    },
+    {
+      "check": "fsm/explicit SWAP_WEAPON switches primary and secondary",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/wrap_angle reduces to (-PI, PI]",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/facing angle distinguishes front (0), flank (90), rear (180)",
+      "detail": "front=0.0 flank=90.0 rear=180.0",
+      "ok": true
+    },
+    {
+      "check": "oracle/facing_zone matches tactical arc bands",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/frontal shield guard blocks damage and spends stamina",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/flank (1.5x) and rear (2.0x) bypass frontal guard",
+      "detail": "flank=48.0 rear=64.0",
+      "ok": true
+    },
+    {
+      "check": "oracle/combined damage multiplier clamped at max_damage_mult (3.0x)",
+      "detail": "dmg=96.0",
+      "ok": true
+    },
+    {
+      "check": "oracle/guard break bleeds 50% attacker damage and staggers defender",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/experimental parry deflects blow and staggers attacker",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/guard re-raised within parry_cooldown_s cannot parry",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/experimental parry can be disabled via flag",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/shield bash cannot be parried",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/passive shield covers narrow front arc at higher cost",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "oracle/missile_blocked covers unraised body front, not head or flank",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "resolver/one hit per target across strike window respecting cleave_max=2",
+      "detail": "hits=2",
+      "ok": true
+    },
+    {
+      "check": "resolver/hit during windup interrupts attack into STAGGER",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "fsm/stamina gates attack flurry and recovers at rest",
+      "detail": "swings=14 low=4.1 recovered=100.0",
+      "ok": true
+    },
+    {
+      "check": "fsm/throw releases single projectile and decrements ammo",
+      "detail": "releases=1 ammo=2",
+      "ok": true
+    },
+    {
+      "check": "parity/identical intent sequence yields identical trace independent of array order",
+      "detail": "events=18",
+      "ok": true
+    },
+    {
+      "check": "resolver/simultaneous lethal strikes on same tick kill both symmetrically",
+      "detail": "deaths=2",
+      "ok": true
+    },
+    {
+      "check": "spatial/queries seamlessly across positive cell boundary in ascending id order",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/queries seamlessly across zero/negative cell boundary",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/exclude_id filters out queried self",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/distant target excluded inside small radius and included on large radius",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/update migrates cell and prunes empty bucket",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/remove excludes removed/dead entity",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/3v3 trace with SpatialGrid matches brute-force scan identically",
+      "detail": "events=74",
+      "ok": true
+    },
+    {
+      "check": "determinism/3v3 trace invariant under reversed unit insertion order",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "spatial/dead fighters removed from grid during 3v3",
+      "detail": "alive=5 grid=5",
+      "ok": true
+    },
+    {
+      "check": "determinism/Match fixed-step missile & rng match across 60Hz vs 30Hz and visual_rng perturbation",
+      "detail": "60Hz={\"dead_in_grid\":false,\"knock_dist\":2.0,\"missiles_left\":0,\"rng_state\":8597798915975452584,\"target_alive\":true,\"target_hp\":68.7536,\"time\":1.4}",
+      "ok": true
+    },
+    {
+      "check": "determinism/death knockback steps without Tween and removes agent from SpatialGrid",
+      "detail": "knock_dist=2.00",
+      "ok": true
+    },
+    {
+      "check": "integration/Match defaults to legacy_cp4 reference combat mode",
+      "detail": "",
+      "ok": true
+    },
+    {
+      "check": "integration/all 46 Match agents compose mapped CombatUnit instances",
+      "detail": "count=46 profiles=[&\"viriato\", &\"lanceiro\", &\"espadeiro\", &\"fundeiro\", &\"velite\", &\"centuriao\", &\"legionario\"]",
+      "ok": true
+    },
+    {
+      "check": "integration/Match core_cp5 mode executes intents deterministically and mirrors HP/blocking",
+      "detail": "batches=6 events=9 rom_hp=32.8",
+      "ok": true
+    }
+  ],
+  "failed": 0
+}

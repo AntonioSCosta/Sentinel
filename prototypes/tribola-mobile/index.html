@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100e0b">
+  <title>Sentinel · Eagles’ Road | Tribola</title>
+  <link rel="stylesheet" href="screen.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<main data-phase="plan">
+  <section id="field">
+    <canvas id="map"></canvas>
+    <div id="heading">
+      <div id="location"><span id="us"></span><h1>Tribola</h1><span id="them"></span></div>
+      <div id="goal"></div>
+    </div>
+    <div id="time"></div>
+  </section>
+  <section id="controls">
+    <div id="feedback" aria-live="polite"></div>
+    <div id="orders"></div>
+    <div id="bar"></div>
+  </section>
+  <section id="result" hidden></section>
+  <section id="settings" hidden></section>
+  <header>
+    <button id="menu"></button>
+    <div class="seal" aria-label="Sentinel · Eagles’ Road"></div>
+    <button id="sound"></button>
+  </header>
+</main>
+<script type="module" src="play.js"></script>
+</body></html>
