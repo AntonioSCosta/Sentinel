@@ -31,6 +31,7 @@ func build() -> void:
 	var verts := PackedVector3Array(); verts.resize(nx * nz)
 	var normals := PackedVector3Array(); normals.resize(nx * nz)
 	var colors := PackedColorArray(); colors.resize(nx * nz)
+	var road_uv := PackedVector2Array(); road_uv.resize(nx * nz)
 	var uv2 := PackedVector2Array(); uv2.resize(nx * nz)
 	for j in nz:
 		var z := z0 + j * CELL
@@ -43,6 +44,8 @@ func build() -> void:
 			var hd := heights[k - nx] if j > 0 else heights[k]
 			var hu := heights[k + nx] if j < nz - 1 else heights[k]
 			normals[k] = Vector3(hl - hr, 2.0 * CELL, hd - hu).normalized()
+			# Signed distance to the existing road, interpolated without moving the shelf.
+			road_uv[k] = Vector2(z - valley.road_z(x), 0.0)
 			var road := valley.road_mask(x, z)
 			var rock := valley.rock(x, z) * (1.0 - road)
 			var dry := valley.dry(x, z) * (1.0 - road) * (1.0 - rock)
@@ -62,6 +65,7 @@ func build() -> void:
 			n += 6
 	var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts; arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = road_uv
 	arrays[Mesh.ARRAY_COLOR] = colors; arrays[Mesh.ARRAY_TEX_UV2] = uv2; arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -128,6 +132,13 @@ func _build_collision() -> void:
 	body.add_child(cs)
 	add_child(body)
 
+func granite_material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/tor.gdshader")
+	for key in ["t_rock", "n_rock", "grain", "noise_tex"]:
+		mat.set_shader_parameter(key, ground_mat.get_shader_parameter(key))
+	return mat
+
 func _material() -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/ground.gdshader")
 	for k in ["grass", "dry", "rock", "road"]:
@@ -137,9 +148,10 @@ func _material() -> ShaderMaterial:
 	var noise := FastNoiseLite.new(); noise.frequency = 0.02; noise.seed = 5; noise.fractal_octaves = 4
 	var tex := NoiseTexture2D.new(); tex.noise = noise; tex.width = 512; tex.height = 512; tex.seamless = true
 	m.set_shader_parameter("noise_tex", tex)
+	m.set_shader_parameter("grain", load("res://assets/env/models/granite_boulder_env_granite_color.jpg"))
 	return m
 
-## A1 material (less tiling, finer earth up close); off is the original shader path.
+## A1 material variation on the revised ground.
 func set_refine(on: bool) -> void:
 	if ground_mat != null: ground_mat.set_shader_parameter("refine", 1.0 if on else 0.0)
 

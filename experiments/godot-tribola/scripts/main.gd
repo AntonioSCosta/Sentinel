@@ -30,7 +30,7 @@ var _drag := ""
 var _shots_dir := ""
 var _a1_dir := ""
 var _b1_dir := ""
-var _refine := false          # A1 look on (false = the original Claude/T0.1 look, for the A/B toggle)
+var _refine := false          # A1 settings on the current environment
 var _b := false               # B1 vegetation on (implies A1)
 var hud_mode: Label
 var shell: GameShell
@@ -70,6 +70,10 @@ func _ready() -> void:
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
 		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
+	# Use the refined materials and undergrowth in play. Leave the legacy A/B harness in control.
+	if _a1_dir == "" and _b1_dir == "":
+		_set_b(true)
+		hud_mode.visible = false
 	if _shots_dir != "" or _a1_dir != "" or _b1_dir != "":
 		if _b1_dir != "": _run_b1.call_deferred()
 		elif _a1_dir != "": _run_a1.call_deferred()
@@ -83,7 +87,10 @@ func _ready() -> void:
 	shell.open_initial()
 	_setup_t1(seed_arg)
 	_place_camera()
-	if not shell.is_automated(): set_paused(true)
+	if not shell.is_automated():
+		# The menu pauses processing before the first frame. Initialise foliage LOD and fog here.
+		_update_environment_view(0.0)
+		set_paused(true)
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
@@ -125,9 +132,10 @@ func _hide(what: PackedStringArray) -> void:
 				for fv in atmosphere.mist: fv.queue_free()
 				atmosphere.mist.clear()
 			"shadows": atmosphere.sun.shadow_enabled = false
+			"dust": atmosphere.dust.visible = false
 			_:
-				var prefixes := {"trees": ["cork_oak", "iberian_oak"], "understory": ["heather", "fern"], "grass": ["tufts_"],
-					"granite": ["granite_"]}
+				var prefixes := {"trees": ["cork_oak", "iberian_oak"], "understory": ["heather", "fern", "scrub", "rush", "straw"], "grass": ["tufts_"],
+					"granite": ["granite_", "cliff_", "pebbles_", "stream_rocks_"]}
 				for c in vegetation.get_children():
 					for p in prefixes.get(w, []):
 						if String(c.name).begins_with(p): c.queue_free()
@@ -208,9 +216,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var i := Atmosphere.PRESETS.find(atmosphere.preset)
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
 		elif key == KEY_O:
+			hud_mode.visible = true
 			_set_refine(not _refine)
-			if not _refine: _set_b(false)
 		elif key == KEY_B:
+			hud_mode.visible = true
 			_set_b(not _b)
 		elif key == KEY_F4:
 			vegetation.set_grass_variant((vegetation.grass_variant % 3) + 1)
@@ -246,9 +255,9 @@ func _set_b(on: bool) -> void:
 	if hud_mode != null: hud_mode.text = _mode_text()
 
 func _mode_text() -> String:
-	if _b: return "B1 vegetation  ·  B: A1  ·  O: original"
-	return ("A1 refinement  ·  B: B1  ·  O: original   ·  F4: grass %d" % vegetation.grass_variant) if _refine \
-		else "Original T0.1  ·  O: A1 refinement"
+	if _b: return "B1 vegetation  ·  B: A1  ·  O: base"
+	return ("A1 refinement  ·  B: B1  ·  O: base   ·  F4: grass %d" % vegetation.grass_variant) if _refine \
+		else "Base materials  ·  O: A1 refinement"
 
 func _process(dt: float) -> void:
 	if _paused: return
@@ -268,9 +277,7 @@ func _process(dt: float) -> void:
 	if _shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
 		_shake = maxf(0.0, _shake - dt * 1.6)
-	atmosphere.update_height(cam.global_position.y, terrain.height_at(cam.global_position.x, cam.global_position.z), dt)
-	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
-	if terrain.ground_mat != null: terrain.ground_mat.set_shader_parameter("camera_position", cam.global_position)
+	_update_environment_view(dt)
 	if match_node != null: _t1_frame(dt)
 	_frames.append(dt * 1000.0)
 	if _frames.size() > 600: _frames = _frames.slice(_frames.size() - 600)
@@ -280,6 +287,11 @@ func _key(k: Key) -> bool:
 	return Input.is_physical_key_pressed(k) if _shots_dir == "" else false
 
 var _cam_lock := false   # evidence modes that place the camera themselves (head close-ups)
+
+func _update_environment_view(dt: float) -> void:
+	atmosphere.update_height(cam.global_position.y, terrain.height_at(cam.global_position.x, cam.global_position.z), dt)
+	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
+	if terrain.ground_mat != null: terrain.ground_mat.set_shader_parameter("camera_position", cam.global_position)
 
 func _place_camera() -> void:
 	if _cam_lock: return
@@ -293,16 +305,14 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	var font := load("res://assets/fonts/eb-garamond-latin-400-normal.woff2") as FontFile
 	var title_font := load("res://assets/fonts/cinzel-latin-700-normal.woff2") as FontFile
-	if _shots_dir == "":
-		hud_help = Label.new(); hud_help.visible = false
 	var title := Label.new(); title.text = "SENTINEL"
 	if _shots_dir == "": title.visible = false
 	title.add_theme_font_override("font", title_font); title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(0.93, 0.86, 0.72)); title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
-	hud_help = Label.new()
-	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nO: A1 refinement / original · F4: grass variant\nF2 quality · F3 performance · F12 screenshot · H hide"
+	hud_help = Label.new(); hud_help.visible = false
+	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nO: A1 refinement / base · F4: grass variant\nF2 quality · F3 performance · F12 screenshot · H hide"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
 	hud_help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
@@ -312,7 +322,6 @@ func _build_hud() -> void:
 	hud_perf.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	hud_perf.anchor_left = 1.0; hud_perf.anchor_right = 1.0; hud_perf.offset_left = -330; hud_perf.offset_top = 20
 	layer.add_child(hud_perf)
-	if _shots_dir != "": hud_help.visible = false
 	hud_mode = Label.new()
 	hud_mode.add_theme_font_size_override("font_size", 12)
 	hud_mode.add_theme_constant_override("outline_size", 4)
@@ -335,6 +344,7 @@ func _perf_text() -> String:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), atmosphere.preset, build_ms]
 
 func _save_screenshot(path: String) -> void:
+	if DisplayServer.get_name() == "headless": return
 	var img := get_viewport().get_texture().get_image()
 	if path.ends_with(".jpg"): img.save_jpg(path, 0.88)
 	else: img.save_png(path)
