@@ -47,7 +47,7 @@ Sem estas opções, o jogo fica igual à CP5.1. O teste `test_lh_battle.gd` conf
 O GLB não muda e não se gastaram créditos Meshy.
 
 **Comportamento**:
-- **Morte**: `LH_death`, o corpo inteiro com uma transição de 0,12 s. A personagem cai e fica deitada, com a anca a 0,07 m do chão. Aos 0,3 s, a lança sai da mão e cai deitada no chão; a caetra e o capacete ficam no corpo.
+- **Morte**: `LH_death`, o corpo inteiro com uma transição de 0,12 s. A personagem cai e fica deitada, com a anca a 0,07 m do chão. A lança sai da mão quando a anca já desceu 0,15 m; antes disso, lia-se como um desarme. A caetra sai do braço quando o corpo está no chão (a anca desceu 0,55 m); antes disso, ficava de cutelo, meio enterrada. As duas caem em tempo de queda livre e ficam deitadas no chão. O capacete fica no corpo.
 - **Golpes**: camada aditiva só no tronco (`Spine`, `Spine1`, `Spine2`, `Neck`, `Head`), somada ao loop que estiver a tocar. Os braços mantêm a guarda e as pegas cozinhadas.
 - **Fallback**: sem a biblioteca UAL, a morte volta a ser a queda rígida. Fica indicado:
   - no corpo: `death_mode = "rigid"` e o meta `fallback`;

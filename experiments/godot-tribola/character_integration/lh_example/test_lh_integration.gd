@@ -173,8 +173,14 @@ func _run(record: bool) -> String:
 		var spear: Node3D = body.items["spear"]
 		_check("death plays the retargeted clip and ends lying down", body.dead and body.death_mode == "clip"
 			and body.current == "LH_death" and hips.y < 0.3, "mode %s, hips %.2f m over the feet" % [body.death_mode, hips.y])
-		_check("death: the spear leaves the hand and lies on the ground", spear.top_level and absf(spear.global_position.y) < 0.1,
-			"top_level %s, y %.3f" % [spear.top_level, spear.global_position.y])
+		_check("death: the spear leaves the hand once the hips have sunk, and lies on the ground", spear.top_level
+			and absf(spear.global_position.y) < 0.1 and body.released.get("spear", -1.0) >= body.DROPS["spear"][0],
+			"top_level %s, y %.3f, hips sunk %.2f m at release" % [spear.top_level, spear.global_position.y, body.released.get("spear", -1.0)])
+		var caetra: Node3D = body.items["caetra"]
+		var up: float = absf((caetra.global_transform.basis * (body._thin["caetra"] as Vector3)).normalized().y)
+		_check("death: the caetra leaves the arm once the body is down and lies flat", caetra.top_level
+			and absf(caetra.global_position.y) < 0.1 and up > 0.98 and body.released.get("caetra", -1.0) >= body.DROPS["caetra"][0],
+			"top_level %s, y %.3f, face normal·up %.3f, hips sunk %.2f m" % [caetra.top_level, caetra.global_position.y, up, body.released.get("caetra", -1.0)])
 		_check("hits played the torso layer (chest, head, knockback)", ctx["hits"].size() == 3, str(ctx["hits"].keys()))
 		_check("no pops in any switch (≤ %.0f °/s)" % POP_DPS, ctx["worst"] <= POP_DPS, "peak %.0f °/s at %s" % [ctx["worst"], ctx["worst_at"]])
 		_check("regrip and carry switches: kit turns ≤ 720 °/s", ctx["spin"] <= 720.0, "peak %.0f °/s" % ctx["spin"])

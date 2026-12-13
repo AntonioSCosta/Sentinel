@@ -47,9 +47,9 @@ Os caminhos são relativos a `character_integration/local/`, que está no `.giti
 | Clip LH | Tipo | Duração | Kit | Lança | Caetra | Uso |
 |---|---|---:|---|---|---|---|
 | `LH_idle_spear` | loop | 2,5 s | lança, caetra, capacete | `spear_diag` | `caetra_carry` | repouso armado |
-| `LH_walk_armed` | loop, 1,39 m/s | 1,033 s | idem | `spear_diag` | `caetra_carry` | marcha |
-| `LH_run_armed` | loop, 4,81 m/s | 0,633 s | idem | `spear_diag` | `caetra_carry` | corrida descontraída |
-| `LH_defrun` | loop, 4,81 m/s | 0,633 s | idem | `spear_diag` | `caetra_combat` | corrida em combate |
+| `LH_walk_armed` | loop, 1,47 m/s | 1,033 s | idem | `spear_diag` | `caetra_carry` | marcha |
+| `LH_run_armed` | loop, 5,25 m/s | 0,633 s | idem | `spear_diag` | `caetra_carry` | corrida descontraída |
+| `LH_defrun` | loop, 5,25 m/s | 0,633 s | idem | `spear_diag` | `caetra_combat` | corrida em combate |
 | `LH_guard` | loop | 1,667 s | idem | `spear_diag` | `caetra_combat` | guarda baixa |
 | `LH_guard_high` | loop | 1,667 s | idem | `spear_over` | `caetra_combat` | guarda alta (lança por cima) |
 | `LH_attack` | one-shot | 0,95 s | idem | `spear_diag` | `caetra_combat` | estocada baixa; golpe 0,22–0,36 s |
@@ -73,7 +73,7 @@ Todos os clips ficam no sítio (deslocação da anca 0). Todas as fases têm `wi
 | `Sword_Attack` (golpe carregado) | `LH_attack` | `LH_attack` | `LH_attack_over` |
 | `Shield_OneShot` | `LH_block` | `LH_block` | `LH_block` |
 | `Hit_Chest`, `Hit_Head`, `Hit_Knockback` | o loop continua, com o clip UAL do mesmo nome somado ao tronco (`Spine`…`Head`), retarget em runtime | | |
-| `Death01` | `LH_death`: o `Death01` UAL com retarget em runtime, corpo inteiro; a lança cai ao chão aos 0,3 s. Sem a biblioteca UAL: queda rígida (`FALL_TIME` 0,55 s), indicada em `death_mode` | | |
+| `Death01` | `LH_death`: o `Death01` UAL com retarget em runtime, corpo inteiro; a lança cai ao chão quando a anca desce 0,15 m; a caetra assenta plana quando desce 0,55 m. Sem a biblioteca UAL: queda rígida (`FALL_TIME` 0,55 s), indicada em `death_mode` | | |
 | `OverhandThrow` | não se aplica: não ligar o LH a um papel de arremesso | | |
 
 **Regras do corpo:**
@@ -106,7 +106,7 @@ Os valores da simulação pertencem à CP5.1. Abaixo fica o que a personagem mos
 | Tempos dos golpes (`proposed_combat_timings`) | ver secção 4 (estado `clip_measured`) | arquétipo `lusitanian_spearman`, lança | proposta: arquétipo `lusitanian_heavy` em `combat-timings.json` com estes valores |
 | Arma secundária | nenhuma | o lanceiro tem `secondary_weapon_id = falcata` | o perfil do LH deve ter `secondary_weapon_id` vazio; uma troca de arma não teria clip |
 | Escudo | caetra (`has_shield` verdadeiro) | `shield_arc_deg` 55° no lanceiro | sem objeção visual |
-| Velocidades | marcha natural 1,39 m/s, corrida 4,81 m/s | lanceiro 1,5 / 3,5 m/s | o corpo ajusta a cadência entre 0,5× e 1,6×; corrida a 3,5 m/s = 0,73× |
+| Velocidades | marcha natural 1,47 m/s, corrida 5,25 m/s (no ponto de contacto do pé) | lanceiro 1,5 / 3,5 m/s | o corpo ajusta a cadência entre 0,5× e 1,6×; corrida a 3,5 m/s = 0,67× |
 
 ## 7. Dependências
 

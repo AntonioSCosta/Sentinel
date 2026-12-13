@@ -26,8 +26,11 @@ const REACTIONS := {"LH_death": "Death01", "LH_hit_chest": "Hit_Chest", "LH_hit_
 	"LH_hit_knockback": "Hit_Knockback"}
 const HIT_BONES := ["Spine", "Spine1", "Spine2", "Neck", "Head"]
 const DEATH_BLEND := 0.12
-const SPEAR_DROP_AT := 0.3     # s into the death: the right hand lets the spear go
-const SPEAR_FALL := 0.45       # s for the spear to reach the ground
+## Death drops, by how far the hips have sunk (m), with a latest time (s) for a clip that never sinks that far: the
+## spear goes once the body is clearly falling (earlier it read as a disarm), the caetra once the body is down (strapped
+## to the forearm it otherwise stands on its rim in the ground).
+const DROPS := {"spear": [0.15, 0.8], "caetra": [0.55, 1.6]}
+const GRAVITY := 9.8
 const BAKE_FPS := 30.0
 const MAX_PITCH := 0.6         # rad: the steepest tilt of the spear in the fist towards a target up or down a slope
 const CONTACT_M := 1.5         # m ahead of the hips where the aim puts the spear point on the facing axis
@@ -64,7 +67,11 @@ var ground := Callable()        # (x, z) -> terrain height, as UnitFactory.groun
 var _hit_t := 0.0
 var _hit_rest := {}             # bone index -> local rotation of the hit clip at t = 0
 var _dead_t := 0.0
-var _spear_from := Transform3D()
+var released := {}              # slot -> hips sink (m) when it left the body
+var _drop_from := {}            # slot -> [global Transform3D at release, death time at release]
+var _hips := -1
+var _hips_dead_y := 0.0
+var _thin := {}                 # slot -> its pivot-space axis along which the mesh is thinnest (a caetra's face normal)
 var _pitch_base = null          # the spear pivot's transform before this frame's aim pitch, or null
 
 
@@ -108,6 +115,8 @@ func build(p_contract: Dictionary, scene: Node3D, kit: Dictionary) -> bool:
 		att.add_child(pivot)
 		pivot.add_child(kit[slot])
 		items[slot] = pivot
+		_thin[slot] = _thin_axis(pivot)
+	_hips = skel.find_bone("mixamorig_Hips")
 	if _aim.is_empty():
 		_measure_aim()
 	_switch(_loop_for("Idle"), 0.0)
@@ -481,6 +490,7 @@ func _die(delta: float) -> void:
 			player.speed_scale = 1.0
 			player.play(&"reactions/LH_death", DEATH_BLEND)
 			current = "LH_death"
+			_hips_dead_y = skel.get_bone_pose_position(_hips).y  # the root bone: its pose is skeleton space
 	_dead_t += delta
 	character.rotation.y = move_toward(character.rotation.y, 0.0, delta)  # a thrust's aim yaw eases out
 	if death_mode == "rigid":
@@ -490,28 +500,58 @@ func _die(delta: float) -> void:
 	skel.reset_bone_poses()
 	player.advance(delta)
 	_place_kit(delta)
-	_drop_spear()
+	var sink := _hips_dead_y - skel.get_bone_pose_position(_hips).y
+	for slot: String in DROPS:
+		_drop(slot, sink)
 
 
-## The spear leaves the hand SPEAR_DROP_AT into the death and falls flat onto the ground, where it stays.
-func _drop_spear() -> void:
-	var spear: Node3D = items["spear"]
-	if _dead_t < SPEAR_DROP_AT or not spear.visible or not spear.is_inside_tree():
+## A kit item leaves the body at its DROPS threshold and falls, in free-fall time, to lie flat on the ground: the
+## spear with its shaft level, the caetra face up or down (whichever is the smaller turn), and stays there.
+func _drop(slot: String, sink: float) -> void:
+	var item: Node3D = items[slot]
+	if not item.visible or not item.is_inside_tree():
 		return
-	if not spear.top_level:
-		spear.top_level = true   # keeps its global transform
-		_spear_from = spear.global_transform
-	var k := minf((_dead_t - SPEAR_DROP_AT) / SPEAR_FALL, 1.0)
-	var axis := _spear_from.basis.z.normalized()
-	var flat := Vector3(axis.x, 0.0, axis.z)
-	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
-	var lie := Basis(Quaternion(axis, flat)) * _spear_from.basis
-	var at := _spear_from.origin
+	if not _drop_from.has(slot):
+		if sink < float(DROPS[slot][0]) and _dead_t < float(DROPS[slot][1]):
+			return
+		item.top_level = true   # keeps its global transform
+		_drop_from[slot] = [item.global_transform, _dead_t]
+		released[slot] = sink
+	var from: Transform3D = _drop_from[slot][0]
+	var at := from.origin
 	var floor_y := global_position.y
 	if ground.is_valid():
 		floor_y = float(ground.call(at.x, at.z))
+	var lie: Basis
+	if slot == "spear":
+		var axis := from.basis.z.normalized()
+		var flat := Vector3(axis.x, 0.0, axis.z)
+		flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+		lie = Basis(Quaternion(axis, flat)) * from.basis
+	else:
+		var normal: Vector3 = (from.basis * (_thin[slot] as Vector3)).normalized()
+		lie = Basis(Quaternion(normal, Vector3.UP if normal.y >= 0.0 else Vector3.DOWN)) * from.basis
+	var fall_s := maxf(sqrt(2.0 * maxf(at.y - floor_y, 0.0) / GRAVITY), 0.1)
+	var k := minf((_dead_t - float(_drop_from[slot][1])) / fall_s, 1.0)
 	var to := Transform3D(lie, Vector3(at.x, floor_y + 0.03, at.z))
-	spear.global_transform = _spear_from.interpolate_with(to, k * k)  # accelerates, as a fall
+	item.global_transform = from.interpolate_with(to, k * k)  # accelerates, as a fall
+
+
+## The pivot-space axis along which the item's mesh is thinnest. Chained by hand: the body is built outside the tree.
+static func _thin_axis(pivot: Node3D) -> Vector3:
+	var meshes := pivot.find_children("*", "MeshInstance3D", true, false)
+	if meshes.is_empty():
+		return Vector3.UP
+	var mi: MeshInstance3D = meshes[0]
+	var b := Basis()
+	var n: Node = mi
+	while n != pivot:
+		if n is Node3D:
+			b = (n as Node3D).transform.basis * b
+		n = n.get_parent()
+	var s := mi.get_aabb().size
+	var i := 0 if s.x <= s.y and s.x <= s.z else (1 if s.y <= s.z else 2)
+	return b[i].normalized()
 
 
 func _start_hit(lh: String) -> void:
