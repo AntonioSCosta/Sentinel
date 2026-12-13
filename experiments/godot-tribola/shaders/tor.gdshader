@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/near_fade.gdshaderinc"
 #include "res://shaders/granite.gdshaderinc"
 
 varying vec3 wp;
@@ -10,6 +11,7 @@ void vertex() {
 	tint = fract(dot(MODEL_MATRIX[3].xz, vec2(.271,.483)));
 }
 void fragment() {
+	if (-VERTEX.z < 1.65 && camera_cut(-VERTEX.z, camera_grain(FRAGCOORD.xy))) discard;
 	vec3 n = normalize(wn);
 	vec3 d;
 	vec3 albedo = granite(wp, n, 1.0-smoothstep(12.0,46.0,length(VERTEX)),d);

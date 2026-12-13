@@ -41,7 +41,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (lod_discard(inst_dist, FRAGCOORD.xy)) discard;
+	if (lod_discard(inst_dist, FRAGCOORD.xy, -VERTEX.z)) discard;
 	vec4 tex = texture(albedo_tex, UV) * albedo;
 	float r = h21(origin.xz);
 	float var_b = mix(variation, variation * 1.45, b_refine);

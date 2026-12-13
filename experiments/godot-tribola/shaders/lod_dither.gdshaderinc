@@ -2,6 +2,7 @@
 // camera); each discards the complementary half of an interleaved pattern, so the switch dissolves without leaving the
 // opaque pipeline (no alpha blending, no sorting). Distance is per instance (its origin), so a tree changes as a
 // whole instead of showing a moving seam. lod_cam is a global uniform set every frame by main.gd.
+#include "res://shaders/near_fade.gdshaderinc"
 global uniform vec3 lod_cam;
 uniform float lod_index = 0.0;            // 0 = near mesh (fades out), 1 = far mesh (fades in)
 uniform vec2 lod_fade = vec2(110.0, 140.0);
@@ -16,8 +17,9 @@ float lod_distance(vec3 origin) {
 	return (tile - lod_fade.x) / width + offset * .32;
 }
 
-bool lod_discard(float inst_dist, vec2 frag) {
+bool lod_discard(float inst_dist, vec2 frag, float depth) {
 	float t = smoothstep(.32, .68, inst_dist);
-	float grain = fract(52.982 * fract(dot(floor(frag), vec2(.06711056,.00583715))));
+	float grain = camera_grain(frag);
+	if (camera_cut(depth, grain)) return true;
 	return lod_index < .5 ? t > grain : t <= grain;
 }
