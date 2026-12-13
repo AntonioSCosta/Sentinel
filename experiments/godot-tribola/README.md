@@ -1,5 +1,7 @@
 # Tribola (protótipo Godot, experimental)
 
+> **Playtest integrado no PC** · [Jogar a emboscada com CP5.1 e os modelos aprovados](PLAYTEST.md). As instruções das versões anteriores ficam abaixo.
+
 Protótipo nativo em Godot 4.7.2 e GDScript do conceito Tribola (ver `DESIGN.md`). É independente do jogo no browser,
 do simulador JS e de `experiments/godot-vau/`. Não é produção.
 
