@@ -42,6 +42,9 @@ func _initialize() -> void:
 func _run() -> void:
 	for f in 5:
 		await process_frame
+	# without --scenario the game opens on the menu, paused; the match is already set up with its fixed seed
+	main.shell.set_automated(true)
+	main.set_paused(false)
 	main.hud.visible = false
 	main.hud_perf.visible = false
 	if main.hud_mode != null:

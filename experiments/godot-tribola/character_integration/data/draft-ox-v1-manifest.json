@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "unit": "draft_ox",
+  "name": "Draft ox V1 · boi de tiro para a carroça de abastecimento romana (Tribola, 147 a.C.)",
+  "status": "experimental, awaiting the maintainer's playtest",
+  "created": "2026-12-13",
+  "branch": "feature/tribola-full-battlefield",
+  "storage": {
+    "public_repo": "AntonioSCosta/Sentinel: scripts (character_integration/tools/draft_ox/), integração (scripts/cart.gd) e manifesto espelho (character_integration/data/draft-ox-v1-manifest.json); sem recursos Meshy",
+    "private_repo": "AntonioSCosta/sentinel-assets (privado, Git LFS), pasta draft_ox_v1/",
+    "local_path": "experiments/godot-tribola/character_integration/local/sentinel-assets/draft_ox_v1/runtime/draft_ox_v1.glb (fora do Git; sem ele a carroça usa o boi procedimental e reporta-o)"
+  },
+  "licence": {
+    "model_and_textures": "Meshy, plano pago: Customer Output do cliente. Só em repositório privado.",
+    "rig_and_animation": "feitos em Blender (bpy) pelos scripts públicos do projeto; não são Service Assets da Meshy (o rigging Meshy é só para humanoides)"
+  },
+  "meshy": {
+    "text_to_image": "01a27061-5d5c-73f6-b866-876c30686351 (nano-banana-pro, multi-view, 9 créditos)",
+    "multi_image_to_3d": "01a27062-1abd-7142-8e9d-943b0a169fc3 (texturado, PBR, 2k, remove lighting, 30 créditos)",
+    "credits_total": 39,
+    "balance_before": 1021,
+    "balance_after": 982
+  },
+  "tools": {
+    "meshy_cli": "0.4.0",
+    "blender": "5.3.1 (módulo bpy, PyPI; sem GUI)",
+    "godot": "4.7 stable",
+    "ffmpeg": "sistema"
+  },
+  "runtime": {
+    "glb": "draft_ox_v1/runtime/draft_ox_v1.glb",
+    "meshes": {
+      "OX_LOD0": "16 000 triângulos",
+      "OX_LOD1": "4 000 triângulos (a partir de 45 m)"
+    },
+    "textures": "3 × 2048 JPEG (cor, metal/rugosidade, normal)",
+    "skeleton": "OxRig, 31 ossos de deformação",
+    "animations": {
+      "Idle": "8 s, em ciclo",
+      "Walk": "1,0 s, em ciclo, criada a 1,3 m/s; fator de apoio 0,62; sequência lateral HL-FL-HR-FR"
+    },
+    "size": {
+      "back_height_m": 1.28,
+      "length_m": 2.27
+    },
+    "build_report": {
+      "weights": [
+        {
+          "mesh": "OX_LOD0",
+          "unweighted_vertices": 0,
+          "vertices": 8000
+        },
+        {
+          "mesh": "OX_LOD1",
+          "unweighted_vertices": 0,
+          "vertices": 2000
+        }
+      ],
+      "slide": {
+        "HL": {
+          "median_mps": 0.0,
+          "max_mps": 0.131
+        },
+        "FL": {
+          "median_mps": 0.0,
+          "max_mps": 0.137
+        },
+        "HR": {
+          "median_mps": 0.0,
+          "max_mps": 0.131
+        },
+        "FR": {
+          "median_mps": 0.0,
+          "max_mps": 0.137
+        }
+      },
+      "ears": [
+        "L",
+        "R"
+      ],
+      "walk_speed_mps": 1.3,
+      "walk_frames": 30,
+      "idle_frames": 240,
+      "fps": 30,
+      "bones": [
+        "root",
+        "pelvis",
+        "spine1",
+        "spine2",
+        "neck1",
+        "neck2",
+        "head",
+        "tail1",
+        "tail2",
+        "tail3",
+        "tail4",
+        "scap_FL",
+        "hum_FL",
+        "rad_FL",
+        "mc_FL",
+        "hoof_FL",
+        "fem_HL",
+        "tib_HL",
+        "mt_HL",
+        "hoof_HL",
+        "scap_FR",
+        "hum_FR",
+        "rad_FR",
+        "mc_FR",
+        "hoof_FR",
+        "fem_HR",
+        "tib_HR",
+        "mt_HR",
+        "hoof_HR",
+        "ear_L",
+        "ear_R"
+      ]
+    }
+  },
+  "pipeline": [
+    "prep_ox.py: soldar costuras, orientar, escala (garrote 1,28 m), decimar LOD0/LOD1, dobrar a argola do nariz, graduar texturas",
+    "build_ox.py: esqueleto, pesos por calor (LOD1 copia do LOD0), IK de pé invertido, Walk e Idle, bake e exportação GLB",
+    "render_ox.py / turntable_ox.py: revisões em Cycles"
+  ],
+  "files": [
+    {
+      "path": "draft_ox_v1/runtime/draft_ox_v1.glb",
+      "bytes": 2066620,
+      "sha256": "8014943dde72fbd6a000d80a1692a6db65bc713b09704d5c1754ffdffb141223"
+    },
+    {
+      "path": "draft_ox_v1/source/build_report.json",
+      "bytes": 904,
+      "sha256": "652299a6a839ebaa15a92295ecc30112a4325a83b18c9dfb6125b2ea870fb88f"
+    },
+    {
+      "path": "draft_ox_v1/source/metadata.json",
+      "bytes": 1927,
+      "sha256": "9744d55ef98e7ab93665e324eada4e31a74ceeaaed2dae933e800ad0d1ca741b"
+    },
+    {
+      "path": "draft_ox_v1/source/task_01a27061-5d5c-73f6-b866-876c30686351.json",
+      "bytes": 2677,
+      "sha256": "7c2f9c54894577332b0e5d4be192947ee69c6f2fd975a2dbe81743de02f27ee5"
+    },
+    {
+      "path": "draft_ox_v1/source/task_01a27062-1abd-7142-8e9d-943b0a169fc3.json",
+      "bytes": 4648,
+      "sha256": "d47ad4030e4ea35d764afa9d0582bef79e36a40b1f51de783e6d80c71399488c"
+    },
+    {
+      "path": "draft_ox_v1/review/cu.jpg",
+      "bytes": 32287,
+      "sha256": "21ee7b0b9150b24ac66ab5d861bee7c6d465a2bae90d80b70f5077a96618f6a1"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_idle_34.mp4",
+      "bytes": 111261,
+      "sha256": "d54da96528899e7727d2f9f5ce6d09c2442f2be13093aac9e4ddf5f506e9f1b8"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_idle_sheet.jpg",
+      "bytes": 48334,
+      "sha256": "6db58eb01b9633232fb8a2d293a1c398762b5093e9351818f53d7cff036e2b70"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_walk_34.mp4",
+      "bytes": 181467,
+      "sha256": "1f9c68c68d172f344f83aa129bcf522f0fbdb1bb59c362a14103f37e960b3593"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_walk_low.mp4",
+      "bytes": 251255,
+      "sha256": "26ee270d56735a7d08fcca1216eca65e33a291dede3392d175b6a403440cea53"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_walk_side.mp4",
+      "bytes": 198437,
+      "sha256": "ed4d1235696d55c9e02242c4ca888cd7d0db30d7e2fea806d6d059d3db675d70"
+    },
+    {
+      "path": "draft_ox_v1/review/v2_walk_side_sheet.jpg",
+      "bytes": 46420,
+      "sha256": "d03935ec94f444bff310f8573af89023abee8c9bdefd89235f2285b73248f6b4"
+    },
+    {
+      "path": "draft_ox_v1/intermediate/ox_meshy_raw.glb",
+      "bytes": 38103072,
+      "sha256": "0ff3e12e94fb9090669ae1bbb3a48e6d1f4016ffe228128643e4a9203b3ddc77"
+    },
+    {
+      "path": "draft_ox_v1/intermediate/ox_prep.blend",
+      "bytes": 12246908,
+      "sha256": "c39ac19f9e61c79eb50052e0c7b832b6356bdf135c54326fd2af011254b7a984"
+    },
+    {
+      "path": "draft_ox_v1/intermediate/ox_rig.blend",
+      "bytes": 13308997,
+      "sha256": "178745f2a3bf2a2eed95717b4b8d12a813f82148f3bf5b6f43c58696fbeffb4e"
+    },
+    {
+      "path": "draft_ox_v1/reference/concept-sheet.jpg",
+      "bytes": 27542,
+      "sha256": "abb786b79d2f5f3069a663d6c9cdc7909b8e3ae5b953a7ff40d00d031d548424"
+    },
+    {
+      "path": "draft_ox_v1/reference/image_0.png",
+      "bytes": 171328,
+      "sha256": "08f3ed0542a57567a6f32f15600f22d1904f3115f05c7d1a5934e4420b599dd9"
+    },
+    {
+      "path": "draft_ox_v1/reference/image_1.png",
+      "bytes": 367340,
+      "sha256": "83c43665626fe4b9290c6c1a6ffa9d536ce488a5704fc03ed27537ad2c09baee"
+    },
+    {
+      "path": "draft_ox_v1/reference/image_2.png",
+      "bytes": 141877,
+      "sha256": "680d8d83b9985a8862e4fc83ca9c795e8774d567f22ddd416eaf05b5901b8f62"
+    },
+    {
+      "path": "draft_ox_v1/reference/meshy_preview.png",
+      "bytes": 122348,
+      "sha256": "0eef7a576b3292bc5677d838af1c77428e3a4715b91a98d0eb70f6f186529b98"
+    }
+  ],
+  "note": "Espelho público: só metadados. Os ficheiros estão no repositório privado."
+}

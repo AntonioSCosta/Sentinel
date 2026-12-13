@@ -125,7 +125,22 @@ godot --headless --fixed-fps 60 --path experiments/godot-tribola \
 
 ## 7. Desempenho
 
-Ver a secção 7 completa abaixo (preenchida depois da medição).
+`perf_lh.gd --counts=10,30,60`, 1280×720, Forward+, **renderização por software (llvmpipe/lavapipe, 4 núcleos)**, com
+outra captura a correr em paralelo: os milissegundos por frame não representam uma GTX 1060; valem só para comparar
+legado com LH na mesma máquina. Valores acima da cena vazia:
+
+| N | corpo | triângulos | draw calls | objetos | memória de vídeo | passo de animação | frame |
+|---|---|---|---|---|---|---|---|
+| 10 | legado | +149 536 | +70 | +160 | +0,5 MB | 0,228 ms | 527,5 ms |
+| 10 | LH | +317 930 | +187 | +935 | +128,5 MB | 0,315 ms | 559,8 ms |
+| 30 | legado | +481 407 | +186 | +706 | +126,9 MB | 0,634 ms | 539,8 ms |
+| 30 | LH | +957 960 | +386 | +2 797 | +134,7 MB | 1,159 ms | 682,0 ms |
+| 60 | legado | +960 576 | +341 | +1 506 | +128,4 MB | 1,457 ms | 685,4 ms |
+| 60 | LH | +1 869 938 | +649 | +5 506 | +145,4 MB | 2,502 ms | 913,8 ms |
+
+O LH custa cerca do dobro em triângulos e 1,7–1,9× em draw calls; o passo de animação fica abaixo de 2,6 ms a 60
+unidades. A memória de vídeo salta ~128 MB também no legado (10 → 30): esta medição não a atribui ao LH. Relatório completo:
+`perf-forward.json` (não versionado; gerado pelo comando acima).
 
 ## 8. Capturas
 
