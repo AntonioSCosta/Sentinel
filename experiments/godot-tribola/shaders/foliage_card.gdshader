@@ -22,8 +22,11 @@ float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
 
 void vertex() {
 	origin = MODEL_MATRIX[3].xyz;
-	inst_dist = distance(origin, lod_cam);
+	inst_dist = lod_distance(origin);
 	float k = clamp(VERTEX.y / sway_height, 0.0, 1.0);
+	// Shape the lighting around the crown instead of outlining individual planes.
+	vec3 radial = VERTEX - vec3(0., sway_height * .8, 0.);
+	NORMAL = normalize(mix(NORMAL, normalize(radial + vec3(0.,sway_height*.35,0.)), .54));
 	vheight = k;
 	k *= k;
 	float ph = origin.x * 0.31 + origin.z * 0.23;
@@ -44,8 +47,11 @@ void fragment() {
 	float var_b = mix(variation, variation * 1.45, b_refine);
 	vec3 shift = vec3(1.0 + (r - 0.5) * var_b * 1.4, 1.0 + (h21(origin.zx + 3.1) - 0.5) * var_b, 1.0 - (r - 0.5) * var_b);
 	// fake ambient occlusion: darken the base of each card, more so in B
-	float ao = mix(1.0, 0.72 + 0.28 * vheight, b_refine);
-	ALBEDO = tex.rgb * shift * ao;
+	float ao = mix(1.0, 0.42 + 0.58 * smoothstep(.0,.96,vheight), b_refine);
+	vec3 leaf = tex.rgb * shift * vec3(.83,.88,.84);
+	leaf = mix(leaf,vec3(dot(leaf,vec3(.3,.59,.11))),.16);
+	ALBEDO = leaf * ao * (sway_height > 3. ? .78 : 1.09);
+	if (!FRONT_FACING) NORMAL = -NORMAL;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
 	if (use_normal > 0.5) {
@@ -53,6 +59,6 @@ void fragment() {
 	}
 	ROUGHNESS = mix(0.82, 0.74, b_refine);
 	SPECULAR = mix(0.2, 0.12, b_refine);
-	vec3 bt = mix(backlight_tint, vec3(0.40, 0.46, 0.18), b_refine);
-	BACKLIGHT = bt * (0.85 + 0.15 * (1.0 - vheight));
+	vec3 bt = mix(backlight_tint, vec3(0.147, 0.158, 0.057), b_refine);
+	BACKLIGHT = bt * (.18+.82*vheight);
 }

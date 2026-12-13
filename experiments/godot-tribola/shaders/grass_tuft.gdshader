@@ -14,7 +14,8 @@ void vertex() {
 	origin = MODEL_MATRIX[3].xyz;
 	float k = clamp(VERTEX.y / sway_height, 0.0, 1.0);
 	vk = k;
-	float wind_amp = mix(1.0, 0.7, refine);
+	float gust = .72 + .28 * sin(origin.x * .27 + origin.z * .16 - TIME * 1.4);
+	float wind_amp = mix(1.0, .87 * gust, refine);
 	float ph = origin.x * 0.37 + origin.z * 0.29;
 	VERTEX.x += sin(TIME * 1.7 + ph) * 0.05 * k * k * wind * wind_amp;
 	VERTEX.z += cos(TIME * 1.3 + ph) * 0.04 * k * k * wind * wind_amp;
@@ -28,7 +29,7 @@ void fragment() {
 		vec3 tint = COLOR.rgb * (0.94 + 0.16 * r) * foot;
 		float lum = dot(tint, vec3(0.299, 0.587, 0.114));
 		tint = mix(tint, vec3(lum), 0.16);
-		ALBEDO = tint;
+		ALBEDO = tint * vec3(1.04,.93,.84);
 		ROUGHNESS = 0.97;
 		SPECULAR = 0.05;
 		BACKLIGHT = tint * 0.16;

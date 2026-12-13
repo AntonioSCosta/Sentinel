@@ -30,6 +30,8 @@ var _tufts: Array[MultiMeshInstance3D] = []
 var _grass_mat: ShaderMaterial
 var _mats := {}            # cache key -> ShaderMaterial
 var _mat_bands := {}       # ShaderMaterial -> band name
+var _contacts: Image
+var _library: Node
 var _rng := RandomNumberGenerator.new()
 
 func _init(p_valley: Valley, p_terrain: Terrain) -> void:
@@ -37,6 +39,8 @@ func _init(p_valley: Valley, p_terrain: Terrain) -> void:
 	name = "Vegetation"
 
 func build() -> void:
+	_library = (load("res://assets/env/serra/serra.glb") as PackedScene).instantiate()
+	_contacts = Image.create(800, 640, false, Image.FORMAT_RG8)
 	_rng.seed = 2024
 	var lo := Vector2(-Valley.MARGIN + 4.0, -Valley.MARGIN + 4.0)
 	var hi := Vector2(Valley.W + Valley.MARGIN - 4.0, Valley.H + Valley.MARGIN - 4.0)
@@ -49,8 +53,8 @@ func build() -> void:
 	_place("heather", "under", _scatter(play_lo, play_hi, 1.6, func(x, z): return valley.heath(x, z) * 0.9 + valley.rock(x, z) * 0.18, Vector2(0.7, 1.4), 0.1, 0.0), 1.0, 140.0)
 	_place("fern", "under", _scatter(play_lo, play_hi, 1.9, func(x, z): return valley.forest(x, z) * 0.7 + valley.wet_mask(x, z) * 0.12 * (1.0 - valley.water_mask(x, z)), Vector2(0.8, 1.5), 0.1, 0.0), 0.8, 110.0)
 	# B1: denser scrub and extra fern in covered zones (instanced, toggled with b_refine)
-	_place("heather", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.55 + valley.heath(x, z) * 0.25, Vector2(0.3, 0.75), 0.12, 0.0), 0.6, 0.0, "scrub", true)
-	_place("fern", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.65, Vector2(0.4, 0.85), 0.12, 0.0), 0.6, 0.0, "scrub_fern", true)
+	_place("scrub", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.55 + valley.heath(x, z) * 0.25, Vector2(0.3, 0.75), 0.12, 0.0), 1.24, 96.0, "scrub", true)
+	_place("fern", "under", _scatter(play_lo, play_hi, 2.5, func(x, z): return valley.forest(x, z) * 0.65, Vector2(0.4, 0.85), 0.12, 0.0), 0.8, 92.0, "scrub_fern", true)
 	# granite: tors on the wall and on the domes, talus at the foot, scattered blocks and pebbles
 	var tors := _tors(lo, hi)
 	_place("granite_outcrop", "rock", tors[0], 0.0)
@@ -58,11 +62,97 @@ func build() -> void:
 	blocks.append_array(_scatter(lo, hi, 3.0, func(x, z): return _talus(x, z), Vector2(0.6, 1.6), 0.5, -0.38))
 	blocks.append_array(_scatter(lo, hi, 5.0, func(x, z): return valley.heath(x, z) * 0.05 + valley.forest(x, z) * 0.04 + valley.wet_mask(x, z) * 0.12 * (1.0 - valley.road_mask(x, z)), Vector2(0.5, 1.4), 0.5, -0.35))
 	_place("granite_boulder", "rock", blocks, 0.0)
-	_place("granite_boulder", "rock", _scatter(play_lo, play_hi, 1.5, func(x, z): return _pebbles(x, z), Vector2(0.07, 0.22), 1.0, -0.2), 0.0, 45.0, "pebbles")
+	_place("scree", "rock", _scatter(play_lo, play_hi, 1.5, func(x, z): return _pebbles(x, z), Vector2(0.07, 0.22), 1.0, -0.2), 0.0, 45.0, "pebbles")
 	_build_grass(play_lo, play_hi)
 	# last, so the _rng draws of everything above stay as they were; tagged, so they are not walking blockers
 	_place("granite_boulder", "rock", _stream_rocks(), 0.0, 0.0, "stream_rocks")
+	_build_margins()
+	_cliff_faces()
+	_contacts.generate_mipmaps()
+	terrain.ground_mat.set_shader_parameter("contacts", ImageTexture.create_from_image(_contacts))
+	_contacts = null
+	_library.free()
 	set_preset(preset)
+
+## Carve the *appearance* of joints into the bare, impassable face. Align each
+## mass to its slope and bury its centre. Exclude gullies and interactive ledges.
+func _cliff_faces() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 3314
+	var faces := []
+	for i in 474:
+		var x := r.randf_range(-32.0, Valley.W+26.0)
+		if valley.gully(x) > 0.18: continue
+		var z := valley.foot(x) - r.randf_range(0.55, 11.6)
+		var n := terrain.normal_at(x, z)
+		var pos := Vector3(x, terrain.height_at(x, z), z)
+		if n.y > 0.56 or pos.y < valley.floor_height(x) + 4.7: continue
+		if absf(pos.z - valley.road_z(x)) < 5.2: continue
+		var clear := true
+		for b in Valley.LOOSE.size():
+			if pos.distance_to(valley.loose_position(b)) < 6.6: clear = false
+		if not clear: continue
+		var tangent := Vector3.UP.cross(n).normalized()
+		var basis := Basis(tangent, n, tangent.cross(n))
+		# Follow the tilted bedding, switching the exposed side of the same mesh.
+		var turn := PI if r.randf() < .5 else 0.0
+		basis *= Basis(Vector3.RIGHT, 1.18 + r.randf_range(-.25, .16))
+		basis *= Basis(Vector3.UP, turn + r.randf_range(-.35, .35))
+		basis *= Basis(Vector3.BACK, r.randf_range(-.38, .26))
+		var size := Vector3(r.randf_range(.8, 1.84), r.randf_range(1.09, 2.45), r.randf_range(.77, 1.61))
+		var centre := pos - n * size.z * r.randf_range(.12, .91)
+		faces.append(Transform3D(basis.scaled_local(size), centre - basis.y * size.y * 1.28))
+	_place("granite_outcrop", "rock", faces, 0., 0., "cliff")
+
+## Two-channel, half-metre mask built once from the actual instances. R = local
+## contact, G = distant canopy projection, blended in as cascaded shadows end.
+func _shadow_stamp(centre: Vector2, radius: float, distant: bool) -> void:
+	var at := (centre + Vector2.ONE * Valley.MARGIN) * 2.0
+	var width := radius * 2.0
+	var extent := ceili(width)
+	var scale := 1.0 / (width * width)
+	for j in range(maxi(0, int(at.y) - extent), mini(640, int(at.y) + extent + 1)):
+		for i in range(maxi(0, int(at.x) - extent), mini(800, int(at.x) + extent + 1)):
+			var k := 1.0 - Vector2(i + 0.5, j + 0.5).distance_squared_to(at) * scale
+			if k <= 0.0: continue
+			var c := _contacts.get_pixel(i, j)
+			if distant: c.g = maxf(c.g, smoothstep(0.0, .66, k))
+			else: c.r = maxf(c.r, k * k)
+			_contacts.set_pixel(i, j, c)
+
+## Dressing has a separate random stream. It must never enter blockers or feed back into scatter.
+func _build_margins() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 14703
+	var patch := FastNoiseLite.new()
+	patch.seed = 235; patch.frequency = 0.082
+	var rushes := []
+	var straw := []
+	for i in 720:
+		var x := -50.0 + i * 0.5
+		var river := valley.stream_z(x)
+		var track := valley.road_z(x)
+		for side in [-1.0, 1.0]:
+			var bank: float = river + side * r.randf_range(3.65, 6.15)
+			var margin: float = track + side * r.randf_range(2.35, 4.65)
+			if absf(x - Valley.FORD_X) > 6.5 and patch.get_noise_2d(x, bank) > -0.07:
+				_cluster(r, x, bank, rushes, true)
+			if patch.get_noise_2d(x, margin) < 0.16:
+				_cluster(r, x, margin, straw, false)
+	_place("rush", "under", rushes, 0.91, 105.0)
+	_place("straw", "under", straw, 0.64, 86.0)
+
+func _cluster(r: RandomNumberGenerator, x: float, z: float, instances: Array, bank: bool) -> void:
+	for k in r.randi_range(2, 5):
+		var px := x + r.randf_range(-0.88, 0.88)
+		var pz := z + r.randf_range(-0.7, 0.7)
+		var y := terrain.height_at(px, pz)
+		if valley.road_mask(px, pz) > 0.19 or terrain.normal_at(px,pz).y < 0.70: continue
+		var level := y - valley.floor_height(px)
+		if level < -0.83 or (bank and level > 0.16): continue
+		var s := r.randf_range(0.52, 1.32) if bank else r.randf_range(0.42, 0.93)
+		var basis := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s*r.randf_range(0.68,1.12), s))
+		instances.append(Transform3D(basis, Vector3(px, y - 0.055, pz)))
 
 ## Granite boulders in the streambed and banks (E1.2 layout: same noise, positions and relative sizes), sat on the
 ## bed and partly buried. E1.2 centred its rocks on the water surface; sat on the ~0.9 m deep bed, the 1.6 factor lets the larger ones break it.
@@ -152,11 +242,26 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 			blockers.append(Vector3(xf.origin.x, xf.origin.z, xf.basis.get_scale().x * (1.5 if id == "granite_outcrop" else 0.75)))
 	var tiles := {}
 	for xf: Transform3D in xforms:
+		if tag == "" and (band == "rock" or band == "tree"):
+			var at := Vector2(xf.origin.x, xf.origin.z)
+			var radius := xf.basis.get_scale().x
+			if band == "tree":
+				var h := radius * (7.4 if id == "cork_oak" else 4.2)
+				_shadow_stamp(at, radius*5.4, false)
+				_shadow_stamp(at - Vector2(.906, .423)*h*2.7, radius*5.6, true)
+			else:
+				_shadow_stamp(at, radius * (2.4 if id == "granite_outcrop" else 1.49), false)
 		var key := Vector2i(floori(xf.origin.x / TILE), floori(xf.origin.z / TILE))
 		if not tiles.has(key): tiles[key] = []
 		tiles[key].append(xf)
 	for key in tiles:
 		var arr: Array = tiles[key]
+		# Both LODs must agree on the tile centre used by Godot for visibility ranges.
+		var bounds := AABB()
+		if band != "rock":
+			var mesh_box: AABB = meshes[0].get_aabb().merge(meshes[1].get_aabb())
+			bounds = arr[0] * mesh_box
+			for xf: Transform3D in arr: bounds = bounds.merge(xf * mesh_box)
 		for lod in 2:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -166,7 +271,10 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 			var mmi := MultiMeshInstance3D.new()
 			mmi.name = "%s_%d_%d_%d" % [label, lod, key.x, key.y]
 			mmi.multimesh = mm
-			var casts := lod == 0 and (band == "tree" or (band == "rock" and tag == ""))
+			if band != "rock":
+				mmi.custom_aabb = bounds.grow(.24)
+				mmi.set_instance_shader_parameter("lod_centre", bounds.get_center())
+			var casts := lod == 0 and (band == "tree" or (band == "rock" and tag in ["", "cliff"]))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			if b_extra:
@@ -175,37 +283,29 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 			mmi.set_meta("lod", lod); mmi.set_meta("band", band); mmi.set_meta("cull", cull)
 			add_child(mmi)
 
-## LOD0 and LOD1 meshes of a pack model. Leaf/understory cards get the wind card shader and trees' bark the bark
-## shader, both with the LOD dither (one material per LOD); granite keeps the pack's own material.
+## Use mesh copies so neither the Godot import nor the interactive boulders are modified.
 func _load_meshes(id: String, band: String, sway: float) -> Array:
-	var scene: PackedScene = load("res://assets/env/models/%s.glb" % id)
-	if scene == null:
-		push_error("missing model " + id); return []
-	var root := scene.instantiate()
 	var out := []
 	for lod in 2:
-		var node := root.find_child("env_%s_LOD%d" % [id, lod], true, false) as MeshInstance3D
+		var node := _library.find_child("env_%s_LOD%d" % [id, lod], true, false) as MeshInstance3D
 		if node == null:
-			push_error("missing LOD%d in %s" % [lod, id]); root.free(); return []
+			push_error("missing LOD%d in %s" % [lod, id]); return []
 		var mesh: Mesh = node.mesh.duplicate()
 		for si in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(si)
 			if node.get_surface_override_material(si) != null: mat = node.get_surface_override_material(si)
 			if not (mat is BaseMaterial3D): continue
-			if band == "rock":   # match the granite blocks to the ground's granite tone
+			if band == "rock":
 				if not _mats.has("granite"):
-					var g := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-					g.albedo_color = Color(0.80, 0.78, 0.74); g.roughness = 0.9
-					_mats["granite"] = g
+					_mats["granite"] = terrain.granite_material()
 				mesh.surface_set_material(si, _mats["granite"])
 				continue
 			var src := mat as BaseMaterial3D
 			if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 				mesh.surface_set_material(si, _material("foliage", src, band, lod, sway))
-			elif band == "tree":
+			else:
 				mesh.surface_set_material(si, _material("bark", src, band, lod, sway))
 		out.append(mesh)
-	root.free()
 	return out
 
 func _material(kind: String, src: BaseMaterial3D, band: String, lod: int, sway: float) -> ShaderMaterial:
@@ -218,7 +318,14 @@ func _material(kind: String, src: BaseMaterial3D, band: String, lod: int, sway: 
 	if src.normal_enabled and src.normal_texture != null: m.set_shader_parameter("normal_tex", src.normal_texture)
 	else: m.set_shader_parameter("use_normal", 0.0)
 	if kind == "foliage":
-		m.set_shader_parameter("cutoff", src.alpha_scissor_threshold if src.alpha_scissor_threshold > 0.0 else 0.4)
+		m.set_shader_parameter("cutoff", 0.34 if band == "tree" else 0.42)
+		var colour := Color.WHITE
+		match String(src.resource_name):
+			"folhagem_carvalho": colour = Color(1.0, 0.96, 0.82) if sway < 6.0 else Color(0.83, 0.91, 0.86)
+			"folhagem_urze": colour = Color(0.73, 0.80, 0.79)
+			"folhagem_carqueja": colour = Color(0.79, 0.80, 0.66)
+			"folhagem_erva_alta": colour = Color(1.0, 0.90, 0.73)
+		m.set_shader_parameter("albedo", colour)
 		m.set_shader_parameter("sway_height", maxf(sway, 0.6))
 		m.set_shader_parameter("wind", 1.0 if sway >= 4.0 else 1.5)
 	else:
@@ -340,9 +447,8 @@ func set_b(on: bool) -> void:
 		var mmi := c as MultiMeshInstance3D
 		if mmi != null and mmi.has_meta("b_extra"):
 			mmi.visible = on
-	for m in _mats:
-		if m is ShaderMaterial:
-			(m as ShaderMaterial).set_shader_parameter("b_refine", 1.0 if on else 0.0)
+	for m: ShaderMaterial in _mat_bands:
+		m.set_shader_parameter("b_refine", 1.0 if on else 0.0)
 
 ## Quality preset: dither bands, visibility ranges and grass distance. `hard` reproduces the T0 hard switch at 70 m
 ## (for A/B comparisons only).
@@ -365,7 +471,12 @@ func set_preset(p: String, hard := false) -> void:
 		var far: float = cull if cull > 0.0 else float(cfg["far"])
 		var lod := int(mmi.get_meta("lod"))
 		if band_name == "rock":
-			var sw: float = minf(float(cfg["rock"]), far)
+			# Pebbles only need the close mesh, never draw a second copy at their cull limit.
+			if cull > 0.0 and cull <= float(cfg["rock"]):
+				mmi.visible = lod == 0
+				mmi.visibility_range_end = cull
+				continue
+			var sw: float = minf(float(cfg["rock"]), far) * (0.54 if mmi.name.begins_with("cliff_") else 1.0)
 			mmi.visibility_range_begin = 0.0 if lod == 0 else sw
 			mmi.visibility_range_end = sw if lod == 0 else far
 			mmi.visibility_range_begin_margin = 8.0; mmi.visibility_range_end_margin = 8.0

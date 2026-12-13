@@ -13,7 +13,7 @@ varying vec3 origin;
 
 void vertex() {
 	origin = MODEL_MATRIX[3].xyz;
-	inst_dist = distance(origin, lod_cam);
+	inst_dist = lod_distance(origin);
 }
 
 void fragment() {
