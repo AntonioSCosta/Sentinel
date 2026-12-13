@@ -40,6 +40,7 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 8. Sem LOD de malha: cerca de 19 k triângulos e texturas 2K.
 9. O visualizador foi verificado num Chromium com WebGL por software, não num telemóvel real.
 10. Sem falcata: a V1.2 trocou-a pela lança. Uma troca de arma em batalha não tem clip.
+11. Revisão independente de animação (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`). Antes da batalha é preciso confirmar no Godot que os loops repetem, porque o contrato regista `loop` desligado nos 13 clips. A guarda alta fica desligada até se corrigir a troca de pega de 180°.
 
 ## 4. Restauro a partir de um checkout limpo
 

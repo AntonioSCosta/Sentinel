@@ -164,3 +164,5 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 - O alcance visual da lança fica abaixo do da simulação (secção 6).
 - Sem LOD de malha. Corpo com cerca de 19 k triângulos e texturas 2K: medir com N unidades antes de esquadrões grandes.
 - O teste A4 corre sem renderização. A integração na cena real não foi vista em ecrã.
+- O A4 não verifica que os loops repetem: os 13 clips têm `loop` desligado no GLB. Antes da batalha, pôr `LOOP_LINEAR` nos clips `kind: loop` e testar (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`, bloqueante 2).
+- Manter `high_guard = false` até a troca de pega `spear` ↔ `spear_over` (180°) estar corrigida (mesmo documento, bloqueante 3).
