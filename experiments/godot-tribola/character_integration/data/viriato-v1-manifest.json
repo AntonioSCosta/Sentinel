@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "unit": "viriato",
+  "name": "Viriato V1 · herói lusitano (Tribola, 147 a.C.), direção A combinada, com torque",
+  "status": "experimental (P0 checkpoint); aprovação visual definitiva pendente do mantenedor",
+  "branch": "feature/viriato-v1",
+  "storage": {
+    "public_repo": "AntonioSCosta/Sentinel: scripts (character_integration/tools/viriato/) e este manifesto (character_integration/data/viriato-v1-manifest.json); sem recursos Meshy",
+    "private_repo": "AntonioSCosta/sentinel-assets (privado, Git LFS), pasta viriato_v1/"
+  },
+  "licence": "Meshy, plano pago: Customer Output (modelo, texturas, imagens) e Service Assets (animações, só aplicadas à personagem). Só em repositório privado.",
+  "meshy": {
+    "tasks": [
+      {
+        "task_id": "01a27131-6b6d-7148-b88c-415761aaccf9",
+        "type": "image-to-3d",
+        "status": "SUCCEEDED",
+        "consumed_credits": 30,
+        "created_at": 1797195398003,
+        "finished_at": 1797195475550
+      },
+      {
+        "task_id": "01a2710d-7c72-7508-8301-9db24544f5dc",
+        "type": "text-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797193039189,
+        "finished_at": 1797193054364
+      },
+      {
+        "task_id": "01a27111-1b3b-76ca-b92a-6d63ab535df6",
+        "type": "text-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797193276394,
+        "finished_at": 1797193292331
+      },
+      {
+        "task_id": "01a27137-cbaf-7401-9262-c0ad7f08940c",
+        "type": "animate",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797195812174,
+        "finished_at": 1797195824924
+      },
+      {
+        "task_id": "01a27137-cfe6-73b5-95d5-f90c7160fa43",
+        "type": "animate",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797195813211,
+        "finished_at": 1797195827957
+      },
+      {
+        "task_id": "01a27137-c6f7-73a6-9e93-26cecded3e88",
+        "type": "animate",
+        "status": "SUCCEEDED",
+        "consumed_credits": 3,
+        "created_at": 1797195811080,
+        "finished_at": 1797195825254
+      },
+      {
+        "task_id": "01a2710e-26d9-715f-8ac7-a40a374413aa",
+        "type": "text-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797193082837,
+        "finished_at": 1797193097276
+      },
+      {
+        "task_id": "01a2710e-2ab4-7365-a514-f8c4b1a801d4",
+        "type": "text-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797193083776,
+        "finished_at": 1797193099047
+      },
+      {
+        "task_id": "01a27130-eadd-7392-8f12-b1b7f17d2a5c",
+        "type": "image-to-image",
+        "status": "SUCCEEDED",
+        "consumed_credits": 9,
+        "created_at": 1797195362982,
+        "finished_at": 1797195381557
+      },
+      {
+        "task_id": "01a27134-1ce0-76dc-b7ab-ace6c10b6136",
+        "type": "remesh",
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "created_at": 1797195570449,
+        "finished_at": 1797195708834
+      },
+      {
+        "task_id": "01a27136-cef0-741f-807f-627df689882f",
+        "type": "rig",
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "created_at": 1797195752314,
+        "finished_at": 1797195778553
+      }
+    ],
+    "credits_total": 94,
+    "balance_before_concepts": 982
+  },
+  "rig": "28 ossos mixamorig:*, pose T, metros (convert_rig.py do Lusitanian Heavy), 1,74 m, anca 0,9548 m",
+  "files": {
+    "viriato_v1/reference/concept_A.png": {
+      "bytes": 1853015,
+      "sha256": "f027c5e359e0d0995ba981cf75dafcc4807475896447db68f70d33dc4478c8a0"
+    },
+    "viriato_v1/reference/concept_A2.png": {
+      "bytes": 1744180,
+      "sha256": "135083356aec6a1d1df2f88a3b7d2225252b42a88687b365039e079888027f64"
+    },
+    "viriato_v1/reference/concept_B.png": {
+      "bytes": 1709621,
+      "sha256": "c2730e276327c80e7ae7bae10feac24f9b966545d5576e82409ce30397467283"
+    },
+    "viriato_v1/reference/concept_C.png": {
+      "bytes": 1676405,
+      "sha256": "460c2f7280f731da11e24912b9d4ce0bc102df5ba8834400bb9fa7d0df8cde91"
+    },
+    "viriato_v1/reference/reference_tpose.png": {
+      "bytes": 1133000,
+      "sha256": "b4dde36bf22df0e675202787cea5923455187047837d273fa9010e67c32726aa"
+    },
+    "viriato_v1/reference/DIRECOES.md": {
+      "bytes": 10130,
+      "sha256": "2b884df8140adf115d961e5e1b333a86abd7ed3fab9a24f1b6812729cadf96ee"
+    },
+    "viriato_v1/reference/prompt_A.txt": {
+      "bytes": 1535,
+      "sha256": "1d9e1bbd4427a777ef25640fbf410d81cbc3fa63ee04e9d24ad833440672c6f9"
+    },
+    "viriato_v1/reference/prompt_A2.txt": {
+      "bytes": 2122,
+      "sha256": "2e7d45bfed618c643c04563e81c4b04b5254fb81a8e06881b3b047e1fcd9d0d5"
+    },
+    "viriato_v1/reference/prompt_B.txt": {
+      "bytes": 1461,
+      "sha256": "35af4781a4bc0582c1971a02d1dcc4462a5756d6e2691e7043be191e697d9319"
+    },
+    "viriato_v1/reference/prompt_C.txt": {
+      "bytes": 1489,
+      "sha256": "90e44b2709992e8638c0a3d119dd144f8e04c1f921f0e30548b1967939d0489b"
+    },
+    "viriato_v1/reference/prompt_reference.txt": {
+      "bytes": 1409,
+      "sha256": "a542dfe5208ec072bc8e6633f88bff770724e7bff90f1e40a69596d658de2342"
+    },
+    "viriato_v1/source/viriato_meshy_highpoly.glb": {
+      "bytes": 62642412,
+      "sha256": "87c7fccbec9e7dd9ab36492ef3b37d74047252bd12a99dcf9d5a22381d2d1394"
+    },
+    "viriato_v1/source/viriato_remesh_quad.glb": {
+      "bytes": 30766252,
+      "sha256": "7522a25655ae9e888e6bd31bed7e1b8bd0fd0e5f1515483b6b6f595ebbebe32c"
+    },
+    "viriato_v1/source/viriato_meshy_rigged.glb": {
+      "bytes": 31391072,
+      "sha256": "77dfc3f9daa6a179575a29846cf223b014075fd17848d07761ba787d1eb89905"
+    },
+    "viriato_v1/source/anims/meshy_walking.glb": {
+      "bytes": 31371072,
+      "sha256": "ab8282a2125fef27c0c28990cdb6ae19d9d50ccfc36f5651b42885225e9140c5"
+    },
+    "viriato_v1/source/anims/meshy_running.glb": {
+      "bytes": 31360460,
+      "sha256": "4961b73f3080a36accaedd4bfcdd4ae4efd5d99578fed937718923ef6c8ed20e"
+    },
+    "viriato_v1/source/anims/meshy_action_89_guard.glb": {
+      "bytes": 31387864,
+      "sha256": "93e948714697176bc4212195f3edc9273e9730426df6b67747d90e59d84bee4a"
+    },
+    "viriato_v1/source/anims/meshy_action_146_block.glb": {
+      "bytes": 31357800,
+      "sha256": "0007a197be7d1881d8c869fee65bb7b73a21eb661be6d2402ae9338585e8ba48"
+    },
+    "viriato_v1/source/anims/meshy_action_240_attack.glb": {
+      "bytes": 31423292,
+      "sha256": "a25d189affe035087e64c2118fdcf0b29283ce173179df90c4c378ef603f6bbd"
+    },
+    "viriato_v1/intermediate/viriato_remesh_quad.blend": {
+      "bytes": 30967386,
+      "sha256": "0bdd708fac6da1ae408fa35f14c15f36eaf7f148e2f756861b8fd24b6c6f620a"
+    },
+    "viriato_v1/intermediate/viriato_rig.blend": {
+      "bytes": 31632124,
+      "sha256": "6fb5f3e7269e118f422c99a32ca9e73022bcd452aec2327451541dd2b2c26230"
+    },
+    "viriato_v1/intermediate/textures/texture_0.png": {
+      "bytes": 14403739,
+      "sha256": "76dfb29845e9ac978b426c3e164d347528b34dee337937e87bdbe65f3199e1be"
+    },
+    "viriato_v1/intermediate/textures/texture_0_metallic_roughness.png": {
+      "bytes": 3762288,
+      "sha256": "025da0bc986a609154e9c9be13de0326b9666baacb8ab56d2c4df7b63f54780f"
+    },
+    "viriato_v1/intermediate/textures/normal.png": {
+      "bytes": 14421538,
+      "sha256": "58e48dc960e58b7be7b671c96e3d84fb57f258cfd4ab159b6c20aea3c0414d36"
+    },
+    "viriato_v1/runtime/viriato_v1_rig.glb": {
+      "bytes": 31334376,
+      "sha256": "d2df47bbbfa3f9da83cf4ceca4da5c0583149b89f207b53e08ed109259eba400"
+    },
+    "viriato_v1/review/body_sheet.jpg": {
+      "bytes": 280261,
+      "sha256": "23f9e56b076ed7e1d99ccae813da1fc5cdc6c7efa1b6be99c1fc9b0c4428c848"
+    },
+    "viriato_v1/review/clips_raw.jpg": {
+      "bytes": 140509,
+      "sha256": "c05635db830ca410a96f9377783ef3962adc1a781a6aacff935e24e79772bd21"
+    }
+  }
+}
