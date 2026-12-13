@@ -68,6 +68,10 @@ func _ready() -> void:
 		elif arg == "--lod-hard": _lod_hard = true; vegetation.set_preset("medium", true)
 		elif arg == "--lodseq": _lodseq = true
 		elif arg.begins_with("--hide="): _hide(arg.substr(7).split(","))
+	# Use the refined materials and undergrowth in play. Leave the legacy A/B harness in control.
+	if _a1_dir == "" and _b1_dir == "":
+		_set_b(true)
+		hud_mode.visible = false
 	if _shots_dir != "" or _a1_dir != "" or _b1_dir != "":
 		if _b1_dir != "": _run_b1.call_deferred()
 		elif _a1_dir != "": _run_a1.call_deferred()
@@ -203,9 +207,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var i := Atmosphere.PRESETS.find(atmosphere.preset)
 			_apply_quality(Atmosphere.PRESETS[(i + 1) % Atmosphere.PRESETS.size()])
 		elif key == KEY_O:
+			hud_mode.visible = true
 			_set_refine(not _refine)
 			if not _refine: _set_b(false)
 		elif key == KEY_B:
+			hud_mode.visible = true
 			_set_b(not _b)
 		elif key == KEY_F4:
 			vegetation.set_grass_variant((vegetation.grass_variant % 3) + 1)
@@ -288,15 +294,13 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	var font := load("res://assets/fonts/eb-garamond-latin-400-normal.woff2") as FontFile
 	var title_font := load("res://assets/fonts/cinzel-latin-700-normal.woff2") as FontFile
-	if _shots_dir == "":
-		hud_help = Label.new(); hud_help.visible = false
 	var title := Label.new(); title.text = "SENTINEL"
 	if _shots_dir == "": title.visible = false
 	title.add_theme_font_override("font", title_font); title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(0.93, 0.86, 0.72)); title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	title.position = Vector2(28, 20); layer.add_child(title)
-	hud_help = Label.new()
+	hud_help = Label.new(); hud_help.visible = false
 	hud_help.text = "T0.1 · the gorge\nMouse: drag = move · right button = turn · wheel = zoom\nWASD move · Q/E turn · Z/X tilt · 1–6 views\nO: A1 refinement / original · F4: grass variant\nF2 quality · F3 performance · F12 screenshot · H hide"
 	hud_help.add_theme_font_override("font", font); hud_help.add_theme_font_size_override("font_size", 17)
 	hud_help.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80)); hud_help.add_theme_constant_override("outline_size", 5)
@@ -307,7 +311,6 @@ func _build_hud() -> void:
 	hud_perf.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	hud_perf.anchor_left = 1.0; hud_perf.anchor_right = 1.0; hud_perf.offset_left = -330; hud_perf.offset_top = 20
 	layer.add_child(hud_perf)
-	if _shots_dir != "": hud_help.visible = false
 	hud_mode = Label.new()
 	hud_mode.add_theme_font_size_override("font_size", 12)
 	hud_mode.add_theme_constant_override("outline_size", 4)
@@ -330,6 +333,7 @@ func _perf_text() -> String:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), atmosphere.preset, build_ms]
 
 func _save_screenshot(path: String) -> void:
+	if DisplayServer.get_name() == "headless": return
 	var img := get_viewport().get_texture().get_image()
 	if path.ends_with(".jpg"): img.save_jpg(path, 0.88)
 	else: img.save_png(path)
