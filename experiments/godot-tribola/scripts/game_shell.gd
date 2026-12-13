@@ -15,6 +15,7 @@ const PAPER: Color = Color(0.93, 0.89, 0.8)
 var game: Node
 var screen := GAME
 var seed := 1
+var playtest_seed := -1  # Only the dedicated launcher pins the opening ambush.
 var _run_started := false
 var _automated := false
 
@@ -127,7 +128,7 @@ func toggle_pause() -> void:
 var _mode := "ambush"
 
 func start_play() -> void:
-	seed = randi()
+	seed = playtest_seed if playtest_seed >= 0 else randi()
 	_mode = "ambush"
 	_run_started = true
 	_set_screen(GAME)

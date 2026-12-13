@@ -7,6 +7,16 @@ extends Node3D
 ##       N new seed · WASD/Q/E/Z/X and mouse camera · F2 quality · F3 performance · F12 screenshot · H help.
 ##       F6 approved / Tribola figures (restarts the ambush); --bodies=legacy starts on the Tribola figures.
 
+# Only presentation observes these signals. Match remains the sole owner of simulation and results.
+signal battlefield_ready
+signal presentation_events(events: Array[Dictionary])
+signal battle_finished(stats: Dictionary, match_seed: int, mode: StringName)
+
+const BattlefieldCheck := preload("res://scripts/battlefield_check.gd")
+var battlefield_report := {}
+var _slice_strict := false
+var _slice_public := false
+
 const VIEWS := [
 	{"name": "01-overview", "x": 128.0, "z": 80.0, "dist": 150.0, "yaw": 0.55, "pitch": 0.42},
 	{"name": "02-gorge", "x": 128.0, "z": 72.0, "dist": 62.0, "yaw": 0.12, "pitch": 0.30},
@@ -50,6 +60,8 @@ func _ready() -> void:
 	add_child(cam); cam.current = true
 	_build_hud()
 	var seed_arg := 1
+	_slice_strict = "--slice-strict" in OS.get_cmdline_user_args()
+	_slice_public = "--slice-public" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--autoplay="): _auto_dir = arg.substr(11)
 		elif arg.begins_with("--kitview="): _kit_dir = arg.substr(10)
@@ -84,6 +96,7 @@ func _ready() -> void:
 	shell.game = self
 	add_child(shell_ui)
 	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _scenario_arg != "" or _bench_only or _lodseq or _lod_hard)
+	if _slice_strict or _slice_public: shell.playtest_seed = seed_arg
 	shell.open_initial()
 	_setup_t1(seed_arg)
 	_place_camera()
@@ -473,6 +486,7 @@ func _setup_t1(p_seed: int) -> void:
 		_active_scenario_cfg = ScenarioConfig.load_json(sc_path)
 	add_child(match_node)
 	match_node.ended.connect(_on_end)
+	match_node.combat_events_emitted.connect(_present_events)
 	match_node.shook.connect(_on_shake)
 	match_node.hitstop.connect(_on_hitstop)
 	Fx.prewarm(self)
@@ -487,7 +501,8 @@ func _on_shake(k: float, at: Vector3) -> void:
 
 func _new_match(p_seed: int) -> void:
 	if _third: _leave_third()
-	body_factory.provisional.clear()   # F6 may have switched the approved bodies off
+	body_factory.provisional.clear()
+	body_factory.fallbacks.clear()
 	pc = PlayerController.new()
 	_secs_third = 0.0; _secs_tac = 0.0; _logged = false
 	_seed = p_seed
@@ -507,15 +522,29 @@ func _new_match(p_seed: int) -> void:
 	_set_speed(1.0)
 	match_node.set_process(true)
 	hud.end_panel.visible = false
-	_say_provisional()
+	# Only require the entire roster for the fixed, repeatable launch. Other seeds and
+	# the lab can deliberately spawn fewer classes. A failed replacement always counts.
+	var full := _slice_strict and match_node.active_scenario == null and p_seed == shell.playtest_seed
+	battlefield_report = BattlefieldCheck.inspect(match_node, body_factory, full)
+	var missing: Array = battlefield_report.issues
+	if _slice_strict or _slice_public:
+		print("TRIBOLA_ROSTER ", JSON.stringify(battlefield_report))
+	if _slice_strict and (not missing.is_empty() or match_node.combat_mode != Match.COMBAT_MODE_CORE_CP5):
+		push_error("Tribola playtest stopped. Check the roster and combat mode above.")
+		get_tree().quit(4)
+		return
+	if _slice_public:
+		_say("Diagnostic run · original Tribola figures and oxen", 10.0)
+	elif not missing.is_empty() and body_factory.approved:
+		_say("Provisional models or missing animation: %s." % ", ".join(missing), 10.0)
+	battlefield_ready.emit()
 
-## Stand-in bodies are said on screen, not only in the log: approved soldiers not installed, and the Lusitanian Heavy.
-func _say_provisional() -> void:
-	var names: Array = body_factory.provisional.keys()
-	for f: Dictionary in body_factory.fallbacks:
-		if not names.has(f["profile"]): names.append(f["profile"])
-	if not names.is_empty():
-		_say("Provisional Tribola bodies (approved models not installed): %s." % ", ".join(names), 10.0)
+## The CP5 array is cleared at the next tick. Do not retain it or expose mutable simulation objects.
+func _present_events(batch: Array[CombatEvent]) -> void:
+	if not presentation_events.has_connections(): return
+	var snapshot: Array[Dictionary] = []
+	for event in batch: snapshot.append(event.to_dict())
+	presentation_events.emit(snapshot)
 
 func _set_speed(k: float) -> void:
 	_speed = k
@@ -552,6 +581,7 @@ func _on_end(st: Dictionary) -> void:
 	if _third: _leave_third()
 	hud.show_end(st, _seed)
 	_log_match(st)
+	battle_finished.emit(st.duplicate(true), _seed, match_node.combat_mode)
 
 # ─────────── T2V: Viriato in the player's hands ───────────
 
@@ -646,8 +676,12 @@ func _t1_input(ev: InputEvent) -> bool:
 		var key := (ev as InputEventKey).keycode
 		if key == KEY_V: _toggle_third(); return true
 		if key == KEY_F6:
+			if _slice_strict or _slice_public:
+				_say("Playtest model selection is locked.", 2.0)
+				return true
 			body_factory.approved = not body_factory.approved
 			_new_match(_seed)
+			if body_factory.approved and not battlefield_report.issues.is_empty(): return true
 			_say("Figures: %s (the ambush restarts)." % ("approved characters" if body_factory.approved else "Tribola"), 3.0)
 			return true
 		if key == KEY_F5 and m.active_scenario != null:

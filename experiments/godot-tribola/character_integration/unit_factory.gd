@@ -33,7 +33,7 @@ var strict := false           # a Lusitanian Heavy fallback is an error, not a w
 ## Approved soldiers (Roman Heavy V2, Roman Light V1.1, Lusitanian Light M4.2E.3) whose private files are not installed:
 ## profile id -> reason. Each is warned once and shown on screen by main.gd; never a silent Tribola body.
 var provisional := {}
-const PROVISIONAL_REASON := "approved model files not installed in character_integration/local/ (see D-DRIVE-MIGRATION.md)"
+const PROVISIONAL_REASON := "model unavailable or presentation rejected (see PLAYTEST.md)"
 var _lh_contract := {}
 var _lh_reactions_failed := false
 var _lh_check := ""           # "" until checked, then "ok" or the reason the V1.5 body cannot be built
@@ -158,7 +158,7 @@ func _approved(side: String, role: String, outfit: String) -> Node3D:
 	if side == "rom" and role == "legionary":
 		ok = body.build_legionary(catalog, profile, ground)
 	elif side == "rom" and role == "velite":
-		ok = body.build_velite()
+		ok = ResourceLoader.exists(UnitPresentation.RomanLight.VELITE_GLB, "PackedScene") and body.build_velite()
 	elif side == "lus" and role == "warrior" and not profile.is_empty():
 		ok = body.build_lusitanian(catalog, profile, profile["id"] == "lusitanian_spearman", ground)
 	remove_child(body)
