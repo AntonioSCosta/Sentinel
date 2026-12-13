@@ -51,9 +51,10 @@ func _build_menu() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title := _label("SENTINEL", 46, _title_font, Color(0.93, 0.86, 0.72)); title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub := _label("Tactical Command Lab V1", 18, _font, Color(0.84, 0.78, 0.66)); sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var play := _button("Play", true); play.custom_minimum_size = Vector2(340, 52)
 	var quit := _button("Quit", false); quit.custom_minimum_size = Vector2(340, 52)
-	vb.add_child(title); vb.add_child(play); vb.add_child(quit)
+	vb.add_child(title); vb.add_child(sub); vb.add_child(play); vb.add_child(quit)
 	panel.add_child(vb)
 	panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
 	panel.offset_left = -180; panel.offset_right = 180; panel.offset_top = -140; panel.offset_bottom = 140
@@ -107,8 +108,9 @@ func _set_screen(s: String) -> void:
 	if is_instance_valid(_confirm): _confirm.visible = s == "confirm"
 
 func open_pause() -> void:
-	var m: Match = game.get_node("Match") as Match
-	if screen != GAME or m == null: return
+	var m: Match = game.get_node_or_null("Match") as Match
+	var lab: Node = game.get_node_or_null("TacticalCommandLab")
+	if screen != GAME or (m == null and lab == null): return
 	_set_screen(PAUSE)
 	game.call("set_paused", true)
 
@@ -145,8 +147,9 @@ func quit_game() -> void:
 
 func _needs_confirm() -> bool:
 	if not _run_started: return false
-	var m: Match = game.get_node("Match") as Match
-	return m.phase != "end"
+	var m: Match = game.get_node_or_null("Match") as Match
+	if m != null: return m.phase != "end"
+	return game.get_node_or_null("TacticalCommandLab") != null
 
 func _do_return_to_menu() -> void:
 	_set_screen(MENU)

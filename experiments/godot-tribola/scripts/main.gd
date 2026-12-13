@@ -52,6 +52,7 @@ func _ready() -> void:
 		elif arg.begins_with("--camtest="): _cam_dir = arg.substr(10)
 		elif arg.begins_with("--telecheck="): _tele_dir = arg.substr(12)
 		elif arg.begins_with("--t22check="): _t22_dir = arg.substr(11)
+		elif arg == "--legacy-ambush": _legacy_ambush = true
 		elif arg.begins_with("--t2v-mode="): _t2v_mode = arg.substr(11)
 		elif arg.begins_with("--seed="): seed_arg = int(arg.substr(7))
 		elif arg.begins_with("--until="): _auto_until = float(arg.substr(8))
@@ -67,11 +68,16 @@ func _ready() -> void:
 	shell = shell_ui
 	shell.game = self
 	add_child(shell_ui)
-	shell.set_automated(_auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != "" or _bench_only or _lodseq or _lod_hard)
+	var any_legacy_auto := _auto_dir != "" or _kit_dir != "" or _film != "" or _head_dir != "" or _t2v_dir != "" or _cam_dir != "" or _tele_dir != "" or _t22_dir != ""
+	shell.set_automated(any_legacy_auto or _bench_only or _lodseq or _lod_hard)
 	shell.open_initial()
-	_setup_t1(seed_arg)
-	_place_camera()
-	if not shell.is_automated(): set_paused(true)
+	if any_legacy_auto or _legacy_ambush:
+		_setup_t1(seed_arg)
+		_place_camera()
+		if not shell.is_automated(): set_paused(true)
+	else:
+		_setup_lab()
+		if not shell.is_automated(): set_paused(true)
 	if _auto_dir != "": _run_autoplay.call_deferred()
 	elif _kit_dir != "": _run_kitview.call_deferred()
 	elif _film != "": _run_film.call_deferred()
@@ -88,6 +94,8 @@ var _head_dir := ""
 var _t2v_dir := ""
 var _cam_dir := ""
 var _tele_dir := ""
+var _legacy_ambush := false
+var lab: TacticalCommandLab
 var _test_mv := Vector2.ZERO   # camtest: the keys a player would hold
 var _test_rot := 0.0
 var _test_fast := false
@@ -172,6 +180,27 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if shell != null and shell.screen != "game":
 		return                        # the shell owns the input on the menu / pause screens
+	if lab != null:
+		if lab.input_ctrl.third_person_active and tp.active and ev is InputEventMouseMotion:
+			if tp.input(ev): return
+		if lab.handle_input(ev): return
+		if ev is InputEventKey and ev.pressed and not ev.echo:
+			var lkey := (ev as InputEventKey).keycode
+			if lkey == KEY_F2:
+				var idx := Atmosphere.PRESETS.find(atmosphere.preset)
+				_apply_quality(Atmosphere.PRESETS[(idx + 1) % Atmosphere.PRESETS.size()])
+				return
+			elif lkey == KEY_F3:
+				hud_perf.visible = not hud_perf.visible
+				return
+			elif lkey == KEY_F12:
+				_save_screenshot(OS.get_user_data_dir().path_join("sentinel-lab-%d.png" % Time.get_unix_time_from_system()))
+				return
+			elif lkey == KEY_ESCAPE or lkey == KEY_P:
+				if shell != null and not shell.is_automated(): shell.toggle_pause()
+				else: get_tree().quit()
+				return
+		return
 	if match_node != null and _t1_input(ev): return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
@@ -215,6 +244,13 @@ func _process(dt: float) -> void:
 	var rot := (1.0 if _key(KEY_Q) else 0.0) - (1.0 if _key(KEY_E) else 0.0)
 	var tilt := (1.0 if _key(KEY_Z) else 0.0) - (1.0 if _key(KEY_C) else 0.0)
 	mv += _test_mv; rot += _test_rot
+	if lab != null:
+		lab.step_frame(dt, mv, rot, tilt, _key(KEY_SHIFT) or _test_fast, _key(KEY_W), _key(KEY_S), _key(KEY_A), _key(KEY_D))
+		if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
+		_frames.append(dt * 1000.0)
+		if _frames.size() > 600: _frames = _frames.slice(_frames.size() - 600)
+		if hud_perf.visible and Engine.get_process_frames() % 15 == 0: hud_perf.text = _perf_text()
+		return
 	if _third and tp.active:
 		tp.update(dt, cam, _key(KEY_W), _key(KEY_S), _key(KEY_A), _key(KEY_D), _key(KEY_SHIFT) or _bot_run)
 	else:
@@ -416,15 +452,34 @@ func _set_speed(k: float) -> void:
 	_speed = k
 	Engine.time_scale = 0.0 if _paused else k * _fast
 
+func _setup_lab() -> void:
+	troops = Troops.new()
+	tp = ThirdPerson.new(terrain)
+	lab = TacticalCommandLab.new()
+	lab.name = "TacticalCommandLab"
+	add_child(lab)
+	lab.setup(valley, terrain, vegetation.blockers, troops, cam, rig, tp)
+	hud_help.visible = false
+	lab.set_hud_visible(shell == null or shell.screen != "menu")
+
 ## Public API for the game shell (feature/tribola-game-shell): start a new ambush. The shell resets through here,
 ## so a restart from the menus never builds a second world (no duplicated agents, audio or simulation).
 func start_ambush(p_seed: int) -> void:
+	if lab != null:
+		lab.start_new()
+		lab.set_hud_visible(true)
+		set_paused(false)
+		return
 	_new_match(p_seed)
 	hud.visible = true
 
 func set_paused(p: bool) -> void:
 	_paused = p
 	_set_speed(_speed)
+	if lab != null:
+		lab.set_paused(p)
+		lab.set_hud_visible(shell == null or shell.screen != "menu")
+		return
 	if match_node != null: match_node.set_process(not p)
 	if hud != null: hud.visible = shell == null or shell.screen != "menu"
 	if _third and tp.active:
