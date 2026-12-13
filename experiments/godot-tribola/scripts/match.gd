@@ -26,6 +26,9 @@ var nav: NavGrid
 var troops: Troops
 ## TRIBOLA PLAYGROUND V2: (side, role, outfit, tunic) -> Node3D body; unset = Troops. The rng draws stay the same.
 var make_body := Callable()
+## EXPERIMENTAL (feature/lusitanian-heavy-v15-integration), off by default: the ambush's "guerreiro" warriors become
+## Lusitanian Heavy V1.5 (outfit CombatProfiles.LH_OUTFIT, for body and combat profile alike). No rng draw changes.
+var lusitanian_heavy := false
 const VISUAL_RNG_SALT := 0x51F15EED
 const SPATIAL_CELL_SIZE := 4.0
 
@@ -343,6 +346,8 @@ func _agent(side: String, role: String, outfit: String, at: Vector2, sq: Squad) 
 	add_child(a)
 	register_agent(a)
 	var tunic := visual_rng.randi()
+	if lusitanian_heavy and side == "lus" and outfit == "guerreiro":
+		outfit = CombatProfiles.LH_OUTFIT
 	a.setup(self, side, role, make_body.call(side, role, outfit, tunic) if make_body.is_valid() else troops.make_man(outfit, tunic), outfit)
 	a.squad = sq; a.index = sq.members.size(); sq.members.append(a)
 	a.position = Vector3(at.x, terrain.height_at(at.x, at.y), at.y)

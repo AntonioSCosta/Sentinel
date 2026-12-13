@@ -66,6 +66,20 @@
         "source": "lusitanian_visual.gd strike_time=1.25s windup=[0,0.19) strike=[0.19,0.42) handoff=0.14s recovery=0.24s"
       }
     },
+    "lusitanian_heavy": {
+      "spear": {
+        "windup_s": 0.22,
+        "hit_start_s": 0.22,
+        "hit_end_s": 0.36,
+        "total_s": 0.95,
+        "release_s": -1.0,
+        "feint_cutoff_ratio": 0.6,
+        "recover_guard_delay_s": 0.08,
+        "prep_raise_s": 0.0,
+        "status": "clip_measured",
+        "source": "EXPERIMENTAL LH V1.5: LH_attack phases (lusitanian-heavy-integration.json proposed_combat_timings)"
+      }
+    },
     "lusitanian_spearman": {
       "spear": {
         "windup_s": 0.2375,

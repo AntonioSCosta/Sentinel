@@ -4,7 +4,8 @@ extends SceneTree
 ## caetra and the V1.3 helmet, builds the facade from the real Tribola clip library (UAL1 + UAL2, CC0), then plays a
 ## scripted sequence on the facade the way Agent and PresentationBridge do, at a fixed 60 Hz, and checks:
 ## contract and GLB match, clip mapping and coverage, one-shot sync with the facade (including a held windup), kit
-## placement and visibility per clip, regrip speed, pops in every switch, no NaN, the death fallback, determinism,
+## placement and visibility per clip, regrip speed, pops in every switch, no NaN, hit reactions and the death
+## (UAL clips retargeted at runtime), the rigid-fall fallback without them, determinism,
 ## and the loops: each loop state held for several cycles keeps moving (no freeze) and wraps without a pop.
 ##
 ## usage (from experiments/godot-tribola, nothing imported: every GLB is read at runtime):
@@ -51,9 +52,28 @@ func _init() -> void:
 	_check_mapping()
 	var first := _run(true)
 	var second := _run(false)
-	_check("deterministic (two runs, same bone poses)", first == second, "pose hash %s / %s" % [first.left(12), second.left(12)])
+	_check("deterministic (two runs, same bone poses)", first != "" and first == second, "pose hash %s / %s" % [first.left(12), second.left(12)])
 	_check_bad_scene()
+	_check_rigid_fallback()
 	_report()
+
+
+## A body without the reaction clips (no UAL source) still dies: the explicit rigid fall, reported in death_mode.
+func _check_rigid_fallback() -> void:
+	var body = Body.new()
+	var kit := {"spear": _scene(KIT + "spear.glb"), "caetra": _scene(KIT + "caetra.glb"), "helmet": _scene(args["helmet"])}
+	var ok: bool = body.build(contract, _scene(args["glb"]), kit)
+	root.add_child(body)
+	body.set_process(false)
+	body.equip(library, {"pole": "spear", "shield": "caetra"})
+	body.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	body.anim.play("Death01")
+	for f in int(Body.FALL_TIME * 60.0) + 2:
+		body.anim.advance(DT)
+		body.tick(DT)
+	_check("without reaction clips the death is the explicit rigid fall", ok and body.death_mode == "rigid"
+		and body.character.rotation.x < -1.3, "mode %s, rotation.x %.2f" % [body.death_mode, body.character.rotation.x])
+	body.free()
 
 
 ## Every Tribola clip resolves to an LH clip or to a documented fallback, in both modes and both guards.
@@ -86,6 +106,13 @@ func _run(record: bool) -> String:
 		return ""
 	body.set_process(false)
 	body.equip(library, {"pole": "spear", "shield": "caetra"})
+	# the UAL rest skeleton as the battle has it (Troops.make_man); the clip GLBs carry no skin
+	var ual := Troops.new().make_man("legionario", 0)
+	var reactions: bool = body.add_reactions(library, ual.get_node("Skel"))
+	ual.free()
+	if record:
+		_check("hit and death clips retargeted from the UAL library (UAL -> LH, world space)", reactions,
+			str(body.player.get_animation_library(&"reactions").get_animation_list()) if reactions else "")
 	var facade: AnimationPlayer = body.anim
 	facade.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	if record:
@@ -95,7 +122,7 @@ func _run(record: bool) -> String:
 	var h := HashingContext.new()
 	h.start(HashingContext.HASH_SHA256)
 	var ctx := {"body": body, "facade": facade, "mover": mover, "hash": h, "record": record, "worst": 0.0, "worst_at": "",
-		"spin": 0.0, "nan": false, "sync": 0.0, "frames": 0, "still": 0, "frozen": {}}
+		"spin": 0.0, "hits": {}, "nan": false, "sync": 0.0, "frames": 0, "still": 0, "frozen": {}}
 	# [label, facade clip, seconds, agent speed m/s, high guard, facade speed scale, expected LH clip after]
 	var plan := [
 		["idle", "Idle", 1.0, 0.0, false, 1.0, "LH_idle_spear"],
@@ -114,8 +141,11 @@ func _run(record: bool) -> String:
 		["high guard", "Idle_Shield", 1.0, 0.0, true, 1.0, "LH_guard_high"],
 		["overhead thrust, held windup", "Sword_Attack", -1.0, 0.0, true, 1.0, "LH_attack_over"],
 		["high guard after", "Idle_Shield", 0.6, 0.0, true, 1.0, "LH_guard_high"],
-		["hit (no clip: loop continues)", "Hit_Chest", 0.4, 0.0, true, 1.0, "LH_guard_high"],
+		["hit over the high guard (torso layer, loop continues)", "Hit_Chest", 0.4, 0.0, true, 1.0, "LH_guard_high"],
 		["low guard", "Idle_Shield", 0.8, 0.0, false, 1.0, "LH_guard"],
+		["hit to the chest in guard", "Hit_Chest", 0.5, 0.0, false, 1.0, "LH_guard"],
+		["hit to the head in guard", "Hit_Head", 0.5, 0.0, false, 1.0, "LH_guard"],
+		["knockback in guard", "Hit_Knockback", 0.9, 0.0, false, 1.0, "LH_guard"],
 		["relaxed", "Idle", 1.0, 0.0, false, 1.0, "LH_idle_spear"],
 		# held loops: three cycles or more of each continuous state, then consecutive thrusts back to the guard
 		["held idle", "Idle", 8.0, 0.0, false, 1.0, "LH_idle_spear"],
@@ -133,12 +163,19 @@ func _run(record: bool) -> String:
 	for step: Array in plan:
 		_step(ctx, step)
 	_perf(body, facade, record)  # in both runs, so both reach the death from the same state
-	# death: the rigid fall placeholder
+	# death: the retargeted Death01, the spear let go onto the ground
 	facade.play("Death01")
-	for f in int(Body.FALL_TIME * 60.0) + 2:
+	for f in int(2.6 * 60.0):
 		_frame(ctx, "death")
 	if record:
-		_check("death fallback: body falls back", body.dead and body.character.rotation.x < -1.3, "rotation.x %.2f" % body.character.rotation.x)
+		# the hips are the root bone: their pose is skeleton space (global poses are not refreshed without a frame)
+		var hips: Vector3 = body.skel.get_bone_pose_position(body.skel.find_bone("mixamorig_Hips"))
+		var spear: Node3D = body.items["spear"]
+		_check("death plays the retargeted clip and ends lying down", body.dead and body.death_mode == "clip"
+			and body.current == "LH_death" and hips.y < 0.3, "mode %s, hips %.2f m over the feet" % [body.death_mode, hips.y])
+		_check("death: the spear leaves the hand and lies on the ground", spear.top_level and absf(spear.global_position.y) < 0.1,
+			"top_level %s, y %.3f" % [spear.top_level, spear.global_position.y])
+		_check("hits played the torso layer (chest, head, knockback)", ctx["hits"].size() == 3, str(ctx["hits"].keys()))
 		_check("no pops in any switch (≤ %.0f °/s)" % POP_DPS, ctx["worst"] <= POP_DPS, "peak %.0f °/s at %s" % [ctx["worst"], ctx["worst_at"]])
 		_check("regrip and carry switches: kit turns ≤ 720 °/s", ctx["spin"] <= 720.0, "peak %.0f °/s" % ctx["spin"])
 		_check("no NaN in bones or kit", not ctx["nan"], "")
@@ -231,7 +268,10 @@ func _frame(ctx: Dictionary, label: String) -> void:
 		var q := (body.items[slot] as Node3D).transform.basis.get_rotation_quaternion()
 		if not q.is_finite():
 			ctx["nan"] = true
-		ctx["spin"] = maxf(ctx["spin"], rad_to_deg(kit_before[slot].angle_to(q)) / DT)
+		if not body.dead:  # the dropped spear leaves its socket
+			ctx["spin"] = maxf(ctx["spin"], rad_to_deg(kit_before[slot].angle_to(q)) / DT)
+	if body.hit != "" and not body.high_guard:
+		ctx["hits"][body.hit] = true
 	ctx["frames"] += 1
 	# a loop holding still: every bone exactly unchanged (angle_to reads ~0.03° of float noise on equal quaternions),
 	# for FREEZE_S in a row; one-shots and the death are excluded

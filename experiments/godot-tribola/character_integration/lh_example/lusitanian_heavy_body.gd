@@ -10,14 +10,34 @@ extends Node3D
 ## this node loads no files. Unlike the M4.2E.3 and Roman Heavy bodies there is no per-frame IK: the arms, grips and
 ## shield carry are cooked into the clips, so the runtime cost is one AnimationPlayer blend and three socket pivots.
 
-## Placeholder death for a character without an approved death clip: a rigid fall backwards, in seconds (as
-## unit_presentation.gd).
+## Placeholder death when the reaction clips could not be built (no UAL source): a rigid fall backwards, in seconds
+## (as unit_presentation.gd). death_mode says which one a body used.
 const FALL_TIME := 0.55
+## Hit and death reuse the project's Quaternius UAL clips (CC0, already in Troops.lib), retargeted onto the LH rig at
+## runtime with convert_rig.py's world-space formula. Death is full body; a hit is an additive torso layer, so the
+## arms keep the guard and the cooked grips. UAL bone -> LH bone (mixamorig_ prefix), as convert_rig.py's UAL table.
+const UAL_TO_LH := {"pelvis": "Hips", "spine_01": "Spine", "spine_02": "Spine1", "spine_03": "Spine2",
+	"neck_01": "Neck", "Head": "Head",
+	"clavicle_l": "LeftShoulder", "upperarm_l": "LeftArm", "lowerarm_l": "LeftForeArm", "hand_l": "LeftHand",
+	"thigh_l": "LeftUpLeg", "calf_l": "LeftLeg", "foot_l": "LeftFoot", "ball_l": "LeftToeBase",
+	"clavicle_r": "RightShoulder", "upperarm_r": "RightArm", "lowerarm_r": "RightForeArm", "hand_r": "RightHand",
+	"thigh_r": "RightUpLeg", "calf_r": "RightLeg", "foot_r": "RightFoot", "ball_r": "RightToeBase"}
+const REACTIONS := {"LH_death": "Death01", "LH_hit_chest": "Hit_Chest", "LH_hit_head": "Hit_Head",
+	"LH_hit_knockback": "Hit_Knockback"}
+const HIT_BONES := ["Spine", "Spine1", "Spine2", "Neck", "Head"]
+const DEATH_BLEND := 0.12
+const SPEAR_DROP_AT := 0.3     # s into the death: the right hand lets the spear go
+const SPEAR_FALL := 0.45       # s for the spear to reach the ground
+const BAKE_FPS := 30.0
+const MAX_PITCH := 0.6         # rad: the steepest tilt of the spear in the fist towards a target up or down a slope
+const CONTACT_M := 1.5         # m ahead of the hips where the aim puts the spear point on the facing axis
 const COMBAT := ["Idle_Shield", "Sword_Idle"]
 const STRIKES := ["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"]
 const LOCOMOTION := ["LH_walk", "LH_run", "LH_walk_armed", "LH_run_armed", "LH_defrun"]
 
 static var _facade: AnimationLibrary
+static var _aim := {}                     # attack clip -> yaw (rad) that puts its spear point on the facing axis
+static var _reactions: AnimationLibrary   # retargeted once per run: same rig and contract for every LH body
 
 var contract: Dictionary
 var character: Node3D           # the LH scene (imported PackedScene or GLTFDocument scene), child of this node
@@ -38,6 +58,14 @@ var _position := 0.0
 var _fall := 0.0
 var _morphs := {}
 var _blend := {}                # item -> [from Transform3D, to Transform3D, elapsed s, duration s]
+var death_mode := ""            # "clip" (retargeted Death01) or "rigid" (placeholder fall), set when the body dies
+var hit := ""                   # the reaction playing on the torso layer, "" when none
+var ground := Callable()        # (x, z) -> terrain height, as UnitFactory.ground, for the dropped spear; none: body y
+var _hit_t := 0.0
+var _hit_rest := {}             # bone index -> local rotation of the hit clip at t = 0
+var _dead_t := 0.0
+var _spear_from := Transform3D()
+var _pitch_base = null          # the spear pivot's transform before this frame's aim pitch, or null
 
 
 ## Builds the body. `scene`: the LH character root (not yet in a tree). `kit`: "spear", "caetra", "helmet" item scenes.
@@ -80,8 +108,79 @@ func build(p_contract: Dictionary, scene: Node3D, kit: Dictionary) -> bool:
 		att.add_child(pivot)
 		pivot.add_child(kit[slot])
 		items[slot] = pivot
+	if _aim.is_empty():
+		_measure_aim()
 	_switch(_loop_for("Idle"), 0.0)
 	return true
+
+
+## The cooked thrusts drive the point 0.25-0.5 m to the right of the facing axis (test_lh_battle.gd measured the shaft
+## passing beside the defender's torso on every hit). Each attack turns the character by the yaw that puts the point on
+## that axis when it reaches CONTACT_M ahead, the median distance of LH hits in that test. Measured once from the clip
+## and the socket (local poses chained by hand: outside the tree the skeleton's global poses are not refreshed).
+func _measure_aim() -> void:
+	var hand := skel.find_bone(contract["sockets"]["spear_diag"]["bone"])
+	var to_char := Transform3D()
+	var n: Node = skel
+	while n != null and n != character:
+		if n is Node3D:
+			to_char = (n as Node3D).transform * to_char
+		n = n.get_parent()
+	for clip: String in contract["spear_reach"]:
+		if not contract["clips"].has(clip):
+			continue
+		var socket := pivot_of(contract["sockets"][contract["clips"][clip]["sockets"]["spear"]])
+		var ph: Dictionary = contract["clips"][clip]["phases_s"]
+		var t := float(ph["windup"][0])
+		player.play(clip)
+		while t <= float(ph["follow"][1]):
+			player.seek(t, true)
+			var g := Transform3D()
+			var j := hand
+			while j >= 0:
+				g = skel.get_bone_pose(j) * g
+				j = skel.get_bone_parent(j)
+			var point := to_char * g * socket * Vector3(0, 0, float(contract["spear_reach"]["point_local_z_m"]))
+			if t >= float(ph["windup"][1]) and point.z >= CONTACT_M:
+				var yaw := atan2(-point.x, point.z)
+				if absf(yaw) < 0.5:  # LH_attack_over holds the spear reversed (high guard only): no point ahead
+					_aim[clip] = yaw
+				break
+			t += 1.0 / 60.0
+	player.stop()
+	skel.reset_bone_poses()
+
+
+## On a slope the cooked thrust stays level and passes over or under a target standing higher or lower: the spear tilts
+## in the fist towards the target's height, with the aim envelope `k`. Reads the Agent's target, changes nothing in it.
+func _aim_pitch(k: float) -> void:
+	var agent := get_parent() as Node3D
+	var target = agent.get("target") if agent != null else null
+	if target == null or not is_instance_valid(target) or not target is Node3D:
+		return
+	var d: Vector3 = (target as Node3D).global_position - agent.global_position
+	var pitch := clampf(atan2(d.y, Vector2(d.x, d.z).length()), -MAX_PITCH, MAX_PITCH)
+	if absf(pitch) < 0.02:
+		return
+	var spear: Node3D = items["spear"]
+	_pitch_base = spear.transform
+	var axis := (spear.global_basis.inverse() * character.global_basis.x).normalized()
+	spear.transform.basis = spear.transform.basis * Basis(axis, -pitch * k)
+
+
+## The aim yaw over a thrust: eased in through the windup, held through the follow-through, eased out in recovery.
+func _aim_yaw() -> float:
+	if oneshot == "" or not _aim.has(current):
+		return 0.0
+	var ph: Dictionary = contract["clips"][current]["phases_s"]
+	var t := player.current_animation_position
+	var k := 1.0
+	if t < float(ph["windup"][1]):
+		k = t / maxf(float(ph["windup"][1]), 0.01)
+	elif t > float(ph["follow"][1]):
+		k = 1.0 - (t - float(ph["follow"][1])) / maxf(float(ph["recover"][1]) - float(ph["follow"][1]), 0.01)
+	k = clampf(k, 0.0, 1.0)
+	return float(_aim[current]) * k * k * (3.0 - 2.0 * k)
 
 
 ## The contract Agent reads (as unit_presentation.gd): facade player, Skel/Body, kit stand-ins. No "pole" stand-in:
@@ -134,11 +233,10 @@ func tick(delta: float) -> void:
 	_clip = clip
 	_position = at
 	if String(clip) == "Death01" or dead:
-		# shortcut: no approved death clip for LH yet; a rigid fall stands in until one is approved
-		dead = true
-		_fall = minf(_fall + delta / FALL_TIME, 1.0)
-		character.rotation.x = -PI * 0.47 * ease(_fall, 2.0)
+		_die(delta)
 		return
+	if started and String(clip).begins_with("Hit_"):
+		_start_hit(REACTIONS.find_key(String(clip)) if REACTIONS.values().has(String(clip)) else "")
 	if String(clip) in COMBAT or String(clip) in STRIKES:
 		combat_mode = true
 	elif String(clip) in ["Idle", "Crouch_Idle"]:
@@ -156,7 +254,15 @@ func tick(delta: float) -> void:
 	player.speed_scale = _rate()
 	skel.reset_bone_poses()  # Godot drops rest-only tracks: start every frame from the rest (validate.gd finding)
 	player.advance(delta)
+	var aim := _aim_yaw()
+	character.rotation.y = aim
+	_hit_layer(delta)
+	if _pitch_base != null:
+		items["spear"].transform = _pitch_base
+		_pitch_base = null
 	_place_kit(delta)
+	if absf(aim) > 0.0:
+		_aim_pitch(aim / float(_aim[current]))
 
 
 ## The LH loop for a Tribola loop clip in the current mode, from the contract's tribola_map.
@@ -244,3 +350,193 @@ static func pivot_of(socket: Dictionary) -> Transform3D:
 	var p: Array = socket["pivot"]
 	return Transform3D(Basis(Vector3(p[0], p[1], p[2]), Vector3(p[3], p[4], p[5]), Vector3(p[6], p[7], p[8])),
 		Vector3(p[9], p[10], p[11]))
+
+
+## Builds the reaction clips once (UAL -> LH, world space) and adds them to this body's player as "reactions/...".
+## `library`: Troops.lib (or any library with the UAL clips); `source`: a skeleton in the UAL rest (Troops.make_man's
+## Skel). Returns false, and the body keeps the rigid fall and no hit layer, when either is missing.
+func add_reactions(library: AnimationLibrary, source: Skeleton3D) -> bool:
+	if _reactions == null and library != null and source != null:
+		_reactions = retarget_reactions(library, source, skel, _skeleton_basis(), _track_prefix())
+	if _reactions == null or _reactions.get_animation_list().size() != REACTIONS.size():
+		return false
+	if not player.has_animation_library(&"reactions"):
+		player.add_animation_library(&"reactions", _reactions)
+	return true
+
+
+## convert_rig.py's UAL retarget in Godot: R_tgt(t) = D(t) * R_tgt_rest, D(t) = R_src(t) * R_src_rest^-1 (rotations
+## in each skeleton's own space, mapped by m = target-from-source basis), hips translation scaled by hip height.
+## Sampled at BAKE_FPS into rotation tracks for the mapped bones and a position track for the hips.
+static func retarget_reactions(library: AnimationLibrary, source: Skeleton3D, target: Skeleton3D, m: Basis,
+		prefix: String) -> AnimationLibrary:
+	var out := AnimationLibrary.new()
+	var src_rest := _globals(source, {})
+	var tgt_rest := _globals(target, {})
+	var pelvis := source.find_bone("pelvis")
+	var hips := target.find_bone("mixamorig_Hips")
+	if pelvis < 0 or hips < 0:
+		return null
+	var q_m := m.get_rotation_quaternion()
+	var ratio: float = tgt_rest[hips].origin.y / maxf((m * src_rest[pelvis].origin).y, 0.01)
+	for lh: String in REACTIONS:
+		if not library.has_animation(REACTIONS[lh]):
+			return null
+		var src: Animation = library.get_animation(REACTIONS[lh])
+		var tracks := {}      # source bone -> {type: track}
+		for t in src.get_track_count():
+			var path := src.track_get_path(t)
+			# Troops.lib tracks are "Skel:bone"; a GLB read at runtime has bone nodes, "Armature/root/.../bone"
+			var bone := String(path.get_concatenated_subnames()) if path.get_subname_count() > 0 \
+				else String(path.get_name(path.get_name_count() - 1))
+			if bone != "root" and source.find_bone(bone) >= 0:  # Troops._retarget drops the root too
+				if not tracks.has(bone):
+					tracks[bone] = {}
+				tracks[bone][src.track_get_type(t)] = t
+		var dst := Animation.new()
+		dst.length = src.length
+		dst.loop_mode = Animation.LOOP_NONE
+		var rot := {}         # target bone index -> track
+		for ual: String in UAL_TO_LH:
+			var j := target.find_bone("mixamorig_" + UAL_TO_LH[ual])
+			if j >= 0 and source.find_bone(ual) >= 0:
+				rot[j] = dst.add_track(Animation.TYPE_ROTATION_3D)
+				dst.track_set_path(rot[j], NodePath(prefix + ":" + target.get_bone_name(j)))
+		var pos := dst.add_track(Animation.TYPE_POSITION_3D)
+		dst.track_set_path(pos, NodePath(prefix + ":mixamorig_Hips"))
+		var frames := int(ceil(src.length * BAKE_FPS))
+		for f in frames + 1:
+			var t := minf(f / BAKE_FPS, src.length)
+			var local := {}
+			for bone: String in tracks:
+				var i := source.find_bone(bone)
+				var rest := source.get_bone_rest(i)
+				var q := rest.basis.get_rotation_quaternion()
+				var p := rest.origin
+				if tracks[bone].has(Animation.TYPE_ROTATION_3D):
+					q = src.rotation_track_interpolate(tracks[bone][Animation.TYPE_ROTATION_3D], t)
+				if tracks[bone].has(Animation.TYPE_POSITION_3D):
+					p = src.position_track_interpolate(tracks[bone][Animation.TYPE_POSITION_3D], t)
+				local[i] = Transform3D(Basis(q).scaled(rest.basis.get_scale()), p)
+			var src_t := _globals(source, local)
+			var world := {}   # target bone index -> posed global rotation, parents first
+			for j in target.get_bone_count():
+				var parent := target.get_bone_parent(j)
+				var parent_q: Quaternion = world[parent] if parent >= 0 else Quaternion()
+				var q: Quaternion = parent_q * target.get_bone_rest(j).basis.get_rotation_quaternion()
+				if rot.has(j):
+					var i := source.find_bone(_ual_of(target.get_bone_name(j)))
+					var d: Quaternion = src_t[i].basis.get_rotation_quaternion() * src_rest[i].basis.get_rotation_quaternion().inverse()
+					q = (q_m * d * q_m.inverse()) * tgt_rest[j].basis.get_rotation_quaternion()
+					dst.rotation_track_insert_key(rot[j], t, (parent_q.inverse() * q).normalized())
+				world[j] = q
+			var dp: Vector3 = m * (src_t[pelvis].origin - src_rest[pelvis].origin) * ratio
+			var hip_parent := target.get_bone_parent(hips)
+			var p_global: Vector3 = tgt_rest[hips].origin + dp
+			dst.position_track_insert_key(pos, t, tgt_rest[hip_parent].affine_inverse() * p_global if hip_parent >= 0 else p_global)
+		out.add_animation(lh, dst)
+	return out
+
+
+static func _ual_of(lh_bone: String) -> String:
+	return UAL_TO_LH.find_key(lh_bone.trim_prefix("mixamorig_"))
+
+
+## Skeleton-space globals from rests, with `local` overriding some bones' local transforms.
+static func _globals(s: Skeleton3D, local: Dictionary) -> Dictionary:
+	var g := {}
+	for i in s.get_bone_count():
+		var l: Transform3D = local.get(i, s.get_bone_rest(i))
+		var parent := s.get_bone_parent(i)
+		g[i] = g[parent] * l if parent >= 0 else l
+	return g
+
+
+## Target skeleton space from the UAL skeleton's: both rigs face +Z with Y up in their character roots, so this is the
+## LH skeleton's rotation inside its scene, inverted (identity for the V1.5 GLB).
+func _skeleton_basis() -> Basis:
+	var b := Basis()
+	var n: Node = skel
+	while n != null and n != self:
+		if n is Node3D:
+			b = (n as Node3D).transform.basis.orthonormalized() * b
+		n = n.get_parent()
+	return b.inverse()
+
+
+func _track_prefix() -> String:
+	var a := player.get_animation(contract["clips"].keys()[0])
+	return String(a.track_get_path(0)).get_slice(":", 0)
+
+
+func _die(delta: float) -> void:
+	if not dead:
+		dead = true
+		hit = ""
+		death_mode = "clip" if player.has_animation(&"reactions/LH_death") else "rigid"
+		if death_mode == "clip":
+			player.speed_scale = 1.0
+			player.play(&"reactions/LH_death", DEATH_BLEND)
+			current = "LH_death"
+	_dead_t += delta
+	if death_mode == "rigid":
+		_fall = minf(_fall + delta / FALL_TIME, 1.0)
+		character.rotation.x = -PI * 0.47 * ease(_fall, 2.0)
+		return
+	skel.reset_bone_poses()
+	player.advance(delta)
+	_place_kit(delta)
+	_drop_spear()
+
+
+## The spear leaves the hand SPEAR_DROP_AT into the death and falls flat onto the ground, where it stays.
+func _drop_spear() -> void:
+	var spear: Node3D = items["spear"]
+	if _dead_t < SPEAR_DROP_AT or not spear.visible or not spear.is_inside_tree():
+		return
+	if not spear.top_level:
+		spear.top_level = true   # keeps its global transform
+		_spear_from = spear.global_transform
+	var k := minf((_dead_t - SPEAR_DROP_AT) / SPEAR_FALL, 1.0)
+	var axis := _spear_from.basis.z.normalized()
+	var flat := Vector3(axis.x, 0.0, axis.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+	var lie := Basis(Quaternion(axis, flat)) * _spear_from.basis
+	var at := _spear_from.origin
+	var floor_y := global_position.y
+	if ground.is_valid():
+		floor_y = float(ground.call(at.x, at.z))
+	var to := Transform3D(lie, Vector3(at.x, floor_y + 0.03, at.z))
+	spear.global_transform = _spear_from.interpolate_with(to, k * k)  # accelerates, as a fall
+
+
+func _start_hit(lh: String) -> void:
+	if lh == "":
+		return
+	var name_ := StringName("reactions/" + lh)
+	if not player.has_animation(name_):
+		return
+	hit = lh
+	_hit_t = 0.0
+	_hit_rest.clear()
+	var a := player.get_animation(name_)
+	for t in a.get_track_count():
+		var bone := String(a.track_get_path(t).get_concatenated_subnames()).trim_prefix("mixamorig_")
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and bone in HIT_BONES:
+			_hit_rest[skel.find_bone("mixamorig_" + bone)] = t
+
+
+## Additive torso layer: each torso bone turns by d(t) = r(t) * r(0)^-1 of the retargeted hit, eased in and out.
+func _hit_layer(delta: float) -> void:
+	if hit == "":
+		return
+	var a := player.get_animation(StringName("reactions/" + hit))
+	_hit_t += delta
+	if _hit_t >= a.length:
+		hit = ""
+		return
+	var w := minf(minf(_hit_t / 0.05, (a.length - _hit_t) / 0.12), 1.0)
+	for j: int in _hit_rest:
+		var t: int = _hit_rest[j]
+		var d := a.rotation_track_interpolate(t, _hit_t) * a.rotation_track_interpolate(t, 0.0).inverse()
+		skel.set_bone_pose_rotation(j, Quaternion().slerp(d, w) * skel.get_bone_pose_rotation(j))

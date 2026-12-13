@@ -4,9 +4,25 @@ extends RefCounted
 ## All numbers are configurable starting anchors (3-4 clean hits on regular infantry).
 
 const BASH_WEAPON_ID: StringName = &"shield_bash"
+## EXPERIMENTAL Lusitanian Heavy V1.5 (feature/lusitanian-heavy-v15-integration). Only the lusitanian_heavy profile
+## uses these; every other unit and the global spear are unchanged. spear_lh: 2.20 m, where the V1.5 spear point meets
+## the defender (centre to centre, LUSITANIAN-HEAVY-REACH-DECISION.md). main.gd --lh-reach=2.75 selects the global
+## spear instead, for same-seed comparisons. Reversible: delete this block and the profile below.
+const LH_OUTFIT := "guerreiro_pesado"
+const LH_REACH_M := 2.20
+static var lh_weapon_id: StringName = &"spear_lh"
 
 
 static func default_weapons() -> Dictionary:
+	var weapons := _base_weapons()
+	var lh := (weapons[&"spear"] as WeaponProfile).duplicate(true) as WeaponProfile
+	lh.id = &"spear_lh"
+	lh.max_reach = LH_REACH_M
+	weapons[&"spear_lh"] = lh
+	return weapons
+
+
+static func _base_weapons() -> Dictionary:
 	return {
 		&"falcata": WeaponProfile.new({
 			"id": &"falcata",
@@ -163,6 +179,26 @@ static func default_units() -> Dictionary:
 			"prefers_keep_distance": true,
 			"allow_auto_swap_on_distance": false,
 		}),
+		# EXPERIMENTAL (see LH_OUTFIT): the spearman's numbers, no falcata (V1.5 has no clip to change weapon),
+		# the V1.5 clip timings (combat-timings.json, archetype lusitanian_heavy).
+		&"lusitanian_heavy": UnitCombatProfile.new({
+			"id": &"lusitanian_heavy",
+			"display_name": "Lusitanian Heavy (V1.5, experimental)",
+			"max_hp": 100.0,
+			"walk_speed": 1.6,
+			"run_speed": 3.5,
+			"mass": 1.0,
+			"primary_weapon_id": &"spear_lh",
+			"secondary_weapon_id": &"",
+			"has_shield": true,
+			"shield_arc_deg": 55.0,
+			"shield_block_cost": 11.0,
+			"flank_arc_deg": 60.0,
+			"rear_arc_deg": 135.0,
+			"timing_archetype": &"lusitanian_heavy",
+			"prefers_keep_distance": true,
+			"allow_auto_swap_on_distance": false,
+		}),
 		&"fundeiro": UnitCombatProfile.new({
 			"id": &"fundeiro",
 			"display_name": "Lusitanian Slinger",
@@ -261,5 +297,8 @@ static func for_tribola(role: String, outfit: String = "") -> UnitCombatProfile:
 		"velite":
 			key = &"velite"
 		"warrior":
-			key = &"espadeiro" if outfit == "espadeiro" else &"lanceiro"
-	return (units[key] as UnitCombatProfile).duplicate(true) as UnitCombatProfile
+			key = &"espadeiro" if outfit == "espadeiro" else &"lusitanian_heavy" if outfit == LH_OUTFIT else &"lanceiro"
+	var profile := (units[key] as UnitCombatProfile).duplicate(true) as UnitCombatProfile
+	if key == &"lusitanian_heavy":
+		profile.primary_weapon_id = lh_weapon_id
+	return profile

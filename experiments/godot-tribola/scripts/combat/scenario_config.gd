@@ -62,6 +62,8 @@ static func archetype_to_tribola(archetype: String) -> Dictionary:
 			return {"role": "warrior", "outfit": "espadeiro"}
 		"lanceiro":
 			return {"role": "warrior", "outfit": "lanceiro"}
+		"lusitanian_heavy":  # experimental Lusitanian Heavy V1.5 (CombatProfiles.LH_OUTFIT)
+			return {"role": "warrior", "outfit": "guerreiro_pesado"}
 		"fundeiro":
 			return {"role": "slinger", "outfit": "fundeiro"}
 		"legionario":
