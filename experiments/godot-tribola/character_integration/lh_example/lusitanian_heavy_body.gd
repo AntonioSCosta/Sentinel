@@ -36,6 +36,27 @@ const MAX_PITCH := 0.6         # rad: the steepest tilt of the spear in the fist
 const CONTACT_M := 1.5         # m ahead of the hips where the aim puts the spear point on the facing axis
 const COMBAT := ["Idle_Shield", "Sword_Idle"]
 const STRIKES := ["Sword_Attack", "Sword_Regular_A", "Sword_Regular_B"]
+## Refined thrust (playtest 2026-12): the cooked attack clips are replayed on a new clock, never edited. Measured at
+## 1.0x in a 4v4, LH_attack reached full extension at 0.38 s, after the simulation's 0.22-0.36 s hit window, then took
+## 0.5 s to pull back. The remap keeps every pose of the clip (so no new spear/caetra/body contact) and changes only when
+## each is shown: a quicker windup, the strike phase plus the last of the extension in WARP_STAB_S so the point is fully
+## out at hit_start (= the clip's windup end, the contract's proposed timing), a short hold, WARP_RETRACT_SHARE of the
+## recovery in WARP_RETRACT_S, and the last settle into the guard ending with the blow (the facade), so the body is not
+## shown in guard while the simulation still has it recovering. Reach, damage and hit timing stay the simulation's.
+const WARP_STAB_S := 0.10       # s of real time for the stab (clip windup end -> full extension)
+const WARP_EXTEND_PAST_S := 0.01   # the point is fully out this far past the clip's strike phase end (measured)
+const WARP_HOLD_S := 0.08       # real s holding the point out
+const WARP_HOLD_CLIP_S := 0.06  # clip s the hold covers
+const WARP_RETRACT_S := 0.20    # real s for the fast part of the pull-back
+const WARP_RETRACT_SHARE := 0.7  # share of the clip's recovery done in it
+const WARP_ENTRY_BLEND := 0.06
+## Trunk layer of the refined thrust, added on the clip (degrees at full drive). The cooked clip thrusts mostly with the
+## arm; the trunk now winds back in the windup (THRUST_COIL of the drive) and turns the right shoulder into the stab, a
+## little lean over the front foot, the neck giving back most of the turn so the eyes stay on the target. Hips and legs
+## are left to the clip: without leg IK, turning or moving them slid the planted feet.
+const THRUST_YAW := {"mixamorig_Spine": 4.0, "mixamorig_Spine1": 5.0, "mixamorig_Spine2": 5.0, "mixamorig_Neck": -9.0}
+const THRUST_LEAN := {"mixamorig_Spine": 1.5, "mixamorig_Spine1": 1.0}
+const THRUST_COIL := 0.4  # s: guard -> refined attack (the contract's 0.15 s smeared most of the 0.22 s windup)
 const LOCOMOTION := ["LH_walk", "LH_run", "LH_walk_armed", "LH_run_armed", "LH_defrun"]
 
 static var _facade: AnimationLibrary
@@ -54,6 +75,8 @@ var dead := false
 ## unit_presentation.gd does. high_guard holds the spear overhand: every strike is then the overhead thrust.
 var combat_mode := false
 var high_guard := false
+var refined_attack := true      # false: the cooked attack clips at their own clock (the A/B in lineup.tscn)
+var _strike_t := -1.0           # real s since the refined blow started, -1 outside one
 var current := ""               # the LH clip playing
 var oneshot := ""               # the Tribola one-shot the current LH one-shot follows, "" in loops
 var _clip := StringName()
@@ -257,7 +280,10 @@ func tick(delta: float) -> void:
 	var target := lh_oneshot_for(String(clip), high_guard, contract) if started else ""
 	if target != "":
 		oneshot = String(clip)
-		_switch(target, _blend_time(current, target))
+		var blend := _blend_time(current, target)
+		if refined_attack and warp_knots(target, contract).size() > 0:
+			blend = minf(blend, WARP_ENTRY_BLEND)
+		_switch(target, blend)
 	elif oneshot != "" and (String(clip) != oneshot or player.current_animation != current):
 		oneshot = ""  # the facade moved on, or the LH one-shot finished first
 	if oneshot == "":
@@ -265,11 +291,23 @@ func tick(delta: float) -> void:
 		if loop != current:
 			_switch(loop, _blend_time(current, loop))
 	player.speed_scale = _rate()
+	_strike_t = -1.0
+	if refined_attack and oneshot != "" and String(player.current_animation) == current and anim.current_animation == oneshot:
+		var knots := warp_knots(current, contract, anim.get_animation(oneshot).length / maxf(anim.speed_scale, 0.01))
+		if knots.size() > 0 and delta > 0.0:
+			# The blow's real time since it started, from the facade Agent time-scales to the archetype's total_s.
+			# A held facade (speed 0, a charged player blow) holds the clip too.
+			player.speed_scale = 0.0
+			if anim.speed_scale > 0.01:
+				_strike_t = anim.current_animation_position / anim.speed_scale
+				var want := warp(knots, _strike_t)
+				player.speed_scale = clampf((want - player.current_animation_position) / delta, 0.0, 6.0)
 	skel.reset_bone_poses()  # Godot drops rest-only tracks: start every frame from the rest (validate.gd finding)
 	player.advance(delta)
 	var aim := _aim_yaw()
 	character.rotation.y = aim
 	_hit_layer(delta)
+	_thrust_layer()
 	_place_kit(delta)
 	if absf(aim) > 0.0:
 		_aim_pitch(aim / float(_aim[current]))
@@ -356,6 +394,33 @@ func _place_kit(delta: float) -> void:
 
 func _default_socket(slot: String) -> String:
 	return "spear_diag" if slot == "spear" else "caetra_carry"
+
+
+## [real s, clip s] knots of the refined clock for an attack clip with windup/strike phases, [] for any other clip.
+## `total`: the blow's real duration (the facade's); <= 0 means the clip's own length.
+static func warp_knots(lh: String, data: Dictionary, total := -1.0) -> Array:
+	var c: Dictionary = data["clips"].get(lh, {})
+	var phases: Dictionary = c.get("phases_s", {})
+	if not (phases.has("windup") and phases.has("strike")):
+		return []
+	var w := float(phases["windup"][1])
+	var out := float(phases["strike"][1]) + WARP_EXTEND_PAST_S
+	var length := float(c["length_s"])
+	var hold_end := out + WARP_HOLD_CLIP_S
+	var back := w + WARP_HOLD_S + WARP_RETRACT_S
+	var end := maxf(total if total > 0.0 else length, back + 0.05)
+	return [[0.0, 0.0], [w - WARP_STAB_S, w], [w, out], [w + WARP_HOLD_S, hold_end],
+		[back, hold_end + WARP_RETRACT_SHARE * (length - hold_end)], [end, length]]
+
+
+static func warp(knots: Array, real_t: float) -> float:
+	if real_t <= 0.0:
+		return 0.0
+	for i in range(1, knots.size()):
+		if real_t <= knots[i][0]:
+			var k: float = (real_t - knots[i - 1][0]) / maxf(knots[i][0] - knots[i - 1][0], 0.0001)
+			return lerpf(knots[i - 1][1], knots[i][1], k)
+	return knots[-1][1]
 
 
 static func pivot_of(socket: Dictionary) -> Transform3D:
@@ -571,6 +636,43 @@ func _start_hit(lh: String) -> void:
 
 
 ## Additive torso layer: each torso bone turns by d(t) = r(t) * r(0)^-1 of the retargeted hit, eased in and out.
+## Drive of the trunk layer at real time t of a refined blow: a short wind-back, the turn into the stab peaking at the
+## hit (the warp's full extension), a hold, and back to the clip by the end of the quick recovery.
+static func thrust_drive(t: float) -> float:
+	if t < 0.0:
+		return 0.0
+	var stab_start := 0.22 - WARP_STAB_S
+	if t < stab_start:
+		return -THRUST_COIL * smoothstep(0.0, stab_start, t)
+	if t < 0.22:
+		return lerpf(-THRUST_COIL, 1.0, pow((t - stab_start) / WARP_STAB_S, 1.5))
+	return 1.0 - smoothstep(0.22 + WARP_HOLD_S, 0.22 + WARP_HOLD_S + WARP_RETRACT_S + 0.12, t)
+
+
+func _thrust_layer() -> void:
+	var e := thrust_drive(_strike_t)
+	if absf(e) < 0.001:
+		return
+	var m := _skeleton_basis()  # skeleton space from the character's (+Z forward, Y up)
+	var up := (m * Vector3.UP).normalized()
+	var side := (m * Vector3.RIGHT).normalized()
+	for bone: String in THRUST_YAW:
+		_turn_bone(bone, up, deg_to_rad(float(THRUST_YAW[bone]) * e))
+	for bone: String in THRUST_LEAN:
+		_turn_bone(bone, side, deg_to_rad(float(THRUST_LEAN[bone]) * maxf(e, 0.0)))
+
+
+## Turns a bone about a skeleton-space axis, on top of its current pose.
+func _turn_bone(bone_name: String, axis: Vector3, angle: float) -> void:
+	var j := skel.find_bone(bone_name)
+	if j < 0:
+		return
+	var parent := skel.get_bone_parent(j)
+	var pb := skel.get_bone_global_pose(parent).basis.orthonormalized() if parent >= 0 else Basis()
+	var local_axis := (pb.inverse() * axis).normalized()
+	skel.set_bone_pose_rotation(j, (Quaternion(local_axis, angle) * skel.get_bone_pose_rotation(j)).normalized())
+
+
 func _hit_layer(delta: float) -> void:
 	if hit == "":
 		return

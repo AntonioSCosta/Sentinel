@@ -7,6 +7,7 @@ extends Node3D
 ## is used as it is and never edited from here.
 
 const Presenter := preload("res://character_integration/presenter.gd")
+const DeathReaction := preload("res://character_integration/death_reaction.gd")
 const Legionary := preload("res://character_integration/legionary_visual.gd")
 const Lusitanian := preload("res://character_integration/lusitanian_visual.gd")
 const Refinement := preload("res://character_integration/roman_posture_refinement.gd")
@@ -44,6 +45,7 @@ var presenter: Presenter
 var visual                      # legionary_visual.gd or lusitanian_visual.gd
 var unit                        # roman_light_demo.gd Unit (velite)
 var dead := false
+var death_clip := false         # the retargeted clip is playing (false: the rigid placeholder)
 var _clip := StringName()
 var _position := 0.0
 var _wanted := "idle"           # the velite loop to return to once a one-shot ends
@@ -158,10 +160,7 @@ func _process(delta: float) -> void:
 
 func _drive_visual(clip: String, started: bool, speed: float, delta: float) -> void:
 	if clip == "Death01" or dead:
-		# shortcut: no approved death clip for these characters yet; a rigid fall stands in until one is approved
-		dead = true
-		_fall = minf(_fall + delta / FALL_TIME, 1.0)
-		presenter.rotation.x = -PI * 0.47 * ease(_fall, 2.0)
+		_die(delta)
 		return
 	var combat := clip in COMBAT or clip in STRIKES
 	if kind == "legionary":
@@ -183,6 +182,32 @@ func _drive_visual(clip: String, started: bool, speed: float, delta: float) -> v
 		return
 	visual.step(_pending, speed / (RUN_SPEED if visual.state == &"run" else WALK_SPEED))
 	_pending = 0.0
+
+
+## Death plays once and nothing else drives the body afterwards. The retargeted UAL Death01 plays on the character's own
+## player (the pose layers are released first); without it, the old rigid fall stands in.
+func _die(delta: float) -> void:
+	if not dead:
+		dead = true
+		if visual.pose != null:
+			visual.pose.restore_animation()
+		if DeathReaction.has_clip(presenter):
+			presenter.player.speed_scale = 1.0
+			presenter.player.play(DeathReaction.CLIP, 0.12)
+			presenter.body.position.x = 0.0
+			presenter.body.position.z = 0.0
+			death_clip = true
+	if death_clip:
+		presenter.skeleton.reset_bone_poses()
+		# Weight: the clip buckles the knees for 0.7 s and then drops in 0.2 s; the collapse is slowed so the armoured
+		# body lands instead of dropping (the legionary the most).
+		var at := presenter.player.current_animation_position
+		var drag := smoothstep(0.62, 0.74, at) * (1.0 - smoothstep(0.98, 1.14, at))
+		presenter.player.speed_scale = 0.92 - (0.42 if kind == "legionary" else 0.25) * drag
+		presenter.player.advance(delta)
+		return
+	_fall = minf(_fall + delta / FALL_TIME, 1.0)
+	presenter.rotation.x = -PI * 0.47 * ease(_fall, 2.0)
 
 
 func _capped_ground(x: float, z: float) -> float:

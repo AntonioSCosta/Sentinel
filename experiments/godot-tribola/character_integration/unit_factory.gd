@@ -11,6 +11,7 @@ extends Node
 ## lh_example body behind the same facade contract. Never a silent swap: a Tribola body standing in for it is counted
 ## in fallbacks with its reason, warned, and carries meta "fallback"; strict makes that an error (acceptance tests).
 
+const DeathReaction := preload("res://character_integration/death_reaction.gd")
 const Catalog := preload("res://character_integration/catalog.gd")
 const UnitPresentation := preload("res://character_integration/unit_presentation.gd")
 const LusitanianHeavyBody := preload("res://character_integration/lh_example/lusitanian_heavy_body.gd")
@@ -161,6 +162,11 @@ func _approved(side: String, role: String, outfit: String) -> Node3D:
 		ok = body.build_velite()
 	elif side == "lus" and role == "warrior" and not profile.is_empty():
 		ok = body.build_lusitanian(catalog, profile, profile["id"] == "lusitanian_spearman", ground)
+	if ok and body.presenter != null:
+		var man: Node3D = null if DeathReaction.known(body.presenter.model_id) else troops.make_man("legionario", 0)
+		DeathReaction.install(body.presenter, troops.lib, man.get_node("Skel") if man != null else null)
+		if man != null:
+			man.free()
 	remove_child(body)
 	if not ok:
 		body.free()
