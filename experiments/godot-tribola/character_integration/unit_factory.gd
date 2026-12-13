@@ -30,6 +30,10 @@ var counts := {"approved": 0, "legacy": 0}
 var by_profile := {}          # profile id -> {"approved": n, "legacy": n}
 var fallbacks: Array[Dictionary] = []  # {"profile", "reason"} for every approved body that could not be built
 var strict := false           # a Lusitanian Heavy fallback is an error, not a warning
+## Approved soldiers (Roman Heavy V2, Roman Light V1.1, Lusitanian Light M4.2E.3) whose private files are not installed:
+## profile id -> reason. Each is warned once and shown on screen by main.gd; never a silent Tribola body.
+var provisional := {}
+const PROVISIONAL_REASON := "approved model files not installed in character_integration/local/ (see D-DRIVE-MIGRATION.md)"
 var _lh_contract := {}
 var _lh_reactions_failed := false
 var _lh_check := ""           # "" until checked, then "ok" or the reason the V1.5 body cannot be built
@@ -57,6 +61,9 @@ func make(side: String, role: String, outfit: String, tunic: int) -> Node3D:
 	var profile_id := String(catalog.profile_for(side, role, outfit).get("id", "%s_%s" % [side, role]))
 	var body := _approved(side, role, outfit) if approved else null
 	if body == null:
+		if approved and _has_approved_model(side, role, outfit) and not provisional.has(profile_id):
+			provisional[profile_id] = PROVISIONAL_REASON
+			push_warning("UnitFactory: %s -> Tribola body (%s)" % [profile_id, PROVISIONAL_REASON])
 		_count(profile_id, "legacy")
 		return troops.make_man(outfit, tunic)
 	_count(profile_id, "approved")
@@ -134,6 +141,13 @@ func _check_lusitanian_heavy() -> String:
 	if FileAccess.file_exists(LH_GLB) and FileAccess.get_sha256(LH_GLB) != String(_lh_contract.get("source_glb_sha256", "")):
 		return "the V1.5 GLB's SHA-256 differs from the contract's"
 	return "ok"
+
+
+## True where an approved model exists for this soldier (the branches of _approved), so a Tribola body is a stand-in.
+func _has_approved_model(side: String, role: String, outfit: String) -> bool:
+	if side == "rom":
+		return role == "legionary" or role == "velite"
+	return side == "lus" and role == "warrior" and not catalog.profile_for(side, role, outfit).is_empty()
 
 
 func _approved(side: String, role: String, outfit: String) -> Node3D:

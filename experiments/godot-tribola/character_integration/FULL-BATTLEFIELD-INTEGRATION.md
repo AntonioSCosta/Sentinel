@@ -17,8 +17,9 @@ Task: `TRIBOLA-FULL-BATTLEFIELD`.
 | Canga (`yoke.glb` do mesmo pacote) | passa a estar montada | `assets/logistics/yoke.glb` |
 | Boi de tiro (novo, V1) | Meshy + rig e animação em Blender; privado | `sentinel-assets/draft_ox_v1/` |
 
-Sem os três soldados, as unidades correspondentes usam os corpos que a UnitFactory já usa como recurso explícito
-(erro `Missing model: roman_light_v1.glb` no registo; nada é substituído em silêncio). Não foram regenerados.
+Sem os três soldados, as unidades correspondentes usam o corpo Tribola. Até aqui isso era silencioso (só contado); agora
+a UnitFactory regista-o em `provisional`, avisa uma vez por perfil na consola e o jogo mostra-o no ecrã ao começar cada
+partida. Não foram regenerados. Teste no PC: `PLAYTEST-LOCAL.md`.
 
 ## 2. Recursos em falta (D:/SENTINEL)
 
@@ -137,6 +138,9 @@ Reprodução: `bpyenv/bin/python tools/draft_ox/prep_ox.py -- ox_meshy.glb ox_pr
 - Sem IK dos cascos sobre o terreno: em rampas côncavas ou convexas os cascos dianteiros ou traseiros podem flutuar
   ou enterrar-se alguns centímetros (a inclinação mede-se do eixo a 2,5 m à frente).
 - A escolta para e guarda a carroça quando vê inimigos a menos de 50 m (regra existente do `match.gd`).
+- Câmara a atravessar árvores, não resolvida: a câmara de seguimento da captura da escaramuça 3v3 atravessa troncos a
+  partir dos 8 s. O vídeo de revisão foi cortado aos 8 s, o que esconde o problema mas não o resolve. A câmara tática e a
+  de terceira pessoa do jogo não foram verificadas perto de árvores.
 - Os três soldados em falta não puderam ser testados em combate cruzado; o combate filmado é LH contra os corpos
   romanos em recurso.
 

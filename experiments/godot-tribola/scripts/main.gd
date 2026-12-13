@@ -476,6 +476,7 @@ func _on_shake(k: float, at: Vector3) -> void:
 
 func _new_match(p_seed: int) -> void:
 	if _third: _leave_third()
+	body_factory.provisional.clear()   # F6 may have switched the approved bodies off
 	pc = PlayerController.new()
 	_secs_third = 0.0; _secs_tac = 0.0; _logged = false
 	_seed = p_seed
@@ -495,6 +496,15 @@ func _new_match(p_seed: int) -> void:
 	_set_speed(1.0)
 	match_node.set_process(true)
 	hud.end_panel.visible = false
+	_say_provisional()
+
+## Stand-in bodies are said on screen, not only in the log: approved soldiers not installed, and the Lusitanian Heavy.
+func _say_provisional() -> void:
+	var names: Array = body_factory.provisional.keys()
+	for f: Dictionary in body_factory.fallbacks:
+		if not names.has(f["profile"]): names.append(f["profile"])
+	if not names.is_empty():
+		_say("Provisional Tribola bodies (approved models not installed): %s." % ", ".join(names), 10.0)
 
 func _set_speed(k: float) -> void:
 	_speed = k
