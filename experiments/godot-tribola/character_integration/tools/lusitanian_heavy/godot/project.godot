@@ -1,0 +1,9 @@
+; Minimal Godot 4.7 project for validating character GLBs outside the main Tribola project
+; (loads files at runtime with GLTFDocument, so nothing is imported into res://).
+config_version=5
+
+[application]
+config/name="Sentinel character check"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
