@@ -42,6 +42,8 @@ Os caminhos são relativos a `character_integration/local/`, que está no `.giti
 
 ## 4. Identificadores das animações e estados da personagem
 
+**Loops.** O GLB não guarda o modo de loop. O campo `loop` do contrato diz como o corpo deve tocar cada clip: 9 contínuos (`LOOP_LINEAR`) e 4 pontuais (`LOOP_NONE`: as três estocadas e o bloqueio). O corpo aplica-o no `build` (`lusitanian_heavy_body.gd`), venha o GLB de `GLTFDocument` ou de uma `PackedScene` importada. Quem tocar estes clips sem passar pelo corpo tem de fazer o mesmo, ou os estados contínuos param ao fim de um ciclo.
+
 | Clip LH | Tipo | Duração | Kit | Lança | Caetra | Uso |
 |---|---|---:|---|---|---|---|
 | `LH_idle_spear` | loop | 2,5 s | lança, caetra, capacete | `spear_diag` | `caetra_carry` | repouso armado |
@@ -143,6 +145,8 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 2. Contar por perfil (`counts[profile_id]`), como pede a auditoria da Codex, e registar o motivo de cada fallback.
 3. O corpo pode construir-se fora da árvore (ao contrário da `UnitPresentation`, `build` não lê transformações globais; o teste A4 constrói-o assim).
 4. LOD de pose: desnecessário (27–40 µs por figura e frame, headless). O LOD de malha continua por fazer (secção 10).
+5. Manter `high_guard = false` nesta primeira integração (secção 10).
+6. Alcance da lança: a decisão é do agente que integra o combate (Codex). A recomendação é um perfil de arma próprio com `max_reach` ≈ 2,2 m, mais a escolha do clip pela distância (`LUSITANIAN-HEAVY-REACH-DECISION.md`). A simulação não foi alterada.
 
 ## 9. Testes de aceitação
 
@@ -151,7 +155,7 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 | A1 | Restauro a partir de um checkout limpo, com hashes | `python character_integration/tools/lusitanian_heavy/restore_assets.py` | 272/272 (`LUSITANIAN-HEAVY-CHECKPOINT.md`, secção 4) |
 | A2 | Validação da personagem: rig, clips, pulsos, ombros, transições, equipamento e capacete | `godot --headless --path <abs>/character_integration/tools/lusitanian_heavy/godot -s validate.gd -- --glb <abs glb> --kit <abs>/assets/kit/models --helmet <abs helmet> --ref <abs V1 glb> --report <abs json>` | 258/258 (253/253 sem `--ref`) |
 | A3 | Contrato atualizado com o GLB | `export_contract.gd` (ver o cabeçalho); `git diff` vazio | igual |
-| A4 | **Corpo isolado contra a fachada**: mapeamento dos 17 clips Tribola, kit por clip, sincronia dos one-shots com pausa, sem saltos, sem NaN, morte, determinismo, recusa de cena errada | `godot --headless --path <abs>/experiments/godot-tribola -s res://character_integration/lh_example/test_lh_integration.gd -- --glb <abs glb> --helmet <abs helmet> --report <abs json>` | 220/220 |
+| A4 | **Corpo isolado contra a fachada**: mapeamento dos 17 clips Tribola, kit por clip, sincronia dos one-shots com pausa, sem saltos, sem NaN, morte, determinismo, recusa de cena errada, **loops**: estados mantidos, sem congelamento, juntas sem salto, one-shots sem repetição | `godot --headless --path <abs>/experiments/godot-tribola -s res://character_integration/lh_example/test_lh_integration.gd -- --glb <abs glb> --helmet <abs helmet> --report <abs json>` | 304/304 (com 7 estados contínuos mantidos 2,4 a 3,9 ciclos, três estocadas seguidas, sem congelamentos, juntas dos 9 loops) |
 | A5 | Paridade three.js e Godot | `pose_parity.mjs` | ≤ 0,001 mm, ≤ 0,105° |
 | A6 | Na batalha (depois da aprovação): a escaramuça 3v3 da CP5.1 com o LH ligado; contagem por perfil sem fallback; capturas de guarda, estocada e bloqueio | suite `combat_cp51` da Codex e capturas Forward+ | **não executado** (fora de âmbito) |
 | A7 | Aprovação visual humana da V1.5 | visualizador no telemóvel | **pendente** |
@@ -164,5 +168,5 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 - O alcance visual da lança fica abaixo do da simulação (secção 6).
 - Sem LOD de malha. Corpo com cerca de 19 k triângulos e texturas 2K: medir com N unidades antes de esquadrões grandes.
 - O teste A4 corre sem renderização. A integração na cena real não foi vista em ecrã.
-- O A4 não verifica que os loops repetem: os 13 clips têm `loop` desligado no GLB. Antes da batalha, pôr `LOOP_LINEAR` nos clips `kind: loop` e testar (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`, bloqueante 2).
-- Manter `high_guard = false` até a troca de pega `spear` ↔ `spear_over` (180°) estar corrigida (mesmo documento, bloqueante 3).
+- **Guarda alta desligada (`high_guard = false`).** A troca de pega `spear` ↔ `spear_over` roda a lança 180° dentro da mão: a meio, a haste atravessa a mão e o antebraço (673 °/s em 0,4 s; ≈ 1350 °/s nos pares com 0,2 s; 0,12 s em `LH_guard_high → LH_block`). Limitação conhecida, fora desta primeira integração (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`, ponto 3).
+- Corrigido a 2026-12-13: os loops paravam ao fim de um ciclo (ver secção 4).

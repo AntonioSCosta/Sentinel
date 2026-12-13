@@ -25,7 +25,7 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 | Restauro a partir de um clone limpo desta branch (`restore_assets.py`) | 272/272 ficheiros, tamanho e SHA-256 |
 | Validador sobre o GLB restaurado (`validate.gd --helmet --ref`) | 258/258 (253/253 sem `--ref`) |
 | Contrato regenerado a partir do GLB restaurado, igual ao do Git | idêntico byte a byte |
-| Exemplo de integração isolado (`lh_example/test_lh_integration.gd`) | 220/220, determinístico |
+| Exemplo de integração isolado (`lh_example/test_lh_integration.gd`) | 304/304, determinístico (2026-12-13, com as verificações de loop) |
 | Paridade three.js e Godot (V1.5) | 2052 poses, ≤ 0,001 mm, ≤ 0,105° (sem alterações desde `6ed6414`) |
 
 ## 3. Limitações que ficam
@@ -40,7 +40,7 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 8. Sem LOD de malha: cerca de 19 k triângulos e texturas 2K.
 9. O visualizador foi verificado num Chromium com WebGL por software, não num telemóvel real.
 10. Sem falcata: a V1.2 trocou-a pela lança. Uma troca de arma em batalha não tem clip.
-11. Revisão independente de animação (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`). Antes da batalha é preciso confirmar no Godot que os loops repetem, porque o contrato regista `loop` desligado nos 13 clips. A guarda alta fica desligada até se corrigir a troca de pega de 180°.
+11. Revisão independente de animação (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`). Os loops paravam ao fim de um ciclo no Godot; ficou corrigido a 2026-12-13 no corpo e no contrato, sem tocar no GLB (secção 5). A guarda alta fica desligada (`high_guard = false`), por causa da troca de pega de 180°.
 
 ## 4. Restauro a partir de um checkout limpo
 
@@ -66,3 +66,19 @@ godot --headless --path $PWD -s res://character_integration/lh_example/test_lh_i
 | A4 exemplo isolado | 220/220, determinístico |
 
 O restauro depende do acesso ao repositório privado `AntonioSCosta/sentinel-assets`.
+
+## 5. Correção dos loops (2026-12-13)
+
+O glTF não guarda o modo de loop, por isso os 13 clips entravam com `LOOP_NONE`. No Godot, repouso, marcha, corrida, corrida defensiva e guarda paravam ao fim do primeiro ciclo: a guarda congelava aos 1,67 s.
+
+- **Correção:** o contrato declara `loop` por clip, com 9 contínuos e 4 pontuais (`export_contract.gd`). O corpo aplica `LOOP_LINEAR` ou `LOOP_NONE` no `build` (`lusitanian_heavy_body.gd`). O GLB, os clips, o capacete e os manifestos não mudaram (SHA-256 `7a793ad7…` igual).
+- **A4 antes da correção:** 287/304 com as novas verificações. Detetou 12 troços congelados, incluindo passos do plano original (por exemplo, a corrida de 1,2 s num ciclo de 0,63 s).
+- **A4 depois:** 304/304, determinístico.
+  - Estados mantidos entre 2,4 e 3,9 ciclos: repouso, marcha, corrida, guarda e corrida defensiva.
+  - Três estocadas seguidas, depois 4 s de guarda e a marcha.
+  - Nenhum troço parado mais de 0,25 s.
+  - Juntas dos 9 loops: do último ao primeiro frame, no máximo 1,5× o maior passo interno; do fim ao início, no máximo 2,0°.
+  - Os 4 one-shots não repetem.
+  - Pico entre clips de 1348 °/s, no pé direito ao passar da corrida para a guarda. Antes era 1117 °/s, porque a corrida estava parada; o limite é 1500 °/s.
+- **A2:** 258/258 com `--ref`, 0 avisos, sem regressões nos clips aprovados.
+- **A3:** contrato regenerado. Só mudou `loop` nos 9 clips contínuos.
