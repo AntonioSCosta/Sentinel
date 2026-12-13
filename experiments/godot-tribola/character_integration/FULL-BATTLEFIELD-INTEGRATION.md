@@ -82,10 +82,30 @@ A carroça aprovada não foi redesenhada. Defeitos de montagem encontrados no Tr
 | rodas paradas | rodam `speed·dt / 0,462 m` (raio do manifesto) |
 | carroça sempre horizontal | inclina com a estrada (eixo → bois, 2,5 m) e entre rodas (1,26 m) |
 | bois mortos rolavam para dentro, sobre o timão | caem para fora, de flanco |
-| canga fixa com a cabeça a acenar | a canga assenta nos pescoços: segue a altura média do osso `neck2` dos dois bois (±8 cm) |
+| canga fixa com a cabeça a acenar | a canga assenta nos pescoços: segue a altura média do osso `neck2` dos dois bois (±5 cm, para o anel não sair do timão) |
+| bois inclinados com a carroça em encosta lateral | cada boi anula o rolamento da carroça e fica direito |
 
 O ritmo da passada acompanha a coluna: `Walk` foi criado a 1,3 m/s e toca a `speed / 1,3` (1,15× a 1,5 m/s), o que
-mantém os cascos assentes. Os dois bois têm fases desfasadas (0,14 do ciclo), tamanho (97 %) e pelagem distintos.
+mantém os cascos assentes. Os dois bois têm fases desfasadas (0,14 do ciclo), largura e comprimento (96–97 %) e pelagem
+mais clara no segundo; a altura é igual, para as duas cervizes ficarem sob a canga nivelada.
+
+### Revisão technical-artist (frames reais do Godot) e o que mudou
+
+| Observação (vista nos frames ou inferida do código) | Decisão |
+|---|---|
+| escala boi/roda/soldado correta (rácio medido 1,39 contra 1,385 real) | mantida |
+| relevo fino do mapa de normais lê-se como riscos ao lado da carroça e soldados estilizados | `normal_scale` 0,45 |
+| segundo boi quase negro na sombra (tom escurecido) | tom mais claro (0,92 / 0,86 / 0,80) |
+| escala uniforme de 0,97 deixava ~4 cm de folga sob o arco | escala só em largura e comprimento |
+| canga a ±8 cm podia separar o anel da ponta do timão | ±5 cm |
+| texturas sem compressão (~67 MB de VRAM) | VRAM comprimida (S3TC, ~11 MB); normal map marcado como tal |
+| troca de LOD a 45 m sem margem | margem de 3 m (histerese) |
+| bois inclinados com o rolamento da carroça | ficam direitos |
+| timão, anel e folga dos flancos nunca visíveis | plano de câmara `yoke` acrescentado à captura |
+
+A compressão é uma definição de importação dos `.jpg` extraídos, que estão na pasta local ignorada: no editor, o Godot
+converte-as sozinho ao detetar uso em 3D; numa importação sem editor, mudar `compress/mode=2` nos três `.jpg.import` e
+`compress/normal_map=1` no `draft_ox_v1_Image_2.jpg.import` (o mapa de normais).
 
 Sem o GLB privado, a carroça usa o boi procedimental do pacote, com `push_warning` e `meta fallback`
 (`{profile: draft_ox_v1, reason}`), e `Cart.ox_fallback` diz porquê.
@@ -111,9 +131,11 @@ Reprodução: `bpyenv/bin/python tools/draft_ox/prep_ox.py -- ox_meshy.glb ox_pr
 ## 5. Limitações conhecidas
 
 - O boi é um modelo gerado e afinado, não esculpido à mão; a pelagem tem riscas finas da textura Meshy no ombro.
+- A crista e o cachaço pesados leem-se mais como touro do que como boi castrado (art-director e technical-artist).
 - A crista do pescoço não foi reduzida (abriria folga sob a canga); o modelo de partida é um touro inteiro, com bainha.
 - Gado da Idade do Ferro ibérica seria provavelmente mais pequeno; mantive 1,28 m ao garrote pela escala da carroça.
-- Sem IK dos cascos sobre o terreno: em encosta lateral os cascos seguem o plano da carroça.
+- Sem IK dos cascos sobre o terreno: em rampas côncavas ou convexas os cascos dianteiros ou traseiros podem flutuar
+  ou enterrar-se alguns centímetros (a inclinação mede-se do eixo a 2,5 m à frente).
 - A escolta para e guarda a carroça quando vê inimigos a menos de 50 m (regra existente do `match.gd`).
 - Os três soldados em falta não puderam ser testados em combate cruzado; o combate filmado é LH contra os corpos
   romanos em recurso.

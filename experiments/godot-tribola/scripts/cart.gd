@@ -30,13 +30,17 @@ const OX_V1_LOD_M := 45.0         # LOD0 (16 k triangles) to LOD1 (4 k)
 const YOKE_AT := Vector3(0, 0.897, 2.975)
 const WHEEL_R := 0.462
 ## How far the yoke follows the necks (head carriage in the walk, the idle's sniff) up or down from its rest.
-const YOKE_RIDE_M := 0.08
+const YOKE_RIDE_M := 0.05   # more lifts the coupling ring off the drawbar tip
 ## Each ox under its bow of the yoke (x = ±0.52), its neck just in front of the withers under the beam (the V1 ox's
 ## crest at 0.50 m ahead of its centre), which keeps its rump 0.38 m clear of the cart bed (front at z 1.01).
 const OX_AT := {"v1": Vector3(0.52, 0, 2.475), "legacy": Vector3(0.52, 0, 2.325)}
-## Two of one model, told apart cheaply: size and coat (art-director review), and a step offset.
-const OX_LOOK := [{"scale": 1.0, "tint": Color(1, 1, 1), "phase": 0.0},
-	{"scale": 0.97, "tint": Color(0.80, 0.72, 0.66), "phase": 0.14}]
+## Two of one model, told apart cheaply: girth and coat (art-director review), and a step offset. The size is kept
+## out of the height so both crests stay under the level yoke; the coat is paler, not darker (dark went black in shade).
+const OX_LOOK := [{"scale": Vector3(1, 1, 1), "tint": Color(1, 1, 1), "phase": 0.0},
+	{"scale": Vector3(0.96, 1, 0.97), "tint": Color(0.92, 0.86, 0.80), "phase": 0.14}]
+## The Meshy normal map carries hair-scale relief that reads as scratches next to the stylised cart and soldiers.
+const OX_V1_NORMAL := 0.45
+const OX_V1_LOD_MARGIN_M := 3.0
 var _creak: AudioStreamPlayer3D
 var _loads: Array[Node3D] = []
 
@@ -109,15 +113,17 @@ func _dress_ox(ox: Node3D, kind: String, look: Dictionary) -> void:
 		# both LODs of the V1, switched by distance
 		mi.visibility_range_begin = OX_V1_LOD_M if lod1 else 0.0
 		mi.visibility_range_end = 0.0 if lod1 else OX_V1_LOD_M
-		var tint: Color = look["tint"]
-		if tint != Color(1, 1, 1):
-			for si in mi.mesh.get_surface_count():
-				var m := mi.mesh.surface_get_material(si)
-				if m is StandardMaterial3D:
-					var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-					d.albedo_color = tint
-					mi.set_surface_override_material(si, d)
-	ox.scale = Vector3.ONE * float(look["scale"])
+		# hysteresis: no flicker between the LODs at the threshold
+		mi.visibility_range_begin_margin = OX_V1_LOD_MARGIN_M if lod1 else 0.0
+		mi.visibility_range_end_margin = 0.0 if lod1 else OX_V1_LOD_MARGIN_M
+		for si in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(si)
+			if m is StandardMaterial3D:
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.albedo_color = look["tint"]
+				d.normal_scale = OX_V1_NORMAL
+				mi.set_surface_override_material(si, d)
+	ox.scale = look["scale"]
 
 
 func p2() -> Vector2:
@@ -203,3 +209,6 @@ func _place() -> void:
 	var rw := position + right * 0.63
 	rotation.x = -atan2(t.height_at(front.x, front.z) - position.y, 2.5)
 	rotation.z = atan2(t.height_at(rw.x, rw.z) - t.height_at(lw.x, lw.z), 1.26)
+	if oxen_alive():
+		for ox in _oxen:
+			ox.rotation.z = -rotation.z   # the cart rolls on its wheels; the oxen stand upright

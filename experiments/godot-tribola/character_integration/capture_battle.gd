@@ -6,6 +6,7 @@ extends SceneTree
 ##   aerial   high over the column as it marches (no attack)
 ##   convoy   three-quarter tracking shot on the cart and its oxen
 ##   ox       close side shot of the yoked pair walking
+##   yoke     low, ahead of the pair and between them: the yoke on the necks and its ring on the drawbar tip
 ##   ground   eye-level camera at the roadside, the column passes
 ##   cine     one take, 40 s: aerial descent, the cart, the roadside, the Lobos (ordered onto the column at 5 s from
 ##            the game's own ambush position) coming down the slope, then the melee nearest the cart
@@ -114,6 +115,8 @@ func _take() -> void:
 				_cam(cp + off + Vector3.UP * 2.4, cp + fwd * 1.6 + Vector3.UP * 0.9)
 			"ox":
 				_cam(cp + fwd * 2.6 - right * 4.6 + Vector3.UP * 1.1, cp + fwd * 2.6 + Vector3.UP * 0.8, 0.12)
+			"yoke":
+				_cam(cp + fwd * 5.2 - right * 0.9 + Vector3.UP * 0.75, cp + fwd * 2.9 + Vector3.UP * 0.95, 0.2)
 			"ground":
 				if ground_eye == Vector3.INF:
 					var gx: float = cp.x + 16.0
