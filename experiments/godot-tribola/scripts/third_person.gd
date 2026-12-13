@@ -24,6 +24,7 @@ var pc: PlayerController
 var terrain: Terrain
 var _fov_saved := 0.0
 var _dist := DIST
+var obstacle_limit: Callable
 var kick := 0.0                   # a blow given or taken: the view punches in a few degrees and settles
 
 func _init(p_terrain: Terrain) -> void:
@@ -91,6 +92,15 @@ func place(dt: float, cam: Camera3D) -> void:
 	_dist = lerpf(_dist, want, 1.0 - exp(-dt * (14.0 if want < _dist else 4.0)))
 	var pos := pivot - look * _dist
 	pos.y = maxf(pos.y, terrain.height_at(pos.x, pos.z) + 0.4)
+	# Pull in immediately when a trunk or granite blocks the boom. The existing lerp
+	# eases back out once clear. Query the actual endpoint after the terrain clamp.
+	if obstacle_limit.is_valid():
+		var length := pivot.distance_to(pos)
+		var limit: float = obstacle_limit.call(pivot, pos)
+		if limit < length:
+			_dist *= limit / length
+			pos = pivot.lerp(pos, limit / length)
+			pos.y = maxf(pos.y, terrain.height_at(pos.x, pos.z) + 0.4)
 	cam.global_position = pos
 	cam.look_at(pivot + look * 12.0, Vector3.UP)
 	cam.fov = FOV - kick * 4.0

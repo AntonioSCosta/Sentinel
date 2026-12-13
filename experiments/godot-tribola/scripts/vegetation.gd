@@ -20,6 +20,7 @@ var terrain: Terrain
 var stats := {}
 ## Granite that blocks walking: Vector3(x, z, radius) for every tor block and boulder (not pebbles).
 var blockers: Array[Vector3] = []
+var camera_obstacles := preload("res://scripts/camera_obstacles.gd").new()
 var preset := "medium"
 ## A1: refined grass and the geometry variant used for it (0 = the T0.1 tuft, 1..3 = the candidates).
 const A1_GRASS := 1
@@ -237,6 +238,8 @@ func _place(id: String, band: String, xforms: Array, sway: float, cull := 0.0, t
 	if meshes.is_empty(): return
 	var label := tag if tag != "" else id
 	stats[label] = int(stats.get(label, 0)) + xforms.size()
+	if band in ["tree", "rock"] and tag in ["", "cliff", "stream_rocks"]:
+		camera_obstacles.add(id, meshes[0], xforms, ThirdPerson.DIST)
 	if band == "rock" and tag == "":
 		for xf: Transform3D in xforms:
 			blockers.append(Vector3(xf.origin.x, xf.origin.z, xf.basis.get_scale().x * (1.5 if id == "granite_outcrop" else 0.75)))

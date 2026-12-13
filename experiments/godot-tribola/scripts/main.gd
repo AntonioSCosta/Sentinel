@@ -477,6 +477,7 @@ func _setup_t1(p_seed: int) -> void:
 	match_node.hitstop.connect(_on_hitstop)
 	Fx.prewarm(self)
 	tp = ThirdPerson.new(terrain)
+	tp.obstacle_limit = vegetation.camera_obstacles.limit
 	hud = Hud.new(); add_child(hud)
 	hud_help.visible = false
 	_new_match(p_seed)
