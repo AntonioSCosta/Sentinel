@@ -205,17 +205,64 @@ for level in range(2):
     grove("cork_oak", level, (8.85, 8.53, 10.23), True)
     grove("iberian_oak", level, (7.57, 6.32, 5.94), False)
 
-# Match the heights and footprints of the instances already scattered by Vegetation.
-for name, src, size in [
-        ("heather", "mato_urze", (1.29, 1.31, .89)),
-        ("scrub", "mato_carqueja", (1.37, 1.29, 1.24)),
-        ("fern", "feto_01", (1.34, 1.24, .81)),
-        ("rush", "erva_agua", (1., .83, .91)),
-        ("straw", "erva_alta", (1.15, .95, .64))]:
-    for level in range(2):
-        mesh = bpy.data.objects[f"mapa_{src}_a_LOD{level}"].data.copy()
-        add(name, mesh, level, size)
-        print(name, level, len(mesh.polygons))
+def rosette(name, material, dims, level):
+    """Plant local coordinates, curved from a shared root with staggered leaf tips."""
+    r = random.Random(304 + len(name))
+    verts, faces, coords = [], [], []
+    counts = {"heather": (15, 5), "fern": (7, 4), "rush": (6, 3), "straw": (5, 3)}
+    for j in range(counts[name][level]):
+        angle = j * 2.4 + r.uniform(-.35, .35)
+        outward = Vector((math.cos(angle), math.sin(angle), 0))
+        side = Vector((-math.sin(angle), math.cos(angle), 0))
+        drift = r.uniform(-.14, .14)
+        length = r.uniform(.71, 1.14)
+        spread = r.uniform(.25, .68)
+        divisions = 1 if level else (3 if name == "fern" else 2)
+        start = len(verts)
+        for k in range(divisions + 1):
+            t = k / divisions
+            if name == "heather":
+                radius = spread * (.72 if j % 3 else .22)
+                height = length * t * (1.09 - radius*.43)
+                half = (.24 + .12 * t) * (1.23 if level else 1.)
+                bend = .11 + radius*t
+                v = t
+            elif name == "fern":
+                # Fronds rise outwards, then arch back towards the bank.
+                height = length * t * (1.72 - t*(.64 + spread*.59))
+                half = (.13 + t*.18) * (1.18 if level else 1.)
+                bend = .02 + spread*t*(.46 + .77*t)
+                v = t
+            else:
+                # The grass atlases have clear space above and below the blade silhouettes.
+                height = t * length * (1. if name == "rush" else .85)
+                half = (.45 + .22*t) * length
+                bend = spread*(.38 + .47*t*t)
+                v = .235 + t*.565
+            mid = outward*bend + side*drift*t + Vector((0,0,height))
+            verts.extend([mid - side*half, mid + side*half])
+            if k:
+                i = start + 2*k
+                faces.append([i-2, i-1, i+1, i])
+                coords.extend([(0, last_v), (1, last_v), (1, v), (0, v)])
+            last_v = v
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(bpy.data.materials[material])
+    uv = mesh.uv_layers.new()
+    for loop, co in zip(uv.data, coords):
+        loop.uv = co
+    add(name, mesh, level, dims)
+
+
+for level in range(2):
+    rosette("heather", "folhagem_urze", (1.29, 1.31, .89), level)
+    rosette("fern", "folhagem_feto", (1.34, 1.24, .81), level)
+    rosette("rush", "folhagem_erva_agua", (1., .83, .91), level)
+    rosette("straw", "folhagem_erva_alta", (1.15, .95, .64), level)
+    shrub = bpy.data.objects[f"mapa_mato_carqueja_a_LOD{level}"].data.copy()
+    add("scrub", shrub, level, (1.37, 1.29, 1.24))
+
 
 bpy.ops.object.select_all(action='DESELECT')
 for obj in export:

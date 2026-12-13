@@ -322,7 +322,7 @@ func _material(kind: String, src: BaseMaterial3D, band: String, lod: int, sway: 
 		var colour := Color.WHITE
 		match String(src.resource_name):
 			"folhagem_carvalho": colour = Color(1.0, 0.96, 0.82) if sway < 6.0 else Color(0.83, 0.91, 0.86)
-			"folhagem_urze": colour = Color(0.73, 0.80, 0.79)
+			"folhagem_urze": colour = Color(0.73, 0.91, 0.84)
 			"folhagem_carqueja": colour = Color(0.79, 0.80, 0.66)
 			"folhagem_erva_alta": colour = Color(1.0, 0.90, 0.73)
 		m.set_shader_parameter("albedo", colour)
@@ -442,7 +442,7 @@ func set_refine(on: bool) -> void:
 ## b_refine shader branch on every foliage/bark material.
 func set_b(on: bool) -> void:
 	b_refine = on
-	if on: set_refine(true)
+	if on and not refine: set_refine(true)
 	for c in get_children():
 		var mmi := c as MultiMeshInstance3D
 		if mmi != null and mmi.has_meta("b_extra"):
