@@ -22,9 +22,9 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 
 | Verificação | Resultado |
 |---|---|
-| Restauro a partir de um clone limpo desta branch (`restore_assets.py`) | ver secção 4 |
-| Validador sobre o GLB restaurado (`validate.gd --helmet`) | ver secção 4 |
-| Contrato regenerado a partir do GLB restaurado, igual ao do Git | ver secção 4 |
+| Restauro a partir de um clone limpo desta branch (`restore_assets.py`) | 272/272 ficheiros, tamanho e SHA-256 |
+| Validador sobre o GLB restaurado (`validate.gd --helmet --ref`) | 258/258 (253/253 sem `--ref`) |
+| Contrato regenerado a partir do GLB restaurado, igual ao do Git | idêntico byte a byte |
 | Exemplo de integração isolado (`lh_example/test_lh_integration.gd`) | 220/220, determinístico |
 | Paridade three.js e Godot (V1.5) | 2052 poses, ≤ 0,001 mm, ≤ 0,105° (sem alterações desde `6ed6414`) |
 
@@ -43,4 +43,25 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 
 ## 4. Restauro a partir de um checkout limpo
 
-_Preenchido depois do push desta branch, com os comandos e os resultados reais._
+Executado a 2026-12-12, depois do push de `2257e98` para `architecture/character-integration-standard`, num clone novo dessa branch (Godot 4.7 headless, Linux). `$A` é a pasta de destino do restauro.
+
+```sh
+python character_integration/tools/lusitanian_heavy/restore_assets.py --dest $A
+V15=$A/lusitanian_heavy_v1_5/runtime/lusitanian_heavy_v1_5.glb
+V1=$A/lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb
+HELM=$A/lusitanian_heavy_v1_3/runtime/lusitanian_helmet_v1_3.glb
+godot --headless --path $PWD/character_integration/tools/lusitanian_heavy/godot -s validate.gd -- \
+  --glb $V15 --kit $PWD/assets/kit/models --helmet $HELM --ref $V1 --report /tmp/lh-validate.json
+# contrato: export_contract.gd (ver o cabeçalho) sobre $V15, depois git diff
+godot --headless --path $PWD -s res://character_integration/lh_example/test_lh_integration.gd -- \
+  --glb $V15 --helmet $HELM --report /tmp/lh-example.json
+```
+
+| Passo | Resultado |
+|---|---|
+| A1 restauro | 272/272 ficheiros com tamanho e SHA-256 corretos |
+| A2 validador | 258/258 com `--ref`. Sem `--ref` dá 253/253: os 5 controlos de `_check_unchanged` (clips da V1 que não podem mudar) só correm com a referência. |
+| A3 contrato | `data/lusitanian-heavy-integration.json` regenerado é idêntico byte a byte ao do Git |
+| A4 exemplo isolado | 220/220, determinístico |
+
+O restauro depende do acesso ao repositório privado `AntonioSCosta/sentinel-assets`.
