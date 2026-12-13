@@ -100,7 +100,7 @@ Os valores da simulação pertencem à CP5.1. Abaixo fica o que a personagem mos
 
 | Medida | Valor LH | Valor CP5.1 atual | Consequência |
 |---|---|---|---|
-| Ponta da lança à frente da anca no golpe (`spear_reach`) | baixa 1,81 m; alta 1,77 m; por cima 1,58 m (lança do kit, 2,30 m) | `spear.max_reach` 2,75 m, `min_reach` 1,10 m | **acertos entre cerca de 1,8 e 2,75 m vão parecer golpes que não tocam**. Opções: `max_reach` cerca de 1,9 m para este arquétipo, ou um avanço (`lunge_speed`) que leve o corpo ao alvo. Não alterei nada. |
+| Ponta da lança à frente da anca no golpe (`spear_reach`) | baixa 1,81 m; alta 1,77 m; por cima 1,58 m (lança do kit, 2,30 m) | `spear.max_reach` 2,75 m, `min_reach` 1,10 m | **acertos entre cerca de 1,8 e 2,75 m vão parecer golpes que não tocam**. O `max_reach` mede-se entre centros, por isso a folga real é de ≈ 0,2 a 0,6 m. Opções e recomendação em `LUSITANIAN-HEAVY-REACH-DECISION.md`; decide a Codex. Não alterei nada. |
 | Tempos dos golpes (`proposed_combat_timings`) | ver secção 4 (estado `clip_measured`) | arquétipo `lusitanian_spearman`, lança | proposta: arquétipo `lusitanian_heavy` em `combat-timings.json` com estes valores |
 | Arma secundária | nenhuma | o lanceiro tem `secondary_weapon_id = falcata` | o perfil do LH deve ter `secondary_weapon_id` vazio; uma troca de arma não teria clip |
 | Escudo | caetra (`has_shield` verdadeiro) | `shield_arc_deg` 55° no lanceiro | sem objeção visual |
