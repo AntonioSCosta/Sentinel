@@ -31,6 +31,7 @@ var by_profile := {}          # profile id -> {"approved": n, "legacy": n}
 var fallbacks: Array[Dictionary] = []  # {"profile", "reason"} for every approved body that could not be built
 var strict := false           # a Lusitanian Heavy fallback is an error, not a warning
 var _lh_contract := {}
+var _lh_reactions_failed := false
 var _lh_check := ""           # "" until checked, then "ok" or the reason the V1.5 body cannot be built
 
 
@@ -92,19 +93,34 @@ func _lusitanian_heavy() -> Node3D:
 		"helmet": catalog.scene(LH_HELMET).instantiate()}
 	var body := LusitanianHeavyBody.new()
 	if not body.build(_lh_contract, catalog.scene(LH_GLB).instantiate(), kit):
+		for item: Node in kit.values():
+			if item.get_parent() == null:  # build() refused before parenting the kit
+				item.free()
 		body.free()
 		_lh_check = "the V1.5 GLB does not match the contract (bones, clips or lengths)"
 		return null
 	body.equip(troops.lib, LH_LOADOUT)
 	body.ground = ground
 	# The UAL source skeleton is needed only for the first body: the retargeted clips are cached for the run.
-	var man: Node3D = troops.make_man("legionario", 0) if LusitanianHeavyBody._reactions == null else null
-	if not body.add_reactions(troops.lib, man.get_node("Skel") if man != null else null):
-		var line := "Lusitanian Heavy: hit and death clips could not be retargeted; this body uses the rigid fall"
-		push_error(line) if strict else push_warning(line)
-	if man != null:
-		man.free()
+	if not _lh_reactions_failed:
+		var man: Node3D = troops.make_man("legionario", 0) if LusitanianHeavyBody._reactions == null else null
+		_lh_reactions_failed = not body.add_reactions(troops.lib, man.get_node("Skel") if man != null else null)
+		if man != null:
+			man.free()
+		if _lh_reactions_failed:  # a partial fallback, reported like a whole one; latched: tried once per factory
+			_fallbacks_note(LH_PROFILE + "/reactions", "hit and death clips could not be retargeted: rigid fall, no hit layer")
+	if _lh_reactions_failed:
+		body.set_meta("fallback", "rigid death, no hit reaction")
 	return body
+
+
+func _fallbacks_note(profile_id: String, reason: String) -> void:
+	fallbacks.append({"profile": profile_id, "reason": reason})
+	var line := "UnitFactory: %s (%s)" % [profile_id, reason]
+	if strict:
+		push_error(line)
+	else:
+		push_warning(line)
 
 
 func _check_lusitanian_heavy() -> String:

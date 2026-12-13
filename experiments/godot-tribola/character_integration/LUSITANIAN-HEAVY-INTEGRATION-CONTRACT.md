@@ -72,8 +72,8 @@ Todos os clips ficam no sítio (deslocação da anca 0). Todas as fases têm `wi
 | `Sword_Regular_B` | `LH_attack_high` | `LH_attack_high` | `LH_attack_over` |
 | `Sword_Attack` (golpe carregado) | `LH_attack` | `LH_attack` | `LH_attack_over` |
 | `Shield_OneShot` | `LH_block` | `LH_block` | `LH_block` |
-| `Hit_Chest`, `Hit_Head`, `Hit_Knockback` | o loop continua (sem reação aprovada) | | |
-| `Death01` | queda rígida (`FALL_TIME` 0,55 s, como a `UnitPresentation`) | | |
+| `Hit_Chest`, `Hit_Head`, `Hit_Knockback` | o loop continua, com o clip UAL do mesmo nome somado ao tronco (`Spine`…`Head`), retarget em runtime | | |
+| `Death01` | `LH_death`: o `Death01` UAL com retarget em runtime, corpo inteiro; a lança cai ao chão aos 0,3 s. Sem a biblioteca UAL: queda rígida (`FALL_TIME` 0,55 s), indicada em `death_mode` | | |
 | `OverhandThrow` | não se aplica: não ligar o LH a um papel de arremesso | | |
 
 **Regras do corpo:**
@@ -155,18 +155,18 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 | A1 | Restauro a partir de um checkout limpo, com hashes | `python character_integration/tools/lusitanian_heavy/restore_assets.py` | 272/272 (`LUSITANIAN-HEAVY-CHECKPOINT.md`, secção 4) |
 | A2 | Validação da personagem: rig, clips, pulsos, ombros, transições, equipamento e capacete | `godot --headless --path <abs>/character_integration/tools/lusitanian_heavy/godot -s validate.gd -- --glb <abs glb> --kit <abs>/assets/kit/models --helmet <abs helmet> --ref <abs V1 glb> --report <abs json>` | 258/258 (253/253 sem `--ref`) |
 | A3 | Contrato atualizado com o GLB | `export_contract.gd` (ver o cabeçalho); `git diff` vazio | igual |
-| A4 | **Corpo isolado contra a fachada**: mapeamento dos 17 clips Tribola, kit por clip, sincronia dos one-shots com pausa, sem saltos, sem NaN, morte, determinismo, recusa de cena errada, **loops**: estados mantidos, sem congelamento, juntas sem salto, one-shots sem repetição | `godot --headless --path <abs>/experiments/godot-tribola -s res://character_integration/lh_example/test_lh_integration.gd -- --glb <abs glb> --helmet <abs helmet> --report <abs json>` | 304/304 (com 7 estados contínuos mantidos 2,4 a 3,9 ciclos, três estocadas seguidas, sem congelamentos, juntas dos 9 loops) |
+| A4 | **Corpo isolado contra a fachada**: mapeamento dos 17 clips Tribola, kit por clip, sincronia dos one-shots com pausa, sem saltos, sem NaN, morte, determinismo, recusa de cena errada, **loops**: estados mantidos, sem congelamento, juntas sem salto, one-shots sem repetição | `godot --headless --path <abs>/experiments/godot-tribola -s res://character_integration/lh_example/test_lh_integration.gd -- --glb <abs glb> --helmet <abs helmet> --report <abs json>` | 329/329 (loops; golpes no tronco; morte retargeted e lança no chão; queda rígida sem UAL; determinismo) |
 | A5 | Paridade three.js e Godot | `pose_parity.mjs` | ≤ 0,001 mm, ≤ 0,105° |
-| A6 | Na batalha (depois da aprovação): a escaramuça 3v3 da CP5.1 com o LH ligado; contagem por perfil sem fallback; capturas de guarda, estocada e bloqueio | suite `combat_cp51` da Codex e capturas Forward+ | **não executado** (fora de âmbito) |
+| A6 | Na batalha (branch `feature/lusitanian-heavy-v15-integration`): 1v1, 3v3, encosta, duas lanças, LH desligado, passada, contacto visual, fallbacks | `test_lh_battle.gd`, `combat_core`, `combat_cp51`, capturas Forward+ (`capture_lh.gd`) | 160/160; ver `LUSITANIAN-HEAVY-V1.5-INTEGRATION.md` |
 | A7 | Aprovação visual humana da V1.5 | visualizador no telemóvel | **pendente** |
 
 ## 10. Limitações conhecidas
 
-- Sem reação ao golpe e sem morte aprovadas: o loop continua e a queda é rígida. É o mesmo fallback das outras personagens.
+- Reação ao golpe e morte: clips UAL CC0 reutilizados com retarget em runtime (`add_reactions`), não clips aprovados do LH. A queda rígida fica como fallback explícito.
 - Sem marcha em guarda: andar em combate usa a marcha armada, com a caetra ao flanco.
 - Sem IK de pés: em declive os pés podem flutuar ou enterrar-se alguns centímetros.
 - O alcance visual da lança fica abaixo do da simulação (secção 6).
 - Sem LOD de malha. Corpo com cerca de 19 k triângulos e texturas 2K: medir com N unidades antes de esquadrões grandes.
-- O teste A4 corre sem renderização. A integração na cena real não foi vista em ecrã.
+- O A4 corre sem renderização; a integração na cena real foi capturada em Forward+ (`capture_lh.gd`).
 - **Guarda alta desligada (`high_guard = false`).** A troca de pega `spear` ↔ `spear_over` roda a lança 180° dentro da mão: a meio, a haste atravessa a mão e o antebraço (673 °/s em 0,4 s; ≈ 1350 °/s nos pares com 0,2 s; 0,12 s em `LH_guard_high → LH_block`). Limitação conhecida, fora desta primeira integração (`LUSITANIAN-HEAVY-V1.5-REVIEW.md`, ponto 3).
 - Corrigido a 2026-12-13: os loops paravam ao fim de um ciclo (ver secção 4).

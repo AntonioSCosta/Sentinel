@@ -444,8 +444,11 @@ func _setup_t1(p_seed: int) -> void:
 	# EXPERIMENTAL Lusitanian Heavy V1.5, off by default: --lh puts it in the ambush (the "guerreiro" warriors), the
 	# scenarios/lh_*.json bring their own; --lh-reach=2.75 gives it the global spear; --lh-strict: a fallback is an error.
 	body_factory.strict = "--lh-strict" in OS.get_cmdline_user_args()
-	if "--lh-reach=2.75" in OS.get_cmdline_user_args():
-		CombatProfiles.lh_weapon_id = &"spear"
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--lh-reach=2.75":
+			CombatProfiles.lh_weapon_id = &"spear"
+		elif arg.begins_with("--lh-reach=") and arg != "--lh-reach=2.20":
+			push_warning("--lh-reach takes 2.20 (spear_lh, the default) or 2.75 (the global spear); ignored: " + arg)
 	add_child(body_factory)
 	match_node = Match.new(valley, terrain, null, troops, sfx)
 	match_node.lusitanian_heavy = "--lh" in OS.get_cmdline_user_args()

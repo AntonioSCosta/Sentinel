@@ -134,6 +134,7 @@ func _measure_aim() -> void:
 		var t := float(ph["windup"][0])
 		player.play(clip)
 		while t <= float(ph["follow"][1]):
+			skel.reset_bone_poses()  # as tick(): bones without a track start from the rest, not the previous clip
 			player.seek(t, true)
 			var g := Transform3D()
 			var j := hand
@@ -227,6 +228,9 @@ func _process(delta: float) -> void:
 func tick(delta: float) -> void:
 	if anim == null or player == null:
 		return
+	if _pitch_base != null:  # undo last frame's aim pitch before any socket switch or blend reads the spear pivot
+		items["spear"].transform = _pitch_base
+		_pitch_base = null
 	var clip := anim.current_animation
 	var at := anim.current_animation_position if clip != &"" else 0.0
 	var started := clip != _clip or at + 0.02 < _position  # Agent replays the same one-shot for the next blow
@@ -257,9 +261,6 @@ func tick(delta: float) -> void:
 	var aim := _aim_yaw()
 	character.rotation.y = aim
 	_hit_layer(delta)
-	if _pitch_base != null:
-		items["spear"].transform = _pitch_base
-		_pitch_base = null
 	_place_kit(delta)
 	if absf(aim) > 0.0:
 		_aim_pitch(aim / float(_aim[current]))
@@ -333,6 +334,8 @@ func _rate() -> float:
 
 ## Socket pivots move with the clip blend (spear_diag <-> spear_over regrip, caetra carry <-> punch grip).
 func _place_kit(delta: float) -> void:
+	if _blend.is_empty():
+		return
 	for slot: String in _blend.keys():
 		var b: Array = _blend[slot]
 		b[2] = minf(b[2] + delta, b[3])
@@ -479,6 +482,7 @@ func _die(delta: float) -> void:
 			player.play(&"reactions/LH_death", DEATH_BLEND)
 			current = "LH_death"
 	_dead_t += delta
+	character.rotation.y = move_toward(character.rotation.y, 0.0, delta)  # a thrust's aim yaw eases out
 	if death_mode == "rigid":
 		_fall = minf(_fall + delta / FALL_TIME, 1.0)
 		character.rotation.x = -PI * 0.47 * ease(_fall, 2.0)

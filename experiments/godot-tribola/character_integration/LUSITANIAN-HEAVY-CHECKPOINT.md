@@ -31,7 +31,7 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 ## 3. Limitações que ficam
 
 1. **Aprovação visual humana pendente.**
-2. Sem reação ao golpe e sem morte. Em batalha, o loop continua e a queda é rígida.
+2. Reação ao golpe e morte: na branch `feature/lusitanian-heavy-v15-integration`, os clips UAL CC0 do projeto são reutilizados com retarget em runtime (morte de corpo inteiro, golpes somados ao tronco). Ver `LUSITANIAN-HEAVY-V1.5-INTEGRATION.md`.
 3. Sem marcha em guarda: andar em combate usa a marcha armada, com a caetra ao flanco.
 4. Sem IK de pés. Os clips ficam no sítio e o terreno inclinado não está tratado.
 5. O alcance visual da lança (1,58–1,81 m da anca) fica abaixo do `max_reach` da simulação CP5.1 (2,75 m). É uma decisão da Codex (contrato, secção 6).

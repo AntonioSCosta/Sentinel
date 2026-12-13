@@ -15,6 +15,9 @@ const FREEZE_S := 0.25
 const TORSO_R := 0.15        # m: half a torso; a shaft closer than this to the torso axis touches the body
 const VISIBLE_MISS_M := 0.10     # m between shaft and torso surface: a gap a player can see at duel distance
 const CONTACT_FRAMES := 9        # 0.15 s at 60 fps: the rest of the strike phase after the hit event
+const STANCE_M := 0.02           # m over a toe's own lowest point: that toe is in stance
+const GAIT_SLIDE_MPS := 0.25     # m/s: a planted foot sliding faster than this reads as skating at duel distance
+const PLANTED_M := 0.03         # m: a toe this close to the lower toe's height bears weight on that frame
 const DEATH_KNOCK_S := 0.4   # s: CP5.1 Agent.die slides every dead body 0.35 s (the blow's knock); measure after it
 const SLOPE_ANCHOR := Vector2(150.0, 40.0)  # a side slope of the gorge (measured below, reported)
 
@@ -45,6 +48,7 @@ func _run() -> void:
 	_check_profiles()
 	_check_factory()
 	await _check_lh_off()
+	await _check_gait()
 	var quick := "--quick" in OS.get_cmdline_user_args()  # one seed: for iterating, not for acceptance
 	for reach: StringName in [&"spear_lh", &"spear"]:
 		CombatProfiles.lh_weapon_id = reach
@@ -54,6 +58,69 @@ func _run() -> void:
 	CombatProfiles.lh_weapon_id = &"spear_lh"
 	await _battle("lh_skirmish_3v3", 1, &"spear_lh", SLOPE_ANCHOR)
 	_summary()
+
+
+## Foot slide per locomotion clip, isolated: one LH on flat ground moving at the clip's ground speed, as Agent drives it.
+## A toe is in stance while it is within STANCE_M of its own lowest height over the cycles measured; its horizontal
+## world speed then is the slide. Reported per clip (median and p95).
+func _check_gait() -> void:
+	var f := UnitFactory.new(troops, func(_x: float, _z: float) -> float: return 0.0)
+	f.strict = true
+	var stub := GDScript.new()
+	stub.source_code = "extends Node3D\nvar speed_now := 0.0\n"  # what the body reads from Agent
+	stub.reload()
+	var mover := Node3D.new()
+	mover.set_script(stub)
+	root.add_child(mover)
+	var body = f.make("lus", "warrior", CombatProfiles.LH_OUTFIT, 0)
+	mover.add_child(body)
+	body.set_process(false)
+	report["gait"] = {}
+	for spec: Array in [["Walk", false, "LH_walk_armed"], ["Jog_Fwd", false, "LH_run_armed"], ["Jog_Fwd", true, "LH_defrun"]]:
+		body.combat_mode = spec[1]
+		body.anim.play(spec[0])
+		var c: Dictionary = contract["clips"][spec[2]]
+		var v := float(c["ground_speed_mps"])
+		mover.set("speed_now", v)
+		var n := int(round(float(c["length_s"]) * 60.0))
+		var track := [[], []]
+		for i in n * 4:
+			body.anim.advance(1.0 / 60.0)
+			body.tick(1.0 / 60.0)
+			mover.position.z += v / 60.0
+			if i >= n * 2:
+				for k in 2:
+					var bone: int = body.skel.find_bone("mixamorig_%sToeBase" % ["Left", "Right"][k])
+					var g := Transform3D()
+					var j: int = bone
+					while j >= 0:
+						g = body.skel.get_bone_pose(j) * g
+						j = body.skel.get_bone_parent(j)
+					track[k].append(mover.transform * body.transform * body.character.transform * g.origin)
+		var slides := []
+		var along := []   # signed world speed of the stance toe along the march: + = the foot skates forward
+		for k in 2:
+			var low: float = track[k].map(func(p: Vector3): return p.y).min()
+			for i in range(1, track[k].size()):
+				var p: Vector3 = track[k][i]
+				var q: Vector3 = track[k][i - 1]
+				if p.y - low < STANCE_M and q.y - low < STANCE_M:
+					slides.append(Vector2(p.x - q.x, p.z - q.z).length() * 60.0)
+					along.append((p.z - q.z) * 60.0)
+		slides.sort()
+		along.sort()
+		var med: float = slides[slides.size() / 2] if not slides.is_empty() else -1.0
+		var p95: float = slides[int(slides.size() * 0.95)] if not slides.is_empty() else -1.0
+		report["gait"][spec[2]] = {"stance_frames": slides.size(), "slide_median_mps": snappedf(med, 0.01),
+			"slide_p95_mps": snappedf(p95, 0.01), "ground_speed_mps": v, "playing": body.current,
+			"stance_along_median_mps": snappedf(along[along.size() / 2], 0.01) if not along.is_empty() else 0.0}
+		_check(body.current == spec[2] and not slides.is_empty() and med <= GAIT_SLIDE_MPS,
+			"gait %s: planted foot slides ≤ %.2f m/s (median, at the clip's ground speed)" % [spec[2], GAIT_SLIDE_MPS],
+			"median %.2f, p95 %.2f m/s over %d stance frames; along the march %+.2f m/s" % [med, p95, slides.size(),
+			report["gait"][spec[2]]["stance_along_median_mps"]])
+	mover.free()
+	f.free()
+	await process_frame
 
 
 func _check(ok: bool, name_: String, detail := "") -> void:
@@ -177,7 +244,7 @@ func _battle(id: String, seed_v: int, reach: StringName, anchor := Vector2.INF) 
 		"%d LH, by_profile %s" % [lhs.size(), f.by_profile])
 	var st := {"frames": 0, "nan": false, "frozen": {}, "still": {}, "moved_dead": 0.0, "dead_at": {}, "hits_on_lh": 0, "hit_clips": 0,
 		"lh_hits": [], "attacks": 0, "states": {}, "caetra_bad": 0, "caetra_n": 0, "grip_max": 0.0, "slide": [], "foot_err": [],
-		"slope_max": 0.0, "prev_pose": {}, "prev_foot": {}, "dead_frames": {}, "rigid_deaths": {}}
+		"slope_max": 0.0, "prev_pose": {}, "prev_foot": {}, "dead_frames": {}, "rigid_deaths": {}, "prev_pos": {}, "gait": []}
 	m.combat_events_emitted.connect(func(evs: Array): _on_events(m, lhs, evs, st))
 	var limit := int(cfg.time_limit_s * 60.0) + 600
 	while m.phase == "battle" and st["frames"] < limit:
@@ -209,6 +276,14 @@ func _battle(id: String, seed_v: int, reach: StringName, anchor := Vector2.INF) 
 	if not slides.is_empty():
 		slides.sort()
 		r["planted_foot_slide_mps"] = [snappedf(slides[slides.size() / 2], 0.01), snappedf(slides[int(slides.size() * 0.95)], 0.01)]
+	var gait: Array = st["gait"]
+	if not gait.is_empty():
+		var err: Array = gait.map(func(g): return absf(g[0] - g[1]))
+		var lag: Array = gait.map(func(g): return absf(g[0] - g[2]))
+		err.sort()
+		lag.sort()
+		r["gait_vs_real_speed_mps"] = [snappedf(err[err.size() / 2], 0.01), snappedf(err[int(err.size() * 0.95)], 0.01)]
+		r["speed_now_vs_real_mps"] = [snappedf(lag[lag.size() / 2], 0.01), snappedf(lag[int(lag.size() * 0.95)], 0.01)]
 	var ferr: Array = st["foot_err"]
 	if not ferr.is_empty():
 		ferr.sort()
@@ -319,7 +394,8 @@ func _frame(m: Match, a: Agent, st: Dictionary) -> void:
 		st["caetra_n"] += 1
 		if face.dot(skel.global_transform.basis.z.normalized()) < 0.5:
 			st["caetra_bad"] += 1
-	# feet: the lower foot is the planted one; its ground speed and its height over the terrain
+	# feet: each toe on its own; a toe within PLANTED_M of the lower one is planted on that frame (a gait's stance foot)
+	# and its ground speed is the slide. The lower toe's height over the terrain is the ground contact error.
 	var feet := []
 	for side in ["Left", "Right"]:
 		var t := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("mixamorig_%sToeBase" % side))
@@ -328,9 +404,18 @@ func _frame(m: Match, a: Agent, st: Dictionary) -> void:
 	var ground := terrain.height_at(low.x, low.z)
 	if body.current in ["LH_guard", "LH_idle_spear"]:
 		st["foot_err"].append(low.y - ground)
+	if body.current in ["LH_walk_armed", "LH_run_armed", "LH_defrun"] and st["prev_pos"].has(id):
+		# the gait's own speed (clip ground speed x playback rate) against how fast the agent really moves
+		var real := Vector2(a.position.x - st["prev_pos"][id].x, a.position.z - st["prev_pos"][id].z).length() * 60.0
+		var gait: float = float(contract["clips"][body.current]["ground_speed_mps"]) * body.player.speed_scale
+		st["gait"].append([real, gait, float(a.get("speed_now"))])
+	st["prev_pos"][id] = a.position
 	if body.current in ["LH_walk_armed", "LH_run_armed", "LH_defrun"] and st["prev_foot"].has(id):
-		st["slide"].append(Vector2(low.x - st["prev_foot"][id].x, low.z - st["prev_foot"][id].z).length() * 60.0)
-	st["prev_foot"][id] = low
+		for k in 2:
+			var prev: Vector3 = st["prev_foot"][id][k]
+			if feet[k].y - low.y < PLANTED_M and prev.y - low.y < PLANTED_M:
+				st["slide"].append(Vector2(feet[k].x - prev.x, feet[k].z - prev.z).length() * 60.0)
+	st["prev_foot"][id] = feet
 	var n := terrain.normal_at(a.position.x, a.position.z) if terrain.has_method("normal_at") else Vector3.UP
 	st["slope_max"] = maxf(st["slope_max"], rad_to_deg(n.angle_to(Vector3.UP)))
 

@@ -223,7 +223,7 @@ func _on_attack_active(m: Match, att: Agent, ev: CombatEvent) -> void:
 	_hide_telegraph(att)
 	var status := _timing_status(att)
 	if att.ap != null and not _actor_freeze_t.has(att.sim_id):
-		if ev.power >= 1.45 and att.ap.has_animation("Sword_Attack") and ev.weapon_id != &"spear":
+		if ev.power >= 1.45 and att.ap.has_animation("Sword_Attack") and ev.weapon_id not in [&"spear", &"spear_lh"]:  # spear_lh: the experimental LH spear
 			var rem := maxf(0.25, float(att.combat.state.active_timing.get("total_s", 0.85)) - att.combat.state.action_t)
 			_play_scaled(att, "Sword_Attack", rem, false)
 		else:

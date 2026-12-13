@@ -308,7 +308,7 @@
         "Grip_Left": 1.0,
         "Grip_Right": 1.0
       },
-      "ground_speed_mps": 4.81,
+      "ground_speed_mps": 5.25,
       "hips_travel_m": 0.0
     },
     "LH_guard": {
@@ -329,7 +329,7 @@
         "Grip_Left": 1.0,
         "Grip_Right": 1.0
       },
-      "ground_speed_mps": 0.02,
+      "ground_speed_mps": 0.0,
       "hips_travel_m": 0.0
     },
     "LH_guard_high": {
@@ -350,7 +350,7 @@
         "Grip_Left": 1.0,
         "Grip_Right": 1.0
       },
-      "ground_speed_mps": 0.02,
+      "ground_speed_mps": 0.0,
       "hips_travel_m": 0.0
     },
     "LH_idle": {
@@ -413,7 +413,7 @@
         "Grip_Left": 0.0,
         "Grip_Right": 0.0
       },
-      "ground_speed_mps": 4.81,
+      "ground_speed_mps": 5.25,
       "hips_travel_m": 0.0
     },
     "LH_run_armed": {
@@ -434,7 +434,7 @@
         "Grip_Left": 1.0,
         "Grip_Right": 1.0
       },
-      "ground_speed_mps": 4.81,
+      "ground_speed_mps": 5.25,
       "hips_travel_m": 0.0
     },
     "LH_walk": {
@@ -455,7 +455,7 @@
         "Grip_Left": 0.0,
         "Grip_Right": 0.0
       },
-      "ground_speed_mps": 1.39,
+      "ground_speed_mps": 1.47,
       "hips_travel_m": 0.0
     },
     "LH_walk_armed": {
@@ -476,7 +476,7 @@
         "Grip_Left": 1.0,
         "Grip_Right": 1.0
       },
-      "ground_speed_mps": 1.39,
+      "ground_speed_mps": 1.47,
       "hips_travel_m": 0.0
     }
   },
@@ -561,10 +561,10 @@
       "Shield_OneShot": "LH_block"
     },
     "not_mapped": {
-      "Hit_Chest": "no hit reaction yet: the current loop continues",
-      "Hit_Head": "no hit reaction yet: the current loop continues",
-      "Hit_Knockback": "no hit reaction yet: the current loop continues",
-      "Death01": "no death clip yet: rigid fall placeholder (as unit_presentation.gd)",
+      "Hit_Chest": "the loop continues; the body adds the UAL Hit_Chest on the torso, retargeted at runtime",
+      "Hit_Head": "the loop continues; the body adds the UAL Hit_Head on the torso, retargeted at runtime",
+      "Hit_Knockback": "the loop continues; the body adds the UAL Hit_Knockback on the torso, retargeted at runtime",
+      "Death01": "the UAL Death01 retargeted at runtime (full body); without the UAL library, the rigid fall",
       "OverhandThrow": "not a thrower: never bind LH to a ranged role"
     }
   },

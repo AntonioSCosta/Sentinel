@@ -40,10 +40,10 @@ const TRIBOLA_MAP := {
 		"Shield_OneShot": "LH_block"},
 	"oneshots_high": {"Sword_Regular_A": "LH_attack_over", "Sword_Regular_B": "LH_attack_over",
 		"Sword_Attack": "LH_attack_over", "Shield_OneShot": "LH_block"},
-	"not_mapped": {"Hit_Chest": "no hit reaction yet: the current loop continues",
-		"Hit_Head": "no hit reaction yet: the current loop continues",
-		"Hit_Knockback": "no hit reaction yet: the current loop continues",
-		"Death01": "no death clip yet: rigid fall placeholder (as unit_presentation.gd)",
+	"not_mapped": {"Hit_Chest": "the loop continues; the body adds the UAL Hit_Chest on the torso, retargeted at runtime",
+		"Hit_Head": "the loop continues; the body adds the UAL Hit_Head on the torso, retargeted at runtime",
+		"Hit_Knockback": "the loop continues; the body adds the UAL Hit_Knockback on the torso, retargeted at runtime",
+		"Death01": "the UAL Death01 retargeted at runtime (full body); without the UAL library, the rigid fall",
 		"OverhandThrow": "not a thrower: never bind LH to a ranged role"},
 }
 
@@ -171,27 +171,40 @@ func _g(bone: String) -> Vector3:
 	return skel.get_bone_global_pose(skel.find_bone(P + bone)).origin
 
 
-## Natural ground speed: how fast the planted foot moves back relative to the hips (in-place clips) or the hips move
-## forward over the planted foot (root motion): the median over frames where the lower foot is within 3 cm of its lowest.
+## Natural ground speed: how fast the planted foot moves back relative to the root (in-place clips) or the hips move
+## forward over the planted foot (root motion): the median over frames where the contact point of the lower leg is
+## within 3 cm of its lowest. The contact point is the ankle (Foot) or the ball (ToeBase), whichever is nearer its own
+## floor on that frame: a walk rolls from heel to toe, a run lands on the ball. The ankle against the swaying hips read
+## 4.81 m/s for a run whose planted ball moves back at about 5.2 (test_lh_battle.gd _check_gait: it skated 0.5 m/s).
 func _ground_speed(clip: String) -> float:
 	var n := int(player.get_animation(clip).length * FPS)
 	var samples := []
-	var feet := ["LeftFoot", "RightFoot"]
-	var lows := {"LeftFoot": INF, "RightFoot": INF}
+	var bones := ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
+	var lows := {}
+	for b: String in bones:
+		lows[b] = INF
 	var track := []
 	for f in n + 1:
 		_pose(clip, f / FPS)
 		var fr := {"Hips": _g("Hips")}
-		for ft: String in feet:
-			fr[ft] = _g(ft)
-			lows[ft] = minf(lows[ft], fr[ft].y)
+		for b: String in bones:
+			fr[b] = _g(b)
+			lows[b] = minf(lows[b], fr[b].y)
 		track.append(fr)
+	var root_motion := _hips_travel(clip) > 0.2
 	for f in range(1, track.size()):
-		var low: String = "LeftFoot" if track[f]["LeftFoot"].y < track[f]["RightFoot"].y else "RightFoot"
-		if track[f][low].y > lows[low] + 0.03 or track[f - 1][low].y > lows[low] + 0.03:
+		var best := ""
+		var best_h := INF
+		for b: String in bones:
+			var h: float = maxf(track[f][b].y - lows[b], track[f - 1][b].y - lows[b])
+			if h < best_h:
+				best_h = h
+				best = b
+		if best_h > 0.03:
 			continue
-		var rel_now: Vector3 = track[f][low] - track[f]["Hips"]
-		var rel_before: Vector3 = track[f - 1][low] - track[f - 1]["Hips"]
+		# in place, the root carries the body at the ground speed and the hips sway about it: measure from the root
+		var rel_now: Vector3 = track[f][best] - (track[f]["Hips"] if root_motion else Vector3.ZERO)
+		var rel_before: Vector3 = track[f - 1][best] - (track[f - 1]["Hips"] if root_motion else Vector3.ZERO)
 		samples.append(Vector2(rel_now.x - rel_before.x, rel_now.z - rel_before.z).length() * FPS)
 	if samples.is_empty():
 		return 0.0

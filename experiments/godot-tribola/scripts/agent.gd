@@ -126,7 +126,7 @@ func setup(p_match: Match, p_side: String, p_role: String, body: Node3D, p_outfi
 ## Maps a CP5 WeaponProfile id onto the visible hand slot without dropping the polearm.
 func wield_for_weapon(weapon_id: StringName) -> void:
 	match weapon_id:
-		&"spear":
+		&"spear", &"spear_lh":  # spear_lh: the experimental Lusitanian Heavy spear (2.20 m), same hand slot
 			_wield("pole" if kit.has("pole") else ("sword" if kit.has("sword") else ""))
 		&"hasta_velitaris":
 			_wield("javelin" if kit.has("javelin") else ("sword" if kit.has("sword") else ""))

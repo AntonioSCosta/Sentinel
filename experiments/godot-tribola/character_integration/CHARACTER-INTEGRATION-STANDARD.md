@@ -50,7 +50,7 @@ Há duas maneiras comprovadas de pôr uma personagem equipada a mexer-se.
 ## 3. Animações e retargeting — **comum**
 
 - **Retarget em espaço mundo** (RL): `R_alvo(t) = R_origem(t) · R_origem_rest⁻¹ · R_alvo_rest`. Comprovado em clips Meshy e Quaternius UAL (CC0).
-- **Loops no sítio e one-shots com root motion**, pés à altura de repouso, velocidade de solo medida no pé apoiado (`_flatten_hips`, `_measure_loop`). No LH, a velocidade é medida pelo `export_contract.gd`: marcha 1,39 m/s, corrida 4,81 m/s, deslocação da anca 0.
+- **Loops no sítio e one-shots com root motion**, pés à altura de repouso, velocidade de solo medida no pé apoiado (`_flatten_hips`, `_measure_loop`). No LH, a velocidade é medida pelo `export_contract.gd` no ponto de contacto (tornozelo ou planta, o que estiver mais perto do seu chão) em relação à raiz: marcha 1,47 m/s, corrida 5,25 m/s, deslocação da anca 0. A medição anterior (tornozelo contra a anca, 4,81 m/s) fazia a corrida deslizar 0,5 m/s; ver `LUSITANIAN-HEAVY-V1.5-INTEGRATION.md`.
 - **Clips cozinhados no GLB** (LH): os estados equipados (`LH_guard`, os três ataques, `LH_block`, as marchas armadas) são gerados sobre clips de base e gravados no próprio GLB. Em runtime não há IK de braço.
 - **Prefixo de unidade** nos nomes dos clips (`LH_*`) para nunca colidir com a biblioteca Tribola (`Idle`, `Walk`…), que é a da fachada.
 
@@ -187,6 +187,6 @@ Há duas maneiras comprovadas de pôr uma personagem equipada a mexer-se.
 ## 19. O que fica por padronizar (próximos passos, sem prazo)
 
 - Extrair `Unit`, `Lean`, `FootPlanner` e `ThrownJavelin` de `roman_light_demo.gd` para scripts próprios. É a primeira tarefa de integração do vélite.
-- Clips de reação ao golpe e de morte aprovados: nenhuma das quatro personagens os tem; o fallback é uma queda rígida.
+- Clips de reação ao golpe e de morte aprovados: nenhuma das quatro personagens os tem. O LH (experimental) reutiliza os clips UAL CC0 do projeto (`Death01`, `Hit_*`) com retarget em runtime; as outras três mantêm a queda rígida. Ver `LUSITANIAN-HEAVY-V1.5-INTEGRATION.md`.
 - LODs de malha (cerca de 8 k e 2,5 k triângulos) e compressão VRAM para as multidões.
 - IK de pés em terreno inclinado para as personagens cozinhadas.
