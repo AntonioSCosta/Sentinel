@@ -248,6 +248,7 @@ class Projectile extends RefCounted:
 var map: EaglesRoadMap
 var nav: Nav2D
 var planner: G4Planner2D
+var spatial_grid := SpatialGrid2D.new()
 var rng := RandomNumberGenerator.new()
 var seed_v := 147
 var scenario := {}
@@ -835,6 +836,7 @@ func step(dt := FIXED_DT) -> void:
 		rally_cd = maxf(0.0, rally_cd - dt)
 
 	_step_waves()
+	spatial_grid.rebuild(units)
 	var t_ai := Time.get_ticks_usec() if profile_enabled else 0
 	_ai_acc += dt
 	if _ai_acc >= 0.25:
@@ -1072,13 +1074,9 @@ func _update_morale_and_numbers() -> void:
 		var n := g.alive_count()
 		if n == 0 or g.routed: continue
 		var c := g.centroid()
-		var allies := 0
-		var foes := 0
-		for u in units:
-			if not u.alive or u.extracted: continue
-			if u.pos.distance_squared_to(c) <= 74.0 * 74.0:
-				if u.side == g.side: allies += 1
-				else: foes += 1
+		var cnts := spatial_grid.count_both_in_radius(c, 74.0, units)
+		var allies := cnts.x if g.side == "lus" else cnts.y
+		var foes := cnts.y if g.side == "lus" else cnts.x
 		g.outnumbered = (foes >= 3 and float(foes) >= float(maxi(allies, 1)) * 1.75)
 		g.outnumbering = (allies >= 4 and foes >= 2 and float(allies) >= float(foes) * 1.65)
 		var fmods := Formation2D.formation_mods(g.formation)
@@ -1140,11 +1138,7 @@ func _step_carts(dt: float) -> void:
 				c.moving = false; c.stalled_t = stall_s - cleared
 				continue
 		c.stalled_t = 0.0
-		var blocked_by_raid := false
-		for lg in lus_groups:
-			for s in lg.alive_members():
-				if s.pos.distance_to(c.pos) < 26.0:
-					blocked_by_raid = true; break
+		var blocked_by_raid := spatial_grid.has_any_in_radius(c.pos, 26.0, units, "lus")
 		var blocked_by_ahead := false
 		for other_c in carts:
 			if other_c != c and not other_c.escaped and other_c.road_dist > c.road_dist and (other_c.road_dist - c.road_dist) < 48.0:
@@ -1412,7 +1406,7 @@ func _step_soldiers(dt: float) -> void:
 				desired_v = (d / dist) * minf(max_sp, dist / maxf(dt, 0.001))
 
 		var t_sep := Time.get_ticks_usec() if profile_enabled else 0
-		desired_v += Formation2D.separation_force(s.pos, s.goal if s.has_goal else s.pos, s.side, units, i) * 1.4
+		desired_v += Formation2D.separation_force_grid(s.pos, s.goal if s.has_goal else s.pos, s.side, units, i, spatial_grid) * 1.4
 		if profile_enabled:
 			_prof_us["separation"] += Time.get_ticks_usec() - t_sep
 		s.vel = s.vel.lerp(desired_v, 1.0 - exp(-dt * 12.0))
@@ -1774,19 +1768,10 @@ func _viriato_pos() -> Vector2:
 	return Vector2.INF
 
 func _romans_near(p: Vector2, r: float) -> int:
-	var n := 0
-	for rg in rom_groups:
-		if not rg.spawned: continue
-		for s in rg.alive_members():
-			if s.pos.distance_to(p) <= r: n += 1
-	return n
+	return spatial_grid.count_side_in_radius(p, r, "rom", units)
 
 func _lus_near(p: Vector2, r: float) -> int:
-	var n := 0
-	for lg in lus_groups:
-		for s in lg.alive_members():
-			if s.pos.distance_to(p) <= r: n += 1
-	return n
+	return spatial_grid.count_side_in_radius(p, r, "lus", units)
 
 func _nearest_standing_building(p: Vector2) -> BuildingTarget:
 	var best: BuildingTarget = null
@@ -1817,18 +1802,7 @@ func _nearest_visible_lus(p: Vector2, max_d: float) -> Group2D:
 
 func _nearest_enemy_soldier(a: Soldier, max_d: float, prefer_group: Group2D) -> Soldier:
 	var t0 := Time.get_ticks_usec() if profile_enabled else 0
-	var best: Soldier = null
-	var bd := max_d
-	var list := rom_groups if a.side == "lus" else lus_groups
-	for g in list:
-		if not g.spawned: continue
-		if a.side == "rom" and g.hidden: continue
-		for o in g.alive_members():
-			var d := a.pos.distance_to(o.pos)
-			if prefer_group != null and g == prefer_group:
-				d *= 0.65
-			if d < bd:
-				bd = d; best = o
+	var best: Soldier = spatial_grid.find_nearest_enemy(a.pos, a.side, max_d, prefer_group, units)
 	if profile_enabled:
 		_prof_us["targeting"] += Time.get_ticks_usec() - t0
 	return best

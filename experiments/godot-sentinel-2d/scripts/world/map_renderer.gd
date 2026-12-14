@@ -160,6 +160,23 @@ func sync_preparations(active_preps: Dictionary) -> void:
 		prep_layer.add_child(sp)
 		_prep_nodes[anchor_id] = sp
 
+## O(canopies * local grid cells) canopy fade using SpatialGrid2D (avoids O(canopies * N) scans).
+func update_visuals_grid(dt: float, grid: SpatialGrid2D, units: Array) -> void:
+	_water_t += dt
+	_mist_t += dt
+	if _water_t >= 0.42:
+		_water_t = 0.0
+		_water_phase = (_water_phase + 1) % 3
+		queue_redraw()
+	for i in _lights.size():
+		_lights[i].energy = 0.68 + 0.14 * sin(_mist_t * 5.2 + float(i) * 1.9)
+	var k := 1.0 - exp(-dt * 8.0)
+	for sp in _canopy_sprites:
+		var near := grid.has_any_in_radius(sp.position, 26.0, units)
+		var target_a := 0.56 if near else 1.0
+		if absf(sp.modulate.a - target_a) > 0.005:
+			sp.modulate.a = lerpf(sp.modulate.a, target_a, k)
+
 ## Updates water shimmer, subtle canopy transparency around nearby hidden units, and hearth flicker.
 func update_visuals(dt: float, unit_positions: Array) -> void:
 	_water_t += dt

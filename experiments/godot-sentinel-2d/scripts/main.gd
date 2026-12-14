@@ -351,10 +351,9 @@ func _process(delta: float) -> void:
 		last_frame_sim_steps = steps
 
 	_update_hover()
-	var upos: Array = []
-	for s in sim.units:
-		if s.alive and not s.extracted: upos.append(s.pos)
-	map_renderer.update_visuals(dt, upos)
+	if sim.spatial_grid.unit_count != sim.units.size():
+		sim.spatial_grid.rebuild(sim.units)
+	map_renderer.update_visuals_grid(dt, sim.spatial_grid, sim.units)
 	battle_renderer.tick(dt)
 	hud.sync(sim, planner, paused, sim_speed, dt)
 

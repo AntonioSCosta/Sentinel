@@ -148,6 +148,53 @@ static func layout_multi_group(groups: Array, anchor: Vector2, heading: float, n
 		})
 	return out
 
+## O(local cells) deterministic separation using SpatialGrid2D (checks only 1-4 overlapping cells!).
+static func separation_force_grid(my_pos: Vector2, my_goal: Vector2, my_side: String, units: Array, my_idx: int, grid: SpatialGrid2D) -> Vector2:
+	var push := Vector2.ZERO
+	var gx := my_goal.x - my_pos.x
+	var gy := my_goal.y - my_pos.y
+	var gl2 := gx * gx + gy * gy
+	var has_ddir := gl2 > 1.0
+	var ddx := 0.0
+	var ddy := 0.0
+	if has_ddir:
+		var inv_gl := 1.0 / sqrt(gl2)
+		ddx = gx * inv_gl
+		ddy = gy * inv_gl
+	var max_r := 11.5
+	var cx0 := clampi(int((my_pos.x - max_r) * SpatialGrid2D.INV_CELL), 0, SpatialGrid2D.GRID_W - 1)
+	var cx1 := clampi(int((my_pos.x + max_r) * SpatialGrid2D.INV_CELL), 0, SpatialGrid2D.GRID_W - 1)
+	var cy0 := clampi(int((my_pos.y - max_r) * SpatialGrid2D.INV_CELL), 0, SpatialGrid2D.GRID_H - 1)
+	var cy1 := clampi(int((my_pos.y + max_r) * SpatialGrid2D.INV_CELL), 0, SpatialGrid2D.GRID_H - 1)
+	var tan_sign := 1.0 if (my_idx & 1) == 0 else -1.0
+	var heads := grid.all_head
+	var nexts := grid.all_next
+	for cy in range(cy0, cy1 + 1):
+		var row := cy * SpatialGrid2D.GRID_W
+		for cx in range(cx0, cx1 + 1):
+			var i := heads[row + cx]
+			while i != -1:
+				if i != my_idx:
+					var o = units[i]
+					var dx: float = my_pos.x - o.pos.x
+					var dy: float = my_pos.y - o.pos.y
+					var d2 := dx * dx + dy * dy
+					var r := PERSONAL_RADIUS if o.side == my_side else 11.5
+					if d2 < r * r and d2 >= 0.0004:
+						var dist := sqrt(d2)
+						var inv_d := 1.0 / dist
+						var rx := dx * inv_d
+						var ry := dy * inv_d
+						var strength := (r - dist) * 2.4 + maxf(0.0, 6.0 - dist) * 3.8
+						push.x += rx * strength
+						push.y += ry * strength
+						if has_ddir and (ddx * (-rx) + ddy * (-ry)) > 0.45:
+							var ts := strength * 0.45 * tan_sign
+							push.x += (-ry) * ts
+							push.y += rx * ts
+				i = nexts[i]
+	return push
+
 static func separation_force(my_pos: Vector2, my_goal: Vector2, my_side: String, units: Array, my_idx: int) -> Vector2:
 	var push := Vector2.ZERO
 	var ddir := (my_goal - my_pos).normalized() if my_goal.distance_to(my_pos) > 1.0 else Vector2.ZERO
