@@ -1,0 +1,57 @@
+
+== Travel (company, clear day, hours) ==
+  company_start  → vau          1.3 h
+  vau            → ribeira      3.2 h
+  ribeira        → souto        4.6 h
+  souto          → penedo       2.4 h
+  vau            → penedo       6.0 h
+  vau            → fort_aquae   3.3 h
+  depot          → fort_aquae   4.6 h
+  fort_aquae     → fort_alta    3.1 h
+  base speed 4.0 km/h; food per day for 13 men: 2.50
+
+== Policy: idle (8 seeds × 30 days) ==
+  enc           mean    0.0   min    0.0   max    0.0
+  won           mean    0.0   min    0.0   max    0.0
+  withdrawn     mean    0.0   min    0.0   max    0.0
+  recruits      mean    0.0   min    0.0   max    0.0
+  dead          mean    0.0   min    0.0   max    0.0
+  deserted      mean    0.1   min    0.0   max    1.0
+  threats       mean    0.0   min    0.0   max    0.0
+  raids         mean    0.0   min    0.0   max    0.0
+  hungry_days   mean    4.1   min    0.0   max   13.0
+  food_out_day  mean    6.9   min   -1.0   max   21.0
+  events        mean   21.2   min   17.0   max   31.0
+  max_gap       mean  317.0   min  317.0   max  317.0
+  gaps_over_24  mean    2.0   min    2.0   max    2.0
+  men_end       mean   12.9   min   12.0   max   13.0
+  food_end      mean    5.6   min    0.0   max   15.0
+  band_max      ["rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina"]
+  praetor out   0/8
+
+== Policy: roamer (8 seeds × 30 days) ==
+  enc           mean  124.9   min   42.0   max  256.0
+  won           mean   28.2   min   16.0   max   48.0
+  withdrawn     mean   17.1   min    1.0   max   35.0
+  recruits      mean   37.8   min   28.0   max   68.0
+  dead          mean   23.1   min   19.0   max   28.0
+  deserted      mean   10.6   min    0.0   max   20.0
+  threats       mean    7.0   min    4.0   max   12.0
+  raids         mean    5.6   min    4.0   max    9.0
+  hungry_days   mean    6.1   min    0.0   max   13.0
+  food_out_day  mean   16.9   min   -1.0   max   28.0
+  events        mean  262.1   min  164.0   max  350.0
+  max_gap       mean   23.4   min   13.8   max   29.2
+  gaps_over_24  mean    1.1   min    0.0   max    4.0
+  men_end       mean   17.0   min    2.0   max   53.0
+  food_end      mean    3.6   min    0.0   max   15.5
+  band_max      ["pretor", "pretor", "pretor", "pretor", "pretor", "pretor", "pretor", "pretor"]
+  enc kind  campo-aberto/roman/praetor/pursue                301
+  enc kind  campo-aberto/roman/patrol_1/pursue               180
+  enc kind  campo-aberto/roman/patrol_3/pursue               176
+  enc kind  campo-aberto/roman/patrol_2/pursue               98
+  enc kind  campo-aberto/meeting/patrol_1/investigate        58
+  enc kind  campo-aberto/meeting/patrol_2/investigate        41
+  enc kind  campo-aberto/meeting/patrol_3/investigate        32
+  enc kind  assalto-coluna/meeting/convoy_1/return           30
+  praetor out   8/8
