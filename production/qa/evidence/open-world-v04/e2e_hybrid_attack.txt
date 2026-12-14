@@ -1,0 +1,8 @@
+[PASS] Contact freezes an encounter card
+[PASS] The hybrid button opens the hybrid engine, not the default one
+[PASS] The company's own warriors fight (not the experiment's 13) — 13 warriors
+[PASS] The battle ends by itself — VICTORY after 6 s
+[PASS] The result is applied once, with a receipt
+     outcome vitoria · provider hybrid_combat_v2
+[PASS] The receipt names the experimental hybrid provider
+[PASS] Back on the map, battle node gone, game still running

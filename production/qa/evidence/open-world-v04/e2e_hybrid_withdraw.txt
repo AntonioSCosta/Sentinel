@@ -1,0 +1,9 @@
+[PASS] Contact freezes an encounter card
+[PASS] The hybrid button opens the hybrid engine, not the default one
+[PASS] The company's own warriors fight (not the experiment's 13) — 13 warriors
+[PASS] The battle ends by itself — DEFEAT after 31 s
+[PASS] The result is applied once, with a receipt
+     outcome retirada · provider hybrid_combat_v2
+[PASS] The receipt names the experimental hybrid provider
+[PASS] Withdrawing at the cairn is a retreat
+[PASS] Back on the map, battle node gone, game still running

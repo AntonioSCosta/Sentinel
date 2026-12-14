@@ -1,0 +1,14 @@
+[PASS] Starts on the regional map
+[PASS] Contact freezes an encounter card — campo-aberto
+[PASS] The frozen request is autosaved before anybody fights
+[PASS] Fight opens the real battle and hides the map
+[PASS] The battle fields the company's own warriors — 13 soldiers
+[PASS] The battle ends by itself — 7 s of battle
+[PASS] The result is applied the instant the fighting ends (before the player clicks anything)
+     outcome vitoria · provider antigravity.battle_sim_2d · consequences ["romans_killed", "loot", "fame"]
+[PASS] The receipt names the real battle, not the test adapter
+[PASS] The autosave holds the applied result
+[PASS] Back on the map, battle node gone
+[PASS] Dead warriors are gone from the roster and named among the fallen — 0 fallen
+[PASS] Time is continuous: the world clock never went back and the company is busy after the fight
+[PASS] Save, play on, load: the saved world comes back exactly

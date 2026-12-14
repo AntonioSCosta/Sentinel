@@ -1,0 +1,10 @@
+first two frames (scene + relief cache): 269 ms
+zoom 0.45: mean 14.59 ms · p95 17.80 ms · max 20.56 ms (300 frames, world at speed 3)
+zoom 1.00: mean 20.49 ms · p95 25.80 ms · max 29.81 ms (300 frames, world at speed 3)
+static process memory: 46 MB
+
+WORLD 80x52 km, 22 sites | new campaign 1.0 ms
+PATH lus corner→corner 100 cells | 0.51 ms per query
+PATH rom corner→corner 100 cells | 0.51 ms per query
+TICK avg 0.374 ms | p95 0.434 | worst 2.540 | (960 ticks)
+SAVE 25 KB | round trip 8.0 ms | ok true
