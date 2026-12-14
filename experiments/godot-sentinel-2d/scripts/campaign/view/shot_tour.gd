@@ -47,6 +47,25 @@ func run(main: Node, dir: String) -> void:
 	WorldSim.step(s, ctx, 40)
 	main._on_command("load", [])
 	await _shot("09_loaded")
+	# V2: a few days on the road show what the band has heard and read (rumours, traces, known rounds).
+	main.strings.locale = "en"
+	main._on_command("load", [])
+	s = main.state   # loading replaces the state dictionary
+	Commands.move_to(s, ctx, ctx.region.site_pos("ribeira"))
+	_until(func(): return s.company.path.is_empty(), 600)
+	if s.encounter.pending != null:
+		Encounters.withdraw(s, ctx)
+	main.selected = "ribeira"
+	await _shot("10_ribeira_identity_rumours")
+	main.selected = ""
+	await _shot("11_field_rumours_traces")
+	# Scripted shortcut for the shot only: 22 more warriors so the company panel switches to its compact layout.
+	for i in 22:
+		Company.make_warrior(s, ctx, ["lanceiro", "espadeiro", "fundeiro", "batedor"][i % 4], "ribeira")
+	s.revision = int(s.revision) + 1
+	hud.toggle_roster()
+	await _shot("12_company_compact")
+	hud.toggle_roster()
 	main.get_tree().quit()
 
 

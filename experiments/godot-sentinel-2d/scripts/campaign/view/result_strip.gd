@@ -1,0 +1,161 @@
+class_name ResultStrip
+extends PanelContainer
+## PROVISIONAL "what changed" ribbon (P4). When an encounter closes, one row of short chips says what the band won or
+## lost: loot, food and silver, warriors who fell or rose in rank, villages saved, volunteers, reputation, Rome's mood,
+## fresh rumours. No report screen, no modal: it fades after `SHOW_SECONDS` and a click dismisses it.
+## The data comes from a snapshot taken while the encounter was pending, compared with the state after it closed,
+## plus the receipt's consequences. Nothing here touches the simulation.
+
+const SHOW_SECONDS := 10.0
+const GOOD := Color("e3c167")
+const BAD := Color("c8463a")
+const INK := Color("ddd3b8")
+const POSTURES := ["colabora", "receosa", "neutra", "amiga", "comprometida"]   # worst to best (campaign_rules order)
+
+var _row: HFlowContainer
+var _left := 0.0
+var _chips: Array = []
+var _locale := ""
+
+
+func _init() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.075, 0.065, 0.9)
+	sb.border_color = Color("6a5f40")
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(8)
+	add_theme_stylebox_override("panel", sb)
+	_row = HFlowContainer.new()   # wraps instead of running off the screen after a rich fight
+	_row.custom_minimum_size.x = 1100
+	_row.add_theme_constant_override("h_separation", 12)
+	add_child(_row)
+	visible = false
+	gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: visible = false)
+
+
+## What the strip compares against later. Take it while the encounter is pending (time is stopped then).
+static func snapshot(state: Dictionary) -> Dictionary:
+	var c: Dictionary = state.company
+	var ranks := {}
+	for w in c.warriors:
+		ranks[w.id] = int(w.xp)
+	var vol := 0
+	var postures := {}
+	for s in state.settlements:
+		vol += int(s.volunteers)
+		postures[s.id] = s.posture
+	return {"encounter_id": state.encounter.pending.encounter_id if state.encounter.pending != null else "",
+		"food": float(c.food), "silver": int(c.silver), "fame": float(c.fame), "items": c.items.map(func(it): return it.id),
+		"xp": ranks, "volunteers": vol, "postures": postures, "attention": float(state.rome.attention),
+		"rumours": state.intel.get("next_rumour", 0)}
+
+
+## The chips for an encounter that has closed since `before` was taken: [{key, args, good}] (string keys, so tests
+## can read them without a renderer). Empty if that encounter has no receipt yet.
+static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) -> Array:
+	var rc: Variant = state.encounter.receipts.get(before.get("encounter_id", ""), null)
+	if rc == null:
+		return []
+	var c: Dictionary = state.company
+	var out := []
+	var won: bool = rc.outcome == "vitoria"
+	out.append({"key": "outcome." + str(rc.outcome), "args": {}, "good": won})
+	var food := int(round(float(c.food) - float(before.food)))
+	if food != 0:
+		out.append({"key": "ui.res.food", "args": {"n": "%+d" % food}, "good": food > 0})
+	var silver := int(c.silver) - int(before.silver)
+	if silver != 0:
+		out.append({"key": "ui.res.silver", "args": {"n": "%+d" % silver}, "good": silver > 0})
+	var gained: Array = c.items.filter(func(it): return not before.items.has(it.id)).map(func(it): return it.kind)
+	if not gained.is_empty():
+		out.append({"key": "ui.res.items", "args": {"kinds": gained}, "good": true})
+	var fell: Array = rc.get("consequences", []).filter(func(k): return k.code == "warrior_fell").map(func(k): return k.name)
+	if not fell.is_empty():
+		out.append({"key": "ui.res.fell", "args": {"names": ", ".join(fell)}, "good": false})
+	var risen := PackedStringArray()
+	for w in c.warriors:
+		if before.xp.has(w.id) and Company.rank(ctx, w).id != Company.rank(ctx, {"xp": before.xp[w.id]}).id:
+			risen.append(w.name)
+	if not risen.is_empty():
+		out.append({"key": "ui.res.promoted", "args": {"names": ", ".join(risen)}, "good": true})
+	for k in rc.get("consequences", []):
+		if k.code == "settlement_saved":
+			out.append({"key": "ui.res.saved", "args": {"id": k.id}, "good": true})
+		elif k.code == "tribute_recovered":
+			out.append({"key": "ui.res.tribute", "args": {"id": k.id}, "good": true})
+	var vol := 0
+	for s in state.settlements:
+		vol += int(s.volunteers)
+		if before.postures.get(s.id, s.posture) != s.posture:
+			out.append({"key": "ui.res.posture", "args": {"id": s.id, "to": s.posture},
+				"good": POSTURES.find(s.posture) > POSTURES.find(before.postures[s.id])})
+	if vol > int(before.volunteers):
+		out.append({"key": "ui.res.volunteers", "args": {"n": vol - int(before.volunteers)}, "good": true})
+	var fame := int(round(float(c.fame) - float(before.fame)))
+	if fame != 0:
+		out.append({"key": "ui.res.fame", "args": {"n": "%+d" % fame}, "good": fame > 0})
+	var band_was := Rome.band(ctx, float(before.attention))
+	var band_now := Rome.band(ctx, float(state.rome.attention))
+	if band_now != band_was:
+		out.append({"key": "ui.res.rome", "args": {"band": band_now},
+			"good": float(state.rome.attention) < float(before.attention)})
+	var news := int(state.intel.get("next_rumour", 0)) - int(before.rumours)
+	if news > 0:
+		out.append({"key": "ui.res.rumours", "args": {"n": news}, "good": true})
+	return out
+
+
+## Shows the chips, translated. Ids become names, codes become words.
+func show_chips(chips: Array, strings: Strings, ctx: SimContext, keep_time: bool = false) -> void:
+	_chips = chips
+	_locale = strings.locale
+	for ch in _row.get_children():
+		ch.queue_free()
+	if chips.is_empty():
+		return
+	for chip in chips:
+		var args := {}
+		for k in chip.args:
+			var v: Variant = chip.args[k]
+			match k:
+				"id": args[k] = strings.name_of(ctx, str(v))
+				"rank": args[k] = strings.t("rank." + str(v))
+				"to": args[k] = strings.t("posture." + str(v))
+				"band": args[k] = strings.t("band." + str(v))
+				"kinds":   # "gladius ×5, pilum ×2"
+					var count := {}
+					for kind in v:
+						count[kind] = int(count.get(kind, 0)) + 1
+					var parts := PackedStringArray()
+					for kind in count:
+						parts.append(strings.t("item." + str(kind)) + ("" if count[kind] == 1 else " ×%d" % count[kind]))
+					args["names"] = ", ".join(parts)
+				_: args[k] = str(v)
+		var l := Label.new()
+		l.text = strings.t(chip.key, args)
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", GOOD if chip.good else BAD)
+		_row.add_child(l)
+	var hint := Label.new()
+	hint.text = strings.t("ui.res.dismiss")
+	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_color_override("font_color", Color(INK, 0.5))
+	_row.add_child(hint)
+	visible = true
+	if not keep_time:
+		_left = SHOW_SECONDS
+	reset_size()
+
+
+## Re-renders the visible chips if the player switched language while they were shown.
+func relocalize(strings: Strings, ctx: SimContext) -> void:
+	if visible and strings.locale != _locale:
+		show_chips(_chips, strings, ctx, true)
+
+
+func tick(delta: float) -> void:
+	if visible:
+		_left -= delta
+		modulate.a = clampf(_left, 0.0, 1.0)
+		if _left <= 0.0:
+			visible = false

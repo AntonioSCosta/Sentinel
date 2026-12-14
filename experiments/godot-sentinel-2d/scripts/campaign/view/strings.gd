@@ -41,21 +41,35 @@ func name_of(ctx: SimContext, id: String) -> String:
 ## One chronicle entry as a sentence.
 func chronicle(ctx: SimContext, e: Dictionary) -> String:
 	var args := {}
+	var key := "chr." + str(e.code)
+	var paths: bool = e.code in ["path_found", "rumour_path"]
 	for k in e.args:
 		var v: Variant = e.args[k]
 		match k:
-			"id", "by", "with", "to", "called_by", "origin":
-				args[k] = name_of(ctx, str(v)) if e.code != "posture" or k != "to" else t("posture." + str(v))
+			"id", "by", "with", "to", "called_by", "origin", "from", "about":
+				if paths and k in ["id", "about"]:
+					args[k] = t("path." + str(v))
+				else:
+					args[k] = name_of(ctx, str(v)) if e.code != "posture" or k != "to" else t("posture." + str(v))
+			"how" when e.code in ["discovered", "heard_of", "path_found"]:   # "seen", "scout", "rumour" or "secret:<settlement>"
+				var how := str(v).split(":")
+				key += "." + how[0]
+				if how.size() > 1:
+					args["from"] = name_of(ctx, how[1])
+			"manifest":
+				args[k] = t("manifest." + str(v))
+			"raid":
+				args[k] = t("raid." + str(v))
 			"type":
 				args[k] = t("type." + str(v))
 			"outcome":
 				args[k] = t("outcome." + str(v))
 			"kind":
-				args[k] = t("raid." + str(v)) if e.code in ["raid_start", "raid_done", "threat"] else str(v)
+				args[k] = t("raid." + str(v)) if e.code in ["raid_start", "raid_done", "threat", "trace_raid"] else str(v)
 			"rank":
 				args[k] = t("rank." + str(v))
 			_:
 				args[k] = str(v)
 	if e.code == "rome_band":
 		args["to"] = t("band." + str(e.args.to))
-	return t("chr." + str(e.code), args)
+	return t(key, args)

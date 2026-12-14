@@ -52,6 +52,9 @@ func _draw() -> void:
 	if state.is_empty():
 		return
 	_draw_terrain()
+	_draw_paths()
+	_draw_routes()
+	_draw_traces()
 	_draw_marks()
 	_draw_sites()
 	_draw_parties()
@@ -104,6 +107,53 @@ func _glyph(kind: String, r: Rect2) -> void:
 			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), Color("806b49"))
 
 
+## Hidden ways the band has found: a dotted track over the mountain or river cells they cross.
+func _draw_paths() -> void:
+	for c in ctx.region.hidden:
+		var h: Dictionary = ctx.region.hidden[c]
+		if not state.intel.paths.has(h.id):
+			continue
+		var ctr := (Vector2(c) + Vector2(0.5, 0.5)) * CELL
+		for o in [-8.0, 0.0, 8.0]:
+			draw_circle(ctr + Vector2(o, o * 0.4), 2.2, Color("d9c38a"))
+
+
+## Patrol rounds the band knows of (from rumours or a camp's ashes): a faint red dashed loop.
+func _draw_routes() -> void:
+	for pid in state.intel.routes:
+		var p := Rome.party(state, pid)
+		if p.is_empty() or not ctx.region.routes.has(p.get("route", "")):
+			continue
+		var pts: Array = ctx.region.routes[p.route]
+		for i in pts.size():
+			var a := (Vector2(pts[i][0], pts[i][1]) + Vector2(0.5, 0.5)) * CELL
+			var b := (Vector2(pts[(i + 1) % pts.size()][0], pts[(i + 1) % pts.size()][1]) + Vector2(0.5, 0.5)) * CELL
+			draw_dashed_line(a, b, Color(ROMAN, 0.35), 1.5, 7.0)
+
+
+## Traces the band has read, fading as they age: ruts, a camp's ashes, deserters' footprints, burnt thatch.
+func _draw_traces() -> void:
+	var keep := float(ctx.rules.traces.days) * 24.0
+	for t in state.traces:
+		if not t.read:
+			continue
+		var p := to_px(Vector2(t.pos[0], t.pos[1]))
+		var a := clampf(1.0 - (float(state.hours) - float(t.h)) / keep, 0.2, 0.9)
+		match t.kind:
+			"ruts":
+				draw_line(p + Vector2(-7, -3), p + Vector2(7, -1), Color(Color("8a6a3a"), a), 2.0)
+				draw_line(p + Vector2(-7, 3), p + Vector2(7, 5), Color(Color("8a6a3a"), a), 2.0)
+			"campfire":
+				draw_circle(p, 3.5, Color(Color("4a4440"), a))
+				draw_circle(p, 1.6, Color(Color("d0662d"), a))
+			"deserters":
+				for i in 3:
+					draw_circle(p + Vector2(-6 + i * 6, (i % 2) * 4 - 2), 1.6, Color(Color("c9bfa6"), a))
+			"raid":
+				for i in 3:
+					draw_circle(p + Vector2(-4 + i * 4, -i * 3), 2.5 + i * 0.6, Color(0.45, 0.45, 0.45, a * 0.6))
+
+
 ## Persistent marks of closed encounters: a cairn where warriors fell, a crossed mark for other fights.
 func _draw_marks() -> void:
 	var fell := {}
@@ -127,6 +177,16 @@ func _draw_sites() -> void:
 		var site: Dictionary = ctx.region.sites[id]
 		var p := to_px(ctx.region.site_pos(id))
 		var label := strings.name_of(ctx, id)
+		var known := Exploration.status(state, id)
+		if known == "unknown":
+			continue   # nobody has told the band of it yet
+		if known == "rumoured":
+			# Heard of, never seen: a question mark where people say it is, no state shown.
+			draw_circle(p, 9.0, Color(0.1, 0.09, 0.07, 0.6))
+			draw_string(_font, p + Vector2(-4, 5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(GOLD, 0.8))
+			draw_string(_font, Vector2(clampf(p.x - 70.0, 0.0, ctx.region.width * CELL - 140.0), p.y + 24), label,
+				HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(0.85, 0.8, 0.7, 0.55) if id != selected else GOLD)
+			continue
 		match site.kind:
 			"village", "castro":
 				_draw_settlement(Settlements.by_id(state, id), p)

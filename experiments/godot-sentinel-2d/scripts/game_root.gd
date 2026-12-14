@@ -161,6 +161,9 @@ func _on_command(name: String, args: Array) -> void:
 		"group": _report(Commands.set_group(state, ctx, args[0], args[1]))
 		"equip": _report(Commands.equip(state, ctx, args[0], args[1]))
 		"roster": hud.toggle_roster()
+		# shortcut: local scenes are only a hook (no settlement names one yet); upgrade when Astra's maps exist —
+		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
+		"enter": hud.toast(strings.t("ui.id.enter", {"id": strings.name_of(ctx, args[0])}) + " — " + str(args[1]))
 		"fight": fight()
 		"withdraw": _report(Encounters.withdraw(state, ctx))
 		"save":
@@ -233,26 +236,15 @@ func _close_battle() -> void:
 		_applied_note = ""
 
 
-func _note_result(req: Dictionary, result: Dictionary, out: Dictionary) -> void:
+func _note_result(req: Dictionary, result: Dictionary, _out: Dictionary) -> void:
 	var dead := 0
 	var hurt := 0
-	var xp := 0
 	for w in result.warriors:
 		dead += 1 if w.status == "dead" else 0
 		hurt += 1 if w.status == "wounded" else 0
-		xp += int(w.xp_gained)
-	var spoils := {}
-	for l in result.loot:
-		spoils[l.kind] = int(spoils.get(l.kind, 0)) + 1
-	var parts := []
-	for k in spoils:
-		parts.append("%d %s" % [spoils[k], k])
-	for c in out.consequences:
-		if c.code == "cargo_captured":
-			parts.append(strings.t("ui.enc.cargo", {"food": c.food, "silver": c.silver}))
-	_applied_note = "%s %s" % [strings.t("ui.enc.result", {"type": strings.t("type." + str(req.encounter_type)),
-		"outcome": strings.t("outcome." + str(result.outcome)), "dead": dead, "wounded": hurt}),
-		strings.t("ui.enc.spoils", {"spoils": ", ".join(parts) if not parts.is_empty() else "—", "xp": xp})]
+	# Spoils, food, promotions and the rest are shown by the HUD's result strip (P4); the toast keeps the headline.
+	_applied_note = strings.t("ui.enc.result", {"type": strings.t("type." + str(req.encounter_type)),
+		"outcome": strings.t("outcome." + str(result.outcome)), "dead": dead, "wounded": hurt})
 	if battle == null:
 		hud.toast(_applied_note)
 		_applied_note = ""

@@ -28,9 +28,10 @@ var _toast: Label
 var _toast_left := 0.0
 var _side: VBoxContainer
 var _side_key := ""
-var _roster: PanelContainer
-var _roster_box: VBoxContainer
+var _roster: CompanyPanel
 var _roster_rev := -1
+var _strip: ResultStrip
+var _snap := {}   # taken while an encounter is pending; compared with the state once it closes
 var _card: PanelContainer
 var _card_id := ""
 
@@ -50,13 +51,14 @@ func _ready() -> void:
 	var side_panel := _panel(Rect2(1152, 100, 432, 0))
 	_side = VBoxContainer.new()
 	side_panel.add_child(_side)
-	_roster = _panel(Rect2(40, 70, 1060, 690))
-	var scroll := ScrollContainer.new()
-	_roster.add_child(scroll)
-	_roster_box = VBoxContainer.new()
-	_roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_roster_box)
+	_roster = CompanyPanel.new()
+	_roster.position = Vector2(40, 60)
+	_roster.command.connect(func(n, a): command.emit(n, a))
+	add_child(_roster)
 	_roster.visible = false
+	_strip = ResultStrip.new()
+	_strip.position = Vector2(16, 40)
+	add_child(_strip)
 	_card = _panel(Rect2(330, 220, 560, 0))
 	_card.visible = false
 
@@ -113,6 +115,7 @@ func toast(text: String) -> void:
 
 func toggle_roster() -> void:
 	_roster.visible = not _roster.visible
+	_strip.visible = false   # the company panel covers the same band of screen
 	_roster_rev = -1
 
 
@@ -127,6 +130,7 @@ func refresh(delta: float) -> void:
 	_draw_chronicle()
 	_refresh_side()
 	_refresh_card()
+	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
 		_rebuild_roster()
 
@@ -169,7 +173,8 @@ func _refresh_side() -> void:
 	var focus: String = here.get("id", "")
 	if focus == "" and selected != "":
 		focus = selected
-	var key := "%s|%d|%s|%s" % [focus, int(state.revision), state.company.stance, strings.locale]
+	var key := "%s|%d|%s|%s|%d" % [focus, int(state.revision), state.company.stance, strings.locale,
+		int(state.intel.get("next_rumour", 0))]
 	if focus != "":
 		var s := Settlements.by_id(state, focus)
 		if not s.is_empty():
@@ -186,6 +191,10 @@ func _refresh_side() -> void:
 		return
 	var site: Dictionary = ctx.region.sites[focus]
 	_text(_side, "%s — %s" % [strings.name_of(ctx, focus), strings.t("kind." + str(site.kind))], GOLD, 16)
+	if not Exploration.knows(state, focus):
+		_text(_side, strings.t("ui.rumoured"), DIM)
+		_field_actions()
+		return
 	var at_it: bool = not here.is_empty() and here.id == focus or Vision.company_pos(state).distance_to(ctx.region.site_pos(focus)) <= 1.0
 	match site.kind:
 		"village", "castro":
@@ -198,6 +207,7 @@ func _refresh_side() -> void:
 
 
 func _settlement_panel(s: Dictionary, at_it: bool) -> void:
+	_identity(s)
 	_text(_side, "%s · %s" % [strings.t("posture." + str(s.posture)), strings.t("ui.situation." + str(s.situation))])
 	_text(_side, strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
 	if int(s.volunteers) > 0:
@@ -216,6 +226,33 @@ func _settlement_panel(s: Dictionary, at_it: bool) -> void:
 	_side.add_child(row2)
 	_button(row2, strings.t("ui.sell"), "sell", [s.id], price >= 0.0)
 	_button(row2, strings.t("ui.give"), "give", [s.id])
+	# Hook for Astra's visitable local maps: shown only once a settlement profile names a scene.
+	var scene := str(Settlements.profile(ctx, s.id).get("local_scene", ""))
+	if scene != "":
+		_button(_side, strings.t("ui.id.enter", {"id": strings.name_of(ctx, s.id)}), "enter", [s.id, scene])
+
+
+## Who these people are (P2): trade, chief, what the place is to the band, what it needs, who it gives.
+func _identity(s: Dictionary) -> void:
+	var ident := Settlements.identity(ctx, s)
+	var prof := Settlements.profile(ctx, s.id)
+	_text(_side, "%s · %s" % [strings.t("office." + str(ident.office)), strings.t("ui.id.chief",
+		{"name": ident.chief.name, "trait": strings.t("chief_trait." + str(ident.chief.trait))})], INK, 12)
+	_text(_side, strings.t("role." + str(s.id)), DIM, 12)
+	var recruits := PackedStringArray()
+	for a in prof.get("recruits", []):
+		if not recruits.has(strings.t("arch." + str(a))):
+			recruits.append(strings.t("arch." + str(a)))
+	var notes := PackedStringArray([strings.t("ui.id.needs", {"need": strings.t("need." + str(prof.get("needs", "")))}),
+		strings.t("ui.id.recruits", {"list": ", ".join(recruits)})])
+	var pm := float(prof.get("price_mult", 1.0))
+	if pm < 1.0:
+		notes.append(strings.t("ui.id.cheap"))
+	elif pm > 1.0:
+		notes.append(strings.t("ui.id.dear"))
+	if prof.get("haven", false):
+		notes.append(strings.t("ui.id.haven"))
+	_text(_side, " · ".join(notes), GOLD, 12)
 
 
 func _fort_panel(id: String) -> void:
@@ -223,11 +260,19 @@ func _fort_panel(id: String) -> void:
 	if not known.is_empty():
 		_text(_side, strings.t("ui.garrison", {"men": known.garrison, "days": known.food_days,
 			"ago": int(float(state.hours) - float(known.h))}), DIM)
+	var weak := str(ctx.rules.get("fort_profiles", {}).get(id, {}).get("weak_point", ""))
+	if weak != "":
+		_text(_side, strings.t("ui.fort.weak." + weak), GOLD, 12)
 	var near := Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= float(ctx.rules.company.scout_km)
 	_button(_side, strings.t("ui.scout"), "scout", [id], near)
 
 
 func _field_actions() -> void:
+	var heard: Array = state.intel.get("rumours", [])
+	if not heard.is_empty():
+		_text(_side, strings.t("ui.rumours"), GOLD, 13)
+		for r in heard.slice(maxi(0, heard.size() - 4)):
+			_text(_side, "· " + strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 11)
 	var row := HBoxContainer.new()
 	_side.add_child(row)
 	_button(row, strings.t("ui.rest"), "rest")
@@ -273,38 +318,19 @@ func _refresh_card() -> void:
 
 func _rebuild_roster() -> void:
 	_roster_rev = int(state.revision)
-	for ch in _roster_box.get_children():
-		ch.queue_free()
-	_text(_roster_box, strings.t("ui.roster"), GOLD, 18)
-	var spare := Company.spare_items(state, ctx)
-	for w in state.company.warriors:
-		var row := HBoxContainer.new()
-		_roster_box.add_child(row)
-		var kit := PackedStringArray()
-		for slot in w.equipment:
-			var it := Company.item(state, w.equipment[slot])
-			if not it.is_empty():
-				kit.append(strings.t("item." + str(it.kind)))
-		var hurt := "" if Company.is_fit(ctx, w) else " · " + strings.t("ui.wounded")
-		var from := "" if str(w.origin) == "" else " · " + strings.name_of(ctx, str(w.origin))
-		var l := _text(row, "%s — %s, %s · %s · %s · %s%s\n   %s%s" % [w.name, strings.t("arch." + str(w.archetype)),
-			strings.t("rank." + Company.rank(ctx, w).id), strings.t("trait." + str(w.trait)),
-			strings.t("ui.hp", {"n": int(w.health)}), strings.t("ui.morale", {"n": int(w.morale)}), hurt,
-			", ".join(kit), from],
-			INK if Company.is_fit(ctx, w) else RED, 13)
-		l.custom_minimum_size.x = 640
-		_button(row, strings.t("ui.group", {"n": w.group}), "group", [w.id, int(w.group) % int(ctx.rules.company.max_groups) + 1])
-		if not spare.is_empty():
-			var mb := MenuButton.new()
-			mb.text = strings.t("ui.equip")
-			for i in spare.size():
-				mb.get_popup().add_item(strings.t("item." + str(spare[i].kind)), i)
-			var ids := spare.map(func(it): return it.id)
-			mb.get_popup().id_pressed.connect(func(i): command.emit("equip", [w.id, ids[i]]))
-			row.add_child(mb)
-	if not state.company.fallen.is_empty():
-		var names := PackedStringArray()
-		for f in state.company.fallen:
-			names.append("%s (%s)" % [f.name, strings.name_of(ctx, str(f.origin))])
-		_text(_roster_box, strings.t("ui.fallen", {"names": ", ".join(names)}), DIM, 13)
-	_button(_roster_box, strings.t("ui.close"), "roster")
+	_roster.state = state
+	_roster.ctx = ctx
+	_roster.strings = strings
+	_roster.rebuild()
+
+
+## P4: snapshot while an encounter waits, then a short ribbon of what changed once it is closed (fought or withdrawn).
+func _refresh_strip(delta: float) -> void:
+	var pending: Variant = state.encounter.pending
+	if pending != null and _snap.get("encounter_id", "") != pending.encounter_id:
+		_snap = ResultStrip.snapshot(state)
+	elif pending == null and not _snap.is_empty():
+		_strip.show_chips(ResultStrip.summarize(_snap, state, ctx), strings, ctx)
+		_snap = {}
+	_strip.relocalize(strings, ctx)
+	_strip.tick(delta)
