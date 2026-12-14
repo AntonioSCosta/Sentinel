@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel · A estrada e o vau</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{background:#121410;color:#e8dfca;font:15px/1.45 system-ui,sans-serif;margin:0}main{width:min(96%,1920px,calc((100vh - 186px) * 1.7778));min-width:min(95%,860px);margin:18px auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:30px Georgia,serif;margin:3px 0}small{color:#d8b776;font-size:11px;letter-spacing:2px;font-weight:bold}
+nav{margin:12px 0;justify-content:start;gap:6px}button,a{color:inherit;font:inherit}button{background:#23251e;border:1px solid #464638;padding:6px 12px;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:#dfbd78;border-color:#dfbd78;color:#18160f}
+figure{aspect-ratio:16/9;position:relative;margin:0;overflow:hidden;background:#27271f;--split:32%}
+img,input{width:100%;height:100%;position:absolute;inset:0;margin:0}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+input{opacity:0;cursor:ew-resize}
+figure:focus-within{outline:2px solid #ffde8a}
+b{position:absolute;background:#fff0c8;left:var(--split);width:2px;height:100%;pointer-events:none}
+b:after{content:"‹  ›";position:absolute;white-space:pre;top:50%;left:1px;transform:translate(-50%,-50%);border:1px solid #e8ce92;border-radius:24px;padding:2px 8px;color:#ffe9bd;background:#131512e6;font-size:19px}
+footer{color:#c7c4b8;font-size:14px;margin-top:12px}a{color:#e8c37a;text-underline-offset:4px}
+@media(max-width:720px){body{font-size:13px}h1{font-size:24px}button{padding:5px 8px}main{margin:10px auto}footer{font-size:12px}}
+</style>
+<main>
+<header><div><small>SENTINEL &nbsp; / &nbsp; EAGLES’ ROAD</small><h1>A estrada e o vau</h1></div><div>Godot 4.7.2 &nbsp; · &nbsp; 1920 × 1080</div></header>
+<nav aria-label="Enquadramento"></nav>
+<figure><img id="new" alt="Nova composição" src="depois/vale.webp"><img id="old" alt="V0.2 original" src="antes/vale.webp"><b></b>
+<input type="range" min="0" max="100" value="32" aria-label="Percentagem visível da V0.2 original"></figure>
+<footer><a id="left" href="antes/vale.webp">← V0.2 original</a><span>Arrasta a linha ou usa as setas para comparar.</span><a id="right" href="depois/vale.webp">Nova composição →</a></footer>
+</main>
+<script>
+const $=q=>document.querySelector(q),range=$('input')
+range.oninput=()=> $('figure').style.setProperty('--split',range.value+'%')
+for(const [id,title] of Object.entries({vale:'Vale',vau:'Vau',serra:'Aldeia e subida',ponte:'Ponte',bosque:'Bosque',chuva:'Chuva',noite:'Noite',hud:'Com interface'})){
+ const btn=document.createElement('button')
+ btn.textContent=title
+ btn.setAttribute('aria-pressed',id==='vale')
+ btn.onclick=()=>{
+  for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b===btn)
+  $('#new').src=$('#right').href='depois/'+id+'.webp'
+  $('#old').src=$('#left').href='antes/'+id+'.webp'
+ }
+ $('nav').append(btn)
+}
+</script>
+</html>
