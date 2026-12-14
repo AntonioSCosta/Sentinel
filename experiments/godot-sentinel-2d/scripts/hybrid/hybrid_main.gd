@@ -24,6 +24,16 @@ const SFX_FILES := {
 	"trap_snap": "res://assets/audio/trap_snap.wav",
 }
 
+## Campaign mode (EXPERIMENTAL provider, chosen by the player on the encounter card): set `campaign_request` (canonical
+## `sentinel.encounter.request` v1) and `campaign_rules` (world_rules.json) before adding the node. The real company
+## fights; `encounter_finished` carries the canonical result once, `returned` closes the battle.
+signal encounter_finished(result: Dictionary)
+signal encounter_failed(reasons: Array)
+signal returned()
+var campaign_request: Dictionary = {}
+var campaign_rules: Dictionary = {}
+var _campaign_seed := 0
+
 var map: EaglesRoadMap
 var nav: Nav2D
 var sim: HybridSim
@@ -87,7 +97,11 @@ func _ready() -> void:
 	hud.squad_clicked.connect(_on_squad_btn)
 	hud.quick_order_clicked.connect(_on_quick_order)
 	hud.replay_requested.connect(_start_battle)
-	hud.quit_requested.connect(func(): get_tree().quit())
+	hud.quit_requested.connect(func() -> void:
+		if campaign_request.is_empty():
+			get_tree().quit()
+		else:
+			returned.emit())
 
 	_init_audio()
 
@@ -96,7 +110,17 @@ func _ready() -> void:
 	_atmo_mat.set_shader_parameter("mood", 0)
 	hud.set_sky_name(MOOD_NAMES[0])
 
-	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	if not campaign_request.is_empty():
+		var adapted := HybridCampaignAdapter.to_setup(campaign_request, campaign_rules)
+		if not adapted.ok:
+			push_error("encounter refused by the hybrid adapter: %s" % str(adapted.errors))
+			encounter_failed.emit.call_deferred(adapted.errors)
+			return
+		sim.campaign_setup = adapted.setup
+		_campaign_seed = int(campaign_request.seed)
+	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed if _campaign_seed > 0 else 147)
+	if not campaign_request.is_empty():
+		hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive))
 	battle_renderer.setup(sim, map_renderer)
 	cam.frame(sim.hero.pos + Vector2(95, 18), 2.15)
 	hud.sync(sim)
@@ -139,6 +163,8 @@ func start_skirmish_mode(p_mode: int, p_seed := 147) -> void:
 	_start_battle(p_mode, p_seed)
 
 func _start_battle(p_mode: int, p_seed := 147) -> void:
+	if _campaign_seed > 0:
+		p_seed = _campaign_seed     # the campaign's seed, never the experiment's fixed one
 	_started = true
 	_paused = false
 	_acc = 0.0
@@ -472,6 +498,8 @@ func _on_order_issued(ev: Dictionary) -> void:
 	battle_renderer.add_order_event(ev)
 
 func _on_battle_ended(res: Dictionary) -> void:
+	if not campaign_request.is_empty():
+		encounter_finished.emit(HybridCampaignAdapter.to_result(sim, campaign_request, campaign_rules))
 	hud.show_end_screen(res, sim.control_mode)
 
 func _on_sfx(kind: String, _pos: Vector2) -> void:

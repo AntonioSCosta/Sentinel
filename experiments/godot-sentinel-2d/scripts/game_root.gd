@@ -19,7 +19,7 @@ var map: MapView
 var hud: Hud
 var world: Node2D
 var hud_layer: CanvasLayer
-var battle: TacticalMain = null
+var battle: Node2D = null       # TacticalMain (default engine) or HybridMain (experimental, chosen on the card)
 var use_real_battle := true
 var test_provider: TacticalProvider
 var _acc := 0.0
@@ -229,6 +229,7 @@ func _on_command(name: String, args: Array) -> void:
 			else:
 				_report(r)
 		"fight": fight()
+		"fight_hybrid": fight(true)
 		"withdraw": _report(Encounters.withdraw(state, ctx))
 		"save":
 			hud.toast(strings.t("ui.saved") if SaveGame.write(save_path, state) else strings.t("ui.load_failed", {"why": "write"}))
@@ -242,7 +243,8 @@ func _on_command(name: String, args: Array) -> void:
 
 
 ## "Fight" on the encounter card: the real battle (or, only with --test-adapter, the labelled stand-in).
-func fight() -> void:
+## `hybrid`: the player chose the EXPERIMENTAL Hybrid Combat V2 engine on the card; the default engine stays the default.
+func fight(hybrid := false) -> void:
 	var req: Variant = state.encounter.pending
 	if req == null:
 		_report({"ok": false, "why": "no_pending"})
@@ -255,11 +257,15 @@ func fight() -> void:
 		else:
 			_report(out)
 		return
-	_open_battle(req)
+	_open_battle(req, hybrid)
 
 
-func _open_battle(req: Dictionary) -> void:
-	var b := TacticalMain.new()
+func _open_battle(req: Dictionary, hybrid := false) -> void:
+	var b   # untyped: both engines share the campaign surface (request, rules, the three signals)
+	if hybrid:
+		b = HybridMain.new()
+	else:
+		b = TacticalMain.new()
 	b.name = "TacticalBattle"
 	b.campaign_request = req.duplicate(true)
 	b.campaign_rules = ctx.rules

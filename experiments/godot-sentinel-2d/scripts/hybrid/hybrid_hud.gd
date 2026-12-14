@@ -71,6 +71,11 @@ var _hp_fill: ColorRect
 var _sta_fill: ColorRect
 var _hero_glyph: _HeroGlyph
 var _squad_btns: Dictionary = {}
+var _campaign := false
+var _btn_replay: Button
+var _btn_quit: Button
+var _start_title: Label
+var _start_sub: Label
 var _squad_morale_bars: Dictionary = {}
 
 var _start_overlay: Control
@@ -329,6 +334,7 @@ func _build_start_overlay() -> void:
 	card.add_child(vb)
 
 	var title := Label.new()
+	_start_title = title
 	title.text = "SENTINEL  —  O VAU"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", C_BONE)
@@ -336,6 +342,7 @@ func _build_start_overlay() -> void:
 	vb.add_child(title)
 
 	var sub := Label.new()
+	_start_sub = sub
 	sub.text = "13 Lusitanians  ·  20 Romans  ·  [M] Switch Mode"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", C_MUTED)
@@ -466,6 +473,7 @@ func _build_end_overlay() -> void:
 	brow.add_child(_btn_switch_end)
 
 	var br := Button.new()
+	_btn_replay = br
 	br.text = "Replay"
 	_style_btn(br, false)
 	br.pressed.connect(func():
@@ -474,10 +482,20 @@ func _build_end_overlay() -> void:
 	brow.add_child(br)
 
 	var bq := Button.new()
+	_btn_quit = bq
 	bq.text = "Quit"
 	_style_btn(bq, false)
 	bq.pressed.connect(func(): quit_requested.emit())
 	brow.add_child(bq)
+
+## Campaign battle: real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
+func set_campaign(lus_n: int, rom_n: int) -> void:
+	_campaign = true
+	_start_title.text = "O VAU  —  HYBRID (EXPERIMENTAL)"
+	_start_sub.text = "%d Lusitanians  ·  %d Romans  ·  [M] Switch Mode" % [lus_n, rom_n]
+	_btn_replay.visible = false
+	_btn_switch_end.visible = false
+	_btn_quit.text = "Return to the map"
 
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
@@ -513,8 +531,9 @@ func set_sky_name(nm: String) -> void:
 func show_end_screen(res: Dictionary, mode: int) -> void:
 	_cur_mode = mode
 	var win := str(res.get("verdict", "")) == "VICTORY"
-	_end_title.text = "VICTORY" if win else "DEFEAT"
+	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if int(res.get("lus_extracted", 0)) > 0 else "DEFEAT")
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
+	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
 	_end_body.text = "%s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\nViriato %d kills · %d parries · %d javelins · %d ambush strikes" % [
 		str(res.get("mode", "")),
@@ -564,6 +583,8 @@ func sync(sim: HybridSim) -> void:
 
 	var form_g := ["═", "▸", "∷"]
 	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
+	for k in _squad_btns:
+		(_squad_btns[k] as Button).get_parent().visible = sim.lus_squads.any(func(q: HybridSim.Squad) -> bool: return q.key == k)
 	for sq in sim.lus_squads:
 		if not _squad_btns.has(sq.key): continue
 		var btn: Button = _squad_btns[sq.key]

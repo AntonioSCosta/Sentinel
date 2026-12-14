@@ -107,6 +107,9 @@ class Fighter extends RefCounted:
 	var ammo := 0
 	var kills := 0
 	var foot_dust_t := 0.0
+	var warrior_id := ""         # campaign warrior this fighter stands for ("" in the free skirmish)
+	var dmg_mult := 1.0          # campaign weapon power (1.0 in the free skirmish)
+	var guard_mult := 1.0        # campaign shield power: incoming damage multiplier
 
 	# 1-on-1 duel bookkeeping (anti-dogpile!)
 	var target: Fighter = null
@@ -218,6 +221,8 @@ var withdrawal_pos := Vector2.ZERO
 var projectiles: Array[Projectile] = []
 
 var stats := {}
+## Campaign battle: {lus: {hero, squads}, rom: {legio, velites}} from HybridCampaignAdapter. Empty = the free O Vau skirmish.
+var campaign_setup := {}
 var _ai_acc := 0.0
 var _road_len := 0.0
 var _road_cum := PackedFloat32Array()
@@ -318,8 +323,15 @@ func start_skirmish(p_mode: int, p_seed := 147) -> void:
 		"duration_s": 0.0,
 	}
 
-	_spawn_hero_and_warband()
-	_spawn_romans_and_cart()
+	if campaign_setup.is_empty():
+		_spawn_hero_and_warband()
+		_spawn_romans_and_cart()
+	else:
+		_spawn_campaign_lusitanians(campaign_setup.lus)
+		_spawn_campaign_romans(campaign_setup.rom)
+	stats["lus_alive"] = fighters.filter(func(f: Fighter) -> bool: return f.side == "lus").size()
+	stats["rom_alive"] = fighters.size() - int(stats["lus_alive"])
+	stats["rom_total"] = int(stats["rom_alive"])
 	_spawn_interactive_objects()
 	_update_terrain_flags()
 
@@ -404,6 +416,98 @@ func _spawn_romans_and_cart() -> void:
 			uid += 1
 		rom_squads.append(sq)
 
+# ─────────────────────────── Campaign roster (selectable hybrid provider) ───────────────────────────
+
+const _LUS_ANCHORS := [[19, 15, 0.45, Formation2D.FormationType.WEDGE], [23, 25, -0.45, Formation2D.FormationType.LINE],
+	[22, 7, PI * 0.5, Formation2D.FormationType.COLUMN]]
+const _ROM_ANCHORS := [[28, 19, PI, "patrol"], [39, 20, PI, "defend"], [40, 29, -PI * 0.75, "defend"], [31, 19, PI, "patrol"]]
+
+## The real company: one fighter per campaign warrior, with its persistent id, health and kit. At most 3 squads (HUD keys 1-3).
+func _spawn_campaign_lusitanians(lus: Dictionary) -> void:
+	hero_squad = Squad.new()
+	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = "Viriato"; hero_squad.side = "lus"; hero_squad.role = "viriato"
+	hero_squad.anchor = nav.project_passable(map.tile_to_world(20, 17), map.tile_to_world(20, 17))
+	hero_squad.goal_anchor = hero_squad.anchor
+	hero_squad.heading = 0.30; hero_squad.target_heading = 0.30
+	var uid := 1
+	hero = _campaign_fighter(uid, lus.hero, str(lus.hero.role), true, hero_squad, 0, hero_squad.anchor, 0.30)
+	hero_squad.members.append(hero)
+	fighters.append(hero)
+	uid += 1
+	for i in (lus.squads as Array).size():
+		var d: Dictionary = lus.squads[i]
+		var a: Array = _LUS_ANCHORS[i]
+		var sq := Squad.new()
+		sq.id = i + 1; sq.key = i + 1; sq.name = str(d.name); sq.side = "lus"; sq.role = str(d.role)
+		var at := map.tile_to_world(int(a[0]), int(a[1]))
+		sq.anchor = nav.project_passable(at, at)
+		sq.goal_anchor = sq.anchor
+		sq.heading = float(a[2]); sq.target_heading = sq.heading
+		sq.formation = int(a[3])
+		sq.order = "defend"
+		sq.selected = i == 0
+		var slots := _compute_spaced_slots((d.members as Array).size(), sq.anchor, sq.heading, sq.formation)
+		for k in (d.members as Array).size():
+			var m: Dictionary = d.members[k]
+			var f := _campaign_fighter(uid, m, str(m.role), false, sq, k, slots[k], sq.heading)
+			sq.members.append(f)
+			fighters.append(f)
+			uid += 1
+		lus_squads.append(sq)
+
+
+func _campaign_fighter(uid: int, w: Dictionary, role: String, is_h: bool, sq: Squad, sidx: int, pos: Vector2, h: float) -> Fighter:
+	var f := _make_fighter(uid, "lus", role, is_h, false, sq, sidx, pos, h)
+	f.warrior_id = str(w.warrior_id)
+	f.max_hp *= 1.0 + float(w.get("armor", 0.0))
+	f.hp = maxf(1.0, f.max_hp * clampf(float(w.health) / 100.0, 0.0, 1.0))
+	f.wounded = f.hp < f.max_hp * 0.42
+	f.dmg_mult = 1.0 + float(w.get("weapon", 0.0))
+	f.guard_mult = 1.0 - float(w.get("shield", 0.0))
+	return f
+
+
+## The request's Roman numbers on the four O Vau posts: velites screen the road, legionaries hold the ford, bridge and
+## centurion's guard. Squads of up to 5; the cart always travels (the O Vau ground is a road crossing).
+func _spawn_campaign_romans(rom: Dictionary) -> void:
+	cart = Cart.new()
+	cart.road_dist = 475.0
+	var csr := sample_road(cart.road_dist)
+	cart.pos = csr["pos"]; cart.heading = float(csr["heading"])
+	var roles: Array[String] = []
+	for i in int(rom.velites):
+		roles.append("velite")
+	for i in int(rom.legio):
+		roles.append("legionario")
+	var n_sq := ceili(float(roles.size()) / 5.0)
+	var uid := 100
+	var officer_given := false
+	for s in n_sq:
+		var a: Array = _ROM_ANCHORS[s % _ROM_ANCHORS.size()]
+		var part: Array[String] = roles.slice(s * 5, mini(roles.size(), s * 5 + 5))
+		var sq := Squad.new()
+		sq.id = 101 + s; sq.side = "rom"; sq.role = part[part.size() - 1]
+		sq.name = "Road Velites" if sq.role == "velite" else ("Legionaries %d" % (s + 1))
+		var at := map.tile_to_world(int(a[0]), int(a[1])) + Vector2(0, 26.0 * float(s / _ROM_ANCHORS.size()))
+		sq.anchor = nav.project_passable(at, at)
+		sq.goal_anchor = sq.anchor
+		sq.heading = float(a[2]); sq.target_heading = sq.heading
+		sq.formation = Formation2D.FormationType.LINE
+		sq.order = str(a[3])
+		var slots := _compute_spaced_slots(part.size(), sq.anchor, sq.heading, sq.formation)
+		var last_legion := s == n_sq - 1 and sq.role == "legionario"
+		for i in part.size():
+			var is_off: bool = last_legion and not officer_given and part[i] == "legionario"
+			officer_given = officer_given or is_off
+			var f := _make_fighter(uid, "rom", part[i], false, is_off, sq, i, slots[i], sq.heading)
+			if is_off:
+				f.max_hp = 152.0; f.hp = 152.0
+			sq.members.append(f)
+			fighters.append(f)
+			uid += 1
+		rom_squads.append(sq)
+
+
 func _spawn_interactive_objects() -> void:
 	var ry26 := int(round(map.road_y_at_tile(26)))
 	withdrawal_pos = nav.project_passable(map.tile_to_world(11, 16), map.tile_to_world(11, 16))
@@ -478,7 +582,7 @@ func nearest_interactable_for_hero() -> Dictionary:
 	if hero == null or not hero.alive or hero.extracted: return {}
 	for o in objects:
 		if o.kind == "withdrawal":
-			if hero.pos.distance_to(o.pos) <= o.radius and (stats["cart_captured"] or int(stats["rom_dead"]) + int(stats["rom_routed"]) >= 8):
+			if hero.pos.distance_to(o.pos) <= o.radius and (stats["cart_captured"] or int(stats["rom_dead"]) + int(stats["rom_routed"]) >= 8 or not campaign_setup.is_empty()):   # a campaign band may always break away
 				return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
 			continue
 		if not o.used and hero.pos.distance_to(o.pos) <= o.radius:
@@ -1563,6 +1667,9 @@ func _resolve_ai_strike(f: Fighter) -> void:
 
 func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) -> void:
 	if not t.alive or t.extracted: return
+	if attacker != null:
+		dmg *= attacker.dmg_mult
+	dmg *= t.guard_mult
 	t.hp -= dmg
 	t.hit_flash_t = 0.14
 	t.hit_recoil_t = 0.20
@@ -1648,7 +1755,7 @@ func _check_end() -> void:
 	stats["lus_alive"] = lus_n
 	stats["rom_alive"] = rom_n
 
-	if rom_n == 0 or (cart != null and cart.captured and (rom_n <= 4 or (lus_n == 0 and int(stats["lus_extracted"]) > 0))):
+	if rom_n == 0 or (cart != null and cart.captured and (rom_n <= maxi(1, int(stats["rom_total"]) / 5) or (lus_n == 0 and int(stats["lus_extracted"]) > 0))):
 		_finish("VICTORY")
 	elif lus_n == 0 or (cart != null and cart.escaped and rom_n > 6):
 		_finish("DEFEAT")

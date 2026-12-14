@@ -12,6 +12,7 @@ const SUITES := [
 	"res://tests/campaign/village_threat_test.gd",
 	"res://tests/campaign/world_experience_test.gd",
 	"res://tests/campaign/world_expansion_test.gd",
+	"res://tests/campaign/hybrid_provider_test.gd",
 ]
 
 

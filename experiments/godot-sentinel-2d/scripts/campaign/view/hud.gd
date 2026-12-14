@@ -322,6 +322,8 @@ func _refresh_card() -> void:
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	_button(row, strings.t("ui.enc.fight_real" if real_battle else "ui.enc.fight"), "fight")
+	if real_battle:
+		_button(row, strings.t("ui.enc.fight_hybrid"), "fight_hybrid")
 	var can_go: bool = req.conditions.withdrawal_allowed
 	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go)
 
