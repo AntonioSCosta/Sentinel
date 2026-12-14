@@ -1,0 +1,578 @@
+class_name HybridHud
+extends CanvasLayer
+## SENTINEL Hybrid Combat V2 — Austere, Minimalist, Icon-First HUD.
+## Zero explanatory sentences on the live battlefield; communicates through iron/bone bars,
+## custom-drawn weapon & javelin glyphs, alive pips, and morale hairlines.
+
+signal mode_chosen(mode: int)
+signal mode_switched(mode: int)
+signal pause_toggled()
+signal sky_cycled()
+signal squad_clicked(key: int)
+signal quick_order_clicked(kind: String)
+signal replay_requested(mode: int)
+signal quit_requested()
+
+const C_BG := Color(0.06, 0.065, 0.07, 0.86)
+const C_BG_SEL := Color(0.14, 0.13, 0.11, 0.94)
+const C_BORDER := Color(0.36, 0.35, 0.31, 0.80)
+const C_ACCENT := Color(0.80, 0.72, 0.52, 1.0)
+const C_BONE := Color(0.86, 0.83, 0.76, 1.0)
+const C_MUTED := Color(0.56, 0.55, 0.50, 1.0)
+const C_LUS := Color(0.54, 0.72, 0.48, 1.0)
+const C_ROM := Color(0.82, 0.28, 0.24, 1.0)
+
+class _HeroGlyph extends Control:
+	var weapon := HybridSim.WeaponKind.FALCATA
+	var ammo := 5
+	var concealed := false
+	var on_high := false
+
+	func _draw() -> void:
+		var col := C_BONE
+		# Weapon silhouette (Falcata curve vs Spear shaft)
+		if weapon == HybridSim.WeaponKind.FALCATA:
+			var pts := PackedVector2Array([
+				Vector2(4, 15), Vector2(9, 12), Vector2(16, 8), Vector2(22, 4), Vector2(24, 6), Vector2(17, 11), Vector2(9, 15)
+			])
+			draw_colored_polygon(pts, col)
+			draw_line(Vector2(2, 17), Vector2(7, 13), C_ACCENT, 2.2)
+		else:
+			draw_line(Vector2(3, 16), Vector2(20, 5), Color(0.58, 0.44, 0.28), 2.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(18, 4), Vector2(26, 2), Vector2(21, 9)]), col)
+
+		# Javelin tally bars (|||||)
+		var x0 := 34.0
+		for i in 8:
+			var active := i < ammo
+			var tc := C_BONE if active else Color(0.24, 0.24, 0.22, 0.55)
+			draw_line(Vector2(x0 + float(i) * 5.0, 15), Vector2(x0 + float(i) * 5.0 + 2.0, 4), tc, 1.8 if active else 1.1)
+
+		# Subtle Ambush Shadow / High Ground indicator dots (diegetic, no words!)
+		if concealed:
+			draw_circle(Vector2(82, 9.5), 4.0, Color(0.42, 0.62, 0.68, 0.92))
+			draw_arc(Vector2(82, 9.5), 6.2, 0.0, TAU, 12, Color(0.52, 0.72, 0.78, 0.65), 1.1)
+		elif on_high:
+			draw_colored_polygon(PackedVector2Array([Vector2(82, 4), Vector2(87, 13), Vector2(77, 13)]), C_ACCENT)
+
+var _top_bar: PanelContainer
+var _btn_mode_a: Button
+var _btn_mode_b: Button
+var _lbl_lus: Label
+var _lbl_rom: Label
+var _lbl_cart_mark: Label
+var _btn_pause: Button
+var _btn_sky: Button
+var _btn_help: Button
+
+var _pause_badge: PanelContainer
+var _bottom_dock: VBoxContainer
+var _hp_fill: ColorRect
+var _sta_fill: ColorRect
+var _hero_glyph: _HeroGlyph
+var _squad_btns: Dictionary = {}
+var _squad_morale_bars: Dictionary = {}
+
+var _start_overlay: Control
+var _help_overlay: Control
+var _end_overlay: Control
+var _end_title: Label
+var _end_body: Label
+var _btn_switch_end: Button
+
+var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
+
+func _ready() -> void:
+	layer = 10
+	_build_top_bar()
+	_build_pause_badge()
+	_build_bottom_dock()
+	_build_start_overlay()
+	_build_help_overlay()
+	_build_end_overlay()
+	set_in_game_visible(false)
+
+func _style_panel(bg := C_BG, border := C_BORDER, bw := 1, rad := 3) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(rad)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+func _style_btn(btn: Button, active := false) -> void:
+	var n := _style_panel(C_BG_SEL if active else Color(0.08, 0.085, 0.09, 0.88), C_ACCENT if active else C_BORDER, 1, 3)
+	var h := _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
+	var p := _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.add_theme_color_override("font_color", C_ACCENT if active else C_BONE)
+	btn.add_theme_color_override("font_hover_color", C_BONE)
+	btn.add_theme_color_override("font_pressed_color", C_ACCENT)
+	btn.add_theme_font_size_override("font_size", 11)
+	btn.focus_mode = Control.FOCUS_NONE
+
+func _build_top_bar() -> void:
+	var wrap := CenterContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	wrap.offset_top = 8
+	wrap.offset_bottom = 40
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wrap)
+
+	_top_bar = PanelContainer.new()
+	_top_bar.add_theme_stylebox_override("panel", _style_panel(C_BG, C_BORDER, 1, 3))
+	wrap.add_child(_top_bar)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
+	_top_bar.add_child(hb)
+
+	_btn_mode_a = Button.new()
+	_btn_mode_a.text = "A · Tactical"
+	_btn_mode_a.pressed.connect(func(): mode_switched.emit(HybridSim.ControlMode.MODE_A_TACTICAL))
+	hb.add_child(_btn_mode_a)
+
+	_btn_mode_b = Button.new()
+	_btn_mode_b.text = "B · Hybrid"
+	_btn_mode_b.pressed.connect(func(): mode_switched.emit(HybridSim.ControlMode.MODE_B_HYBRID))
+	hb.add_child(_btn_mode_b)
+
+	hb.add_child(VSeparator.new())
+
+	_lbl_lus = Label.new()
+	_lbl_lus.text = "13"
+	_lbl_lus.add_theme_color_override("font_color", C_LUS)
+	_lbl_lus.add_theme_font_size_override("font_size", 13)
+	hb.add_child(_lbl_lus)
+
+	var slash := Label.new()
+	slash.text = "·"
+	slash.add_theme_color_override("font_color", C_MUTED)
+	hb.add_child(slash)
+
+	_lbl_rom = Label.new()
+	_lbl_rom.text = "20"
+	_lbl_rom.add_theme_color_override("font_color", C_ROM)
+	_lbl_rom.add_theme_font_size_override("font_size", 13)
+	hb.add_child(_lbl_rom)
+
+	_lbl_cart_mark = Label.new()
+	_lbl_cart_mark.text = "◆"
+	_lbl_cart_mark.visible = false
+	_lbl_cart_mark.add_theme_color_override("font_color", C_ACCENT)
+	hb.add_child(_lbl_cart_mark)
+
+	hb.add_child(VSeparator.new())
+
+	_btn_pause = Button.new()
+	_btn_pause.text = "❚❚"
+	_style_btn(_btn_pause)
+	_btn_pause.pressed.connect(func(): pause_toggled.emit())
+	hb.add_child(_btn_pause)
+
+	_btn_sky = Button.new()
+	_btn_sky.text = "Mist"
+	_style_btn(_btn_sky)
+	_btn_sky.pressed.connect(func(): sky_cycled.emit())
+	hb.add_child(_btn_sky)
+
+	_btn_help = Button.new()
+	_btn_help.text = "?"
+	_style_btn(_btn_help)
+	_btn_help.pressed.connect(func(): toggle_help())
+	hb.add_child(_btn_help)
+
+func _build_pause_badge() -> void:
+	var wrap := CenterContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	wrap.offset_top = 44
+	wrap.offset_bottom = 68
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wrap)
+
+	_pause_badge = PanelContainer.new()
+	_pause_badge.add_theme_stylebox_override("panel", _style_panel(Color(0.08, 0.085, 0.09, 0.90), C_ACCENT, 1, 2))
+	_pause_badge.visible = false
+	wrap.add_child(_pause_badge)
+
+	var l := Label.new()
+	l.text = "PAUSED"
+	l.add_theme_color_override("font_color", C_ACCENT)
+	l.add_theme_font_size_override("font_size", 11)
+	_pause_badge.add_child(l)
+
+func _build_bottom_dock() -> void:
+	_bottom_dock = VBoxContainer.new()
+	_bottom_dock.anchor_left = 0.0
+	_bottom_dock.anchor_right = 0.0
+	_bottom_dock.anchor_top = 1.0
+	_bottom_dock.anchor_bottom = 1.0
+	_bottom_dock.offset_left = 12
+	_bottom_dock.offset_top = -104
+	_bottom_dock.offset_right = 470
+	_bottom_dock.offset_bottom = -10
+	_bottom_dock.add_theme_constant_override("separation", 5)
+	add_child(_bottom_dock)
+
+	# Row 1: Austere Viriato bar (HP + Stamina + drawn Weapon silhouette + Javelin tallies)
+	var hero_p := PanelContainer.new()
+	hero_p.add_theme_stylebox_override("panel", _style_panel(C_BG, C_BORDER, 1, 3))
+	_bottom_dock.add_child(hero_p)
+
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 10)
+	hero_p.add_child(hrow)
+
+	var vlbl := Label.new()
+	vlbl.text = "VIRIATO"
+	vlbl.add_theme_color_override("font_color", C_BONE)
+	vlbl.add_theme_font_size_override("font_size", 11)
+	hrow.add_child(vlbl)
+
+	var bars := VBoxContainer.new()
+	bars.custom_minimum_size = Vector2(142, 16)
+	bars.add_theme_constant_override("separation", 3)
+	hrow.add_child(bars)
+
+	var hp_bg := ColorRect.new()
+	hp_bg.custom_minimum_size = Vector2(142, 7)
+	hp_bg.color = Color(0.14, 0.12, 0.11, 0.92)
+	bars.add_child(hp_bg)
+	_hp_fill = ColorRect.new()
+	_hp_fill.size = Vector2(142, 7)
+	_hp_fill.color = C_LUS
+	hp_bg.add_child(_hp_fill)
+
+	var sta_bg := ColorRect.new()
+	sta_bg.custom_minimum_size = Vector2(142, 4)
+	sta_bg.color = Color(0.13, 0.13, 0.12, 0.92)
+	bars.add_child(sta_bg)
+	_sta_fill = ColorRect.new()
+	_sta_fill.size = Vector2(142, 4)
+	_sta_fill.color = C_ACCENT
+	sta_bg.add_child(_sta_fill)
+
+	_hero_glyph = _HeroGlyph.new()
+	_hero_glyph.custom_minimum_size = Vector2(92, 18)
+	hrow.add_child(_hero_glyph)
+
+	# Row 2: 3 Squad cards + All (with subtle morale hairlines)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 5)
+	_bottom_dock.add_child(srow)
+
+	for k in [1, 2, 3]:
+		var vbox := VBoxContainer.new()
+		vbox.add_theme_constant_override("separation", 1)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(120, 26)
+		_style_btn(b, k == 1)
+		b.pressed.connect(func(): squad_clicked.emit(k))
+		vbox.add_child(b)
+		var mbg := ColorRect.new()
+		mbg.custom_minimum_size = Vector2(120, 2)
+		mbg.color = Color(0.14, 0.14, 0.13, 0.85)
+		vbox.add_child(mbg)
+		var mfill := ColorRect.new()
+		mfill.size = Vector2(120, 2)
+		mfill.color = C_ACCENT
+		mbg.add_child(mfill)
+		srow.add_child(vbox)
+		_squad_btns[k] = b
+		_squad_morale_bars[k] = mfill
+
+	var b_all := Button.new()
+	b_all.text = "4 · All"
+	b_all.custom_minimum_size = Vector2(54, 28)
+	_style_btn(b_all, false)
+	b_all.pressed.connect(func(): squad_clicked.emit(4))
+	srow.add_child(b_all)
+
+	# Row 3: Minimal order buttons (single short words, zero sentences!)
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 4)
+	_bottom_dock.add_child(orow)
+
+	for pair in [["Z Follow", "follow"], ["X Hold", "defend"], ["C Attack", "attack"], ["V Retreat", "retreat"], ["Tab Form", "form"]]:
+		var ob := Button.new()
+		ob.text = pair[0]
+		_style_btn(ob, false)
+		ob.add_theme_font_size_override("font_size", 10)
+		var kind_s: String = pair[1]
+		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
+		orow.add_child(ob)
+
+func _build_start_overlay() -> void:
+	_start_overlay = ColorRect.new()
+	_start_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_start_overlay.color = Color(0.03, 0.035, 0.04, 0.66)
+	add_child(_start_overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_start_overlay.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(560, 0)
+	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.95), C_BORDER, 1, 4))
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "SENTINEL  —  O VAU"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", C_BONE)
+	title.add_theme_font_size_override("font_size", 20)
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "13 Lusitanians  ·  20 Romans  ·  [M] Switch Mode"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", C_MUTED)
+	sub.add_theme_font_size_override("font_size", 12)
+	vb.add_child(sub)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+
+	var btn_a := Button.new()
+	btn_a.custom_minimum_size = Vector2(252, 74)
+	btn_a.text = "MODE A\nTactical Command"
+	_style_btn(btn_a, false)
+	btn_a.add_theme_font_size_override("font_size", 14)
+	btn_a.pressed.connect(func():
+		_start_overlay.visible = false
+		mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL))
+	row.add_child(btn_a)
+
+	var btn_b := Button.new()
+	btn_b.custom_minimum_size = Vector2(252, 74)
+	btn_b.text = "MODE B\nDirect Control + Tactical"
+	_style_btn(btn_b, true)
+	btn_b.add_theme_font_size_override("font_size", 14)
+	btn_b.pressed.connect(func():
+		_start_overlay.visible = false
+		mode_chosen.emit(HybridSim.ControlMode.MODE_B_HYBRID))
+	row.add_child(btn_b)
+
+func _build_help_overlay() -> void:
+	_help_overlay = ColorRect.new()
+	_help_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help_overlay.color = Color(0.03, 0.035, 0.04, 0.72)
+	_help_overlay.visible = false
+	add_child(_help_overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help_overlay.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(580, 0)
+	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.96), C_ACCENT, 1, 4))
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "CONTROLS"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", C_ACCENT)
+	title.add_theme_font_size_override("font_size", 15)
+	vb.add_child(title)
+
+	var body := Label.new()
+	body.text = """MODE B — Direct Control (Viriato) + Tactical
+  WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl   Dodge
+  LMB                Strike (Falcata 3-hit / Spear thrust)
+  RMB                Caetra Block  (timed = Perfect Parry)
+  Q / F / E          Swap Weapon / Javelin / Interact (Traps, Brazier, Cart)
+  1-4                Select Squads (Blades / Spears / Slingers / All)
+  Z / X / C / V      Follow / Hold / Attack / Retreat
+  Tab / Space        Formation / Tactical Pause (free RTS mouse)
+
+MODE A — Pure Tactical
+  WASD / MMB / Wheel Camera   |   LMB Drag   Select (0-4)
+  RMB Click / Drag   Move, Hold & Orient (or Attack enemy)
+  E / V / Tab        Squad Trap Interact / Retreat / Formation
+
+SHARED
+  M   Switch Mode A <-> B   |   N   Mist / Rain / Night   |   F1   Close"""
+	body.add_theme_color_override("font_color", C_BONE)
+	body.add_theme_font_size_override("font_size", 12)
+	vb.add_child(body)
+
+	var close := Button.new()
+	close.text = "Close [F1]"
+	_style_btn(close, true)
+	close.pressed.connect(func(): _help_overlay.visible = false)
+	vb.add_child(close)
+
+func _build_end_overlay() -> void:
+	_end_overlay = ColorRect.new()
+	_end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_overlay.color = Color(0.03, 0.035, 0.04, 0.72)
+	_end_overlay.visible = false
+	add_child(_end_overlay)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_overlay.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(460, 0)
+	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.96), C_ACCENT, 1, 4))
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+
+	_end_title = Label.new()
+	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_title.add_theme_font_size_override("font_size", 22)
+	vb.add_child(_end_title)
+
+	_end_body = Label.new()
+	_end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_body.add_theme_color_override("font_color", C_BONE)
+	_end_body.add_theme_font_size_override("font_size", 12)
+	vb.add_child(_end_body)
+
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_theme_constant_override("separation", 8)
+	vb.add_child(brow)
+
+	_btn_switch_end = Button.new()
+	_style_btn(_btn_switch_end, true)
+	_btn_switch_end.pressed.connect(func():
+		_end_overlay.visible = false
+		var other := HybridSim.ControlMode.MODE_A_TACTICAL if _cur_mode == HybridSim.ControlMode.MODE_B_HYBRID else HybridSim.ControlMode.MODE_B_HYBRID
+		replay_requested.emit(other))
+	brow.add_child(_btn_switch_end)
+
+	var br := Button.new()
+	br.text = "Replay"
+	_style_btn(br, false)
+	br.pressed.connect(func():
+		_end_overlay.visible = false
+		replay_requested.emit(_cur_mode))
+	brow.add_child(br)
+
+	var bq := Button.new()
+	bq.text = "Quit"
+	_style_btn(bq, false)
+	bq.pressed.connect(func(): quit_requested.emit())
+	brow.add_child(bq)
+
+func set_in_game_visible(v: bool) -> void:
+	_top_bar.visible = v
+	_bottom_dock.visible = v
+
+func show_start_picker() -> void:
+	_start_overlay.visible = true
+	_end_overlay.visible = false
+	set_in_game_visible(false)
+
+func hide_start_picker() -> void:
+	_start_overlay.visible = false
+	set_in_game_visible(true)
+
+func is_overlay_open() -> bool:
+	return _start_overlay.visible or _help_overlay.visible or _end_overlay.visible
+
+func toggle_help() -> void:
+	if _start_overlay.visible: return
+	_help_overlay.visible = not _help_overlay.visible
+
+func close_help() -> void:
+	_help_overlay.visible = false
+
+func set_paused_ui(paused: bool) -> void:
+	_pause_badge.visible = paused
+	_btn_pause.text = "▶" if paused else "❚❚"
+	_style_btn(_btn_pause, paused)
+
+func set_sky_name(nm: String) -> void:
+	_btn_sky.text = nm
+
+func show_end_screen(res: Dictionary, mode: int) -> void:
+	_cur_mode = mode
+	var win := str(res.get("verdict", "")) == "VICTORY"
+	_end_title.text = "VICTORY" if win else "DEFEAT"
+	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
+	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
+	_end_body.text = "%s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\nViriato %d kills · %d parries · %d javelins · %d ambush strikes" % [
+		str(res.get("mode", "")),
+		float(res.get("duration_s", 0.0)),
+		int(res.get("lus_alive", 0)),
+		int(res.get("lus_extracted", 0)),
+		int(res.get("rom_dead", 0)),
+		int(res.get("rom_panicked", 0)),
+		int(res.get("hero_kills", 0)),
+		int(res.get("hero_parries", 0)),
+		int(res.get("hero_throws_hit", 0)),
+		int(res.get("ambush_strikes", 0)),
+	]
+	_end_overlay.visible = true
+
+func sync(sim: HybridSim) -> void:
+	if sim == null: return
+	_cur_mode = sim.control_mode
+	var is_b := (sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID)
+	_style_btn(_btn_mode_a, not is_b)
+	_style_btn(_btn_mode_b, is_b)
+
+	var lus_a := 0
+	for f in sim.fighters:
+		if f.side == "lus" and f.alive and not f.extracted: lus_a += 1
+	var rom_a := 0
+	for rsq in sim.rom_squads:
+		if not rsq.routed:
+			for m in rsq.alive_members():
+				if not m.panicking: rom_a += 1
+	_lbl_lus.text = str(lus_a)
+	_lbl_rom.text = str(rom_a)
+	_lbl_cart_mark.visible = (sim.cart != null and sim.cart.captured)
+
+	if sim.hero != null:
+		var h := sim.hero
+		var hp_f := clampf(h.hp / maxf(h.max_hp, 1.0), 0.0, 1.0)
+		var st_f := clampf(h.stamina / 100.0, 0.0, 1.0)
+		_hp_fill.size.x = 142.0 * hp_f
+		_hp_fill.color = C_ROM if hp_f < 0.38 else C_LUS
+		_sta_fill.size.x = 142.0 * st_f
+		_hero_glyph.weapon = h.weapon
+		_hero_glyph.ammo = h.ammo
+		_hero_glyph.concealed = h.concealed
+		_hero_glyph.on_high = h.on_high_ground
+		_hero_glyph.queue_redraw()
+
+	var form_g := ["═", "▸", "∷"]
+	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
+	for sq in sim.lus_squads:
+		if not _squad_btns.has(sq.key): continue
+		var btn: Button = _squad_btns[sq.key]
+		var al := sq.alive_count()
+		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
+		var od: String = str(ord_g.get(sq.order, "·"))
+		btn.text = "%d %s %d  %s %s" % [sq.key, sq.name, al, fm, od]
+		_style_btn(btn, sq.selected and al > 0)
+		btn.disabled = (al == 0)
+		var mf: ColorRect = _squad_morale_bars[sq.key]
+		mf.size.x = 120.0 * clampf(sq.morale / 100.0, 0.0, 1.0)
+		mf.color = C_ROM if sq.wavering else C_ACCENT
