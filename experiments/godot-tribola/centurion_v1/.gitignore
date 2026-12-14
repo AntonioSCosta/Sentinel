@@ -1,0 +1,4 @@
+source/__pycache__/
+source/tiles/
+source/*.blend*
+models/Centurion_LOD*_*
