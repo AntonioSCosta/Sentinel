@@ -1,0 +1,21 @@
+; Sentinel — tactical terrain demo (Godot 4). Reads the JSON exported by tools/sentinel-map-tool.mjs.
+; Provisional placeholder meshes only: final environment art comes from the Astra pass.
+config_version=5
+
+[application]
+
+config/name="Sentinel Tactical Terrain Demo"
+config/description="Reads exported tactical scenarios and shows terrain, objects and routes."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
