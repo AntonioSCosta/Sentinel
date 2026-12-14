@@ -24,6 +24,8 @@ signal end_raid_clicked()
 signal replay_clicked(new_seed: bool)
 signal next_scenario_clicked()
 signal resume_clicked()
+signal campaign_return_clicked()
+signal campaign_abandon_clicked()
 
 var font_title: Font
 var font_body: Font
@@ -46,6 +48,10 @@ var _perf_lbl: Label
 var _help_panel: PanelContainer
 var _pause_panel: PanelContainer
 var _menu_panel: ColorRect
+var _pause_std_btns: Array[Button] = []
+var _pause_abandon: Button
+var _end_std_btns: Array[Button] = []
+var _end_ret: Button
 var _end_panel: ColorRect
 
 var _phase_lbl: Label
@@ -459,12 +465,16 @@ func _build_pause_modal() -> void:
 
 	var b1 := Button.new(); b1.text = "Resume"; _style_btn(b1, true)
 	b1.pressed.connect(func() -> void: _pause_panel.visible = false; resume_clicked.emit()); vb.add_child(b1)
-	var b2 := Button.new(); b2.text = "Restart Encounter"; _style_btn(b2)
+	var b2 := Button.new(); b2.text = "Restart Encounter"; _style_btn(b2); _pause_std_btns.append(b2)
 	b2.pressed.connect(func() -> void: _pause_panel.visible = false; replay_clicked.emit(false)); vb.add_child(b2)
-	var b3 := Button.new(); b3.text = "Select Scenario"; _style_btn(b3)
+	var b3 := Button.new(); b3.text = "Select Scenario"; _style_btn(b3); _pause_std_btns.append(b3)
 	b3.pressed.connect(func() -> void: _pause_panel.visible = false; show_menu(true)); vb.add_child(b3)
 	var b4 := Button.new(); b4.text = "Quit"; _style_btn(b4, false, true)
-	b4.pressed.connect(func() -> void: quit_clicked.emit()); vb.add_child(b4)
+	b4.pressed.connect(func() -> void: quit_clicked.emit()); vb.add_child(b4); _pause_std_btns.append(b4)
+	_pause_abandon = Button.new(); _pause_abandon.text = "Break off the fight (withdraw)"; _style_btn(_pause_abandon, false, true)
+	_pause_abandon.pressed.connect(func() -> void: _pause_panel.visible = false; campaign_abandon_clicked.emit())
+	_pause_abandon.visible = false
+	vb.add_child(_pause_abandon)
 
 func _build_end_screen() -> void:
 	_end_panel = ColorRect.new()
@@ -521,13 +531,17 @@ func _build_end_screen() -> void:
 	br.alignment = BoxContainer.ALIGNMENT_CENTER
 	br.add_theme_constant_override("separation", 10)
 	vb.add_child(br)
-	var r1 := Button.new(); r1.text = "Replay (Same Seed)"; _style_btn(r1, true)
+	_end_ret = Button.new(); _end_ret.text = "Return to the campaign"; _style_btn(_end_ret, true)
+	_end_ret.pressed.connect(func() -> void: _end_panel.visible = false; campaign_return_clicked.emit())
+	_end_ret.visible = false
+	br.add_child(_end_ret)
+	var r1 := Button.new(); r1.text = "Replay (Same Seed)"; _style_btn(r1, true); _end_std_btns.append(r1)
 	r1.pressed.connect(func() -> void: _end_panel.visible = false; replay_clicked.emit(false)); br.add_child(r1)
-	var r2 := Button.new(); r2.text = "New Seed"; _style_btn(r2)
+	var r2 := Button.new(); r2.text = "New Seed"; _style_btn(r2); _end_std_btns.append(r2)
 	r2.pressed.connect(func() -> void: _end_panel.visible = false; replay_clicked.emit(true)); br.add_child(r2)
-	var r3 := Button.new(); r3.text = "Next Encounter"; _style_btn(r3, true)
+	var r3 := Button.new(); r3.text = "Next Encounter"; _style_btn(r3, true); _end_std_btns.append(r3)
 	r3.pressed.connect(func() -> void: _end_panel.visible = false; next_scenario_clicked.emit()); br.add_child(r3)
-	var r4 := Button.new(); r4.text = "Scenarios Menu"; _style_btn(r4)
+	var r4 := Button.new(); r4.text = "Scenarios Menu"; _style_btn(r4); _end_std_btns.append(r4)
 	r4.pressed.connect(func() -> void: _end_panel.visible = false; show_menu(true)); br.add_child(r4)
 
 func _build_main_menu(map: EaglesRoadMap) -> void:
@@ -598,6 +612,16 @@ func _select_menu_scenario(sid: String, map: EaglesRoadMap) -> void:
 
 # ─────────────────────────── Public API ───────────────────────────
 
+## Inside the campaign the scenario picker, replay and "next encounter" do not exist: a battle is one encounter of
+## the world, and its end returns to the map.
+func set_campaign_mode(on: bool) -> void:
+	for b in _pause_std_btns:
+		(b as Button).visible = not on
+	for b in _end_std_btns:
+		(b as Button).visible = not on
+	_pause_abandon.visible = on
+	_end_ret.visible = on
+
 func show_menu(on: bool) -> void:
 	_menu_panel.visible = on
 	_top_bar.visible = not on
@@ -665,16 +689,18 @@ func show_end_screen(res: Dictionary) -> void:
 	_end_rewards.text = (
 		"Provisions: %d   ·   Weapons Captured: %d (%d gladii, %d scuta, %d pila)   ·   Mail/Helms: %d / %d\n"
 		+ "Prisoners Freed: %d   ·   Villagers Saved: %d   ·   Clan Renown: %+d   ·   Roman Heat: +%d\n"
-		+ "Survivors: %d/25 (%d Wounded, %d Fallen, %d Leveled Up)   ·   Flank Crits: %d   ·   Blocks: %d   ·   Routs: %d"
+		+ "Survivors: %d/%d (%d Wounded, %d Fallen, %d Leveled Up)   ·   Flank Crits: %d   ·   Blocks: %d   ·   Routs: %d"
 	) % [
 		int(rw.get("provisions", 0)), int(wp.get("total", 0)), int(wp.get("gladii", 0)), int(wp.get("scuta", 0)), int(wp.get("pila", 0)),
 		int(eq.get("iron_mail", 0)), int(eq.get("helmets", 0)),
 		int(rw.get("prisoners_freed", 0)), int(rw.get("villagers_saved", 0)),
 		int(rep.get("clan_renown", 0)), int(rep.get("roman_heat", 0)),
-		int(res.get("lus_alive", 0)), int(res.get("lus_wounded", 0)), int(res.get("lus_dead", 0)), int(rw.get("warriors_leveled", 0)),
+		int(res.get("lus_alive", 0)), int(res.get("lus_total", 25)), int(res.get("lus_wounded", 0)), int(res.get("lus_dead", 0)), int(rw.get("warriors_leveled", 0)),
 		int(tel.get("flank_crits", 0)), int(tel.get("shield_blocks", 0)), int(tel.get("enemy_routs", 0)),
 	]
 
+	if res.has("campaign_text"):
+		_end_rewards.text = str(res["campaign_text"])   # what the campaign will really apply, not the prototype's own tallies
 	var lines: PackedStringArray = PackedStringArray()
 	for w: Dictionary in res.get("roster_aftermath", []):
 		var tag := str(w["status"]).to_upper()
@@ -759,7 +785,7 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		elif i < sup + carried: _supply_icons[i].modulate = Color(0.98, 0.86, 0.42, 0.82)
 		else: _supply_icons[i].modulate = Color(0.35, 0.32, 0.28, 0.40)
 	_supply_lbl.text = "%d%s" % [sup, (" (+%d)" % carried) if carried > 0 else ""]
-	_lus_lbl.text = "Lusitanians: %d/25" % (lus_standing + int(sim.stats.get("lus_extracted", 0)))
+	_lus_lbl.text = "Lusitanians: %d/%d" % [lus_standing + int(sim.stats.get("lus_extracted", 0)), int(sim.stats.get("lus_total", 25))]
 	_rom_lbl.text = "Romans: %d/%d" % [rom_standing, int(sim.stats.get("rom_total", 50))]
 
 	if _prep_panel.visible:
@@ -773,6 +799,8 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 			_style_btn(btn, sel)
 			btn.add_theme_font_size_override("font_size", 13)
 
+	for cid in _group_cards:   # a campaign company may field fewer than five squads
+		(_group_cards[cid]["panel"] as PanelContainer).visible = sim.lus_groups.any(func(lg): return lg.id == cid)
 	var any_run := false
 	var first_form := Formation2D.FormationType.LINE
 	var has_sel := false
@@ -788,7 +816,7 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		var alive := g.alive_count()
 		var cc := g.carrying_count()
 		d["title"].text = "%d · %s" % [g.key, g.name]
-		d["cnt"].text = "%d/5%s" % [alive, (" +%d" % cc) if cc > 0 else ""]
+		d["cnt"].text = "%d/%d%s" % [alive, g.start_count, (" +%d" % cc) if cc > 0 else ""]
 		d["role"].text = "%s · %s" % [g.role_label, Formation2D.formation_name(g.formation)]
 		var st := g.status_text()
 		if g.gait_run and alive > 0: st += " · RUN"

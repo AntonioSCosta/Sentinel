@@ -19,7 +19,7 @@ func _initialize() -> void:
 			cam = Vector3(float(p[0]), float(p[1]), float(p[2]))
 		elif a.begins_with("--preset="):
 			preset = Array(a.get_slice("=", 1).split(","))
-	main = load("res://scenes/main.tscn").instantiate()
+	main = load("res://scenes/tactical_practice.tscn").instantiate()
 	root.add_child(main)
 	_run.call_deferred()
 

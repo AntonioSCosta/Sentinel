@@ -54,7 +54,7 @@ func _run() -> void:
 	_check("Art: soldiers get all four modular looks", looks.size() == 4)
 
 	# ── scene ──
-	_main = load("res://scenes/main.tscn").instantiate()
+	_main = load("res://scenes/tactical_practice.tscn").instantiate()
 	root.add_child(_main)
 	await process_frame
 	await process_frame
@@ -146,8 +146,7 @@ func _run() -> void:
 	# ── one sprite per person, in step with the simulation ──
 	var presentation_ok := true
 	for rost in [25, 75, 150]:
-		sim.roster = rost
-		_main.start_with_seed(147, false)
+		_main.start_benchmark(rost)
 		_main.hud.show_menu(false)
 		br._sync_actors(0.0)
 		var alive_nodes := 0
@@ -157,7 +156,7 @@ func _run() -> void:
 				presentation_ok = false
 				continue
 			var sp: Sprite2D = a["sp"]
-			var want_row: int = int(VauArt.ROLE_ROW[u.role]) * 4 + VauArt.look_of(u.id)
+			var want_row: int = int(VauArt.ROLE_ROW[br._art_role(u)]) * 4 + VauArt.look_of_soldier(u)
 			if int(sp.get_meta("row")) != want_row or not (a["root"] as Node2D).visible:
 				presentation_ok = false
 			alive_nodes += 1
@@ -165,8 +164,7 @@ func _run() -> void:
 			presentation_ok = false
 		_check("Units<->sprites: %d people have exactly one sprite each, with their role and look" % rost,
 			presentation_ok and sim.units.size() == rost, "%d units, %d sprites" % [sim.units.size(), br._actors.size()])
-	sim.roster = 75
-	_main.start_with_seed(147, false)
+	_main.start_benchmark(75)
 	_main.hud.show_menu(false)
 
 	# ── a real fight, watched through the drawn geometry ──
@@ -192,7 +190,8 @@ func _run() -> void:
 				var root2: Node2D = a2["root"]
 				var sp2: Sprite2D = a2["sp"]
 				if u.alive and not u.extracted:
-					if root2.position != u.pos.round():
+					# V2 combat feel: a sprite is drawn at pos + lunge + knock-back (+ a stagger shake of at most 1.4 px)
+					if root2.position.distance_to((u.pos + u.lunge_off + u.knock_off).round()) > 2.5:
 						moved_sprites = false
 					var col := sp2.frame % VauArt.COLUMNS
 					if col == VauArt.FRAME_STRIKE or col == VauArt.FRAME_WIND:
@@ -222,7 +221,7 @@ func _run() -> void:
 					cart_ok = false
 		if sim.mode != "battle":
 			break
-	_check("Fight: every living sprite stands exactly on its simulated position", moved_sprites)
+	_check("Fight: every living sprite stands on its simulated position (plus the lunge and knock-back it is showing)", moved_sprites)
 	_check("Fight: nobody stands in drawn water, on a drawn cliff wall or inside a hut", inside_water == 0 and inside_wall == 0 and inside_hut == 0,
 		"water=%d wall=%d hut=%d" % [inside_water, inside_wall, inside_hut])
 	_check("Fight: the real fight shows walking and striking frames", strike_frames > 0 and walk_frames > 0, "strike=%d walk=%d" % [strike_frames, walk_frames])
@@ -250,28 +249,6 @@ func _run() -> void:
 			_main.battle_renderer.tick(0.05)
 			_main.map_renderer.update_visuals(0.05, [])
 	_check("Presentation never changes the simulation (same state with and without the renderers)", _trial_hash(_main.sim) == bare, "%s vs %s" % [bare, _trial_hash(_main.sim)])
-
-	# ── encounter port (provisional contract adapter) ──
-	var req := {"contractVersion": 1, "campaignId": "c-1", "encounterId": 7, "snapshotRevision": 12, "seed": 147,
-		"preps": ["obstruction_defile", "sling_perch_north"], "groups": [{"id": "x"}]}
-	var parsed := EncounterPort.parse_request(req)
-	_check("Port: a request parses, keeps its identity and reports what is not supported yet",
-		parsed["ok"] and parsed["identity"]["encounterId"] == 7 and parsed["unsupported"] == ["groups"])
-	_check("Port: a bad seed and an unknown preparation are refused", not EncounterPort.parse_request({"seed": 0, "preps": ["nope"]})["ok"])
-	_main.start_with_seed(int(parsed["seed"]), false)
-	_main.hud.show_menu(false)
-	_main.planner.apply_ids(parsed["preps"])
-	_main.sim.begin_battle()
-	for t in 6000:
-		if t == 1100: _main.sim.spring_ambush()
-		if _main.sim.mode != "battle": break
-		_main.sim.step(BattleSim2D.FIXED_DT)
-	if _main.sim.mode == "battle":
-		_main.sim.finish_raid_early()
-	var result := EncounterPort.build_result(_main.sim, parsed["identity"], parsed["unsupported"])
-	_check("Port: the result echoes the identity, names an outcome and accounts for every man once",
-		result["encounterId"] == 7 and result["snapshotRevision"] == 12 and result["outcome"] in ["vitoria", "derrota", "retirada"]
-		and EncounterPort.conserves(result) and result["groups"].size() == 11, "%s · %d ticks" % [result["outcome"], result["ticksElapsed"]])
 
 	# ── presentation switches ──
 	for sk in 3:

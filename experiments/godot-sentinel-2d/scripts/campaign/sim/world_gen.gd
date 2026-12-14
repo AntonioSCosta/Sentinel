@@ -1,0 +1,94 @@
+class_name WorldGen
+extends RefCounted
+## A new campaign: the authored region populated from the rules, with the seed choosing names, traits and small
+## variations. Same seed, same world.
+
+const START_HOUR := 8.0
+
+
+static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
+	var state := {
+		"seed": seed, "rng": seed & SimRng.M32, "revision": 0, "hours": START_HOUR, "ticks": 0,
+		"weather": {"id": "clear", "day": 0},
+		"company": {}, "settlements": [], "forts": [], "romans": [],
+		"rome": {"attention": 10.0, "last_sighting": null, "last_punish_day": -99},
+		"intel": {"known": {}, "explored": "0".repeat(ctx.region.width * ctx.region.height)},
+		"encounter": {"pending": null, "next_id": 1, "receipts": {}, "cooldowns": {}},
+		"chronicle": [], "over": null,
+	}
+	_settlements(state, ctx)
+	_company(state, ctx)
+	_rome(state, ctx)
+	Vision.update_intel(state, ctx)
+	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})
+	return state
+
+
+static func _settlements(state: Dictionary, ctx: SimContext) -> void:
+	var ids := []
+	for id in ctx.region.sites:
+		if ctx.region.sites[id].kind in ["village", "castro"]:
+			ids.append(id)
+	ids.sort()
+	for id in ids:
+		var ident: Dictionary = ctx.campaign.communities.identity[id]
+		var s := {
+			"id": id, "kind": ctx.region.sites[id].kind, "families": int(ident.families),
+			"food": float(ident.families) * float(ctx.campaign.start_food) + float(ident.families),
+			"away": 0, "trust": float(ident.trust), "fear": float(ident.fear), "posture": "", "hungry": false,
+			"situation": "free", "until": 0, "motives": [], "helped_day": -99, "raid": null,
+			"volunteers": 0, "volunteer_day": -99,
+		}
+		s.posture = Settlements.posture_for(ctx, Settlements.margin(ctx, s))
+		state.settlements.append(s)
+
+
+static func _company(state: Dictionary, ctx: SimContext) -> void:
+	var cr: Dictionary = ctx.rules.company
+	var start: Vector2 = ctx.region.company_start
+	state.company = {
+		"pos": [start.x, start.y], "path": [], "target": null, "stance": "rest",
+		"food": float(ctx.campaign.start.food), "silver": int(cr.start_silver), "fame": float(ctx.campaign.start.fame),
+		"items": [], "warriors": [], "fallen": [], "next_warrior": 0, "next_item": 1, "scout": null, "busy_until": 0.0, "at": "",
+	}
+	var viriato := Company.make_warrior(state, ctx, "chefe", "", "Viriato")
+	viriato.trait = "valente"
+	viriato.morale = 80.0
+	viriato.xp = 80
+	var origins := []
+	for s in state.settlements:
+		origins.append(s.id)
+	var n := 0
+	for arch in ctx.rules.start_archetypes:
+		var w := Company.make_warrior(state, ctx, arch, SimRng.pick(state, origins))
+		w.xp = SimRng.int_in(state, 0, 30)
+		w.group = 1 + (n % int(cr.max_groups))
+		n += 1
+	for s in state.settlements:
+		s.away = state.company.warriors.filter(func(w): return w.origin == s.id).size()
+	for kind in cr.start_items:
+		Company.add_item(state, kind)
+
+
+static func _rome(state: Dictionary, ctx: SimContext) -> void:
+	for id in ["fort_aquae", "fort_alta"]:
+		var f: Dictionary = ctx.rules.forts[id]
+		state.forts.append({"id": id, "garrison": int(f.garrison), "food": float(f.food), "convoy_due": false})
+	for spec in ctx.rules.patrols:
+		var at := ctx.region.site_pos(spec.home)
+		var p := {"id": spec.id, "kind": "patrol", "home": spec.home, "men": int(spec.men), "pos": [at.x, at.y], "path": [],
+			"dest": null, "active": true, "route": spec.route, "wp": SimRng.int_in(state, 0, 2), "goal": {"kind": "route"}}
+		state.romans.append(p)
+	for spec in ctx.rules.convoys:
+		var p := {"id": spec.id, "kind": "convoy", "home": "depot", "to": spec.to, "men": 0, "pos": [0.0, 0.0], "path": [],
+			"dest": null, "active": true, "cargo": {}, "goal": {"kind": "idle"}}
+		state.romans.append(p)
+		Rome.load_convoy(state, ctx, p)
+		Rome.fort(state, spec.to).convoy_due = true
+	# The first convoy is already on the road when the campaign starts: there is something to find.
+	var first := Rome.party(state, "convoy_1")
+	first.goal.until = state.hours
+	var pr: Dictionary = ctx.rules.praetor
+	var hp := ctx.region.site_pos(pr.home)
+	state.romans.append({"id": pr.id, "kind": "praetor", "home": pr.home, "men": int(pr.men), "pos": [hp.x, hp.y],
+		"path": [], "dest": null, "active": false, "goal": {"kind": "idle"}})

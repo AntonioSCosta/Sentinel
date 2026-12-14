@@ -5,8 +5,7 @@ func _initialize() -> void:
 	for roster in [25, 75, 150]:
 		var m := EaglesRoadMap.new()
 		var s := BattleSim2D.new(m, Nav2D.new(m), G4Planner2D.new(m))
-		s.roster = roster
-		s.start_new(147, false)
+		s.start_new(147, false, "", ScenarioConfig2D.benchmark(m, roster))
 		s.planner.apply_ids(["obstruction_defile", "sling_perch_north"])
 		s.begin_battle()
 		var ts: Array[float] = []

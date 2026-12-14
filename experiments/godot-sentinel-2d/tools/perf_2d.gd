@@ -14,13 +14,12 @@ func _initialize() -> void:
 		elif a.begins_with("--out="): out_path = a.get_slice("=", 1)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	main = load("res://scenes/main.tscn").instantiate()
+	main = load("res://scenes/tactical_practice.tscn").instantiate()
 	root.add_child(main)
 	_run.call_deferred()
 
 func _config(roster: int, px: int, sky: int) -> void:
-	main.sim.roster = roster
-	main.start_with_seed(147, false)
+	main.start_benchmark(roster)
 	main.hud.show_menu(false)
 	main.battle_renderer.set_sprite_size(px)
 	main.map_renderer.set_sky(sky)

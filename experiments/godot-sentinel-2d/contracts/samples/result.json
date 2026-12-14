@@ -1,0 +1,128 @@
+{
+  "contract": "sentinel.encounter.result",
+  "contract_version": 1,
+  "campaign_id": "sw-147",
+  "encounter_id": "enc-0001",
+  "snapshot_revision": 0,
+  "provider": {
+    "id": "test-adapter",
+    "version": 1,
+    "is_test_adapter": true
+  },
+  "outcome": "vitoria",
+  "elapsed": {
+    "tactical_seconds": 1071,
+    "world_hours": 2.0
+  },
+  "warriors": [
+    {
+      "id": "w000",
+      "status": "fit",
+      "health_after": 93.1,
+      "xp_gained": 14
+    },
+    {
+      "id": "w001",
+      "status": "fit",
+      "health_after": 93.0,
+      "xp_gained": 14
+    },
+    {
+      "id": "w002",
+      "status": "fit",
+      "health_after": 99.8,
+      "xp_gained": 14
+    },
+    {
+      "id": "w003",
+      "status": "fit",
+      "health_after": 94.2,
+      "xp_gained": 14
+    },
+    {
+      "id": "w004",
+      "status": "fit",
+      "health_after": 95.1,
+      "xp_gained": 14
+    },
+    {
+      "id": "w005",
+      "status": "wounded",
+      "health_after": 51.5,
+      "xp_gained": 16
+    },
+    {
+      "id": "w006",
+      "status": "fit",
+      "health_after": 99.3,
+      "xp_gained": 14
+    },
+    {
+      "id": "w007",
+      "status": "fit",
+      "health_after": 96.8,
+      "xp_gained": 14
+    },
+    {
+      "id": "w008",
+      "status": "dead",
+      "health_after": 0.0,
+      "xp_gained": 0
+    },
+    {
+      "id": "w009",
+      "status": "fit",
+      "health_after": 95.8,
+      "xp_gained": 14
+    },
+    {
+      "id": "w010",
+      "status": "fit",
+      "health_after": 99.5,
+      "xp_gained": 14
+    },
+    {
+      "id": "w011",
+      "status": "fit",
+      "health_after": 97.9,
+      "xp_gained": 14
+    },
+    {
+      "id": "w012",
+      "status": "fit",
+      "health_after": 98.3,
+      "xp_gained": 14
+    }
+  ],
+  "roman_groups": [
+    {
+      "id": "r1",
+      "dead": 4,
+      "fled": 2,
+      "alive_on_field": 0
+    },
+    {
+      "id": "r2",
+      "dead": 1,
+      "fled": 1,
+      "alive_on_field": 0
+    }
+  ],
+  "cargo": {
+    "disposition": "none"
+  },
+  "loot": [
+    {
+      "kind": "gladius"
+    },
+    {
+      "kind": "scutum"
+    }
+  ],
+  "objective_evidence": [
+    {
+      "code": "break-enemy",
+      "met": true
+    }
+  ]
+}

@@ -333,3 +333,36 @@ static func _rep(role: String, n: int) -> Array:
 	var a := []
 	for _i in n: a.append(role)
 	return a
+
+## BENCHMARK ONLY (performance and sprite/unit tests): the Eagles' Road convoy ambush at 25, 75 or 150 people in
+## total. 75 is the shipped scenario (25 Lusitanians against 50 Romans). Not an encounter of the campaign.
+static func benchmark(map: EaglesRoadMap, people: int) -> Dictionary:
+	var sc := _build_convoy_ambush(map)
+	if people == 75:
+		return sc
+	var lus: Array = sc["lus_spawns"]
+	var rom: Array = sc["rom_groups"]
+	if people <= 25:
+		sc["lus_spawns"] = [lus[0], lus[2]]
+		var keep := [rom[2], rom[3], rom[4]]
+		keep[1]["roles"] = _rep("velite", 3)
+		sc["rom_groups"] = keep
+	else:
+		for i in 5:
+			var extra: Dictionary = (lus[i] as Dictionary).duplicate(true)
+			extra["id"] = int(extra["id"]) + 5
+			extra["key"] = int(extra["key"]) + 5
+			extra["name"] = str(extra["name"]) + " II"
+			var roles: Array = []
+			for r in (extra["roles"] as Array):
+				roles.append("espadeiro" if r == "viriato" else r)   # there is only one Viriato
+			extra["roles"] = roles
+			extra["pos"] = (extra["pos"] as Vector2) + Vector2(34.0, 22.0 if i % 2 == 0 else -22.0)
+			lus.append(extra)
+		var more := [[107, "Reserve Maniple I", 250.0, "legionario", 12], [108, "Reserve Skirmishers", 290.0, "velite", 8],
+			[109, "Reserve Maniple II", 330.0, "legionario", 12], [110, "Reserve Maniple III", 380.0, "legionario", 12],
+			[111, "Reserve Rearguard", 430.0, "legionario", 6]]
+		for m in more:
+			rom.append({"id": m[0], "name": m[1], "dist": m[2], "roles": _rep(m[3], m[4]), "scout": m[3] == "velite",
+				"escort_cart_id": 0, "officer": false, "ai": "convoy", "wave_t": 0.0})
+	return sc

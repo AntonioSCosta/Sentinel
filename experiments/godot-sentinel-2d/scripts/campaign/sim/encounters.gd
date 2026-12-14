@@ -1,0 +1,343 @@
+class_name Encounters
+extends RefCounted
+## Contact between the company and a Roman party freezes `sentinel.encounter.request` v1 (state.encounter.pending).
+## A provider returns `sentinel.encounter.result` v1; `apply` validates it against the pending request and changes the
+## world once, recording a receipt under the encounter id. Withdrawing also closes the encounter with a receipt.
+
+const REQUEST := "sentinel.encounter.request"
+const RESULT := "sentinel.encounter.result"
+const VERSION := 1
+const RULESET := "sentinel-world-v1"
+const OUTCOMES := ["vitoria", "derrota", "retirada", "escapou"]
+
+
+static func campaign_id(state: Dictionary) -> String:
+	return "sw-%d" % int(state.seed)
+
+
+## Checks for contact after the parties moved. Freezes at most one request per tick.
+static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) -> void:
+	if state.encounter.pending != null or state.over != null:
+		return
+	var c: Dictionary = state.company
+	var cp := Vision.company_pos(state)
+	var er: Dictionary = ctx.rules.encounter
+	for p in state.romans:
+		if not p.active or int(p.men) <= 0 and p.kind != "convoy":
+			continue
+		if p.kind == "convoy" and p.goal.kind in ["idle", "prepare"]:
+			continue
+		if float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours):
+			continue
+		var d := closest_approach(before.get("company", cp), cp, before.get(p.id, Rome.pos_of(p)), Rome.pos_of(p))
+		var initiative := ""
+		var following: bool = c.target != null and c.target.get("party", "") == p.id
+		if c.stance == "ambush" and d <= float(ctx.rules.company.ambush_road_km) and p.goal.kind != "pursue":
+			initiative = "prepared"
+		elif d <= float(er.contact_km):
+			if following:
+				initiative = "player"
+			elif p.goal.kind in ["pursue", "hunt"]:
+				initiative = "roman"
+			else:
+				initiative = "meeting"
+		if initiative != "":
+			freeze(state, ctx, p, initiative)
+			return
+
+
+## Closest distance between two parties moving in straight lines during one tick (a fast party cannot pass through).
+static func closest_approach(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2) -> float:
+	var r0 := b0 - a0
+	var dr := (b1 - a1) - r0
+	var len2 := dr.length_squared()
+	var t := 0.0 if len2 == 0.0 else clampf(-r0.dot(dr) / len2, 0.0, 1.0)
+	return (r0 + dr * t).length()
+
+
+static func _type(state: Dictionary, p: Dictionary, initiative: String) -> String:
+	if p.kind == "convoy":
+		return "assalto-coluna"
+	if p.goal.kind == "raid":
+		return "defesa-aldeia"
+	if initiative == "prepared":
+		return "emboscada"
+	return "campo-aberto"
+
+
+## Builds and stores the request. Wounded warriors stay out of the fight (they are not in the request).
+static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative: String) -> Dictionary:
+	var enc: Dictionary = state.encounter
+	var type := _type(state, p, initiative)
+	var cp := Vision.company_pos(state)
+	var cell := Region.cell_of(cp)
+	var warriors := []
+	var groups := {}
+	for w in state.company.warriors:
+		if not Company.is_fit(ctx, w):
+			continue
+		var eq := {}
+		for slot in w.equipment:
+			var it := Company.item(state, w.equipment[slot])
+			eq[slot] = null if it.is_empty() else {"id": it.id, "kind": it.kind}
+		warriors.append({"id": w.id, "name": w.name, "archetype": w.archetype, "rank": Company.rank(ctx, w).id,
+			"xp": w.xp, "health": w.health, "morale": snappedf(float(w.morale), 0.1), "trait": w.trait, "group": w.group,
+			"origin": w.origin, "equipment": eq})
+		var gid := "g%d" % int(w.group)
+		if not groups.has(gid):
+			groups[gid] = []
+		groups[gid].append(w.id)
+	var lus_groups := []
+	for gid in ["g1", "g2", "g3"]:
+		if groups.has(gid):
+			lus_groups.append({"id": gid, "warrior_ids": groups[gid]})
+	var men := int(p.men)
+	var legio := ceili(men * 0.7)
+	var rom_groups := [{"id": "r1", "role": "legionario", "men": legio}]
+	if men - legio > 0:
+		rom_groups.append({"id": "r2", "role": "velite", "men": men - legio})
+	var settlement: Variant = p.goal.get("village") if p.goal.kind == "raid" else null
+	var objectives := []
+	match type:
+		"assalto-coluna":
+			objectives.append({"code": "capture-cargo", "target_ref": {"kind": "convoy", "id": p.id}})
+		"defesa-aldeia":
+			objectives.append({"code": "save-settlement", "target_ref": {"kind": "settlement", "id": settlement}})
+		"emboscada":
+			objectives.append({"code": "destroy-party", "target_ref": {"kind": p.kind, "id": p.id}})
+		_:
+			objectives.append({"code": "break-enemy", "target_ref": {"kind": p.kind, "id": p.id}})
+	var cover: Dictionary = ctx.region.best_cover_near(cp)
+	var weather := {}
+	for w in ctx.rules.weather:
+		if w.id == state.weather.id:
+			weather = {"id": w.id, "visibility": w.sight, "ground": "wet" if w.id == "rain" else "dry"}
+	var patch := []
+	for dy in range(-3, 4):
+		var row := ""
+		for dx in range(-3, 4):
+			var c := cell + Vector2i(dx, dy)
+			var k := ctx.region.kind_at(c)
+			row += ctx.region.legend.find_key(k) if c.x >= 0 and c.y >= 0 and c.x < ctx.region.width and c.y < ctx.region.height else " "
+		patch.append(row)
+	var day := Clock.day_of(state.hours)
+	var request := {
+		"contract": REQUEST, "contract_version": VERSION,
+		"campaign_id": campaign_id(state), "encounter_id": "enc-%04d" % int(enc.next_id),
+		"snapshot_revision": int(state.revision), "seed": SimRng.int_in(state, 1, 2147483646), "ruleset_id": RULESET,
+		"encounter_type": type, "initiative": initiative,
+		"world_time": {"hours": state.hours, "day": day, "hour": Clock.hour_of(state.hours), "date": Clock.date(ctx, day),
+			"night": Clock.is_night(ctx, state.hours)},
+		"weather": weather,
+		"site": {"anchor_km": [snappedf(cp.x, 0.01), snappedf(cp.y, 0.01)], "cell": [cell.x, cell.y],
+			"terrain": ctx.region.kind_at(cell), "patch": {"radius": 3, "legend": ctx.region.legend, "rows": patch},
+			"settlement_id": settlement, "road_near": ctx.region.near_road(cp, 1.0)},
+		"sides": [
+			{"side": "lusitanos", "source": {"kind": "company", "id": "company"}, "at_start": warriors.size(),
+				"warriors": warriors, "groups": lus_groups,
+				"cargo": {"food": snappedf(float(state.company.food), 0.1), "silver": state.company.silver}},
+			{"side": "romanos", "source": {"kind": p.kind, "id": p.id}, "at_start": men, "groups": rom_groups,
+				"cargo": p.cargo.duplicate(true) if p.kind == "convoy" else null},
+		],
+		"objectives": objectives,
+		"conditions": {"withdrawal_allowed": initiative != "roman" or float(cover.cover) >= float(ctx.rules.encounter.withdraw_cover),
+			"withdrawal_costs": initiative == "roman", "max_minutes": 30},
+		"provider_hint": "antigravity.battle_sim_2d",
+	}
+	enc.next_id = int(enc.next_id) + 1
+	enc.pending = request
+	state.company.path = []
+	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
+	return request
+
+
+## Validates a result against the pending request. Returns "" when valid, else the reason.
+static func validate(state: Dictionary, result: Dictionary) -> String:
+	var req: Variant = state.encounter.pending
+	if result.get("contract") != RESULT or int(result.get("contract_version", 0)) != VERSION:
+		return "contract"
+	if state.encounter.receipts.has(result.get("encounter_id", "")):
+		return "already_applied"
+	if req == null:
+		return "no_pending"
+	if result.campaign_id != req.campaign_id or result.encounter_id != req.encounter_id:
+		return "wrong_encounter"
+	if int(result.snapshot_revision) != int(req.snapshot_revision):
+		return "stale_revision"
+	if not (result.outcome in OUTCOMES):
+		return "outcome"
+	var share := float(result.get("cargo", {}).get("share", 1.0))
+	if share < 0.0 or share > 1.0:
+		return "cargo_share"
+	var expected := {}
+	for w in req.sides[0].warriors:
+		expected[w.id] = true
+	if result.warriors.size() != expected.size():
+		return "warrior_count"
+	for w in result.warriors:
+		if not expected.has(w.id) or not (w.status in ["fit", "wounded", "dead"]):
+			return "warrior:" + str(w.get("id"))
+		expected.erase(w.id)
+	var men := {}
+	for g in req.sides[1].groups:
+		men[g.id] = int(g.men)
+	if result.roman_groups.size() != men.size():
+		return "roman_groups"
+	for g in result.roman_groups:
+		if not men.has(g.id) or int(g.dead) < 0 or int(g.fled) < 0 or int(g.alive_on_field) < 0:
+			return "roman_group:" + str(g.get("id"))
+		if int(g.dead) + int(g.fled) + int(g.alive_on_field) != men[g.id]:
+			return "conservation:" + str(g.id)
+	return ""
+
+
+## Applies a valid result once. Returns {ok, why, consequences}.
+static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dictionary:
+	var why := validate(state, result)
+	if why != "":
+		return {"ok": false, "why": why}
+	var req: Dictionary = state.encounter.pending
+	var cons := []
+	var won: bool = result.outcome == "vitoria"
+	var c: Dictionary = state.company
+	var mr: Dictionary = ctx.rules.morale
+	var d := Clock.day_of(state.hours)
+	# Warriors: health, XP, the dead remembered by name and mourned by their village.
+	var dead := []
+	for r in result.warriors:
+		var w := Company.warrior(state, r.id)
+		if r.status == "dead":
+			dead.append(w)
+			continue
+		w.health = float(r.health_after)
+		Company.gain_xp(state, ctx, w, int(r.xp_gained))
+	for w in dead:
+		c.warriors.erase(w)
+		c.fallen.append({"id": w.id, "name": w.name, "origin": w.origin, "day": d, "encounter": req.encounter_id,
+			"archetype": w.archetype, "xp": w.xp})
+		for o in c.warriors:
+			Company.set_morale(ctx, o, float(o.morale) + float(mr.kin_dies if o.origin == w.origin else mr.friend_dies))
+		var home := Settlements.by_id(state, w.origin)
+		if not home.is_empty():
+			home.away = maxi(0, int(home.away) - 1)
+			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
+		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
+	for w in c.warriors:
+		var dm := float(mr.victory) if won else float(mr.defeat)
+		Company.set_morale(ctx, w, float(w.morale) + dm)
+	if won and c.warriors.any(func(w): return w.trait == "valente"):
+		for w in c.warriors:
+			Company.set_morale(ctx, w, float(w.morale) + float(ctx.rules.traits.valente.victory_morale))
+	# The Roman party: survivors flee home or stay on the field; a wiped-out unit must be re-formed or rebuilt.
+	var p := Rome.party(state, req.sides[1].source.id)
+	var alive := 0
+	var killed := 0
+	for g in result.roman_groups:
+		alive += int(g.alive_on_field) + int(g.fled)
+		killed += int(g.dead)
+	p.men = alive
+	cons.append({"code": "romans_killed", "n": killed})
+	var er: Dictionary = ctx.rules.encounter
+	var fame := 0.0
+	match req.encounter_type:
+		"assalto-coluna":
+			if result.cargo.disposition == "captured":
+				var cargo: Dictionary = req.sides[1].cargo
+				# V1 + optional `cargo.share` (0..1): the part of the cargo the battle actually carried off. Absent = all.
+				var share := clampf(float(result.cargo.get("share", 1.0)), 0.0, 1.0)
+				var food := snappedf(float(cargo.food) * share, 0.1)
+				var silver := roundi(float(cargo.silver) * share)
+				var items: Array = cargo["items"].slice(0, ceili(float(cargo["items"].size()) * share))
+				c.food = float(c.food) + food
+				c.silver = int(c.silver) + silver
+				for kind in items:
+					Company.add_item(state, kind)
+				var f := Rome.fort(state, p.to)
+				f.convoy_due = false
+				p.cargo = {"food": 0, "silver": 0, "items": []}
+				Rome.gain(state, ctx, ctx.rules.rome.convoy_taken)
+				fame += float(er.fame.convoy)
+				cons.append({"code": "cargo_captured", "food": food, "silver": silver, "items": items, "share": share})
+		"defesa-aldeia":
+			var s := Settlements.by_id(state, req.site.settlement_id)
+			if won and not s.is_empty():
+				var v: Dictionary = ctx.rules.villages
+				s.raid = null
+				s.helped_day = d
+				Settlements.shift(state, ctx, s, float(v.defended_trust), float(v.defended_fear), "defended")
+				s.volunteers = mini(int(s.volunteers) + int(v.volunteers_on_defence), Settlements.youth(ctx, s))
+				Rome.gain(state, ctx, ctx.rules.rome.village_defended)
+				fame += float(er.fame.defence)
+				cons.append({"code": "settlement_saved", "id": s.id})
+	if won:
+		if req.encounter_type != "assalto-coluna":
+			Rome.gain(state, ctx, ctx.rules.rome.patrol_beaten)
+			fame += float(er.fame.victory)
+		Rome.set_goal(p, {"kind": "return"})
+	else:
+		fame += float(er.fame.defeat)
+		_fall_back(state, ctx)
+	for l in result.loot:
+		Company.add_item(state, l.kind)
+	if not result.loot.is_empty():
+		cons.append({"code": "loot", "items": result.loot.map(func(l): return l.kind)})
+	if alive <= 0:
+		p.active = false
+		if p.kind == "convoy":
+			Rome.set_goal(p, {"kind": "rebuild", "until_day": d + int(ctx.rules.convoy.rebuild_days)})
+		elif p.kind == "patrol":
+			Rome.set_goal(p, {"kind": "reform", "at": d + int(ctx.rules.forts.patrol_reform_days)})
+		else:
+			Rome.set_goal(p, {"kind": "idle"})
+		cons.append({"code": "party_destroyed", "id": p.id})
+	c.fame = maxf(0.0, float(c.fame) + fame)
+	cons.append({"code": "fame", "delta": fame})
+	c.busy_until = float(state.hours) + float(result.elapsed.world_hours)
+	_close(state, ctx, req, {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
+		"elapsed": result.elapsed})
+	return {"ok": true, "why": "", "consequences": cons}
+
+
+## Declines the fight (or calls off an ambush). Costs food and fame only when the Romans had the initiative.
+static func withdraw(state: Dictionary, ctx: SimContext) -> Dictionary:
+	var req: Variant = state.encounter.pending
+	if req == null:
+		return {"ok": false, "why": "no_pending"}
+	if not req.conditions.withdrawal_allowed:
+		return {"ok": false, "why": "cannot_withdraw"}
+	var cons := []
+	if req.conditions.withdrawal_costs:
+		var er: Dictionary = ctx.rules.encounter
+		state.company.food = maxf(0.0, float(state.company.food) - float(er.withdraw_food))
+		state.company.fame = maxf(0.0, float(state.company.fame) - float(er.withdraw_fame))
+		cons.append({"code": "withdraw_cost", "food": er.withdraw_food, "fame": er.withdraw_fame})
+		_fall_back(state, ctx)
+	_close(state, ctx, req, {"outcome": "withdrawn", "provider": null, "consequences": cons})
+	return {"ok": true, "why": "", "consequences": cons}
+
+
+## The company slips into the nearest cover.
+static func _fall_back(state: Dictionary, ctx: SimContext) -> void:
+	var cover: Dictionary = ctx.region.best_cover_near(Vision.company_pos(state))
+	var cell: Vector2i = cover.cell
+	state.company.pos = [cell.x + 0.5, cell.y + 0.5]
+	state.company.path = []
+	state.company.target = null
+	state.company.stance = "march"
+
+
+static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt: Dictionary) -> void:
+	var enc: Dictionary = state.encounter
+	receipt["applied_revision"] = int(state.revision)
+	receipt["type"] = req.encounter_type
+	receipt["with"] = req.sides[1].source.id
+	receipt["at"] = req.site.anchor_km   # where it happened: the map keeps the mark
+	enc.receipts[req.encounter_id] = receipt
+	enc.cooldowns[req.sides[1].source.id] = float(state.hours) + float(ctx.rules.encounter.cooldown_hours)
+	enc.pending = null
+	state.company.target = null
+	if state.company.stance == "ambush":
+		state.company.stance = "march"
+	state.revision = int(state.revision) + 1
+	Chronicle.add(state, ctx, "encounter_closed", {"encounter": req.encounter_id, "outcome": receipt.outcome,
+		"type": req.encounter_type, "with": receipt["with"]})

@@ -1,7 +1,20 @@
+class_name TacticalMain
 extends Node2D
 ## SENTINEL V2 — Main Scene Coordinator.
 ## Wires 3 data-driven encounters, V2 visceral combat juice (micro-hitstop, camera punch, 15 SFX cues),
 ## tactical Disengage (E) & Carnyx Rally (B), and structured EncounterResult2D campaign output.
+
+## Campaign mode: set `campaign_request` (a canonical `sentinel.encounter.request` v1) and `campaign_rules` (the
+## campaign's world_rules.json) before add_child. The battle then plays that encounter with the campaign's own
+## warriors, emits `encounter_finished` with the canonical result when the fighting ends, and `returned` when the player
+## leaves the aftermath screen. Without a request this is the standalone tactical prototype (scenario menu and all).
+signal encounter_finished(result: Dictionary)
+signal encounter_failed(reasons: Array)
+signal returned()
+var campaign_request: Dictionary = {}
+var campaign_rules: Dictionary = {}
+var _campaign := false
+var _canonical: Dictionary = {}
 
 var map: EaglesRoadMap
 var nav: Nav2D
@@ -63,8 +76,11 @@ func _ready() -> void:
 	_setup_audio()
 
 	_apply_launch_options()
-	start_scenario(_scenario_id, _seed, false)
-	hud.show_menu(true)
+	if campaign_request.is_empty():
+		start_scenario(_scenario_id, _seed, false)
+		hud.show_menu(true)
+	else:
+		_begin_campaign()
 
 ## Presentation options (never read by the simulation): 0 day · 1 rain · 2 night, and 24/32 px soldiers.
 func set_sky(value: int) -> void:
@@ -137,6 +153,8 @@ func _connect_hud() -> void:
 		hud.show_toast(str(sim.scenario.get("title", "")), 3.6)
 	)
 	hud.resume_clicked.connect(func() -> void: set_paused(false))
+	hud.campaign_return_clicked.connect(func() -> void: returned.emit())
+	hud.campaign_abandon_clicked.connect(func() -> void: sim.finish_raid_early())
 
 func _setup_audio() -> void:
 	var cues := [
@@ -166,6 +184,19 @@ func _play_sfx(kind: String) -> void:
 func start_with_seed(p_seed: int, keep_preps := false) -> void:
 	start_scenario(_scenario_id, p_seed, keep_preps)
 
+## BENCHMARK ONLY: the convoy ambush at 25 / 75 / 150 people (performance runs and sprite/unit tests).
+func start_benchmark(people: int, p_seed := 147) -> void:
+	_seed = p_seed
+	_scenario_id = "convoy_ambush"
+	paused = false
+	sim_speed = 1.0
+	_sim_acc = 0.0
+	sim.start_new(_seed, false, "", ScenarioConfig2D.benchmark(map, people))
+	map_renderer.sync_preparations(planner.selected)
+	battle_renderer.clear_battlefield_fx()
+	hud.rebuild_prep_drawer(sim.scenario, planner)
+	select_group_by_id(1, false)
+
 func start_scenario(p_scenario_id: String, p_seed: int, keep_preps := false) -> void:
 	_scenario_id = p_scenario_id
 	_seed = p_seed
@@ -181,6 +212,34 @@ func start_scenario(p_scenario_id: String, p_seed: int, keep_preps := false) -> 
 		hud.rebuild_prep_drawer(sim.scenario, planner)
 	cam.frame(sim.scenario.get("camera_focus", Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.5)), float(sim.scenario.get("camera_zoom", 2.1)))
 	select_group_by_id(1, false)
+
+## Plays the frozen encounter: scenario from the request, the company's warriors as soldiers, sky from the world.
+func _begin_campaign() -> void:
+	var adapted := BattleRequestAdapter.to_scenario(campaign_request, map)
+	if not adapted["ok"]:
+		push_error("encounter refused by the battle adapter: %s" % str(adapted["errors"]))
+		encounter_failed.emit(adapted["errors"])
+		return
+	_campaign = true
+	_seed = int(campaign_request.seed)
+	_scenario_id = str(adapted["scenario"]["id"])
+	paused = false
+	sim_speed = 1.0
+	_sim_acc = 0.0
+	_hitstop_t = 0.0
+	sim.start_new(_seed, false, "", adapted["scenario"])
+	map_renderer.set_sky(int(adapted["sky"]))
+	map_renderer.sync_preparations(planner.selected)
+	battle_renderer.clear_battlefield_fx()
+	hud.set_campaign_mode(true)
+	hud.show_menu(false)
+	hud.hide_end_screen()
+	hud.rebuild_prep_drawer(sim.scenario, planner)
+	cam.frame(sim.scenario.get("camera_focus", Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.5)), float(sim.scenario.get("camera_zoom", 2.1)))
+	select_group_by_id(1, false)
+	hud.show_toast(str(sim.scenario.get("subtitle", "")), 4.0)
+	if not bool(adapted["prep_allowed"]):
+		_begin_ambush()
 
 func _begin_ambush() -> void:
 	if sim.mode != "prep": return
@@ -336,7 +395,72 @@ func _on_sim_event(kind: String, pos: Vector2, text: String) -> void:
 
 func _on_battle_ended(result: Dictionary) -> void:
 	paused = false
+	if _campaign:
+		_canonical = BattleResultAdapter.to_result(sim, campaign_request, campaign_rules)
+		_enrich_end_screen(result, _canonical)
+		hud.show_end_screen(result)
+		encounter_finished.emit(_canonical)     # the campaign applies it once and saves; the screen below is only a report
+		return
 	hud.show_end_screen(result)
+
+## The end screen must show what the campaign will really apply (its XP, its loot), not the prototype's own tallies.
+func _enrich_end_screen(res: Dictionary, canon: Dictionary) -> void:
+	var by_wid := {}
+	for w: Dictionary in canon["warriors"]:
+		by_wid[w["id"]] = w
+	var wid_of := {}
+	var xp_before := {}
+	var rank_before := {}
+	for u in sim.units:
+		if u.warrior_id != "":
+			wid_of[u.id] = u.warrior_id
+	for w: Dictionary in campaign_request.sides[0].warriors:
+		xp_before[w.id] = int(w.xp)
+	var ranks: Array = campaign_rules.xp.ranks
+	var rank_of := func(xp: int) -> String:
+		var best: String = ranks[0].id
+		for r: Dictionary in ranks:
+			if xp >= int(r.xp):
+				best = r.id
+		return best
+	var leveled := 0
+	for row: Dictionary in res.get("roster_aftermath", []):
+		var wid: String = wid_of.get(int(row["id"]), "")
+		if wid == "" or not by_wid.has(wid):
+			continue
+		var cw: Dictionary = by_wid[wid]
+		row["xp_gained"] = int(cw["xp_gained"])
+		row["status"] = {"fit": "alive", "wounded": "wounded", "dead": "fallen"}[cw["status"]]
+		var before := int(xp_before.get(wid, 0))
+		var up: bool = cw["status"] != "dead" and rank_of.call(before + int(cw["xp_gained"])) != rank_of.call(before)
+		row["leveled_up"] = up
+		row["veterancy"] = rank_of.call(before + int(cw["xp_gained"]))
+		if up: leveled += 1
+	var dead := 0
+	var hurt := 0
+	var xp := 0
+	for w: Dictionary in canon["warriors"]:
+		dead += 1 if w["status"] == "dead" else 0
+		hurt += 1 if w["status"] == "wounded" else 0
+		xp += int(w["xp_gained"])
+	var killed := 0
+	for g: Dictionary in canon["roman_groups"]:
+		killed += int(g["dead"])
+	var loot := {}
+	for l: Dictionary in canon["loot"]:
+		loot[l["kind"]] = int(loot.get(l["kind"], 0)) + 1
+	var loot_text := "none"
+	if not loot.is_empty():
+		var parts := []
+		for k in loot:
+			parts.append("%d %s" % [loot[k], k])
+		loot_text = ", ".join(parts)
+	var cargo_text := ""
+	if str(canon["cargo"]["disposition"]) == "captured":
+		cargo_text = "   ·   Cargo carried off: %d of %d loads" % [int(canon["telemetry"]["loads_secured"]), int(canon["telemetry"]["loads_total"])]
+	res["campaign_text"] = "Outcome for the campaign: %s   ·   Romans killed: %d%s
+Fallen: %d   ·   Wounded: %d   ·   Experience: +%d (%d promoted)   ·   Spoils: %s" % [
+		str(canon["outcome"]).to_upper(), killed, cargo_text, dead, hurt, xp, leveled, loot_text]
 
 # ─────────────────────────── Main Loop ───────────────────────────
 

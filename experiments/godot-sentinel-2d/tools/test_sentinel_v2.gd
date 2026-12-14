@@ -36,7 +36,7 @@ func _snap(filename: String) -> void:
 		img.save_png(_evidence_dir.path_join(filename))
 
 func _run_all() -> void:
-	var packed: PackedScene = load("res://scenes/main.tscn")
+	var packed: PackedScene = load("res://scenes/tactical_practice.tscn")
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await process_frame

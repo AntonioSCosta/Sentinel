@@ -62,6 +62,8 @@ static func build(sim: BattleSim2D) -> Dictionary:
 	# Concrete battlefield salvage & weapons captured (scales with victory/control + arms caches + slain Romans)
 	var sc := str(sim.scenario.get("type", "convoy_ambush"))
 	var outcome := _evaluate_outcome(sc, sup, arms_secured, prisoners_freed, bld_saved, bld_total, ext, alive_total, dead, rom_dead, rom_routed, vir_ok)
+	if str(sim.scenario.get("end_mode", "")) == "clear":
+		outcome = _evaluate_clear(int(sim.stats.get("rom_total", 0)), ext, alive_total, dead, rom_dead, rom_routed, vir_ok)
 	var salvaged_ratio := 0.55 if str(outcome["code"]) in ["decisive_victory", "victory"] else (0.25 if str(outcome["code"]) == "partial" else 0.0)
 	var gladii := int(round(float(rom_dead) * 0.35 * salvaged_ratio)) + arms_secured * 3
 	var scuta := int(round(float(rom_dead) * 0.25 * salvaged_ratio)) + arms_secured * 2
@@ -94,7 +96,7 @@ static func build(sim: BattleSim2D) -> Dictionary:
 		# Flat legacy-compatible summary keys + rich V2 nested campaign payload
 		"supplies_secured": sup,
 		"supplies_total": int(sim.stats.get("supplies_total", 6)),
-		"lus_total": 25,
+		"lus_total": int(sim.stats.get("lus_total", 25)),
 		"lus_extracted": ext,
 		"lus_alive": alive_total,
 		"lus_wounded": wounded_total,
@@ -141,6 +143,25 @@ static func build(sim: BattleSim2D) -> Dictionary:
 			"rallies_used": int(sim.stats.get("rallies_used", 0)),
 		},
 	}
+
+## Patrol ambush and meeting engagement: judged on the enemy party, not on cargo.
+static func _evaluate_clear(rom_total: int, ext: int, alive: int, dead: int, rom_dead: int, rom_routed: int, vir_ok: bool) -> Dictionary:
+	var gone := rom_dead + rom_routed
+	var lus_total := alive + dead
+	if rom_total > 0 and gone >= rom_total and alive >= int(ceil(float(lus_total) * 0.75)) and vir_ok:
+		return {"code": "decisive_victory", "verdict": "PATROL DESTROYED — DECISIVE VICTORY",
+			"consequence": "The Roman party is broken for the loss of %d of ours." % dead}
+	if rom_total > 0 and gone >= rom_total:
+		return {"code": "victory", "verdict": "FIELD HELD",
+			"consequence": "The Romans are dead or running; %d of ours did not come home." % dead}
+	if alive > 0 and ext >= int(ceil(float(alive) * 0.5)):
+		return {"code": "withdrawal", "verdict": "TACTICAL WITHDRAWAL",
+			"consequence": "The band slipped away into the hills with %d men, leaving %d Romans on the field." % [ext, rom_dead]}
+	if alive > 0 and gone * 10 >= rom_total * 6:
+		return {"code": "partial", "verdict": "ROMANS SHAKEN",
+			"consequence": "The Roman party is mauled (%d down or fled) but the field is not clear." % gone}
+	return {"code": "defeat", "verdict": "DEFEAT",
+		"consequence": "The band was beaten (%d fallen) and the Romans hold the road." % dead}
 
 static func _evaluate_outcome(sc: String, sup: int, arms: int, prisoners: int, bld_saved: int, bld_total: int, ext: int, alive: int, dead: int, rom_dead: int, rom_routed: int, vir_ok: bool) -> Dictionary:
 	if sc == "village_defense":

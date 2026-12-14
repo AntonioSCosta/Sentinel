@@ -36,7 +36,7 @@ func _snap(filename: String) -> void:
 		img.save_png(_evidence_dir.path_join(filename))
 
 func _run_all() -> void:
-	var packed: PackedScene = load("res://scenes/main.tscn")
+	var packed: PackedScene = load("res://scenes/tactical_practice.tscn")
 	_main = packed.instantiate()
 	root.add_child(_main)
 	await process_frame
@@ -167,7 +167,7 @@ func _run_all() -> void:
 			saw_reorg = true
 		if saw_reorg and stags.phase == "hold":
 			break
-	_check("Group moves, reorganizes on arrival, and settles to Hold", saw_reorg and stags.phase == "hold", "phase=%s" % stags.phase)
+	_check("Group moves, reorganizes on arrival, and settles to Hold", saw_reorg and stags.phase == "hold", "phase=%s mode=%s reorg_t=%.2f" % [stags.phase, sim.mode, stags.reorg_t])
 
 	# ── 4. Strategy A (Gorge Hammer) — Full 75-Soldier Ambush, GTX 1060 Perf & Victory ──
 	_main.start_with_seed(147, false)

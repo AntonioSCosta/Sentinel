@@ -1,0 +1,225 @@
+class_name Company
+extends RefCounted
+## Viriato's company: named warriors with archetype, rank, health, equipment, morale and one trait; its food, silver,
+## fame and spare equipment. Few numbers, each with a consequence on the map or in the encounter contract.
+
+
+## A new warrior with persistent id, kit items created in the company inventory and equipped.
+static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, origin: String, name: String = "",
+		with_kit: bool = true) -> Dictionary:
+	var c: Dictionary = state.company
+	var id := "w%03d" % int(c.next_warrior)
+	c.next_warrior = int(c.next_warrior) + 1
+	if name == "":
+		name = _free_name(state, ctx)
+	var w := {
+		"id": id, "name": name, "archetype": archetype, "origin": origin, "xp": 0, "health": 100.0,
+		"morale": float(ctx.rules.morale.start) + SimRng.range_f(state, -1.0, 1.0) * float(ctx.rules.morale.jitter),
+		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": 1,
+		"equipment": {"weapon": "", "shield": "", "armor": ""}, "low_days": 0, "joined_day": Clock.day_of(state.hours),
+	}
+	var kit: Array = ctx.rules.archetypes[archetype].kit if with_kit else []
+	for kind in kit:
+		if kind != "":
+			var item := add_item(state, kind)
+			w.equipment[ctx.rules.items[kind].slot] = item.id
+	c.warriors.append(w)
+	return w
+
+
+static func _free_name(state: Dictionary, ctx: SimContext) -> String:
+	var used := {}
+	for w in state.company.warriors:
+		used[w.name] = true
+	for w in state.company.fallen:
+		used[w.name] = true
+	var names: Array = ctx.campaign.names
+	var free := names.filter(func(n): return not used.has(n))
+	if free.is_empty():
+		return "%s %d" % [SimRng.pick(state, names), int(state.company.next_warrior)]
+	return SimRng.pick(state, free)
+
+
+static func add_item(state: Dictionary, kind: String) -> Dictionary:
+	var c: Dictionary = state.company
+	var item := {"id": "i%03d" % int(c.next_item), "kind": kind}
+	c.next_item = int(c.next_item) + 1
+	c.items.append(item)
+	return item
+
+
+static func item(state: Dictionary, id: String) -> Dictionary:
+	for it in state.company.items:
+		if it.id == id:
+			return it
+	return {}
+
+
+static func warrior(state: Dictionary, id: String) -> Dictionary:
+	for w in state.company.warriors:
+		if w.id == id:
+			return w
+	return {}
+
+
+static func equipped_ids(state: Dictionary) -> Dictionary:
+	var out := {}
+	for w in state.company.warriors:
+		for slot in w.equipment:
+			if w.equipment[slot] != "":
+				out[w.equipment[slot]] = w.id
+	return out
+
+
+## Items nobody carries, optionally only those of one slot.
+static func spare_items(state: Dictionary, ctx: SimContext, slot: String = "") -> Array:
+	var used := equipped_ids(state)
+	return state.company.items.filter(func(it): return not used.has(it.id) and (slot == "" or ctx.rules.items[it.kind].slot == slot))
+
+
+static func rank(ctx: SimContext, w: Dictionary) -> Dictionary:
+	var best: Dictionary = ctx.rules.xp.ranks[0]
+	for r in ctx.rules.xp.ranks:
+		if int(w.xp) >= int(r.xp):
+			best = r
+	return best
+
+
+static func is_fit(ctx: SimContext, w: Dictionary) -> bool:
+	return float(w.health) >= float(ctx.rules.health.wounded_below)
+
+
+static func fit_count(state: Dictionary, ctx: SimContext) -> int:
+	return state.company.warriors.filter(func(w): return is_fit(ctx, w)).size()
+
+
+## Fighting value of one warrior: archetype + rank + equipment, scaled by health and morale.
+static func power(state: Dictionary, ctx: SimContext, w: Dictionary) -> float:
+	var p := float(ctx.rules.archetypes[w.archetype].power) + float(rank(ctx, w).power)
+	for slot in w.equipment:
+		var it := item(state, w.equipment[slot])
+		if not it.is_empty():
+			p += float(ctx.rules.items[it.kind].power)
+	return p * (0.4 + 0.6 * float(w.health) / 100.0) * (0.7 + 0.3 * float(w.morale) / 100.0)
+
+
+static func has_trait(ctx: SimContext, company: Dictionary, t: String) -> bool:
+	for w in company.warriors:
+		if w.trait == t and is_fit(ctx, w):
+			return true
+	return false
+
+
+## How far the company sees before terrain, weather and night.
+static func sight_km(state: Dictionary, ctx: SimContext) -> float:
+	var c: Dictionary = state.company
+	var s := float(ctx.rules.company.sight_km)
+	if has_trait(ctx, c, "olhos_de_lince"):
+		s += float(ctx.rules.traits.olhos_de_lince.sight_km)
+	for w in c.warriors:
+		if w.archetype == "batedor" and is_fit(ctx, w):
+			s += float(ctx.rules.archetypes.batedor.sight_km)
+			break
+	return s
+
+
+## March speed here (km/h): terrain, wounded slowing the column, mountain-born guides.
+static func speed_kmh(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
+	var c: Dictionary = state.company
+	var v := float(ctx.rules.company.base_speed_kmh) * float(ctx.rules.terrain[terrain_kind].speed)
+	if c.warriors.any(func(w): return not is_fit(ctx, w)):
+		v *= float(ctx.rules.company.wounded_speed_factor)
+	if terrain_kind in ["hills", "mountain"] and has_trait(ctx, c, "montanhes"):
+		v *= float(ctx.rules.traits.montanhes.rough_speed_mult)
+	return v
+
+
+## Food eaten per day: foodPerDay from state.js (1 per 12 men, at least 1), plus gluttons, minus what hunters bring.
+static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
+	var c: Dictionary = state.company
+	var n: int = c.warriors.size()
+	var f := float(maxi(1, ceili(float(n) / float(ctx.campaign.men_per_food))))
+	for w in c.warriors:
+		if w.trait == "glutao":
+			f += float(ctx.rules.traits.glutao.extra_food_day)
+	if terrain_kind in ["forest", "hills", "refuge"] and has_trait(ctx, c, "cacador"):
+		f -= float(ctx.rules.traits.cacador.forage_food_day)
+	return maxf(0.0, f)
+
+
+## Every day: eat, heal, morale, desertion.
+static func day(state: Dictionary, ctx: SimContext) -> void:
+	var c: Dictionary = state.company
+	var pos := Vector2(c.pos[0], c.pos[1])
+	var kind := ctx.region.kind_at(Region.cell_of(pos))
+	var need := food_per_day(state, ctx, kind)
+	var hungry := float(c.food) < need
+	c.food = maxf(0.0, float(c.food) - need)
+	var haven := _in_haven(state, ctx, pos)
+	var rest_kind := "haven" if (haven and c.stance == "rest") else ("rest" if c.stance == "rest" else "march")
+	var heal := float(ctx.rules.health.heal_day[rest_kind])
+	if has_trait(ctx, c, "curandeiro"):
+		heal *= float(ctx.rules.traits.curandeiro.heal_mult)
+	var mr: Dictionary = ctx.rules.morale
+	var gone := []
+	for w in c.warriors:
+		if hungry:
+			w.health = maxf(1.0, float(w.health) + float(ctx.rules.health.starving_day))
+		elif float(w.health) < 100.0:
+			w.health = minf(100.0, float(w.health) + heal)
+		var dm := float(mr.hunger_day) if hungry else 0.0
+		if c.stance == "rest":
+			dm += float(mr.haven_day) if haven else float(mr.rest_day)
+		if w.trait == "saudoso" and w.origin != "" and ctx.region.sites.has(w.origin):
+			if pos.distance_to(ctx.region.site_pos(w.origin)) > float(ctx.rules.traits.saudoso.homesick_km):
+				dm += float(ctx.rules.traits.saudoso.homesick_morale_day)
+		set_morale(ctx, w, float(w.morale) + dm)
+		if w.archetype != "chefe" and float(w.morale) < float(mr.desert_below):
+			w.low_days = int(w.low_days) + 1
+			if int(w.low_days) >= int(mr.desert_days):
+				gone.append(w)
+		else:
+			w.low_days = 0
+	if hungry:
+		Chronicle.add(state, ctx, "company_hungry", {})
+	for w in gone:
+		leave(state, ctx, w, "deserted")
+
+
+static func set_morale(ctx: SimContext, w: Dictionary, v: float) -> void:
+	var floor_v := float(ctx.rules.traits.valente.morale_floor) if w.trait == "valente" else 0.0
+	w.morale = clampf(v, floor_v, 100.0)
+
+
+## A warrior leaves the company alive (deserted): his gear stays, he goes home.
+static func leave(state: Dictionary, ctx: SimContext, w: Dictionary, why: String) -> void:
+	state.company.warriors.erase(w)
+	var s := Settlements.by_id(state, w.origin)
+	if not s.is_empty():
+		s.away = maxi(0, int(s.away) - 1)
+	Chronicle.add(state, ctx, why, {"warrior": w.id, "name": w.name, "origin": w.origin})
+
+
+## Resting somewhere safe: a refuge, or a settlement that is friendly to Viriato.
+static func _in_haven(state: Dictionary, ctx: SimContext, pos: Vector2) -> bool:
+	if ctx.region.kind_at(Region.cell_of(pos)) == "refuge":
+		return true
+	var s := settlement_here(state, ctx, pos)
+	return not s.is_empty() and s.posture in ["amiga", "comprometida"]
+
+
+## The settlement the company stands at (within 1 km), or {}.
+static func settlement_here(state: Dictionary, ctx: SimContext, pos: Vector2) -> Dictionary:
+	for s in state.settlements:
+		if pos.distance_to(ctx.region.site_pos(s.id)) <= 1.0:
+			return s
+	return {}
+
+
+## Adds XP and logs a promotion when the rank changes.
+static func gain_xp(state: Dictionary, ctx: SimContext, w: Dictionary, xp: int) -> void:
+	var before: String = rank(ctx, w).id
+	w.xp = int(w.xp) + xp
+	var after: String = rank(ctx, w).id
+	if after != before:
+		Chronicle.add(state, ctx, "promoted", {"warrior": w.id, "name": w.name, "rank": after})

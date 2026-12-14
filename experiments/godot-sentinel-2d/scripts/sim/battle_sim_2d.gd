@@ -1699,6 +1699,18 @@ func _check_end() -> void:
 	for g in lus_groups: lus_field += g.alive_count()
 	var timed_out := sim_time >= float(scenario.get("time_limit_s", 210.0))
 
+	if str(scenario.get("end_mode", "")) == "clear":
+		# Patrol ambush / meeting engagement: ends when one side is gone, or on the clock
+		var rom_left := 0
+		for rg in rom_groups:
+			if not rg.spawned:
+				rom_left += rg.start_count
+			elif not rg.routed:
+				rom_left += rg.alive_count()
+		if lus_field == 0 or rom_left == 0 or timed_out:
+			_finish_battle()
+		return
+
 	if scenario_id == "village_defense":
 		var rom_remaining := 0
 		for rg in rom_groups:
@@ -1834,6 +1846,13 @@ func cart_status_text(c: SupplyCart) -> String:
 	if g >= 2: return "%d/3 · GUARDED (%d)" % [c.bundles, g]
 	return "%d/3 · RAIDABLE!" % c.bundles
 
+func _romans_standing() -> int:
+	var n := 0
+	for rg in rom_groups:
+		n += rg.alive_count() if rg.spawned else rg.start_count
+	return n
+
+
 func objective_summary_lines() -> Array[String]:
 	var lines: Array[String] = []
 	if scenario_id == "village_defense":
@@ -1855,7 +1874,10 @@ func objective_summary_lines() -> Array[String]:
 	else:
 		var carried := 0
 		for g in lus_groups: carried += g.carrying_count()
-		lines.append("Provisions Secured: %d / 6%s" % [int(stats["supplies_secured"]), (" (+%d carried)" % carried) if carried > 0 else ""])
+		if carts.is_empty():
+			lines.append("Break the Roman band: %d left" % _romans_standing())
+		else:
+			lines.append("Provisions Secured: %d / %d%s" % [int(stats["supplies_secured"]), carts.size() * 3, (" (+%d carried)" % carried) if carried > 0 else ""])
 		for c in carts:
 			lines.append("%s: %s" % [c.name, cart_status_text(c)])
 	return lines
