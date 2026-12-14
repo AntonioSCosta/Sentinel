@@ -6,13 +6,15 @@ const WATER := ["river", "bridge", "ford"]
 const WAY := ["road", "track", "bridge", "ford"]
 const LANDMARKS := {
 	"ribeira":"farm", "vau":"farm", "souto":"farm", "penedo":"castro",
-	"fort_alta":"camp", "fort_aquae":"fort", "mata_escura":"shelter",
-	"penhas":"cave", "lapa":"cave", "depot":"market"
+	"fort_alta":"marching_camp", "fort_aquae":"garrison", "mata_escura":"shelter",
+	"penhas":"high_refuge", "lapa":"grotto", "depot":"market",
+	"oxthraca":"oxthraca", "anta":"dolmen", "cabeco":"sanctuary", "castra_hiberna":"marching_camp",
+	"erisana":"hillfort", "mons_veneris":"high_refuge", "cova_loba":"grotto"
 }
-## V3 places by kind (the V2 ids above keep their own landmark). Tint darkens ruins and empty villages.
+## Site-specific readings precede the general type. Unknown sites stay unpainted.
 const BY_KIND := {"village": "farm", "castro": "castro", "fort": "camp", "depot": "market", "refuge": "shelter",
-	"cave": "cave", "ruin": "castro", "sacred": "granite", "abandoned": "farm"}
-const KIND_TINT := {"ruin": Color("6f6a66"), "abandoned": Color("7d7068"), "sacred": Color("c9c6bd")}
+	"cave": "cave", "ruin": "castro", "sacred": "granite", "abandoned": "abandoned"}
+const KIND_TINT := {"ruin": Color("d0cfc5"), "abandoned": Color("c9c5b9"), "sacred": Color("e4dfce")}
 const OFFSETS := {
 	"ribeira":Vector2(12, 4), "vau":Vector2(-14, -5), "depot":Vector2(18, -6),
 	"souto":Vector2(4, -4), "penedo":Vector2(0, -6), "fort_aquae":Vector2(0, -7)
@@ -360,12 +362,16 @@ func _settlements() -> void:
 			continue
 		var key: String = LANDMARKS.get(id, BY_KIND.get(region.sites[id].kind, "rock"))
 		var p := site_center(id)
-		var tint: Color = Color("605459") if damage.has(id) else KIND_TINT.get(region.sites[id].kind, Color.WHITE)
+		if damage.has(id):
+			_prop("burned", p, 60)
+			continue
+		var tint: Color = KIND_TINT.get(region.sites[id].kind, Color.WHITE)
 		if id == "souto":
 			_prop("hut",p+Vector2(26,-4),33,tint)
 		if id == "ribeira":
 			_prop("market",p+Vector2(34,7),41,tint)
 		_prop(key,p,minf(_tex(key).get_width(), 60.0),tint,id in ["souto","penhas"])
-		if region.sites[id].kind == "sacred":   # a ring of standing stones
-			for i in 5:
-				_prop("granite",p+Vector2(cos(TAU*i/5.0),sin(TAU*i/5.0)*0.6)*16.0,9.0,tint)
+		if id == "berroes":
+			# Keep the granite markers separate from the offering place at Cabeço.
+			_prop("granite", p + Vector2(17, 7), 15, tint)
+			_prop("granite", p + Vector2(-13, 9), 12, tint)
