@@ -38,7 +38,7 @@ func _ready() -> void:
 	world.name = "World"
 	add_child(world)
 	map = MapView.new()
-	map.position = Vector2(16, 40)
+	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
 	world.add_child(map)
 	hud_layer = CanvasLayer.new()
@@ -109,6 +109,8 @@ func _process(delta: float) -> void:
 
 # --- camera (V3: the 80x52 world is larger than the window) -----------------------------------------------------------
 
+## The map's window on screen: everything under the top bar (V0.4).
+const VIEW := Rect2(0, 40, 1600, 860)
 const ZOOM_MIN := 0.45
 const ZOOM_MAX := 1.2
 var _drag := false
@@ -122,16 +124,18 @@ func _camera(delta: float) -> void:
 		map.position -= pan * 700.0 * delta
 		_follow = false
 	if _follow:
-		var want := Vector2(568, 420) - map.to_px(Vision.company_pos(state)) * map.scale.x
+		var want := VIEW.get_center() - map.to_px(Vision.company_pos(state)) * map.scale.x
 		map.position = map.position.lerp(want, minf(1.0, delta * 3.0))
 	_clamp_map()
 
 
 func _clamp_map() -> void:
 	var size := Vector2(ctx.region.width, ctx.region.height) * MapView.CELL * map.scale.x
-	var view := Rect2(16, 40, 1120, 740)
-	map.position.x = clampf(map.position.x, minf(view.end.x - size.x, view.position.x), view.position.x)
-	map.position.y = clampf(map.position.y, minf(view.end.y - size.y, view.position.y), view.position.y)
+	for a in 2:   # a world smaller than the window (zoomed far out) sits in its middle
+		if size[a] <= VIEW.size[a]:
+			map.position[a] = VIEW.position[a] + (VIEW.size[a] - size[a]) * 0.5
+		else:
+			map.position[a] = clampf(map.position[a], VIEW.end[a] - size[a], VIEW.position[a])
 
 
 ## Wheel zooms around the cursor; middle button drags the map.
@@ -168,6 +172,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F9: _on_command("load", [])
 		KEY_L: strings.next_locale()
 		KEY_C: _follow = true
+		KEY_F1: hud.toggle_help()
 		_: return
 	get_viewport().set_input_as_handled()
 

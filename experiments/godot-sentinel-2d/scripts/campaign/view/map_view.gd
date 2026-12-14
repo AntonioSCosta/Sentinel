@@ -209,11 +209,10 @@ func _draw_sites() -> void:
 			"fort":
 				_draw_fort(id,p)
 		if _searched(id):
-			draw_arc(p, 20.0, 0, TAU, 24, Color(DIM_INK, 0.55), 1.0)   # the band has taken what was there
+			# the band has taken what was there: a small tick by the place, never a ring a figure could stand in (P4)
+			draw_polyline(PackedVector2Array([p+Vector2(14,-16), p+Vector2(17,-12), p+Vector2(23,-21)]), Color(DIM_INK, 0.85), 1.5)
 		if names_visible or id==selected:
 			_tag(p+Vector2(0,40 if site.kind in ["castro","fort"] else 33),strings.name_of(ctx,id),GOLD if id==selected else Color("fff0cb"),dot)
-		if id == selected:
-			draw_arc(to_px(ctx.region.site_pos(id)),25.0,0,TAU,48,GOLD,1.5)
 
 
 func _draw_settlement(s: Dictionary,p: Vector2) -> void:
@@ -263,9 +262,9 @@ func _draw_parties() -> void:
 			_actor(9,at+Vector2(-4,0),0.68,a,false)
 			_actor(4,at+Vector2(9,6),0.57,a,moving)
 			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6,10),0.67,a,moving)
-		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(1,0.85,0.8,a))
-		if k.goal in ["pursue", "hunt"] and age < 0.01:
-			draw_arc(at, 13.0, 0, TAU, 16, Color(ROMAN, 0.6 + 0.4 * _blink), 1.5)
+		# a party on our trail: its count blinks red (P4: no ring around the figures)
+		var hunting: bool = k.goal in ["pursue", "hunt"] and age < 0.01
+		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
 
 
 func _draw_company() -> void:

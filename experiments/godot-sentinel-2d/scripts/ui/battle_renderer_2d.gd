@@ -155,9 +155,7 @@ func _draw_ground_overlay(c: CanvasItem) -> void:
 	if sim == null or map == null: return
 	var pulse := 0.5 + 0.5 * sin(_clock * 4.2)
 
-	# 0) Subtle battlefield scars (shows where heavy fighting happened)
-	for sc: Dictionary in _ground_scars:
-		c.draw_circle(sc["pos"], float(sc["r"]), sc["col"])
+	# 0) V0.4 (P4): no permanent ground discs; blood and scars are not drawn as circles under the fighters
 
 	# 1) Extraction zones
 	for ex: Dictionary in map.exits:
@@ -262,23 +260,22 @@ func _draw_ground_overlay(c: CanvasItem) -> void:
 				c.draw_circle(qp, 2.5, Color(0.95, 0.86, 0.54, 0.7))
 				qprev = qp
 
-		if sel:
+		if sel:   # V0.4 (P4): a thin bar at the feet, not a ring under each soldier
 			for s in g.alive_members():
-				_draw_ellipse_ring(c, s.pos + Vector2(0, 1.5), 7.2, 3.6, Color(0.96, 0.84, 0.44, 0.88), 1.25)
-		elif g.hidden:
-			_draw_ellipse_ring(c, g.centroid() + Vector2(0, 2.0), 16.0, 8.5, Color(0.46, 0.84, 0.56, 0.25), 1.0)
+				_foot_bar(c, s.pos, Color(0.96, 0.84, 0.44, 0.88))
 
 	# 7) Officer highlight rings (so players can spot & decapitate Roman Centurions!)
 	for rg in sim.rom_groups:
 		if not rg.spawned or rg.routed: continue
 		for s in rg.alive_members():
-			if s.is_officer:
-				_draw_ellipse_ring(c, s.pos + Vector2(0, 1.8), 8.8, 4.4, Color(0.98, 0.72, 0.24, 0.85), 1.5)
+			if s.is_officer:   # a small mark over the head (P4: no ring at the feet)
+				var top := s.pos + Vector2(0, -22.0 * float(sprite_px) / 32.0)
+				c.draw_colored_polygon(PackedVector2Array([top + Vector2(-3, -4), top + Vector2(3, -4), top]), Color(0.98, 0.72, 0.24, 0.9))
 
 	# 8) Hovered Roman target or cart highlight
 	if hovered_rom_group != null and hovered_rom_group.alive_count() > 0:
 		for s in hovered_rom_group.alive_members():
-			_draw_ellipse_ring(c, s.pos + Vector2(0, 1.5), 7.2, 3.6, Color(0.92, 0.34, 0.28, 0.78), 1.1)
+			_foot_bar(c, s.pos, Color(0.92, 0.34, 0.28, 0.78))
 	if hovered_cart != null and not hovered_cart.escaped:
 		_draw_ellipse_ring(c, hovered_cart.pos + Vector2(0, 2.0), 22.0, 9.5, Color(0.98, 0.82, 0.32, 0.88), 1.5)
 
@@ -339,6 +336,7 @@ func _make_actor(s: BattleSim2D.Soldier) -> Dictionary:
 	var shadow := Sprite2D.new()
 	shadow.texture = VauArt.tex("shadow")
 	shadow.modulate.a = 0.84
+	shadow.visible = false   # V0.4 (P4): no permanent shadow disc under soldiers; kept as a node so nothing else changes
 	root.add_child(shadow)
 	_place_shadow(shadow, 1.0)
 	var sp := VauArt.make_person(_art_role(s), VauArt.look_of_soldier(s), sprite_px)
@@ -467,6 +465,7 @@ func _make_cart() -> Dictionary:
 	var shadow := Sprite2D.new()
 	shadow.texture = VauArt.tex("shadow")
 	shadow.modulate.a = 0.7
+	shadow.visible = false
 	root.add_child(shadow)
 	var sp := VauArt.make_person("carroca", 0, 32)
 	root.add_child(sp)
@@ -478,6 +477,7 @@ func _make_cart() -> Dictionary:
 		osh.texture = VauArt.tex("shadow")
 		osh.scale = Vector2(0.43, 0.2)
 		osh.modulate.a = 0.7
+		osh.visible = false
 		holder.add_child(osh)
 		var ox := VauArt.make_person("boi", i, 32)
 		holder.add_child(ox)
@@ -699,6 +699,12 @@ func _draw_pill(c: CanvasItem, center: Vector2, text: String, bg: Color, fg: Col
 	c.draw_rect(rect, bg, true)
 	c.draw_rect(rect, Color(fg.r, fg.g, fg.b, bg.a * 0.55), false, 0.75)
 	c.draw_string(label_font, Vector2(center.x - sz.x * 0.5, center.y + sz.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fg)
+
+## Thin selection bar at a soldier's feet (the hybrid V2 convention): readable, never a disc.
+func _foot_bar(c: CanvasItem, pos: Vector2, col: Color) -> void:
+	var k := float(sprite_px) / 32.0
+	c.draw_line(pos + Vector2(-6, 3) * k, pos + Vector2(6, 3) * k, col, 1.5)
+
 
 static func _draw_ellipse_ring(c: CanvasItem, center: Vector2, rx: float, ry: float, col: Color, width: float) -> void:
 	var pts := PackedVector2Array()

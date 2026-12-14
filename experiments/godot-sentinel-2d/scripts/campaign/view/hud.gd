@@ -22,8 +22,10 @@ var real_battle := false   # true: "Fight" opens the real tactical battle; false
 
 var _top: Label
 var _help: Label
-var _company: Label
+var _company: RichTextLabel
 var _chronicle: Label
+var _side_panel: PanelContainer
+var _field_row: HBoxContainer
 var _toast: Label
 var _toast_left := 0.0
 var _side: VBoxContainer
@@ -41,25 +43,48 @@ var site_anchor := Vector2(-1, -1)   ## screen position of the selected site, se
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# V3: the world is larger than its window on screen; a plain frame hides the map outside it (and takes its clicks).
-	for r in [Rect2(0, 0, 1600, 40), Rect2(1140, 0, 460, 900), Rect2(0, 782, 1600, 118), Rect2(0, 0, 16, 900)]:
-		var cover := ColorRect.new()
-		cover.color = Color("12130f")
-		cover.position = r.position
-		cover.size = r.size
-		add_child(cover)
+	# V0.4: the map fills the window under one thin top bar; panels float over it only while they matter.
+	var cover := ColorRect.new()
+	cover.color = Color("12130f")
+	cover.size = Vector2(1600, 40)
+	add_child(cover)
 	_top = _label(Vector2(16, 12), 15, INK)
-	_company = _label(Vector2(1152, 12), 14, INK)
-	_chronicle = _label(Vector2(16, 796), 13, DIM)
-	_toast = _label(Vector2(16, 772), 14, GOLD)
-	var tag := _label(Vector2(1152, 866), 13, GOLD)
-	tag.name = "AtlasKeys"
-	_help = _label(Vector2(1152, 776), 12, DIM)
+	_company = RichTextLabel.new()
+	_company.bbcode_enabled = true
+	_company.fit_content = true
+	_company.scroll_active = false
+	_company.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_company.position = Vector2(600, 11)
+	_company.size = Vector2(984, 24)
+	_company.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_company.add_theme_font_size_override("normal_font_size", 14)
+	_company.add_theme_color_override("default_color", INK)
+	_company.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_company)
+	var chron := _panel(Rect2(8, 820, 0, 0))
+	chron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chron.get_theme_stylebox("panel").set_content_margin_all(6)
+	_chronicle = Label.new()
+	_chronicle.add_theme_font_size_override("font_size", 12)
+	_chronicle.add_theme_color_override("font_color", DIM)
+	chron.add_child(_chronicle)
+	chron.resized.connect(func() -> void: chron.position.y = 892 - chron.size.y)
+	_toast = _label(Vector2(16, 48), 14, GOLD)
+	_help = _label(Vector2(0, 0), 12, INK)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help.size.x = 432
-	var side_panel := _panel(Rect2(1152, 100, 432, 0))
+	var help_panel := _panel(Rect2(1152, 700, 432, 0))
+	help_panel.name = "Help"
+	help_panel.visible = false
+	_help.reparent(help_panel)
+	help_panel.resized.connect(func() -> void: help_panel.position.y = 846 - help_panel.size.y)
+	_side_panel = _panel(Rect2(1152, 52, 432, 0))
 	_side = VBoxContainer.new()
-	side_panel.add_child(_side)
+	_side_panel.add_child(_side)
+	var field := _panel(Rect2(1300, 852, 0, 0))
+	field.get_theme_stylebox("panel").set_content_margin_all(4)
+	_field_row = HBoxContainer.new()
+	field.add_child(_field_row)
+	field.resized.connect(func() -> void: field.position = Vector2(1592, 892) - field.size)
 	_roster = CompanyPanel.new()
 	_roster.position = Vector2(40, 60)
 	_roster.command.connect(func(n, a): command.emit(n, a))
@@ -68,7 +93,7 @@ func _ready() -> void:
 	_strip = ResultStrip.new()
 	_strip.position = Vector2(16, 40)
 	add_child(_strip)
-	_card = _panel(Rect2(330, 220, 560, 0))
+	_card = _panel(Rect2(520, 220, 560, 0))
 	_card.visible = false
 	_acts = SiteActions.new()
 	_acts.command.connect(func(n, a): command.emit(n, a))
@@ -137,11 +162,10 @@ func refresh(delta: float) -> void:
 		return
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
-	get_node("AtlasKeys").text = strings.t("ui.atlas_keys")
 	_draw_top()
 	_draw_chronicle()
 	_refresh_side()
-	_acts.show_for(state, ctx, strings, selected if site_anchor.x >= 0.0 else "", site_anchor, Rect2(8, 40, 1136, 720))
+	_acts.show_for(state, ctx, strings, selected if site_anchor.x >= 0.0 else "", site_anchor, Rect2(8, 44, 1584, 760))
 	_refresh_card()
 	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
@@ -159,27 +183,46 @@ func _draw_top() -> void:
 		sky += " · " + strings.t("ui.night")
 	var pace := strings.t("ui.paused") if paused or state.encounter.pending != null else speeds[speed]
 	_top.text = "%s   ·   %s   ·   %s" % [when, sky, pace]
-	_help.text = strings.t("ui.help")
+	_help.text = strings.t("ui.help") + "\n" + strings.t("ui.atlas_keys")
+	_company.text = status_line()
+
+
+## One line, right of the top bar. Food and fatigue turn amber, then red, as they become a danger (P5: hunger and
+## exhaustion are what make men desert); everything else stays quiet.
+func status_line() -> String:
 	var c: Dictionary = state.company
 	var kind := ctx.region.kind_at(Region.cell_of(Vision.company_pos(state)))
-	var per_day := Company.food_per_day(state, ctx, kind)
-	_company.text = "%s — %s\n%s · %s\n%s · %s · %s" % [strings.t("ui.company"), strings.t("ui.stance." + str(c.stance)),
+	var days := int(float(c.food) / maxf(Company.food_per_day(state, ctx, kind), 0.1))
+	var parts := PackedStringArray([strings.t("ui.stance." + str(c.stance)),
 		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
-		strings.t("ui.food", {"food": int(c.food), "days": int(float(c.food) / maxf(per_day, 0.1))}),
-		strings.t("ui.silver", {"n": c.silver}), strings.t("ui.fame", {"n": int(c.fame)}),
-		strings.t("ui.rome", {"band": strings.t("band." + Rome.band(ctx, float(state.rome.attention)))})]
+		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
 	var tired := int(c.get("fatigue", 0.0))
 	if tired >= 30:
-		_company.text += "\n" + strings.t("ui.fatigue", {"n": tired})
+		parts.append(_warn(strings.t("ui.fatigue", {"n": tired}), tired >= 70, true))
 	if Company.load_factor(state, ctx) < 1.0:
-		_company.text += " · " + strings.t("ui.load")
-	_company.add_theme_color_override("font_color", RED if float(c.food) < per_day * 2.0 else INK)
+		parts.append(_warn(strings.t("ui.load"), false, true))
+	parts.append_array([strings.t("ui.silver", {"n": c.silver}), strings.t("ui.fame", {"n": int(c.fame)}),
+		strings.t("ui.rome", {"band": strings.t("band." + Rome.band(ctx, float(state.rome.attention)))})])
+	return "   ·   ".join(parts)
+
+
+func _warn(text: String, danger: bool, caution: bool) -> String:
+	if danger:
+		return "[color=#%s]%s[/color]" % [RED.to_html(false), text]
+	if caution:
+		return "[color=#%s]%s[/color]" % [GOLD.to_html(false), text]
+	return text
+
+
+func toggle_help() -> void:
+	var h: Control = get_node("Help")
+	h.visible = not h.visible
 
 
 func _draw_chronicle() -> void:
 	var lines := PackedStringArray()
 	var entries: Array = state.chronicle
-	for i in range(maxi(0, entries.size() - 4), entries.size()):
+	for i in range(maxi(0, entries.size() - 3), entries.size()):
 		var e: Dictionary = entries[i]
 		lines.append("%s  %s" % ["%02dh" % int(Clock.hour_of(e.h)), strings.chronicle(ctx, e)])
 	_chronicle.text = "\n".join(lines)
@@ -203,9 +246,16 @@ func _refresh_side() -> void:
 		return
 	_side_key = key
 	for ch in _side.get_children():
+		_side.remove_child(ch)
 		ch.queue_free()
+	for ch in _field_row.get_children():
+		_field_row.remove_child(ch)
+		ch.queue_free()
+	_field_buttons()
+	(_field_row.get_parent() as Control).set_deferred("size", Vector2.ZERO)   # shrink to the new buttons
+	_side_panel.visible = focus != ""
+	_side_panel.set_deferred("size", Vector2(432, 0))
 	if focus == "":
-		_field_actions()
 		return
 	var site: Dictionary = ctx.region.sites[focus]
 	_text(_side, "%s — %s" % [strings.name_of(ctx, focus), strings.t("kind." + str(site.kind))], GOLD, 16)
@@ -277,18 +327,23 @@ func _fort_panel(id: String) -> void:
 	# Watching the fort (and, at the camp, breaking the prisoners' pen) is in the panel beside the site.
 
 
+## What we have heard, under the place's own panel (V0.4: no permanent panel for it).
 func _field_actions() -> void:
 	var heard: Array = state.intel.get("rumours", [])
 	if not heard.is_empty():
 		_text(_side, strings.t("ui.rumours"), GOLD, 13)
 		for r in heard.slice(maxi(0, heard.size() - 4)):
 			_text(_side, "· " + strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 11)
-	var row := HBoxContainer.new()
-	_side.add_child(row)
-	_button(row, strings.t("ui.rest"), "rest")
-	_button(row, strings.t("ui.ambush"), "ambush")
-	_button(row, strings.t("ui.halt"), "halt")
-	_button(row, strings.t("ui.roster"), "roster")
+
+
+## Field orders, bottom right: always there, a word each; "?" opens the keys.
+func _field_buttons() -> void:
+	_button(_field_row, strings.t("ui.rest"), "rest")
+	_button(_field_row, strings.t("ui.ambush"), "ambush")
+	_button(_field_row, strings.t("ui.halt"), "halt")
+	_button(_field_row, strings.t("ui.roster"), "roster")
+	var q := _button(_field_row, "?", "")
+	q.pressed.connect(toggle_help)
 
 
 func _refresh_card() -> void:
