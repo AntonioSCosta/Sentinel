@@ -1,0 +1,852 @@
+{
+ "schema_version": 1,
+ "unit": "viriato",
+ "version": "V1",
+ "generated_by": "character_integration/tools/viriato/export_contract.py",
+ "source_glb_sha256": "b28f0c749a643dd9ac7a193a17b4a687d5ee5e08983eaf9842db99e8f9517cfd",
+ "status": "experimental: awaiting visual approval; NOT connected to the UnitFactory or the battle (Standard §18.6)",
+ "validation": {
+  "report": "validate_viriato.gd",
+  "checks": 190,
+  "failed": 18,
+  "failed_checks": [
+   "VIR_throw: no bone jump",
+   "VIR_draw: no bone jump",
+   "transition VIR_guard → VIR_block (0.12 s blend)",
+   "VIR_run: left shoulder and arm natural",
+   "VIR_run_melee: right shoulder and arm natural",
+   "VIR_throw: right shoulder and arm natural",
+   "VIR_draw: left shoulder and arm natural",
+   "VIR_draw: right shoulder and arm natural",
+   "VIR_walk_melee: left wrist and forearm inside anatomy",
+   "VIR_throw: right wrist and forearm inside anatomy",
+   "VIR_throw: left wrist and forearm inside anatomy",
+   "VIR_draw: right wrist and forearm inside anatomy",
+   "VIR_draw: left wrist and forearm inside anatomy",
+   "VIR_throw: javelin_spare clear of the body",
+   "VIR_throw: caetra clear of the body",
+   "VIR_reload: javelin_spare clear of the body",
+   "VIR_draw: falcata clear of the body",
+   "VIR_draw: hands on the items they carry"
+  ]
+ },
+ "conventions": {
+  "units": "metres",
+  "up": "+Y",
+  "forward": "+Z",
+  "left": "+X",
+  "rest_pose": "T-pose",
+  "bone_prefix_godot": "mixamorig_",
+  "bone_count": 28,
+  "fps_cooked": 30.0,
+  "loop_mode": "glTF keeps no loop mode: apply loop per clip from this contract (Standard §14)"
+ },
+ "grips_model_m": {
+  "left": [
+   0.7684,
+   1.3663,
+   -0.0358
+  ],
+  "right": [
+   -0.762,
+   1.3671,
+   -0.0384
+  ]
+ },
+ "equipment": {
+  "javelin": "LUS-EQ-005 (javelin_LUS-EQ-005.glb: 1.55 m, origin at the balance point 0.90 m from the butt, point +Z)",
+  "javelin_spare": "LUS-EQ-005, second javelin in the left hand",
+  "caetra": "assets/kit/models/caetra.glb (Tribola kit, the Lusitanian Heavy's)",
+  "falcata": "assets/kit/models/falcata.glb (Tribola kit)",
+  "scabbard": "viriato_scabbard.glb (built on the kit falcata's profile, build_kit.py)"
+ },
+ "holds": {
+  "Left": {
+   "bone": "mixamorig_LeftHand",
+   "pivot": [
+    -0.63458,
+    0.0,
+    0.772858,
+    0.772858,
+    -0.0,
+    0.634579,
+    0.0,
+    1.0,
+    -0.0,
+    0.00976,
+    0.168498,
+    0.028266
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "LeftCarry": {
+   "bone": "mixamorig_LeftHand",
+   "pivot": [
+    -0.63458,
+    0.0,
+    0.772857,
+    0.326624,
+    0.906308,
+    0.268185,
+    -0.700447,
+    0.422618,
+    -0.575124,
+    -0.032267,
+    0.133855,
+    -0.006241
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "LeftJav": {
+   "bone": "mixamorig_LeftHand",
+   "pivot": [
+    0.268185,
+    0.906308,
+    -0.326624,
+    -0.772858,
+    0.0,
+    -0.634579,
+    -0.575124,
+    0.422618,
+    0.700447,
+    -0.059255,
+    0.159212,
+    0.11232
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "LeftRim": {
+   "bone": "mixamorig_LeftHand",
+   "pivot": [
+    0.477563,
+    -0.0,
+    -0.878597,
+    -0.878597,
+    0.0,
+    -0.477563,
+    0.0,
+    1.0,
+    -0.0,
+    0.219977,
+    0.108498,
+    0.200872
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "Right": {
+   "bone": "mixamorig_RightHand",
+   "pivot": [
+    0.760893,
+    -0.0,
+    -0.648878,
+    0.0,
+    1.0,
+    0.0,
+    0.648878,
+    -0.0,
+    0.760892,
+    -0.005588,
+    0.114631,
+    0.025721
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "RightJav": {
+   "bone": "mixamorig_RightHand",
+   "pivot": [
+    0.274227,
+    -0.906308,
+    0.321567,
+    0.760893,
+    -0.0,
+    -0.648878,
+    0.588083,
+    0.422618,
+    0.689603,
+    -0.005588,
+    0.114631,
+    0.025721
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  },
+  "RightRim": {
+   "bone": "mixamorig_RightHand",
+   "pivot": [
+    0.760893,
+    -0.0,
+    -0.648878,
+    -0.648878,
+    0.0,
+    -0.760892,
+    0.0,
+    1.0,
+    0.0,
+    -0.212551,
+    0.114631,
+    0.202216
+   ],
+   "note": "item in the hand bone's rest frame (12 floats: basis columns x, y, z, then origin)"
+  }
+ },
+ "rest_sockets": {
+  "caetra_back": {
+   "bone": "mixamorig_Spine2",
+   "model_rest": [
+    [
+     -0.43285444378852844,
+     0.9008937478065491,
+     -0.03205408528447151,
+     0.012922567315399647
+    ],
+    [
+     0.9004492163658142,
+     0.43040722608566284,
+     -0.06277623772621155,
+     1.2442631721496582
+    ],
+    [
+     -0.042758405208587646,
+     -0.056036047637462616,
+     -0.9975127577781677,
+     -0.24419501423835754
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "note": "item in model space at the T-pose (4x4 rows); placed as bone pose · bone rest⁻¹ · model_rest"
+  },
+  "scabbard": {
+   "bone": "mixamorig_Hips",
+   "model_rest": [
+    [
+     -0.9871377348899841,
+     0.0,
+     0.1598721593618393,
+     0.2017306089401245
+    ],
+    [
+     -0.1488797813653946,
+     0.36439934372901917,
+     -0.9192648530006409,
+     1.0612989664077759
+    ],
+    [
+     -0.05825730785727501,
+     -0.9312427639961243,
+     -0.3597123324871063,
+     -0.005143875256180763
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "note": "item in model space at the T-pose (4x4 rows); placed as bone pose · bone rest⁻¹ · model_rest"
+  },
+  "falcata_sheathed": {
+   "bone": "mixamorig_Hips",
+   "model_rest": [
+    [
+     -0.9871377348899841,
+     0.0,
+     0.1598721593618393,
+     0.2017306089401245
+    ],
+    [
+     -0.1488797813653946,
+     0.36439934372901917,
+     -0.9192648530006409,
+     1.0612989664077759
+    ],
+    [
+     -0.05825730785727501,
+     -0.9312427639961243,
+     -0.3597123324871063,
+     -0.005143875256180763
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "note": "item in model space at the T-pose (4x4 rows); placed as bone pose · bone rest⁻¹ · model_rest"
+  }
+ },
+ "clips": {
+  "VIR_block": {
+   "length_s": 0.7,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "Left",
+    "Right": "Right"
+   },
+   "phases_s": {
+    "impact": [
+     0.1,
+     0.32
+    ],
+    "raise": [
+     0.0,
+     0.1
+    ],
+    "recover": [
+     0.32,
+     0.7
+    ]
+   },
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_cut": {
+   "length_s": 0.9,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "Left",
+    "Right": "Right"
+   },
+   "phases_s": {
+    "follow": [
+     0.38,
+     0.48
+    ],
+    "recover": [
+     0.48,
+     0.9
+    ],
+    "strike": [
+     0.24,
+     0.38
+    ],
+    "windup": [
+     0.0,
+     0.24
+    ]
+   },
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_draw": {
+   "length_s": 1.9,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "none",
+    "R": "none",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {
+    "draw": [
+     1.02,
+     1.55
+    ],
+    "guard": [
+     1.55,
+     1.9
+    ],
+    "reach": [
+     0.0,
+     0.4
+    ],
+    "regrip": [
+     0.8,
+     1.02
+    ],
+    "swing": [
+     0.4,
+     0.8
+    ]
+   },
+   "events_s": {},
+   "carriers": [
+    [
+     0.4,
+     "caetra",
+     "L"
+    ],
+    [
+     0.86,
+     "caetra",
+     "R"
+    ],
+    [
+     1.02,
+     "caetra",
+     "L"
+    ],
+    [
+     1.3,
+     "falcata",
+     "R"
+    ]
+   ],
+   "item_paths": true,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_guard": {
+   "length_s": 0.8667,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "Left",
+    "Right": "Right"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_idle": {
+   "length_s": 2.5,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "javelin_spare",
+    "R": "javelin",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_idle_melee": {
+   "length_s": 2.5,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "LeftCarry",
+    "Right": "Right"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_reload": {
+   "length_s": 0.9,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "javelin_spare",
+    "R": "none",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {
+    "reach": [
+     0.0,
+     0.3
+    ],
+    "return": [
+     0.36,
+     0.9
+    ],
+    "take": [
+     0.3,
+     0.36
+    ]
+   },
+   "events_s": {},
+   "carriers": [
+    [
+     0.33,
+     "javelin_spare",
+     "R"
+    ]
+   ],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_run": {
+   "length_s": 0.9333,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "javelin_spare",
+    "R": "javelin",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_run_melee": {
+   "length_s": 0.9333,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "Left",
+    "Right": "Right"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_throw": {
+   "length_s": 1.45,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "javelin_spare",
+    "R": "javelin",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {
+    "draw": [
+     0.28,
+     0.46
+    ],
+    "follow": [
+     0.6,
+     0.74
+    ],
+    "raise": [
+     0.0,
+     0.28
+    ],
+    "recover": [
+     0.74,
+     1.45
+    ],
+    "throw": [
+     0.46,
+     0.6
+    ]
+   },
+   "events_s": {
+    "release": 0.6
+   },
+   "carriers": [
+    [
+     0.6,
+     "javelin",
+     "released"
+    ]
+   ],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_thrust": {
+   "length_s": 0.8,
+   "loop": false,
+   "kind": "oneshot",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "Left",
+    "Right": "Right"
+   },
+   "phases_s": {
+    "follow": [
+     0.32,
+     0.42
+    ],
+    "recover": [
+     0.42,
+     0.8
+    ],
+    "strike": [
+     0.2,
+     0.32
+    ],
+    "windup": [
+     0.0,
+     0.2
+    ]
+   },
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_walk": {
+   "length_s": 1.3333,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "javelin_spare",
+    "R": "javelin",
+    "back": "caetra",
+    "hip": "falcata"
+   },
+   "holds": {
+    "Left": "LeftJav",
+    "Right": "RightJav"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  },
+  "VIR_walk_melee": {
+   "length_s": 1.3333,
+   "loop": true,
+   "kind": "loop",
+   "kit": {
+    "L": "caetra",
+    "R": "falcata",
+    "hip": "scabbard_empty"
+   },
+   "holds": {
+    "Left": "LeftCarry",
+    "Right": "Right"
+   },
+   "phases_s": {},
+   "events_s": {},
+   "carriers": [],
+   "item_paths": false,
+   "morphs": "Grip_Left / Grip_Right = 1 on the hand that carries an item, 0.25 otherwise (viriato_review.gd)"
+  }
+ },
+ "proposed_combat_timings": {
+  "VIR_cut": {
+   "windup_s": 0.24,
+   "hit_start_s": 0.24,
+   "hit_end_s": 0.38,
+   "total_s": 0.9,
+   "release_s": -1.0,
+   "status": "clip_measured",
+   "source": "Viriato V1 cooked clip phases (cook_viriato.gd KEYED)"
+  },
+  "VIR_thrust": {
+   "windup_s": 0.2,
+   "hit_start_s": 0.2,
+   "hit_end_s": 0.32,
+   "total_s": 0.8,
+   "release_s": -1.0,
+   "status": "clip_measured",
+   "source": "Viriato V1 cooked clip phases (cook_viriato.gd KEYED)"
+  },
+  "VIR_throw": {
+   "windup_s": 0.46,
+   "hit_start_s": 0.46,
+   "hit_end_s": 0.6,
+   "total_s": 1.45,
+   "release_s": 0.6,
+   "status": "clip_measured",
+   "source": "Viriato V1 cooked clip phases (cook_viriato.gd KEYED)"
+  }
+ },
+ "tribola_map": {
+  "skirmish_loops": {
+   "_default": "VIR_idle",
+   "Idle": "VIR_idle",
+   "Walk": "VIR_walk",
+   "Crouch_Fwd": "VIR_walk",
+   "Jog_Fwd": "VIR_run",
+   "Sprint": "VIR_run"
+  },
+  "melee_loops": {
+   "_default": "VIR_guard",
+   "Idle": "VIR_idle_melee",
+   "Walk": "VIR_walk_melee",
+   "Jog_Fwd": "VIR_run_melee",
+   "Sprint": "VIR_run_melee",
+   "Idle_Shield": "VIR_guard",
+   "Sword_Idle": "VIR_guard"
+  },
+  "oneshots": {
+   "Sword_Regular_A": "VIR_cut",
+   "Sword_Regular_B": "VIR_thrust",
+   "Sword_Attack": "VIR_cut",
+   "Shield_OneShot": "VIR_block",
+   "OverhandThrow": "VIR_throw"
+  },
+  "loadout_change": {
+   "skirmish->melee": "VIR_draw",
+   "after_throw": "VIR_reload"
+  }
+ },
+ "blends_s": [
+  [
+   "VIR_idle",
+   "VIR_walk",
+   0.25
+  ],
+  [
+   "VIR_walk",
+   "VIR_idle",
+   0.25
+  ],
+  [
+   "VIR_walk",
+   "VIR_run",
+   0.2
+  ],
+  [
+   "VIR_run",
+   "VIR_walk",
+   0.2
+  ],
+  [
+   "VIR_idle_melee",
+   "VIR_walk_melee",
+   0.25
+  ],
+  [
+   "VIR_walk_melee",
+   "VIR_run_melee",
+   0.2
+  ],
+  [
+   "VIR_run_melee",
+   "VIR_walk_melee",
+   0.2
+  ],
+  [
+   "VIR_idle_melee",
+   "VIR_guard",
+   0.4
+  ],
+  [
+   "VIR_guard",
+   "VIR_idle_melee",
+   0.4
+  ],
+  [
+   "VIR_walk_melee",
+   "VIR_guard",
+   0.3
+  ],
+  [
+   "VIR_run_melee",
+   "VIR_guard",
+   0.3
+  ],
+  [
+   "VIR_guard",
+   "VIR_cut",
+   0.15
+  ],
+  [
+   "VIR_cut",
+   "VIR_guard",
+   0.3
+  ],
+  [
+   "VIR_guard",
+   "VIR_thrust",
+   0.15
+  ],
+  [
+   "VIR_thrust",
+   "VIR_guard",
+   0.3
+  ],
+  [
+   "VIR_guard",
+   "VIR_block",
+   0.12
+  ],
+  [
+   "VIR_block",
+   "VIR_guard",
+   0.25
+  ],
+  [
+   "VIR_idle",
+   "VIR_throw",
+   0.2
+  ],
+  [
+   "VIR_throw",
+   "VIR_reload",
+   0.2
+  ],
+  [
+   "VIR_reload",
+   "VIR_idle",
+   0.25
+  ],
+  [
+   "VIR_walk",
+   "VIR_throw",
+   0.25
+  ],
+  [
+   "VIR_idle",
+   "VIR_draw",
+   0.25
+  ],
+  [
+   "VIR_draw",
+   "VIR_guard",
+   0.2
+  ]
+ ],
+ "default_blend_s": 0.2
+}
