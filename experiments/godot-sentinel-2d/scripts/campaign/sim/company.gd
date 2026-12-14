@@ -203,7 +203,10 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	var kind := ctx.region.kind_for(Region.cell_of(pos), state.intel.paths)
 	var need := food_per_day(state, ctx, kind)
 	var hungry := float(c.food) < need
+	var was_enough := float(c.food) >= need * 3.0
 	c.food = maxf(0.0, float(c.food) - need)
+	if was_enough and float(c.food) < need * 3.0 and float(c.food) >= need:
+		Chronicle.add(state, ctx, "food_low", {})   # V0.4: hunger is what empties the company; say so before it starts
 	var haven := _in_haven(state, ctx, pos)
 	var rest_kind := "haven" if (haven and c.stance == "rest") else ("rest" if c.stance == "rest" else "march")
 	var heal := float(ctx.rules.health.heal_day[rest_kind])
@@ -211,6 +214,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		heal *= float(ctx.rules.traits.curandeiro.heal_mult)
 	var mr: Dictionary = ctx.rules.morale
 	var gone := []
+	var wavering := 0
 	for w in c.warriors:
 		if hungry:
 			w.health = maxf(1.0, float(w.health) + float(ctx.rules.health.starving_day))
@@ -229,10 +233,14 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 			w.low_days = int(w.low_days) + 1
 			if int(w.low_days) >= int(mr.desert_days):
 				gone.append(w)
+			elif int(w.low_days) == int(mr.desert_days) - 1:
+				wavering += 1
 		else:
 			w.low_days = 0
 	if hungry:
 		Chronicle.add(state, ctx, "company_hungry", {})
+	if wavering > 0:
+		Chronicle.add(state, ctx, "men_wavering", {"n": wavering})   # one more bad day and they go
 	for w in gone:
 		leave(state, ctx, w, "deserted")
 
