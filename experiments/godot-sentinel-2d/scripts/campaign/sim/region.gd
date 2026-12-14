@@ -11,6 +11,7 @@ var terrain: Dictionary
 var sites: Dictionary = {}       ## id -> site dict from region.json
 var routes: Dictionary = {}
 var company_start: Vector2
+var hidden := {}                 ## Vector2i -> {id, kind}: secret paths, drawn and walked as their base terrain until known
 var _astar := {}                 ## side -> AStarGrid2D
 
 
@@ -24,6 +25,9 @@ func _init(region: Dictionary, terrain_rules: Dictionary) -> void:
 		sites[s.id] = s
 	routes = region.routes
 	company_start = Vector2(region.company_start[0] + 0.5, region.company_start[1] + 0.5)
+	for hp in region.get("hidden_paths", []):
+		for c in hp.cells:
+			hidden[Vector2i(c[0], c[1])] = {"id": hp.id, "kind": hp.kind}
 	_astar["lus"] = _build_grid(false)
 	_astar["rom"] = _build_grid(true)
 
@@ -52,6 +56,13 @@ func kind_at(c: Vector2i) -> String:
 	return legend[rows[c.y][c.x]]
 
 
+## Terrain kind as the company knows it: a hidden path the company has found (`open` = intel.paths) reads as its path kind.
+func kind_for(c: Vector2i, open: Dictionary) -> String:
+	if hidden.has(c) and open.has(hidden[c].id):
+		return hidden[c].kind
+	return kind_at(c)
+
+
 static func cell_of(p: Vector2) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.y))
 
@@ -64,14 +75,28 @@ func passable(c: Vector2i) -> bool:
 	return float(terrain[kind_at(c)].speed) > 0.0
 
 
-## Cell centres from `from` to `to` (excluding the start cell), or [] if unreachable.
-func path(from: Vector2, to: Vector2, side: String) -> Array:
+## Cell centres from `from` to `to` (excluding the start cell), or [] if unreachable. `open` = the hidden paths the
+## company has found (intel.paths); they are opened for this query only, so the shared grid never holds campaign state.
+## Romans never get them.
+func path(from: Vector2, to: Vector2, side: String, open: Dictionary = {}) -> Array:
 	var g: AStarGrid2D = _astar[side]
+	var opened := []
+	if side == "lus":
+		for c in hidden:
+			if open.has(hidden[c].id):
+				g.set_point_solid(c, false)
+				g.set_point_weight_scale(c, 1.0 / float(terrain[hidden[c].kind].speed))
+				opened.append(c)
 	var a := cell_of(from)
 	var b := _nearest_passable(cell_of(to))
-	if not passable(a):
+	if not passable(a) and not opened.has(a):
 		a = _nearest_passable(a)
 	var ids := g.get_id_path(a, b)
+	for c in opened:   # back to the base terrain
+		var t: Dictionary = terrain[kind_at(c)]
+		g.set_point_solid(c, float(t.speed) <= 0.0)
+		if float(t.speed) > 0.0:
+			g.set_point_weight_scale(c, 1.0 / float(t.speed))
 	var out := []
 	for i in range(1, ids.size()):
 		out.append([ids[i].x + 0.5, ids[i].y + 0.5])

@@ -151,7 +151,7 @@ static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: Strin
 static func day(state: Dictionary, ctx: SimContext) -> void:
 	var c: Dictionary = state.company
 	var pos := Vector2(c.pos[0], c.pos[1])
-	var kind := ctx.region.kind_at(Region.cell_of(pos))
+	var kind := ctx.region.kind_for(Region.cell_of(pos), state.intel.paths)
 	var need := food_per_day(state, ctx, kind)
 	var hungry := float(c.food) < need
 	c.food = maxf(0.0, float(c.food) - need)
@@ -202,10 +202,15 @@ static func leave(state: Dictionary, ctx: SimContext, w: Dictionary, why: String
 
 ## Resting somewhere safe: a refuge, or a settlement that is friendly to Viriato.
 static func _in_haven(state: Dictionary, ctx: SimContext, pos: Vector2) -> bool:
-	if ctx.region.kind_at(Region.cell_of(pos)) == "refuge":
-		return true
+	for id in ctx.region.sites:   # a refuge only shelters a company that has found it
+		if ctx.region.sites[id].kind == "refuge" and Exploration.knows(state, id) and pos.distance_to(ctx.region.site_pos(id)) <= 1.0:
+			return true
 	var s := settlement_here(state, ctx, pos)
-	return not s.is_empty() and s.posture in ["amiga", "comprometida"]
+	if s.is_empty():
+		return false
+	if Settlements.profile(ctx, s.id).get("haven", false) and s.posture != "colabora":
+		return true   # the serra village hides the band even when not yet friendly
+	return s.posture in ["amiga", "comprometida"]
 
 
 ## The settlement the company stands at (within 1 km), or {}.

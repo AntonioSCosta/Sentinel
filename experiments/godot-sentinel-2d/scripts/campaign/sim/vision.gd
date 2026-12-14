@@ -76,7 +76,13 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 			if known.is_empty() or float(known.h) < float(state.hours) - 6.0:
 				Chronicle.add(state, ctx, "sighted", {"id": party.id, "kind": party.kind, "how": how})
 			intel.known[party.id] = {"pos": [pp.x, pp.y], "h": state.hours, "kind": party.kind, "men": party.men, "how": how,
-				"goal": party.goal.kind}
+				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party)}
+
+
+## Whether a party is carrying goods worth taking (a loaded convoy or tribute collectors on their way back).
+static func _loaded(party: Dictionary) -> bool:
+	var cargo: Dictionary = party.get("cargo", {})
+	return float(cargo.get("food", 0)) + float(cargo.get("silver", 0)) > 0.0
 
 
 ## Friendly villages report Roman parties near them (NEWS_RULE: committed and friendly villages always tell).
@@ -85,6 +91,7 @@ static func _village_news(state: Dictionary, ctx: SimContext, pp: Vector2) -> St
 		var rule: Variant = ctx.campaign.news_rule.get(s.posture)
 		if rule == null or float(rule.chance) < 1.0 or s.situation == "burnt":
 			continue
-		if ctx.region.site_pos(s.id).distance_to(pp) <= float(ctx.rules.villages.sight_km):
+		var reach := float(ctx.rules.villages.sight_km) + float(Settlements.profile(ctx, s.id).get("news_km", 0.0))
+		if ctx.region.site_pos(s.id).distance_to(pp) <= reach:
 			return "news:" + s.id
 	return ""

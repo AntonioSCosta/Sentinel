@@ -20,6 +20,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		Rome.tick(state, ctx, dt)
 		_fort_watch(state, ctx)
 		Vision.update_intel(state, ctx)
+		Exploration.tick(state, ctx)
 		Encounters.detect(state, ctx, before)
 		if Clock.day_of(state.hours) != day_before:
 			_new_day(state, ctx)
@@ -41,6 +42,7 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Settlements.day(state, ctx)
 	Company.day(state, ctx)
 	Rome.day(state, ctx)
+	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
 		state.over = "defeat"
 		Chronicle.add(state, ctx, "company_lost", {})
@@ -57,10 +59,10 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 		if known.is_empty() or not p.active:
 			c.target = null
 		elif c.path.is_empty() or int(state.ticks) % 4 == 0:
-			c.path = ctx.region.path(Vision.company_pos(state), Vector2(known.pos[0], known.pos[1]), "lus")
+			c.path = ctx.region.path(Vision.company_pos(state), Vector2(known.pos[0], known.pos[1]), "lus", state.intel.paths)
 	if not c.path.is_empty():
 		var here := Vision.company_pos(state)
-		var kind := ctx.region.kind_at(Region.cell_of(here))
+		var kind := ctx.region.kind_for(Region.cell_of(here), state.intel.paths)
 		var weather := 1.0
 		for w in ctx.rules.weather:
 			if w.id == state.weather.id:
@@ -72,6 +74,7 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 		c.at = at
 		if at != "":
 			Chronicle.add(state, ctx, "visit", {"id": at})
+			Exploration.talk(state, ctx, here)
 	if c.stance == "scout" and c.scout != null:
 		var f := Rome.fort(state, c.scout.fort)
 		if Vision.company_pos(state).distance_to(ctx.region.site_pos(f.id)) <= float(ctx.rules.company.scout_km):
@@ -82,7 +85,7 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 
 ## Hours of watching a fort reveal its garrison, its stores and its next convoy.
 static func _scouted(state: Dictionary, ctx: SimContext, f: Dictionary) -> void:
-	var eat := float(f.garrison) / 10.0 * float(ctx.rules.forts.food_per_10_men_day)
+	var eat := Rome.fort_eat(ctx, f)
 	var convoy := {}
 	for p in state.romans:
 		if p.kind == "convoy" and p.to == f.id:
@@ -104,7 +107,7 @@ static func _fort_watch(state: Dictionary, ctx: SimContext) -> void:
 			var last: Variant = state.rome.last_sighting
 			var h := float(state.hours)
 			if last == null or h - float(last.h) >= float(ctx.rules.rome.sighting_gap_hours):
-				Rome.gain(state, ctx, "", float(ctx.rules.rome.sighting_attention))
+				Rome.sighting_gain(state, ctx)
 				Chronicle.add(state, ctx, "spotted", {"by": f.id})
 			var cp := Vision.company_pos(state)
 			state.rome.last_sighting = {"pos": [cp.x, cp.y], "h": h}

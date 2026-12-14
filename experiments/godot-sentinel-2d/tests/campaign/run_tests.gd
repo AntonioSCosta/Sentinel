@@ -10,6 +10,7 @@ const SUITES := [
 	"res://tests/campaign/save_load_test.gd",
 	"res://tests/campaign/acceptance_flow_test.gd",
 	"res://tests/campaign/village_threat_test.gd",
+	"res://tests/campaign/world_experience_test.gd",
 ]
 
 
@@ -22,6 +23,10 @@ func _init() -> void:
 	var failed := []
 	for path in SUITES:
 		var script: GDScript = load(path)
+		if script == null or not script.can_instantiate():
+			failed.append("%s: does not load (parse error above)" % path.get_file())   # a broken suite must not vanish from the count
+			print("FAIL ", path.get_file(), " — does not load")
+			continue
 		for m in script.get_script_method_list():
 			var name: String = m.name
 			if not name.begins_with("test_") or (filter != "" and not name.contains(filter)):

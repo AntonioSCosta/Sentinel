@@ -11,7 +11,7 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 		"seed": seed, "rng": seed & SimRng.M32, "revision": 0, "hours": START_HOUR, "ticks": 0,
 		"weather": {"id": "clear", "day": 0},
 		"company": {}, "settlements": [], "forts": [], "romans": [],
-		"rome": {"attention": 10.0, "last_sighting": null, "last_punish_day": -99},
+		"rome": {"attention": 10.0, "last_sighting": null, "last_punish_day": -99, "tribute_day": {}, "praetor_next_day": 0},
 		"intel": {"known": {}, "explored": "0".repeat(ctx.region.width * ctx.region.height)},
 		"encounter": {"pending": null, "next_id": 1, "receipts": {}, "cooldowns": {}},
 		"chronicle": [], "over": null,
@@ -19,7 +19,9 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	_settlements(state, ctx)
 	_company(state, ctx)
 	_rome(state, ctx)
+	Exploration.init(state, ctx)
 	Vision.update_intel(state, ctx)
+	Exploration.tick(state, ctx)
 	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})
 	return state
 

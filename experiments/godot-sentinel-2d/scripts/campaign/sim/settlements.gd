@@ -11,6 +11,11 @@ static func by_id(state: Dictionary, id: String) -> Dictionary:
 	return {}
 
 
+## A settlement's V2 profile (prices, recruits, rumours, haven, tribute, secret, local scene); {} if none.
+static func profile(ctx: SimContext, id: String) -> Dictionary:
+	return ctx.rules.get("settlement_profiles", {}).get(id, {})
+
+
 static func identity(ctx: SimContext, s: Dictionary) -> Dictionary:
 	return ctx.campaign.communities.identity[s.id]
 
@@ -129,7 +134,7 @@ static func food_price(ctx: SimContext, s: Dictionary, company: Dictionary) -> f
 	if Company.has_trait(ctx, company, "negociante"):
 		mult = float(ctx.rules.traits.negociante.price_mult)
 	var scarcity := 1.5 if spare_food(s) < 10.0 else 1.0
-	return float(base[s.posture]) * mult * scarcity
+	return float(base[s.posture]) * mult * scarcity * float(profile(ctx, s.id).get("price_mult", 1.0))
 
 
 ## Every day: production, hunger, punishment ending, volunteers.
@@ -164,10 +169,17 @@ static func _volunteers(state: Dictionary, ctx: SimContext, s: Dictionary, d: in
 
 
 ## A raid ends unopposed: Rome takes food (and, when punishing, families), fear rises; witnesses lose trust in Viriato.
-static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: String) -> void:
+## Tribute takes communities.js TRIBUTE.share of the food and costs the village's trust in a band that did not protect
+## it. Returns the food taken.
+static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: String) -> float:
 	var r: Dictionary = ctx.rules.rome
 	var punish: Dictionary = ctx.campaign.rome.punish
-	if kind == "punish":
+	var before := float(s.food)
+	if kind == "tribute":
+		var t: Dictionary = ctx.campaign.rome.tribute
+		s.food = float(s.food) - spare_food(s) * float(t.share)
+		shift(state, ctx, s, float(t.trust), 0.0, "tribute")
+	elif kind == "punish":
 		s.food = float(s.food) * (1.0 - float(r.raid_food_loss))
 		s.families = maxi(1, int(round(float(s.families) * (1.0 - float(r.raid_family_loss)))))
 		s.situation = "punished"
@@ -181,3 +193,5 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 	if seen:
 		shift(state, ctx, s, float(ctx.rules.villages.witnessed_raid_trust), 0.0, "you_watched")
 	Chronicle.add(state, ctx, "raid_done", {"id": s.id, "kind": kind, "witnessed": seen})
+	Exploration.leave_trace(state, ctx, "raid", ctx.region.site_pos(s.id) + Vector2(0.6, 0.6), {"id": s.id, "kind": kind})
+	return before - float(s.food)

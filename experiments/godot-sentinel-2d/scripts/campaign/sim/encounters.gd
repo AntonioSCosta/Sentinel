@@ -25,8 +25,8 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 	for p in state.romans:
 		if not p.active or int(p.men) <= 0 and p.kind != "convoy":
 			continue
-		if p.kind == "convoy" and p.goal.kind in ["idle", "prepare"]:
-			continue
+		if p.kind == "convoy" and (p.goal.kind in ["idle", "prepare"] or not Vision._loaded(p)):
+			continue   # an empty convoy going back is not worth a fight
 		if float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours):
 			continue
 		var d := closest_approach(before.get("company", cp), cp, before.get(p.id, Rome.pos_of(p)), Rome.pos_of(p))
@@ -56,7 +56,7 @@ static func closest_approach(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2)
 
 
 static func _type(state: Dictionary, p: Dictionary, initiative: String) -> String:
-	if p.kind == "convoy":
+	if p.kind == "convoy" or Vision._loaded(p):   # tribute collectors carrying a village's food are a column too
 		return "assalto-coluna"
 	if p.goal.kind == "raid":
 		return "defesa-aldeia"
@@ -137,7 +137,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 				"warriors": warriors, "groups": lus_groups,
 				"cargo": {"food": snappedf(float(state.company.food), 0.1), "silver": state.company.silver}},
 			{"side": "romanos", "source": {"kind": p.kind, "id": p.id}, "at_start": men, "groups": rom_groups,
-				"cargo": p.cargo.duplicate(true) if p.kind == "convoy" else null},
+				"cargo": p.cargo.duplicate(true) if p.kind == "convoy" or Vision._loaded(p) else null},
 		],
 		"objectives": objectives,
 		"conditions": {"withdrawal_allowed": initiative != "roman" or float(cover.cover) >= float(ctx.rules.encounter.withdraw_cover),
@@ -252,8 +252,13 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				c.silver = int(c.silver) + silver
 				for kind in items:
 					Company.add_item(state, kind)
-				var f := Rome.fort(state, p.to)
-				f.convoy_due = false
+				var f := Rome.fort(state, p.get("to", p.home))
+				if p.kind == "convoy":
+					f.convoy_due = false
+				var robbed := Settlements.by_id(state, str(cargo.get("from", "")))
+				if not robbed.is_empty():   # the village's own tribute taken back from Rome
+					Settlements.shift(state, ctx, robbed, float(ctx.rules.tribute.recovered_trust), 0.0, "tribute_recovered")
+					cons.append({"code": "tribute_recovered", "id": robbed.id})
 				p.cargo = {"food": 0, "silver": 0, "items": []}
 				Rome.gain(state, ctx, ctx.rules.rome.convoy_taken)
 				fame += float(er.fame.convoy)
@@ -273,7 +278,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		if req.encounter_type != "assalto-coluna":
 			Rome.gain(state, ctx, ctx.rules.rome.patrol_beaten)
 			fame += float(er.fame.victory)
-		Rome.set_goal(p, {"kind": "return"})
+		# Beaten: soldiers go home, a convoy's survivors go back to the road head (convoys have no "return" goal).
+		Rome.set_goal(p, {"kind": "back"} if p.kind == "convoy" else {"kind": "return"})
 	else:
 		fame += float(er.fame.defeat)
 		_fall_back(state, ctx)
@@ -335,6 +341,10 @@ static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt:
 	enc.receipts[req.encounter_id] = receipt
 	enc.cooldowns[req.sides[1].source.id] = float(state.hours) + float(ctx.rules.encounter.cooldown_hours)
 	enc.pending = null
+	# The Roman party breaks contact: a chase or a search ends and it goes home (no pursuit loop after a fight).
+	var p := Rome.party(state, req.sides[1].source.id)
+	if p.get("active", false) and p.goal.kind in ["pursue", "investigate"]:
+		Rome.set_goal(p, {"kind": "return"})
 	state.company.target = null
 	if state.company.stance == "ambush":
 		state.company.stance = "march"

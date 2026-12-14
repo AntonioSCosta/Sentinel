@@ -27,6 +27,7 @@ static func deserialize(text: String) -> Dictionary:
 		if not state.has(k):
 			return {"ok": false, "why": "missing:" + k}
 	state = normalize(state)
+	Exploration.upgrade(state)   # V2 fields are optional: a V0.3 save loads with their defaults
 	var why := _check(state)
 	if why != "":
 		return {"ok": false, "why": why}

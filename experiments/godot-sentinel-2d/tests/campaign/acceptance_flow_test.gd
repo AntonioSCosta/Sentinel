@@ -53,10 +53,12 @@ func test_acceptance_flow_from_new_campaign_to_reload() -> String:
 		return "6: patrol_2 never seen"
 	# 7. A convoy: watch the Roman road near the bridge until one passes.
 	Commands.move_to(s, ctx, Vector2(14.5, 17.5))
-	TestUtil.run(s, ctx, 4 * 24 * 8, _fight, func(st): return st.intel.known.keys().any(func(k): return k.begins_with("convoy")))
+	# V2: an empty convoy going back to the depot is not worth a fight, so wait for a loaded one.
+	var is_loaded := func(st, k): return k.begins_with("convoy") and Vision._loaded(Rome.party(st, k))
+	TestUtil.run(s, ctx, 4 * 24 * 8, _fight, func(st): return st.intel.known.keys().any(func(k): return is_loaded.call(st, k)))
 	var convoy_id := ""
 	for k in s.intel.known:
-		if k.begins_with("convoy"):
+		if is_loaded.call(s, k):
 			convoy_id = k
 	if convoy_id == "":
 		return "7: no convoy discovered"

@@ -111,7 +111,8 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 	var g: Dictionary = p.goal
 	var r: Dictionary = ctx.rules.patrol
 	# Spotting the company changes the goal (a raid in progress is not abandoned).
-	if g.kind != "raid" and g.kind != "rest" and Vision.sees_company(state, ctx, here, sight(state, ctx, p)):
+	var calm := float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours)   # just fought: no fresh chase
+	if not calm and g.kind != "raid" and g.kind != "rest" and Vision.sees_company(state, ctx, here, sight(state, ctx, p)):
 		_spotted(state, ctx, p)
 		g = p.goal
 	var h := float(state.hours)
@@ -119,6 +120,9 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 		"route":
 			var route: Array = ctx.region.routes[p.route]
 			if p.path.is_empty():
+				if Clock.is_night(ctx, state.hours) and int(p.get("fire_day", -1)) != Clock.day_of(h):
+					p.fire_day = Clock.day_of(h)   # one camp a night
+					Exploration.leave_trace(state, ctx, "campfire", here, {"id": p.id})
 				p.wp = (int(p.wp) + 1) % route.size()
 				head_to(ctx, p, Vector2(route[p.wp][0] + 0.5, route[p.wp][1] + 0.5))
 			walk(ctx, p, dt, _speed(ctx, p))
@@ -152,16 +156,26 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 					s.raid.state = "underway"
 					Chronicle.add(state, ctx, "raid_start", {"id": s.id, "by": p.id, "kind": g.raid})
 			elif h >= float(g.ends):
-				Settlements.raid_done(state, ctx, s, g.raid)
+				var taken := Settlements.raid_done(state, ctx, s, g.raid)
 				s.raid = null
+				if g.raid == "tribute":
+					var tr: Dictionary = ctx.rules.tribute
+					p.cargo = {"food": snappedf(taken, 1.0), "silver": int(s.families) / 10 * int(tr.silver_per_10_families),
+						"items": [], "from": s.id}
 				_go_home(p)
 		"return":
 			if p.path.is_empty() and p.dest == null:
 				head_to(ctx, p, ctx.region.site_pos(p.home))
 			if walk(ctx, p, dt, _speed(ctx, p)):
-				if p.kind == "praetor" and not band_at_least(ctx, state, "castigo"):
+				if Vision._loaded(p):   # tribute collectors home: the fort eats the village's food
+					var hf := fort(state, p.home)
+					hf.food = float(hf.food) + float(p.cargo.food)
+					Chronicle.add(state, ctx, "tribute_delivered", {"id": p.id, "to": p.home, "from": p.cargo.get("from", "")})
+					p.cargo = {"food": 0, "silver": 0, "items": []}
+				if p.kind == "praetor" and (not band_at_least(ctx, state, "castigo") or g.get("sortie_over", false)):
 					p.active = false
 					set_goal(p, {"kind": "idle"})
+					state.rome.praetor_next_day = Clock.day_of(state.hours) + int(ctx.rules.praetor.rest_days)
 					Chronicle.add(state, ctx, "praetor_home", {})
 				else:
 					set_goal(p, {"kind": "rest", "until": h + float(r.rest_hours)})
@@ -176,11 +190,15 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 			walk(ctx, p, dt, _speed(ctx, p))
 			if not band_at_least(ctx, state, "castigo"):
 				_go_home(p)
+			elif Clock.day_of(h) >= int(g.get("until_day", 1 << 30)):
+				# The sortie is over: Rome has shown its force and the valley breathes a little.
+				state.rome.attention = maxf(0.0, float(state.rome.attention) - float(ctx.rules.praetor.relief))
+				set_goal(p, {"kind": "return", "sortie_over": true})
 
 
 static func _back_to_work(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
 	if p.kind == "praetor":
-		set_goal(p, {"kind": "hunt"} if band_at_least(ctx, state, "pretor") else {"kind": "return"})
+		set_goal(p, {"kind": "hunt", "until_day": int(state.rome.get("praetor_until", 1 << 30))} if band_at_least(ctx, state, "pretor") else {"kind": "return"})
 	else:
 		set_goal(p, {"kind": "route"})
 
@@ -189,14 +207,23 @@ static func _go_home(p: Dictionary) -> void:
 	set_goal(p, {"kind": "return"})
 
 
+## Being seen makes Rome watchful, never punitive: sightings alone stop at rome.sighting_cap (deeds go past it).
+static func sighting_gain(state: Dictionary, ctx: SimContext) -> void:
+	var rr: Dictionary = ctx.rules.rome
+	var room := float(rr.sighting_cap) - float(state.rome.attention)
+	if room > 0.0:
+		gain(state, ctx, "", minf(float(rr.sighting_attention), room))
+
+
 ## A Roman party sees the company: Rome is told; strong enough parties give chase, weak ones call others.
 static func _spotted(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
 	var cp := Vision.company_pos(state)
 	var h := float(state.hours)
 	var rr: Dictionary = ctx.rules.rome
 	var last: Variant = state.rome.last_sighting
-	if last == null or h - float(last.h) >= float(rr.sighting_gap_hours):
-		gain(state, ctx, "", float(rr.sighting_attention))
+	var fresh: bool = last == null or h - float(last.h) >= float(rr.sighting_gap_hours)
+	if fresh:
+		sighting_gain(state, ctx)
 		Chronicle.add(state, ctx, "spotted", {"by": p.id})
 	state.rome.last_sighting = {"pos": [cp.x, cp.y], "h": h}
 	if p.kind == "convoy":
@@ -205,7 +232,7 @@ static func _spotted(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
 	if strong:
 		if p.goal.kind != "pursue":
 			set_goal(p, {"kind": "pursue", "last": [cp.x, cp.y], "seen": h})
-	else:
+	elif fresh and band_at_least(ctx, state, "vigilancia"):   # once per new sighting; in routine times nobody marches out
 		_call_help(state, ctx, p, cp)
 
 
@@ -228,6 +255,9 @@ static func _convoy(state: Dictionary, ctx: SimContext, p: Dictionary, dt: float
 		"travel":
 			if p.path.is_empty() and p.dest == null:
 				head_to(ctx, p, ctx.region.site_pos(p.to))
+			if h - float(g.get("rut_h", -99.0)) >= float(ctx.rules.traces.rut_hours):
+				g.rut_h = h
+				Exploration.leave_trace(state, ctx, "ruts", pos_of(p), {"id": p.id, "to": p.to})
 			if walk(ctx, p, dt, _speed(ctx, p)):
 				var f := fort(state, p.to)
 				f.food = float(f.food) + float(p.cargo.food)
@@ -250,7 +280,10 @@ static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary) -> vo
 			spec = c
 	var bonus: Dictionary = ctx.rules.convoy.escort_bonus
 	p.men = int(spec.men) + int(bonus.get(band(ctx, float(state.rome.attention)), 0))
-	p.cargo = {"food": spec.food, "silver": spec.silver, "items": spec.items.duplicate()}
+	var m: Dictionary = SimRng.weighted(state, ctx.rules.convoy_manifests)
+	p.manifest = m.id
+	p.cargo = {"food": roundi(float(spec.food) * float(m.food_mult)), "silver": roundi(float(spec.silver) * float(m.silver_mult)),
+		"items": spec.items.duplicate() + m["items"]}
 	p.pos = [ctx.region.site_pos("depot").x, ctx.region.site_pos("depot").y]
 	p.active = true
 	set_goal(p, {"kind": "prepare", "until": float(state.hours) + float(ctx.rules.convoy.prepare_hours)})
@@ -263,12 +296,13 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	var d := Clock.day_of(state.hours)
 	var fr: Dictionary = ctx.rules.forts
 	for f in state.forts:
-		var eat := float(f.garrison) / 10.0 * float(fr.food_per_10_men_day)
+		var eat := fort_eat(ctx, f)
 		f.food = float(f.food) - eat
 		if float(f.food) <= 0.0:
 			f.food = 0.0
 			f.garrison = maxi(0, int(f.garrison) - int(fr.starve_desert_day))
 			Chronicle.add(state, ctx, "fort_starving", {"id": f.id})
+			Exploration.leave_trace(state, ctx, "deserters", ctx.region.site_pos(f.id) + Vector2(-1.5, 1.0), {"id": f.id})
 			_requisition(state, ctx, f)
 		var days_left := float(f.food) / maxf(0.1, eat)
 		if days_left < float(fr.convoy_below_days) and not f.convoy_due:
@@ -287,10 +321,47 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 			p.pos = [ctx.region.site_pos("depot").x, ctx.region.site_pos("depot").y]
 			set_goal(p, {"kind": "idle"})
 			Chronicle.add(state, ctx, "convoy_rebuilt", {"id": p.id})
-	var decay := 1.0 / float(ctx.campaign.rome.attention_decay_days)
+	# Alarm is hard to sustain: besides the campaign's flat decay, a share of the attention fades every day.
+	var decay := 1.0 / float(ctx.campaign.rome.attention_decay_days) + float(state.rome.attention) * float(ctx.rules.rome.decay_share)
+	var last: Variant = state.rome.last_sighting
+	if last == null or float(state.hours) - float(last.h) >= 24.0:
+		decay += float(ctx.rules.rome.quiet_decay)   # a band that lies low for a day is soon half-forgotten
 	state.rome.attention = maxf(0.0, float(state.rome.attention) - decay)
 	_punish(state, ctx, d)
+	_tribute(state, ctx, d)
 	_praetor(state, ctx)
+
+
+## Food a fort eats per day (the high fort, far from the road, eats more: fort_profiles.eat_mult).
+static func fort_eat(ctx: SimContext, f: Dictionary) -> float:
+	var mult := float(ctx.rules.get("fort_profiles", {}).get(f.id, {}).get("eat_mult", 1.0))
+	return float(f.garrison) / 10.0 * float(ctx.rules.forts.food_per_10_men_day) * mult
+
+
+## Tribute (communities.js TRIBUTE): every `days`, each fort sends a patrol to collect from one village, whether or not
+## the company has done anything. The village is weighted by its profile's tribute_weight.
+static func _tribute(state: Dictionary, ctx: SimContext, d: int) -> void:
+	var t: Dictionary = ctx.campaign.rome.tribute
+	if not state.rome.has("tribute_day"):
+		state.rome.tribute_day = {}
+	for f in state.forts:
+		var due := int(state.rome.tribute_day.get(f.id, ctx.rules.tribute.first_day.get(f.id, 0)))
+		if d < due:
+			continue
+		var targets := []
+		for s in state.settlements:
+			var w := float(Settlements.profile(ctx, s.id).get("tribute_weight", 1.0))
+			if w > 0.0 and s.raid == null and s.situation != "burnt" and s.kind != "castro":
+				targets.append({"id": s.id, "weight": w})
+		var collector := {}
+		for p in state.romans:
+			if p.active and p.kind == "patrol" and p.home == f.id and p.goal.kind in ["route", "rest"] and not Vision._loaded(p):
+				collector = p
+				break
+		if targets.is_empty() or collector.is_empty():
+			continue   # try again tomorrow
+		state.rome.tribute_day[f.id] = d + int(t.days)
+		_send_raid(state, ctx, collector, Settlements.by_id(state, SimRng.weighted(state, targets).id), "tribute")
 
 
 static func _reform(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
@@ -366,8 +437,10 @@ static func _punish(state: Dictionary, ctx: SimContext, d: int) -> void:
 
 static func _praetor(state: Dictionary, ctx: SimContext) -> void:
 	var p := party(state, ctx.rules.praetor.id)
-	if not p.active and band_at_least(ctx, state, "pretor"):
+	var d := Clock.day_of(state.hours)
+	if not p.active and band_at_least(ctx, state, "pretor") and d >= int(state.rome.get("praetor_next_day", 0)):
 		p.active = true
 		p.pos = [ctx.region.site_pos(p.home).x, ctx.region.site_pos(p.home).y]
-		set_goal(p, {"kind": "hunt"})
+		state.rome.praetor_until = d + int(ctx.rules.praetor.sortie_days)
+		set_goal(p, {"kind": "hunt", "until_day": state.rome.praetor_until})
 		Chronicle.add(state, ctx, "praetor_out", {})

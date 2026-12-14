@@ -29,7 +29,7 @@ static func _free(state: Dictionary) -> String:
 static func move_to(state: Dictionary, ctx: SimContext, to: Vector2) -> Dictionary:
 	if _free(state) != "":
 		return _no(_free(state))
-	var path := ctx.region.path(Vision.company_pos(state), to, "lus")
+	var path := ctx.region.path(Vision.company_pos(state), to, "lus", state.intel.paths)
 	if path.is_empty():
 		return _no("unreachable")
 	var c: Dictionary = state.company
@@ -115,8 +115,11 @@ static func recruit(state: Dictionary, ctx: SimContext, settlement_id: String, n
 	if s.is_empty():
 		return _no("not_here")
 	var joined := []
+	var prof := Settlements.profile(ctx, s.id)
+	var kinds: Array = prof.get("recruits", ctx.rules.recruit_archetypes)
 	while n > 0 and int(s.volunteers) > 0:
-		var w := Company.make_warrior(state, ctx, SimRng.pick(state, ctx.rules.recruit_archetypes), s.id)
+		var w := Company.make_warrior(state, ctx, SimRng.pick(state, kinds), s.id)
+		w.xp = int(w.xp) + int(prof.get("recruit_xp", 0))
 		s.volunteers = int(s.volunteers) - 1
 		s.away = int(s.away) + 1
 		joined.append(w.id)
@@ -127,6 +130,7 @@ static func recruit(state: Dictionary, ctx: SimContext, settlement_id: String, n
 	for i in take:
 		var weapon: Dictionary = spare[i]
 		var w := Company.make_warrior(state, ctx, ARCH_OF_WEAPON[weapon.kind], s.id, "", false)
+		w.xp = int(w.xp) + int(prof.get("recruit_xp", 0))
 		w.equipment.weapon = weapon.id
 		var shield := Company.spare_items(state, ctx, "shield")
 		if not shield.is_empty() and w.archetype != "fundeiro":

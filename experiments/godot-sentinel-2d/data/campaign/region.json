@@ -206,5 +206,43 @@
  "company_start": [
   8,
   10
+ ],
+ "hidden_paths": [
+  {
+   "id": "shallows",
+   "kind": "shallows",
+   "cells": [
+    [
+     12,
+     14
+    ]
+   ]
+  },
+  {
+   "id": "goat_pass",
+   "kind": "pass",
+   "cells": [
+    [
+     34,
+     8
+    ],
+    [
+     35,
+     7
+    ],
+    [
+     35,
+     6
+    ],
+    [
+     36,
+     5
+    ],
+    [
+     36,
+     4
+    ]
+   ]
+  }
  ]
 }

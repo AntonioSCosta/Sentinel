@@ -21,9 +21,16 @@ idempotent close. A full example is in `samples/request.json`, produced by the r
 | `sides[0]` | Lusitanians | `source{kind:"company"}`, `at_start`, `warriors[]`, `groups[]`, `cargo{food, silver}`. |
 | `sides[0].warriors[]` | | `{id, name, archetype, rank, xp, health, morale, trait, group, origin, equipment{slot: {id, kind} \| null}}`. Only fit warriors fight; the wounded stay behind. |
 | `sides[0].groups[]` | | `{id: g1\|g2\|g3, warrior_ids[]}` as the player organised them. |
-| `sides[1]` | Romans | `source{kind: patrol\|convoy\|praetor, id}`, `at_start`, `groups[{id: r1\|r2, role: legionario\|velite, men}]`, `cargo` (convoys only: `{food, silver, items[]}`). |
+| `sides[1]` | Romans | `source{kind: patrol\|convoy\|praetor, id}`, `at_start`, `groups[{id: r1\|r2, role: legionario\|velite, men}]`, `cargo` (a convoy, or since World Experience V2 a patrol carrying tribute home: `{food, silver, items[]}`; otherwise `null`). |
 | `objectives[]` | | `{code: capture-cargo\|save-settlement\|destroy-party\|break-enemy, target_ref{kind, id}}`. |
 | `conditions` | | `{withdrawal_allowed, withdrawal_costs, max_minutes}`. |
 | `provider_hint` | string | `antigravity.battle_sim_2d`: the intended provider. |
 
 The provider must not read or change campaign state; the request is everything it gets.
+
+## V2 note: tribute collectors (schema unchanged)
+
+Since World Experience V2 a patrol that has collected a village's tribute carries it home as cargo. Contact with it
+is an `assalto-coluna`, `sides[1].source.kind` stays `patrol`, and `sides[1].cargo` is filled exactly as for a
+convoy. No field was added or renamed: a provider that handles convoy cargo handles this case. Recovering the cargo
+adds a `tribute_recovered` consequence on the campaign side only (the result contract does not change).
