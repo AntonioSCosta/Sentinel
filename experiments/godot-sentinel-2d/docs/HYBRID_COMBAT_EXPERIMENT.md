@@ -1,64 +1,65 @@
-# SENTINEL — Hybrid Action & Tactical Combat Experiment
+# SENTINEL — Hybrid Combat V2 ("Wolf Guerrilla")
 
-Isolated playable experiment built on top of Open World V0.3 (`f98276f`), preserving Astra's **O Vau** pixel-art pack (`assets/vau/`, `VauArt`, `MapRenderer2D`) and leaving all existing V0.3 campaign, regional map, and tactical scenes untouched.
+Isolated V2 evolution of `experiment/sentinel-2d-hybrid-combat`, built on a dedicated branch (`experiment/sentinel-2d-hybrid-combat-v2`) without touching `main`, Astra's base O Vau assets (`assets/vau/`), or the V0.3 open-world campaign scenes.
 
-## Purpose
+## What Changed in V2
 
-Allow direct human A/B playtesting of the **exact same skirmish** (Viriato + 12 Lusitanians in 3 squads of 4 vs 20 Romans in 4 squads of 5 + 1 Ox-Drawn Supply Cart) in two control paradigms:
+### 1. Silent-Text Diegetic Order Feedback (Visual + Audio)
+- Added structured `order_issued` event payloads (`kind`, `pos`, `heading`, `origins`, `slots`, `squad_ids`) and per-soldier acknowledgment rings (`order_ack_t`) in `scripts/hybrid/hybrid_sim.gd`.
+- Rendered crisp, high-contrast ground/overlay confirmations with dark underlays (so they stay readable even inside forest shade) in `scripts/hybrid/hybrid_renderer.gd`:
+  - **Move**: shrinking bone ring + forward ground chevron + fading dotted trajectory.
+  - **Attack**: converging crimson ring + crossed-blade `X` + war horn (`horn.wav`).
+  - **Defend / Hold**: weathered-bronze facing bracket + 3 forward guard ticks + crisp confirmation tap (`order_done.wav`).
+  - **Retreat**: pale-iron double-chevron (`<<`) at the withdrawal cairn + disengage whistle (`disengage.wav`).
+  - **Follow**: contracting bone-white tether snapping to Viriato's feet.
+  - **Formation Change**: `0.85s` flashing ghost slot rings around the squad showing the new shape.
+  - **Interact / Trap**: radial ember/stone confirmation ring + ultra-minimal `[E]` + vector glyph (zero prose sentences).
 
-- **Mode A — Pure Tactical Command** (overhead group selection, positioning, formations, and Tactical Pause).
-- **Mode B — Direct Control of Viriato + Tactical Command** (Mount & Blade / Sands of Salzaar / Bad North hybrid: real-time direct combat as Viriato combined with live squad orders and Tactical Pause).
+### 2. Expressive Procedural Combat Animations & Feel
+Layered reversible procedural posture transforms (lean/skew, squash/stretch, recoil, collapse) onto Astra's 32px sprites without altering the base sheets:
+- **Coiled Ready Stance**: fighters near enemies crouch slightly and lean forward with rhythmic combat tension.
+- **Telegraphed Wind-Up & Stronger Weapon Contrast**: backward coil + cold-steel glint; **Falcata** delivers a wider/heavier cleave (3rd combo hit breaks guard); **Spear** lunges farther (`58 px` Viriato / `40 px` Lanceiros) with linear stretch and armor-piercing pushback.
+- **Readable Hit Reacts & Block Brace**: directional torso whip (`hit_recoil_t`), low planted Caetra/Scutum brace (`block_recoil_t`), and sharper Perfect Parry (`0.065s` hitstop, `1.50s` attacker stagger, parry snap flash).
+- **Physical Death Collapse (`death_t = 0.30s`)**: directional tumble and bounce onto the earth before settling into `FRAME_FALLEN` with a dark blood pool.
+- **Wavering, Panic Flight & Disciplined Retreat**: trembling posture when wavering, frantic hunched sprint with dust puffs when panicking, and disciplined crouched run on tactical retreat.
 
-Press **`M`** (or click the top bar toggle) at any moment to switch live between Mode A and Mode B.
+### 3. Systemic Morale & Breaking
+- Individual + squad morale responds visibly to **isolation/encirclement**, **flank & ambush strikes**, **heavy casualties**, **Centurion death** (`-32` morale shockwave), and **trap impacts**.
+- **Steady -> Wavering -> Panicking**: wavering soldiers show fractured ash-amber ground arcs, hesitate, and strike slower; panicking Romans **drop their shields on the ground** (`shield_drop`), break formation, trigger contagion shock in nearby comrades, and flee along navigable A* paths toward the map exit.
 
-## Controls
+### 4. Guerrilla Traps & Battlefield Terrain
+- **Timber Avalanche (`log_trap`)** above the gorge defile + **NEW Granite Boulder Avalanche (`rock_trap`)** perched on the east ridge above the river ford (`44 dmg`, `1.95s` stagger, `-28` morale shock, permanent rubble).
+- **Ambush Cover Groves**: Lusitanians stationary/quiet in thickets become **Concealed** (dark slate-cloak silhouette, invisible beyond `58 px`), empowering their opening blow with an **Ambush First-Strike** (`+40%` damage, `-18` morale shock, arterial slash FX).
+- **Prepared Withdrawal Cairn (`withdrawal_cairn`)**: western trailhead where retreating Lusitanians extract safely; seizing the Supply Cart and extracting remaining warriors wins cleanly as a guerrilla raid.
+- **Real Terrain Advantage**: High ground (`+25%` ranged power/range, `+15%` downhill melee); river ford slows heavy Roman Legionaries (`0.68x` speed with water splashes).
+- Mode A squads can also trigger traps directly with `[E]` when positioned beside them.
 
-### Mode B — Direct Control (Viriato) + Tactical Command
-| Input | Action |
-|---|---|
-| `WASD` / Arrows | Responsive movement with obstacle sliding |
-| `Shift` (hold) | Sprint (consumes stamina, kicks up dust) |
-| `Ctrl` | Quick Dodge step (invulnerability frame + reposition) |
-| `Left Click` | Strike — **Falcata** 3-hit combo (3rd hit = heavy guard-breaking cleave) OR **Spear** 56px piercing thrust |
-| `Right Click` (hold) | Directional **Caetra** shield block — raise right before impact (`0.24s` window) for a **Perfect Parry** (staggers attacker `1.35s`, golden shockwave, refunds stamina) |
-| `Q` | Swap between Falcata and Spear |
-| `F` | Throw aimed Javelin toward cursor |
-| `E` | Interact with nearby objects: Timber Ambush Trap, Javelin Refill Bundles, Ridge War Brazier (rally), or Roman Supply Cart |
-| `1` / `2` / `3` / `4` | Select Lusitanian Squads (`Blades`, `Spears`, `Slingers`, `All`) |
-| `Z` / `X` / `C` / `V` | Live Mount & Blade orders: **Follow Viriato** / **Defend at cursor** / **Attack near cursor** / **Retreat** |
-| `Tab` | Cycle formation (`Line` / `Wedge` / `Open Skirmish`) |
-| `Space` | **Tactical Pause** — pauses combat and unlocks free RTS mouse (Left-drag select, Right-drag position & orientation with live spaced formation preview) |
+### 5. Darker, Harder "Wolf" Art Direction & Icon-First HUD
+- Added reversible full-screen post-grade shader `scripts/hybrid/wolf_atmosphere.gdshader` (`CanvasLayer` layer 5): selectively desaturates storybook yellow-greens while preserving crimson/steel/ember accents, shifts shadows into cold slate/iron, drifts low mountain mist across the gorge, and defaults to **Overcast Mist** (`N` cycles `Mist` -> `Rain` -> `Night`).
+- Stripped HUD prose (`scripts/hybrid/hybrid_hud.gd`): removed bottom tutorial sentences and verbose pause banners; Viriato's dock uses custom-drawn **Falcata/Spear silhouettes**, **Javelin tally bars (`|||||`)**, concealment/high-ground pips, and austere iron-and-bone squad tiles with morale hairlines.
 
-### Mode A — Pure Tactical Command
-| Input | Action |
-|---|---|
-| `WASD` / Middle-Drag | Pan camera |
-| Mouse Wheel | Zoom |
-| `Left Click` / Drag | Select Viriato (`0`) or Squads (`1–3`, `4` All) |
-| `Right Click` / Drag | Move, Defend, and Orient with live spaced formation slots |
-| `Right Click` on Romans | Order selected squads to Attack |
-| `V` / `R` | Retreat selected squads |
-| `Tab` | Cycle formation |
-| `Space` | Toggle Tactical Pause |
+## Automated Verification (`tools/test_hybrid_combat.gd`)
 
-### Shared
-- `M` — Switch live between Mode A and Mode B
-- `N` — Cycle Astra lighting (`Day` / `Rain` / `Night`)
-- `F1` — Toggle Controls card
+**26/26 functional checks passed** (`0` failures, `0` leaked ObjectDB instances):
+- All 7 diegetic order feedback signals + squad acknowledgment pulses.
+- Direct WASD/Sprint/Dodge, Falcata 3-hit combo, Spear 58px thrust, Caetra Perfect Parry, Javelin throw.
+- Timber Trap, Boulder Avalanche Trap, Javelin Refill, Ridge War Brazier, Mode A squad trap trigger.
+- Ambush cover concealment & Ambush First-Strike, High Ground & River Ford flags, Withdrawal Cairn extraction.
+- Centurion death shock -> panic + dropped Roman shields + physical `0.30s` death collapse.
+- Live melee anti-blob spacing (`34` clash samples, minimum distance `16.4 px`, `0` violations `< 13.5 px`).
+- Live Mode A <-> Mode B switching, plus clean `VICTORY` and `DEFEAT` reachability.
 
-## Architecture (Isolated under `scripts/hybrid/`)
+## Honest Assessment — What Works vs What Remains Weak
 
-- `scripts/hybrid/hybrid_sim.gd` (`HybridSim`): Fixed-step (`60 Hz`) simulation with direct hero controls (`0.16s` action input buffer, 3-hit Falcata combo, Spear thrust, Caetra Block + Perfect Parry, aimed Javelins, 4 interactive world objects), anti-blob soldier behavior (`23–25 px` personal space, `17.5 px` hard positional depenetration, 1-on-1 duel load-balancing, `0.28s` readable enemy strike wind-up telegraph), and full Mode A & Mode B tactical commands.
-- `scripts/hybrid/hybrid_renderer.gd` (`HybridRenderer`): Renders all 33 fighters, ox-cart, and interactive props directly inside Astra's `MapRenderer2D.depth` (shared Y-sort + automatic canopy fading). Zero floating text pills or damage numbers; diegetic combat cues only (weapon arcs, Caetra parry glow, wind-up steel glint, sparks, dust, scars, and a single contextual `[E]` prompt when standing beside an interactable).
-- `scripts/hybrid/hybrid_hud.gd` (`HybridHud`): Minimalist HUD (< 7% screen area) with equal Mode A / Mode B start picker, live mode switch, compact Viriato & 3-squad dock, and clean victory/defeat summary.
-- `scripts/hybrid/hybrid_main.gd` (`HybridMain`) & `scenes/hybrid_combat.tscn`: Standalone entry scene wiring `MapRenderer2D`, `TacticalCamera2D` (smooth follow + cursor look-ahead in Mode B; free RTS pan in Mode A / Tactical Pause), micro-hitstop, camera punch, and audio.
+### Working well
+- **Atmosphere & tone shift:** The reversible Wolf post-grade + Mist/Rain/Night moods immediately strip the bright storybook look without breaking Astra's sprites.
+- **Silent-text order clarity:** Rendering order glyphs above canopy shadows with dark underlays makes Move, Hold, Attack, Retreat, Follow, and Formation changes legible at a glance without UI noise.
+- **Direct + Tactical rhythm:** Procedural anticipation/recoil, hitstop, Perfect Parry stagger, and anti-blob spacing make 1v1 and small-group skirmishes markedly livelier than V1.
+- **Guerrilla traps & morale cascades:** Combining a boulder drop at the ford with a flank ambush or Centurion kill produces visible Roman panic and dropped shields.
 
-## Automated Functional Verification (`tools/test_hybrid_combat.gd`)
-
-20/20 functional checks passed (`0` failures, `0` leaked instances at exit):
-- Roster & world setup: Viriato + 12 Lusitanians (3 squads) vs 20 Romans (4 squads + Centurion) + Supply Cart + 4 interactive objects.
-- Direct control mechanics: WASD + Sprint, Dodge, Falcata 3-hit combo cycling, Spear swap & 56px piercing thrust, Caetra timed Perfect Parry (`1.25s+` stagger), aimed Javelin throw, and Timber Trap / Javelin Refill / War Brazier interactions.
-- Anti-blob front lines: `52` live melee clash samples recorded minimum inter-fighter spacing of `16.5 px` with `0` stacking violations (`< 13.5 px`).
-- Tactical commands & end states: Selection, formations, attack/defend/retreat orders, live Mode A ↔ Mode B switching, and clean `VICTORY` and `DEFEAT` reachability.
-
-> Note: Automated checks verify functionality and stability only. Evaluating whether Mode A or Mode B is more fun is left strictly to human playtesting.
+### Still weak / needs further iteration
+- **Base sprite animation ceiling:** Procedural skew/scale/tumble improves expressiveness a lot, but Astra's sheet still has only 1 wind-up frame and 1 extended strike frame — dedicated multi-frame parry, shield-wall lock, and prone death frames would elevate combat feel much further.
+- **Audio richness:** Existing 14 WAV cues work cleanly, but distinct layered sounds for boulder rumble, footsteps in water, shield-wood splinter, and wolf-horn squad acknowledgments would deepen immersion.
+- **Direct melee depth:** Viriato's Falcata/Spear feel good against 1–3 Romans, but lacks directional feints, shield-bash / kick to crack stubborn Legionary fronts, or stamina-exhaustion punish states.
+- **AI ambush counter-play:** Romans react to visible flanks and panic convincingly, yet they do not yet form a deliberate testudo/turtle under slinger fire or send scouts systematically into suspected groves.
+- **Single-map scope:** Still tested solely on O Vau's gorge layout; ambush geometry and boulder/log trap variety should be validated on a second terrain layout before locking into campaign integration.
