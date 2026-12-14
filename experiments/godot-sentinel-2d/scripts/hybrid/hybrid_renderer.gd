@@ -1,0 +1,664 @@
+class_name HybridRenderer
+extends Node2D
+## SENTINEL Hybrid Combat V2 Renderer — Clean, Raw, Natural.
+## Warriors fight directly on Astra's O Vau terrain without token rings, dark discs, or permanent halos.
+##   - Zero circular shadow sprites, zero permanent rings/arcs under soldiers, hero, cart, or props.
+##   - Preserves Astra's natural environmental shadows (trees, cliffs, huts inside MapRenderer2D).
+##   - Discreet selection foot-ticks shown ONLY in Mode A / Tactical Pause (or briefly on squad select in Mode B).
+##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
+
+const LIGHT_TEX := preload("res://assets/vau/light.png")
+
+class _Layer extends Node2D:
+	var cb: Callable
+	func _draw() -> void:
+		if cb.is_valid():
+			cb.call(self)
+
+var sim: HybridSim
+var map_renderer: MapRenderer2D
+var _depth: Node2D
+var _under: _Layer
+var _over: _Layer
+
+var _nodes := {}
+var _cart_root: Node2D = null
+var _cart_sp: Sprite2D = null
+var _ox_sp: Sprite2D = null
+var _obj_nodes := {}
+
+var _fx: Array[Dictionary] = []
+var _order_fx: Array[Dictionary] = []
+var _preview: Array[Dictionary] = []
+var _box_rect := Rect2()
+var _box_active := false
+var show_interact_prompt := false
+var is_paused_view := false
+var _font: Font = ThemeDB.fallback_font
+var _t := 0.0
+
+func setup(p_sim: HybridSim, p_map_renderer: MapRenderer2D) -> void:
+	sim = p_sim
+	map_renderer = p_map_renderer
+	_depth = map_renderer.depth
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	_under = _Layer.new()
+	_under.name = "HybridUnder"
+	_under.z_index = -1
+	_under.cb = _draw_under
+	add_child(_under)
+
+	_over = _Layer.new()
+	_over.name = "HybridOver"
+	_over.z_index = 14
+	_over.cb = _draw_over
+	add_child(_over)
+
+	rebuild_world_nodes()
+
+func rebuild_world_nodes() -> void:
+	_clear_depth_nodes()
+	if sim == null or _depth == null: return
+
+	# 1. Interactive guerrilla props (pure Astra O Vau sprites — zero artificial shadow discs!)
+	for o in sim.objects:
+		var root := Node2D.new()
+		root.position = o.pos
+		var entry := {"root": root, "sprites": [], "glow": null, "kind": o.kind}
+		if o.kind == "log_trap":
+			for off in [Vector2(-12, 2), Vector2(12, 3), Vector2(0, -3)]:
+				var lg := Sprite2D.new()
+				lg.texture = VauArt.tex("logs")
+				lg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				lg.position = off
+				lg.scale = Vector2(0.92, 0.92)
+				root.add_child(lg)
+				entry["sprites"].append(lg)
+			var fnc := Sprite2D.new()
+			fnc.texture = VauArt.tex("fence")
+			fnc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			fnc.position = Vector2(0, 7)
+			root.add_child(fnc)
+			entry["sprites"].append(fnc)
+		elif o.kind == "rock_trap":
+			for pair in [["granite", Vector2(0, -3), 0.72], ["rock", Vector2(-13, 3), 0.68], ["rock", Vector2(13, 2), 0.62]]:
+				var rk := Sprite2D.new()
+				rk.texture = VauArt.tex(pair[0])
+				rk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				rk.position = pair[1]
+				rk.scale = Vector2(float(pair[2]), float(pair[2]))
+				root.add_child(rk)
+				entry["sprites"].append(rk)
+		elif o.kind == "javelins":
+			var bsk := Sprite2D.new()
+			bsk.texture = VauArt.tex("basket")
+			bsk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			bsk.position = Vector2(-5, 0)
+			root.add_child(bsk)
+			entry["sprites"].append(bsk)
+			var jr := Sprite2D.new()
+			jr.texture = VauArt.tex("jar")
+			jr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			jr.position = Vector2(6, 2)
+			root.add_child(jr)
+			entry["sprites"].append(jr)
+		elif o.kind == "brazier":
+			var rk := Sprite2D.new()
+			rk.texture = VauArt.tex("rock")
+			rk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			rk.scale = Vector2(0.65, 0.65)
+			rk.position = Vector2(0, 3)
+			root.add_child(rk)
+			entry["sprites"].append(rk)
+			var fire := Sprite2D.new()
+			fire.texture = VauArt.tex("fire")
+			fire.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			fire.position = Vector2(0, -6)
+			fire.visible = o.used
+			root.add_child(fire)
+			entry["sprites"].append(fire)
+			var gl := Sprite2D.new()
+			gl.texture = LIGHT_TEX
+			var mat := CanvasItemMaterial.new()
+			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			gl.material = mat
+			gl.position = Vector2(0, -8)
+			gl.scale = Vector2(1.55, 1.55)
+			gl.modulate = Color(1.0, 0.56, 0.20, 0.58)
+			gl.visible = o.used
+			root.add_child(gl)
+			entry["glow"] = gl
+		elif o.kind == "withdrawal":
+			for pair in [["rock", Vector2(0, 1), 0.52], ["rock", Vector2(-9, 4), 0.38], ["reed", Vector2(11, 0), 0.95]]:
+				var sp := Sprite2D.new()
+				sp.texture = VauArt.tex(pair[0])
+				sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				sp.position = pair[1]
+				sp.scale = Vector2(float(pair[2]), float(pair[2]))
+				root.add_child(sp)
+				entry["sprites"].append(sp)
+		_depth.add_child(root)
+		_obj_nodes[o.id] = entry
+
+	# 2. Ox-drawn Roman Supply Cart (no giant shadow blob!)
+	if sim.cart != null:
+		_cart_root = Node2D.new()
+		_cart_root.position = sim.cart.pos
+		_cart_sp = VauArt.make_person("carroca", 0, 32)
+		_cart_sp.position = Vector2(-10, 0)
+		_cart_root.add_child(_cart_sp)
+		_ox_sp = VauArt.make_person("boi", 0, 32)
+		_ox_sp.position = Vector2(18, 1)
+		_cart_root.add_child(_ox_sp)
+		_depth.add_child(_cart_root)
+
+	# 3. All 33 fighters directly on natural terrain (ZERO circular shadow discs or dark halos!)
+	for f in sim.fighters:
+		var root := Node2D.new()
+		root.position = f.pos
+		var visual_role := "centuriao" if f.is_officer else f.role
+		var look := 0 if f.is_hero else VauArt.look_of(f.id)
+		var sp := VauArt.make_person(visual_role, look, 32)
+		var base_sc := 1.08 if f.is_hero else (1.05 if f.is_officer else 1.0)
+		sp.scale = Vector2(base_sc, base_sc)
+		root.add_child(sp)
+		_depth.add_child(root)
+		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc}
+
+func _clear_depth_nodes() -> void:
+	for k in _nodes:
+		var r: Node2D = _nodes[k]["root"]
+		if is_instance_valid(r): r.queue_free()
+	_nodes.clear()
+	for k in _obj_nodes:
+		var r: Node2D = _obj_nodes[k]["root"]
+		if is_instance_valid(r): r.queue_free()
+	_obj_nodes.clear()
+	if is_instance_valid(_cart_root):
+		_cart_root.queue_free()
+	_cart_root = null
+	_cart_sp = null
+	_ox_sp = null
+	_fx.clear()
+	_order_fx.clear()
+
+func set_preview(p: Array[Dictionary]) -> void:
+	_preview = p
+
+func set_box(active: bool, rect: Rect2) -> void:
+	_box_active = active
+	_box_rect = rect
+
+## Brief, discreet, visually elegant order confirmation (fades out in 0.48-0.60s).
+func add_order_event(ev: Dictionary) -> void:
+	var e := ev.duplicate(true)
+	var kind := str(e.get("kind", "move"))
+	e["t"] = 0.0
+	e["dur"] = 0.62 if kind == "form" else 0.50
+	_order_fx.append(e)
+
+func add_order_pulse(pos: Vector2, kind: String) -> void:
+	add_order_event({"kind": kind, "pos": pos, "heading": 0.0, "origins": []})
+
+func add_fx(ev: Dictionary) -> void:
+	var kind := str(ev.get("kind", "slash"))
+	# Ignore permanent ground blobs / giant radial rings — let animation, dust & sparks carry impacts!
+	if kind in ["shield_drop", "bleed_drop", "morale_break", "rally_wave", "order_complete"]:
+		return
+	var dur := 0.24
+	if kind in ["hero_slash", "hero_heavy", "hero_spear"]: dur = 0.22
+	elif kind == "parry": dur = 0.34
+	elif kind in ["trap_trigger", "rock_avalanche"]: dur = 0.45
+	elif kind == "kill": dur = 0.36
+	elif kind in ["dust", "splash"]: dur = 0.30
+	var e := ev.duplicate()
+	e["t"] = 0.0
+	e["dur"] = dur
+	_fx.append(e)
+
+func step_visuals(dt: float) -> void:
+	_t += dt
+	if sim == null: return
+	var sky_tint: Color = VauArt.SKY_TINT[map_renderer.sky] if map_renderer != null else Color.WHITE
+
+	# 1. Sync interactive objects (tumbling logs, falling granite boulders, lit war brazier)
+	for o in sim.objects:
+		if not _obj_nodes.has(o.id): continue
+		var entry: Dictionary = _obj_nodes[o.id]
+		if o.kind in ["log_trap", "rock_trap"]:
+			entry["root"].modulate = Color(0.68, 0.66, 0.64, 0.78) if o.used else sky_tint
+			if o.used and o.active_t > 0.0:
+				var u := clampf((1.0 - o.active_t / 2.0) * 3.8, 0.0, 1.0)
+				entry["root"].position = o.pos.lerp(o.impact_pos, u)
+		elif o.kind == "javelins":
+			entry["root"].visible = not o.used
+		elif o.kind == "brazier":
+			var sprs: Array = entry["sprites"]
+			if sprs.size() >= 2:
+				var fire: Sprite2D = sprs[1]
+				fire.visible = o.used
+				if o.used:
+					fire.scale = Vector2(1.0 + sin(_t * 14.0) * 0.08, 1.0 + cos(_t * 17.0) * 0.10)
+			var gl: Sprite2D = entry["glow"]
+			if gl != null:
+				gl.visible = o.used
+				if o.used:
+					gl.modulate.a = 0.50 + sin(_t * 11.0) * 0.10
+
+	# 2. Sync Supply Cart
+	if sim.cart != null and is_instance_valid(_cart_root):
+		_cart_root.position = sim.cart.pos
+		var flip_cart := cos(sim.cart.heading) < 0.0
+		var dir_s := -1.0 if flip_cart else 1.0
+		_cart_sp.flip_h = flip_cart
+		_ox_sp.flip_h = flip_cart
+		_cart_sp.position.x = -11.0 * dir_s
+		_ox_sp.position.x = 18.0 * dir_s
+		var cframe := int(sim.cart.anim_t) % 8 if sim.cart.moving else VauArt.FRAME_IDLE
+		VauArt.set_frame(_cart_sp, cframe)
+		VauArt.set_frame(_ox_sp, cframe)
+		_cart_sp.modulate = sky_tint
+		_ox_sp.modulate = sky_tint
+
+	# 3. Sync all 33 fighters with expressive procedural animations directly on natural terrain
+	for f in sim.fighters:
+		if not _nodes.has(f.id): continue
+		var d: Dictionary = _nodes[f.id]
+		var root: Node2D = d["root"]
+		var sp: Sprite2D = d["sp"]
+		var bsc: float = float(d["base_sc"])
+
+		if f.extracted:
+			root.visible = false
+			continue
+		root.visible = true
+		root.position = (f.pos + f.lunge_off + f.knock_off).round()
+		sp.flip_h = f.facing_left
+		var face_sgn := -1.0 if f.facing_left else 1.0
+
+		# Physical Death Collapse (0.30s tumble before settling cleanly on the ground)
+		if not f.alive:
+			if f.death_t > 0.0:
+				var u := 1.0 - clampf(f.death_t / 0.30, 0.0, 1.0)
+				VauArt.set_frame(sp, VauArt.FRAME_FALLEN if u > 0.52 else VauArt.FRAME_WIND)
+				var fall_sgn := -1.0 if f.death_dir.x < 0.0 else 1.0
+				sp.rotation = fall_sgn * (0.62 * (1.0 - u) if u <= 0.52 else 0.0)
+				sp.position = Vector2(0.0, -sin(u * PI) * 4.5)
+				sp.scale = Vector2(bsc * (1.0 + u * 0.06), bsc * (1.0 - u * 0.12))
+				sp.skew = fall_sgn * 0.22 * (1.0 - u)
+				sp.modulate = Color(1.12, 0.58, 0.52, 0.95).lerp(sky_tint * Color(0.80, 0.76, 0.74, 0.88), u)
+			else:
+				VauArt.set_frame(sp, VauArt.FRAME_FALLEN)
+				sp.rotation = 0.0
+				sp.skew = 0.0
+				sp.position = Vector2.ZERO
+				sp.scale = Vector2(bsc, bsc)
+				sp.modulate = sky_tint * Color(0.80, 0.76, 0.74, 0.86)
+			root.z_index = -1
+			continue
+
+		root.z_index = 0
+		sp.rotation = 0.0
+
+		var moving := f.vel.length_squared() > 24.0
+		if f.strike_anim_t > 0.0:
+			VauArt.set_frame(sp, VauArt.FRAME_STRIKE)
+		elif f.windup_t > 0.0:
+			VauArt.set_frame(sp, VauArt.FRAME_WIND)
+		elif moving:
+			VauArt.set_frame(sp, int(f.anim_t) % 8)
+		else:
+			VauArt.set_frame(sp, VauArt.FRAME_IDLE)
+
+		var sx := bsc
+		var sy := bsc
+		var sk := 0.0
+		var ox := 0.0
+		var oy := 0.0
+
+		if f.panicking:
+			sk = face_sgn * 0.22
+			sy *= 0.93
+			oy = -absf(sin(f.anim_t * 1.9)) * 2.5
+			ox = sin(_t * 36.0 + float(f.id)) * 0.85
+		elif f.retreating and moving:
+			sk = face_sgn * 0.12
+			sy *= 0.95
+			oy = -absf(sin(f.anim_t * 1.4)) * 1.4
+		elif f.strike_anim_t > 0.0:
+			var su := clampf(f.strike_anim_t / 0.24, 0.0, 1.0)
+			var is_sp := (f.weapon == HybridSim.WeaponKind.SPEAR)
+			sk = face_sgn * (0.19 if is_sp else 0.23) * su
+			sx *= 1.0 + (0.13 if is_sp else 0.07) * su
+			sy *= 1.0 - 0.06 * su
+		elif f.windup_t > 0.0:
+			var wu := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
+			sk = -face_sgn * (0.17 * wu)
+			sx *= 1.0 + 0.05 * wu
+			sy *= 1.0 - 0.07 * wu
+		elif f.blocking or f.block_recoil_t > 0.0:
+			var br := clampf(f.block_recoil_t / 0.20, 0.0, 1.0)
+			sk = face_sgn * (0.08 - 0.22 * br)
+			sx *= 1.05
+			sy *= 0.92
+		elif f.hit_recoil_t > 0.0:
+			var hu := clampf(f.hit_recoil_t / 0.20, 0.0, 1.0)
+			var hsgn := 1.0 if f.hit_dir.x >= 0.0 else -1.0
+			sk = hsgn * 0.26 * hu
+			sy *= 1.0 - 0.08 * hu
+			sx *= 1.0 + 0.06 * hu
+		elif f.stagger_t > 0.0:
+			ox = sin(_t * 44.0 + float(f.id)) * 1.6
+			sk = sin(_t * 22.0 + float(f.id)) * 0.13
+			sy *= 0.94
+		elif f.in_combat:
+			var breath := sin(_t * 5.4 + float(f.id) * 1.3)
+			sk = face_sgn * (0.065 + 0.018 * breath)
+			sy *= 0.965 + 0.020 * breath
+			sx *= 1.018 - 0.010 * breath
+			if f.wavering:
+				ox = sin(_t * 30.0 + float(f.id)) * 0.8
+				sk -= face_sgn * 0.055
+		elif f.wounded:
+			sy *= 0.95
+			sk = face_sgn * 0.05
+
+		if f.parry_flash_t > 0.0:
+			var pu := clampf(f.parry_flash_t / 0.28, 0.0, 1.0)
+			sy *= 1.0 + 0.07 * pu
+			sk = -face_sgn * 0.09 * pu
+
+		sp.scale = Vector2(sx, sy)
+		sp.skew = sk
+		sp.position = Vector2(ox, oy)
+
+		var tint := sky_tint
+		if f.hit_flash_t > 0.0:
+			tint = Color(1.38, 0.62, 0.56, 1.0)
+		elif f.parry_flash_t > 0.0:
+			tint = Color(1.25, 1.20, 1.02, 1.0)
+		elif f.concealed:
+			tint = sky_tint * Color(0.68, 0.72, 0.74, 0.84)
+		elif f.stagger_t > 0.0:
+			tint = sky_tint * Color(1.10, 1.02, 0.80, 1.0)
+		if f.dodge_t > 0.0:
+			tint.a = 0.64
+		sp.modulate = tint
+
+	var keep_fx: Array[Dictionary] = []
+	for e in _fx:
+		e["t"] = float(e["t"]) + dt
+		if float(e["t"]) < float(e["dur"]):
+			keep_fx.append(e)
+	_fx = keep_fx
+
+	var keep_o: Array[Dictionary] = []
+	for o in _order_fx:
+		o["t"] = float(o["t"]) + dt
+		if float(o["t"]) < float(o["dur"]):
+			keep_o.append(o)
+	_order_fx = keep_o
+
+	_under.queue_redraw()
+	_over.queue_redraw()
+
+# ─────────────────────────── Ground Under-Layer (Discreet Selection Ticks Only When Needed) ───────────────────────────
+
+func _draw_under(c: Node2D) -> void:
+	if sim == null: return
+
+	# Show discreet thin selection foot-bars ONLY in Mode A or Tactical Pause (never permanent discs under live Mode B!)
+	var show_sel := (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or is_paused_view)
+	var check_squads: Array[HybridSim.Squad] = []
+	if sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL and sim.hero_squad != null:
+		check_squads.append(sim.hero_squad)
+	for sq in sim.lus_squads:
+		check_squads.append(sq)
+
+	for sq in check_squads:
+		if not sq.selected or sq.alive_count() == 0: continue
+		if show_sel:
+			for m in sq.alive_members():
+				var p := m.pos + Vector2(0, 3)
+				var col := Color(0.88, 0.80, 0.56, 0.65) if m.is_hero else Color(0.76, 0.80, 0.70, 0.52)
+				c.draw_line(p + Vector2(-6.0, 0.0), p + Vector2(6.0, 0.0), Color(0.04, 0.04, 0.05, 0.45), 2.4)
+				c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), col, 1.3)
+		else:
+			# In live Mode B: ONLY flash a brief, subtle 0.48s confirmation bar when you tap a squad or issue an order!
+			for m in sq.alive_members():
+				if m.order_ack_t > 0.0:
+					var a := clampf(m.order_ack_t / 0.48, 0.0, 1.0)
+					var p := m.pos + Vector2(0, 3)
+					c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), Color(0.88, 0.84, 0.72, a * 0.68), 1.4)
+
+# ─────────────────────────── Over-Layer (Transient Orders, Active Strikes & Block Only) ───────────────────────────
+
+func _draw_over(c: Node2D) -> void:
+	if sim == null: return
+
+	# 1. Brief, discreet diegetic order confirmations (temporary, never permanent!)
+	for o in _order_fx:
+		_draw_order_confirmation(c, o)
+
+	# 2. Live formation preview ONLY while actively Right-Dragging in Mode A / Tactical Pause
+	for pr in _preview:
+		var valid: bool = pr["valid"]
+		var col := Color(0.90, 0.84, 0.64, 0.82) if valid else Color(0.88, 0.28, 0.24, 0.82)
+		var slots: PackedVector2Array = pr["slots"]
+		for s in slots:
+			var p := s + Vector2(0, 2)
+			c.draw_line(p + Vector2(-4.5, 0), p + Vector2(4.5, 0), Color(0.04, 0.04, 0.05, 0.5), 2.4)
+			c.draw_line(p + Vector2(-4.0, 0), p + Vector2(4.0, 0), col, 1.4)
+		var anc: Vector2 = pr["anchor"]
+		var hd: float = float(pr["heading"])
+		var fwd := Vector2(cos(hd), sin(hd))
+		c.draw_line(anc, anc + fwd * 18.0, col, 1.6)
+
+	# 3. Active combat cues ONLY (enemy windup steel glint, Viriato active Caetra block, thin micro-HP when hurt)
+	for f in sim.fighters:
+		if not f.alive or f.extracted: continue
+		var base := f.pos + f.lunge_off + f.knock_off
+
+		if not f.is_hero and f.windup_t > 0.0:
+			var prog := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
+			var glint_pos := base + Vector2(-7.0 if f.facing_left else 7.0, -25.0)
+			var g_r := lerpf(2.0, 4.8, prog)
+			var g_col := Color(0.96, 0.92, 0.80, 0.50 + prog * 0.42) if f.side == "rom" else Color(0.84, 0.90, 0.86, 0.35)
+			c.draw_line(glint_pos + Vector2(-g_r, 0), glint_pos + Vector2(g_r, 0), g_col, 1.3)
+			c.draw_line(glint_pos + Vector2(0, -g_r), glint_pos + Vector2(0, g_r), g_col, 1.3)
+
+		if f.is_hero and f.blocking:
+			var ang := atan2(f.aim_dir.y, f.aim_dir.x)
+			var is_parry_win := f.block_hold_t <= HybridSim.PARRY_WINDOW_S
+			var sh_col := Color(0.98, 0.90, 0.60, 0.92) if is_parry_win else Color(0.76, 0.72, 0.62, 0.72)
+			var sh_c := base + Vector2(0, -13.0)
+			c.draw_arc(sh_c, 14.0, ang - 0.78, ang + 0.78, 12, sh_col, 2.8 if is_parry_win else 2.0)
+
+		if f.hp < f.max_hp - 0.5:
+			var bw := 16.0 if f.is_hero else (14.0 if f.is_officer else 11.0)
+			var frac := clampf(f.hp / f.max_hp, 0.0, 1.0)
+			var bp := base + Vector2(-bw * 0.5, -35.0 if f.is_hero else -31.0)
+			c.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(bw + 2, 3.5)), Color(0.05, 0.05, 0.05, 0.68))
+			var col := Color(0.54, 0.72, 0.46) if f.side == "lus" else Color(0.80, 0.24, 0.20)
+			if f.is_hero and frac < 0.38: col = Color(0.88, 0.24, 0.18)
+			c.draw_rect(Rect2(bp, Vector2(bw * frac, 1.5)), col)
+
+	# 4. Active Projectiles
+	for p in sim.projectiles:
+		var u := clampf(p.t / maxf(p.max_t, 0.05), 0.0, 1.0)
+		var arc := sin(u * PI) * p.arc_h
+		var pp := p.pos + Vector2(0, -12.0 - arc)
+		var dir := p.vel.normalized()
+		if p.kind == "javelin":
+			c.draw_line(pp - dir * 10.0, pp + dir * 5.0, Color(0.50, 0.34, 0.20, 0.94), 1.9)
+			c.draw_line(pp + dir * 4.0, pp + dir * 11.0, Color(0.92, 0.94, 0.98, 0.98), 2.1)
+		else:
+			c.draw_line(pp - dir * 6.5, pp, Color(0.84, 0.82, 0.76, 0.52), 1.1)
+			c.draw_circle(pp, 1.8, Color(0.92, 0.90, 0.84, 0.92))
+
+	# 5. Restrained, Raw Combat VFX (weapon arcs, parry glint, sparks, blood flecks, dust, water splash — ZERO giant rings!)
+	for e in _fx:
+		var u := clampf(float(e["t"]) / maxf(float(e["dur"]), 0.01), 0.0, 1.0)
+		var a := 1.0 - u
+		var pos: Vector2 = e.get("pos", Vector2.ZERO)
+		var dir: Vector2 = e.get("dir", Vector2.RIGHT)
+		var sc: float = float(e.get("scale", 1.0))
+		var kind := str(e.get("kind", "slash"))
+		var ang := atan2(dir.y, dir.x)
+
+		if kind in ["hero_slash", "hero_heavy"]:
+			var heavy := (kind == "hero_heavy")
+			var amb := bool(e.get("ambush", false))
+			var r := (23.0 if heavy else 18.0) * sc
+			var sweep := 1.24 if heavy else 0.95
+			var col := Color(0.90, 0.26, 0.20, a * 0.88) if amb else (Color(0.96, 0.86, 0.56, a * 0.86) if heavy else Color(0.92, 0.93, 0.90, a * 0.78))
+			var center := pos - dir * (r * 0.40) + Vector2(0, -13.0)
+			c.draw_arc(center, r, ang - sweep * 0.55, ang + sweep * 0.55, 12, col, (3.2 if heavy else 2.2) * (0.4 + 0.6 * a))
+		elif kind in ["slash", "flank_crit"]:
+			var crit := (kind == "flank_crit")
+			var r := (11.5 if crit else 9.0) * sc
+			var col := Color(0.88, 0.30, 0.22, a * 0.72) if crit else Color(0.88, 0.90, 0.88, a * 0.48)
+			var center := pos - dir * (r * 0.35) + Vector2(0, -12.0)
+			c.draw_arc(center, r, ang - 0.48, ang + 0.48, 8, col, (1.8 if crit else 1.3) * a + 0.4)
+			for k in (3 if crit else 2):
+				var sa := ang + (float(k) - (1.0 if crit else 0.5)) * 0.42
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_line(pos + Vector2(0, -12) + sd * (u * 4.0), pos + Vector2(0, -12) + sd * (5.0 + u * 10.0), Color(0.72, 0.10, 0.08, a * 0.76), 1.3)
+		elif kind in ["hero_spear", "thrust"]:
+			var len_s := (36.0 if kind == "hero_spear" else 21.0) * sc
+			var p0 := pos - dir * (len_s * 0.45) + Vector2(0, -13.0)
+			var p1 := pos + dir * (len_s * 0.55) + Vector2(0, -13.0)
+			c.draw_line(p0, p1, Color(0.94, 0.96, 0.98, a * 0.90), 2.6 * a + 0.7)
+		elif kind == "parry":
+			# Sharp directional steel deflection sparks + brief crescent (no giant disc!)
+			var center := pos + Vector2(0, -12.0)
+			c.draw_arc(center, lerpf(12.0, 24.0, u), ang - 1.15, ang + 1.15, 14, Color(0.98, 0.92, 0.66, a * 0.92), 2.8 * a + 0.6)
+			for k in 6:
+				var sa := ang + (float(k) - 2.5) * 0.48
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_line(center + sd * (6.0 + u * 8.0), center + sd * (14.0 + u * 20.0), Color(1.0, 0.96, 0.80, a * 0.90), 1.5)
+		elif kind == "shield_block":
+			var center := pos + Vector2(0, -12.0)
+			for k in 4:
+				var sa := ang + PI + (float(k) - 1.5) * 0.45
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_line(center + sd * (u * 4.0), center + sd * (5.0 + u * 13.0), Color(0.94, 0.86, 0.62, a * 0.86), 1.5)
+		elif kind == "kill":
+			var center := pos + Vector2(0, -10.0)
+			for k in 6:
+				var sa := ang + (float(k) - 2.5) * 0.40
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_line(center + sd * (u * 4.0), center + sd * (5.0 + u * 16.0 * sc), Color(0.64, 0.08, 0.07, a * 0.88), 1.8)
+		elif kind == "dust":
+			var center := pos + dir * (u * 10.0) + Vector2(0, 2.0)
+			c.draw_circle(center, (2.6 + u * 4.8) * sc, Color(0.62, 0.58, 0.50, a * 0.28))
+		elif kind == "splash":
+			var center := pos + Vector2(0, 1.0)
+			for k in 3:
+				var sa := -PI * 0.5 + (float(k) - 1.0) * 0.72
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_circle(center + sd * (3.0 + u * 9.0), 1.6 * a + 0.5, Color(0.76, 0.86, 0.92, a * 0.65))
+		elif kind in ["trap_trigger", "rock_avalanche"]:
+			# Dust & splinter bursts ONLY (no giant artificial circle!)
+			for k in 7:
+				var sa := float(k) * TAU / 7.0 + u * 1.4
+				var sd := Vector2(cos(sa), sin(sa))
+				c.draw_circle(pos + sd * (8.0 + u * 34.0), 5.0 * a + 1.8, Color(0.56, 0.52, 0.46, a * 0.42))
+
+	# 6. Minimal contextual [E] + icon ONLY when Viriato stands right next to an interactable
+	if show_interact_prompt and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null and sim.hero.alive:
+		var inter := sim.nearest_interactable_for_hero()
+		if not inter.is_empty():
+			var p: Vector2 = inter["pos"] + Vector2(0, -34.0)
+			var rect := Rect2(p.x - 19.0, p.y - 10.0, 38.0, 18.0)
+			c.draw_rect(rect, Color(0.06, 0.06, 0.07, 0.86))
+			c.draw_rect(rect, Color(0.72, 0.66, 0.52, 0.80), false, 1.0)
+			c.draw_string(_font, Vector2(rect.position.x + 5.0, rect.position.y + 13.0), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.92, 0.88, 0.78))
+			_draw_interact_glyph(c, str(inter["kind"]), Vector2(rect.position.x + 25.0, rect.position.y + 9.0))
+
+	# 7. Box-selection rectangle
+	if _box_active and _box_rect.size.length_squared() > 16.0:
+		c.draw_rect(_box_rect, Color(0.80, 0.76, 0.64, 0.10))
+		c.draw_rect(_box_rect, Color(0.84, 0.78, 0.64, 0.75), false, 1.1)
+
+func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
+	var u := clampf(float(o["t"]) / maxf(float(o["dur"]), 0.01), 0.0, 1.0)
+	var a := (1.0 - u) * (1.0 - u * 0.35)
+	var kind := str(o.get("kind", "move"))
+	var pos: Vector2 = o.get("pos", Vector2.ZERO)
+	var hd: float = float(o.get("heading", 0.0))
+	var fwd := Vector2(cos(hd), sin(hd))
+	var right := Vector2(-fwd.y, fwd.x)
+	var origins: Array = o.get("origins", [])
+	var sh := Color(0.04, 0.04, 0.05, a * 0.55)
+
+	if kind == "move":
+		var col := Color(0.92, 0.88, 0.76, a * 0.88)
+		var tip := pos + fwd * (4.0 + u * 7.0)
+		var chev := PackedVector2Array([tip - fwd * 6.0 + right * 5.5, tip, tip - fwd * 6.0 - right * 5.5])
+		c.draw_polyline(chev, sh, 2.8)
+		c.draw_polyline(chev, col, 1.7)
+		for org in origins:
+			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.38), 1.1, 6.0)
+	elif kind == "defend":
+		var col := Color(0.92, 0.80, 0.52, a * 0.90)
+		var pL := pos - right * 13.0
+		var pR := pos + right * 13.0
+		var brk := PackedVector2Array([pL - fwd * 4.5, pL, pR, pR - fwd * 4.5])
+		c.draw_polyline(brk, sh, 3.0)
+		c.draw_polyline(brk, col, 1.9)
+		c.draw_line(pos, pos + fwd * 6.0, col, 1.6)
+		for org in origins:
+			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.34), 1.1, 6.0)
+	elif kind == "attack":
+		var col := Color(0.92, 0.28, 0.22, a * 0.92)
+		var sz := 6.5 + (1.0 - u) * 2.5
+		c.draw_line(pos + Vector2(-sz, -sz * 0.7), pos + Vector2(sz, sz * 0.7), sh, 3.0)
+		c.draw_line(pos + Vector2(sz, -sz * 0.7), pos + Vector2(-sz, sz * 0.7), sh, 3.0)
+		c.draw_line(pos + Vector2(-sz, -sz * 0.7), pos + Vector2(sz, sz * 0.7), col, 1.8)
+		c.draw_line(pos + Vector2(sz, -sz * 0.7), pos + Vector2(-sz, sz * 0.7), col, 1.8)
+		for org in origins:
+			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.42), 1.2, 6.0)
+	elif kind == "retreat":
+		var col := Color(0.78, 0.86, 0.92, a * 0.88)
+		for s in 2:
+			var tip := pos + Vector2(-float(s) * 6.5 - u * 4.0, 0.0)
+			var pts := PackedVector2Array([tip + Vector2(5, -4.5), tip, tip + Vector2(5, 4.5)])
+			c.draw_polyline(pts, sh, 2.8)
+			c.draw_polyline(pts, col, 1.7)
+		for org in origins:
+			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.34), 1.1, 6.0)
+	elif kind == "follow":
+		var col := Color(0.90, 0.86, 0.76, a * 0.85)
+		for org in origins:
+			var mid := (org as Vector2).lerp(pos, clampf(u * 1.4, 0.0, 1.0))
+			c.draw_dashed_line(mid, pos, Color(col.r, col.g, col.b, a * 0.52), 1.3, 5.0)
+	elif kind == "form":
+		var col := Color(0.90, 0.84, 0.64, a * 0.86)
+		var slots: PackedVector2Array = o.get("slots", PackedVector2Array())
+		for s in slots:
+			var p := s + Vector2(0, 2)
+			c.draw_line(p + Vector2(-4.0, 0), p + Vector2(4.0, 0), sh, 2.4)
+			c.draw_line(p + Vector2(-3.5, 0), p + Vector2(3.5, 0), col, 1.4)
+	elif kind == "interact":
+		var col := Color(0.94, 0.72, 0.38, a * 0.88)
+		c.draw_line(pos + Vector2(-6, 0), pos + Vector2(6, 0), col, 1.6)
+		c.draw_line(pos + Vector2(0, -6), pos + Vector2(0, 6), col, 1.6)
+
+func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
+	var col := Color(0.90, 0.84, 0.70, 0.95)
+	if kind == "log_trap":
+		c.draw_line(p + Vector2(-5, -3), p + Vector2(5, 3), col, 1.8)
+		c.draw_line(p + Vector2(-5, 3), p + Vector2(5, -3), col, 1.8)
+	elif kind == "rock_trap":
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 3), p + Vector2(-5, 3)]), col)
+	elif kind == "javelins":
+		c.draw_line(p + Vector2(-5, 4), p + Vector2(5, -4), col, 1.6)
+		c.draw_circle(p + Vector2(5, -4), 1.6, col)
+	elif kind == "brazier":
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 3), p + Vector2(0, 1), p + Vector2(-4, 3)]), Color(0.96, 0.58, 0.22))
+	elif kind == "withdrawal":
+		c.draw_polyline(PackedVector2Array([p + Vector2(3, -4), p + Vector2(-3, 0), p + Vector2(3, 4)]), Color(0.76, 0.84, 0.88), 1.7)
+	else:
+		c.draw_rect(Rect2(p + Vector2(-5, -4), Vector2(10, 7)), col, false, 1.4)
