@@ -31,11 +31,14 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	main.hud.show_menu(false)
-	main.hud.visible = show_ui
-	if not preset.is_empty():
+	if main.has_method("set_ui_visible"):
+		main.set_ui_visible(show_ui)
+	elif main.get("hud") != null:
+		main.hud.show_menu(false)
+		main.hud.visible = show_ui
+	if not preset.is_empty() and main.has_method("_apply_preset"):
 		main._apply_preset(preset)
-	if battle > 0.0:
+	if battle > 0.0 and main.has_method("_begin_ambush"):
 		main._begin_ambush()
 		main.hud.show_menu(false)
 		var t := 0.0

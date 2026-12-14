@@ -25,6 +25,19 @@ controls.
 
 Playtest notes, controls, screenshots, the recording and known limits: `docs/PLAYTEST.md`.
 
+## Oxthraca exploration preview
+
+`scenes/oxthraca_preview.tscn` loads the authored Ruins of Oxthraca scenario into the existing map and renderer. It is
+a camera-only visual preview: no character controller, no combat and no discovery runtime.
+
+```powershell
+godot --path experiments/godot-sentinel-2d --resolution 1280x720 res://scenes/oxthraca_preview.tscn
+```
+
+WASD or arrows pan, the wheel zooms, Shift pans faster, Esc closes. The scenario has four entrances, three exits, ten
+persistent discovery ids and no Roman column. Location notes, screenshots, validation results and art requirements:
+`docs/OXTHRACA.md`. Contract mapping and the future direct-control handoff: `docs/OXTHRACA-INTEGRATION.md`.
+
 ## Imported scenarios from the tactical toolkit
 The repository's offline toolkit authors maps in metres, then exports them as
 `sentinel.godot2d.scenario/1` (64 × 40 tiles at 16 px). This project loads that file into the existing map,

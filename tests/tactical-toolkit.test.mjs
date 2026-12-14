@@ -284,6 +284,31 @@ test('godot2d: Mountain Pass exports a 64 x 40 tile scenario the 2D project can 
   assert.ok(JSON.stringify(data).length < 1_000_000);
 });
 
+test('oxthraca: the exploration spec validates and exports discoveries, a location and no battle force', () => {
+  const spec = JSON.parse(fs.readFileSync(new URL('../experiments/godot-sentinel-2d/data/scenarios/oxthraca-ruins.spec.json', import.meta.url), 'utf8'));
+  const report = validateScenario(spec);
+  assert.equal(report.ok, true, report.errors.map(e => `${e.code} ${e.message}`).join(' | '));
+  assert.equal(report.warnings.length, 0, report.warnings.map(w => w.message).join(' | '));
+  assert.equal(spec.discoveries.length, 10);
+  assert.equal(new Set(spec.discoveries.map(d => d.id)).size, 10);
+  assert.ok(spec.discoveries.every(d => spec.objects.some(o => o.id === d.object_id)), 'every discovery names an authored object');
+  assert.equal(spec.exploration.location.id, 'oxthraca');
+
+  const data = exportGodot2D(spec);
+  assert.equal(data.battle.type, 'exploration');
+  assert.equal(data.roman_column.length, 0);
+  assert.equal(data.prep_anchors.length, 0);
+  assert.equal(data.discoveries.length, 10);
+  assert.equal(data.exits.length, 3);
+  assert.equal(data.exploration.location.id, 'oxthraca');
+  assert.equal(data.exploration.spawn_tile.length, 2);
+  assert.ok(data.props.some(p => p.kind === 'ruin_hut'));
+  assert.ok(data.props.some(p => p.kind === 'ruin_footing'));
+  assert.ok(data.props.some(p => p.kind === 'ruin_wall' && Number.isFinite(p.rot)));
+  const committed = new URL('../experiments/godot-sentinel-2d/data/scenarios/oxthraca-ruins.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(committed, 'utf8')), JSON.parse(JSON.stringify(data)), 'stale export: run node tools/sentinel-map-tool.mjs godot2d --in experiments/godot-sentinel-2d/data/scenarios/oxthraca-ruins.spec.json');
+});
+
 test('the committed Godot 2D scenario matches the current Mountain Pass layout', () => {
   const expected = JSON.parse(JSON.stringify(exportGodot2D(templateById('mountain-pass-ambush'))));
   const file = new URL('../experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json', import.meta.url);

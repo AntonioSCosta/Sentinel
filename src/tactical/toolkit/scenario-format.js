@@ -31,7 +31,13 @@ export function normalizeScenario(input) {
   spec.extractions = arr(spec.extractions);
   spec.entrances = arr(spec.entrances);
   spec.spawns = arr(spec.spawns);
+  spec.discoveries = arr(spec.discoveries);
+  spec.exploration = spec.exploration ?? null;
   spec.metadata = spec.metadata ?? {};
+  spec.discoveries.forEach((discovery, i) => {
+    discovery.id = discovery.id ?? `${spec.id}.discovery.${i + 1}`;
+    if (!isPoint(discovery.at)) throw new Error(`discoveries.${discovery.id} needs a position`);
+  });
   for (const [name, list] of [['objectives', spec.objectives], ['routes', spec.routes], ['extractions', spec.extractions], ['entrances', spec.entrances], ['spawns', spec.spawns]]) {
     list.forEach((item, i) => {
       if (!item.id) item.id = `${name}-${i + 1}`;

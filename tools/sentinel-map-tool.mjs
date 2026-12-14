@@ -22,7 +22,7 @@ function usage() {
   console.log(`Sentinel tactical map tool
 
   list                                    show the scenario templates
-  validate [--all | <id> ...]             check reachability, entrances, overlaps, slopes, navigation
+  validate [--all | <id> ... | --in <file>]  check reachability, entrances, overlaps, slopes, navigation
   select --encounter <type> [--terrain ..] rank templates for a campaign encounter (P4)
   export [--out <dir>] [--cell 3] [<id>]  write JSON for the Godot demo and the art pass
   spec <id> [--out <file>]                write an editable sentinel.scenario/1 JSON (default: stdout)
@@ -39,6 +39,16 @@ function list() {
 }
 
 function validate() {
+  const input = flag('in');
+  if (input) {
+    const spec = JSON.parse(fs.readFileSync(path.resolve(input), 'utf8'));
+    const report = validateScenario(spec);
+    console.log(`${input}: ${report.summary}`);
+    for (const error of report.errors) console.log(`  ERROR ${error.code}: ${error.message}${error.at ? ` @ ${error.at.x},${error.at.y}` : ''}`);
+    for (const warning of report.warnings) console.log(`  warn  ${warning.code}: ${warning.message}${warning.at ? ` @ ${warning.at.x},${warning.at.y}` : ''}`);
+    if (!report.ok) process.exitCode = 1;
+    return;
+  }
   const ids = argv.includes('--all') ? SCENARIO_TEMPLATE_IDS : targets.length ? targets : SCENARIO_TEMPLATE_IDS;
   let failed = 0;
   for (const id of ids) {

@@ -1,0 +1,150 @@
+{
+  "format": "sentinel.scenario/1",
+  "id": "oxthraca-ruins",
+  "title": "Ruins of Oxthraca",
+  "notes": "Stone footings stand in the scrub where houses once held the slope. The gate is open, the hearth is cold, and the eastern height watches the valley. A narrow cleft behind the north cliff leads out of the ruins.",
+  "size": { "w": 180, "h": 140 },
+  "seed": 313,
+  "cell": 2,
+  "elevationHigh": 9.2,
+  "terrain": {
+    "base": "prado",
+    "relief": {
+      "base": 4,
+      "roughness": 0.8,
+      "heathAbove": 11,
+      "hills": [
+        { "x": 142, "y": 36, "r": 38, "height": 10 },
+        { "x": 58, "y": 104, "r": 26, "height": 2.5 }
+      ],
+      "ridges": [
+        { "pts": [{ "x": 0, "y": 26 }, { "x": 50, "y": 18 }, { "x": 100, "y": 22 }, { "x": 150, "y": 16 }, { "x": 180, "y": 24 }], "width": 20, "height": 6 }
+      ]
+    },
+    "roads": [
+      { "id": "south-causeway", "pts": [{ "x": 88, "y": 142 }, { "x": 88, "y": 128 }, { "x": 87, "y": 118 }, { "x": 86, "y": 108 }, { "x": 80, "y": 102 }, { "x": 78, "y": 96 }, { "x": 80, "y": 88 }, { "x": 84, "y": 82 }, { "x": 88, "y": 78 }, { "x": 88, "y": 74 }], "width": 4.2 },
+      { "id": "gathering-ring", "pts": [{ "x": 70, "y": 84 }, { "x": 66, "y": 74 }, { "x": 72, "y": 64 }, { "x": 88, "y": 60 }, { "x": 104, "y": 64 }, { "x": 110, "y": 74 }, { "x": 104, "y": 84 }, { "x": 88, "y": 88 }, { "x": 70, "y": 84 }], "width": 3.0 }
+    ],
+    "paths": [
+      { "id": "west-overgrown", "pts": [{ "x": 0, "y": 84 }, { "x": 20, "y": 88 }, { "x": 34, "y": 94 }, { "x": 44, "y": 104 }, { "x": 48, "y": 110 }, { "x": 56, "y": 102 }, { "x": 64, "y": 98 }, { "x": 70, "y": 90 }, { "x": 78, "y": 82 }, { "x": 86, "y": 78 }, { "x": 88, "y": 76 }], "width": 1.8 },
+      { "id": "east-postern", "pts": [{ "x": 180, "y": 64 }, { "x": 164, "y": 68 }, { "x": 150, "y": 76 }, { "x": 140, "y": 76 }, { "x": 126, "y": 72 }, { "x": 114, "y": 68 }, { "x": 104, "y": 72 }, { "x": 96, "y": 76 }, { "x": 88, "y": 76 }], "width": 1.8 },
+      { "id": "hidden-cleft", "pts": [{ "x": 88, "y": 74 }, { "x": 96, "y": 66 }, { "x": 106, "y": 58 }, { "x": 116, "y": 52 }, { "x": 126, "y": 44 }, { "x": 134, "y": 34 }, { "x": 136, "y": 24 }, { "x": 140, "y": 12 }, { "x": 140, "y": 0 }], "width": 1.6 }
+    ],
+    "cliffs": [
+      { "id": "north-scarp-west", "pts": [{ "x": 84, "y": 28 }, { "x": 112, "y": 24 }, { "x": 132, "y": 28 }], "width": 5.5, "jag": 1.6 },
+      { "id": "north-scarp-east", "pts": [{ "x": 150, "y": 26 }, { "x": 170, "y": 34 }], "width": 5.5, "jag": 1.6 }
+    ],
+    "forests": [
+      { "id": "west-wood", "kind": "souto", "poly": [{ "x": 0, "y": 26 }, { "x": 42, "y": 24 }, { "x": 48, "y": 54 }, { "x": 30, "y": 78 }, { "x": 0, "y": 70 }], "threshold": 0.44 },
+      { "id": "north-wood", "kind": "souto", "poly": [{ "x": 20, "y": 0 }, { "x": 78, "y": 0 }, { "x": 92, "y": 26 }, { "x": 62, "y": 40 }, { "x": 28, "y": 30 }], "threshold": 0.46 },
+      { "id": "south-orchard", "kind": "sobreiral", "poly": [{ "x": 24, "y": 104 }, { "x": 52, "y": 98 }, { "x": 70, "y": 120 }, { "x": 52, "y": 138 }, { "x": 24, "y": 134 }], "threshold": 0.3 },
+      { "id": "east-thicket", "kind": "souto", "poly": [{ "x": 132, "y": 50 }, { "x": 164, "y": 46 }, { "x": 180, "y": 70 }, { "x": 174, "y": 96 }, { "x": 146, "y": 94 }, { "x": 130, "y": 76 }], "threshold": 0.4 }
+    ],
+    "patches": [
+      { "kind": "clareira", "circle": { "x": 88, "y": 74, "r": 24 } },
+      { "kind": "clareira", "circle": { "x": 142, "y": 44, "r": 10 } },
+      { "kind": "urze", "poly": [{ "x": 52, "y": 64 }, { "x": 58, "y": 96 }, { "x": 50, "y": 98 }, { "x": 46, "y": 72 }], "density": 0.28 },
+      { "kind": "urze", "poly": [{ "x": 118, "y": 58 }, { "x": 132, "y": 62 }, { "x": 128, "y": 92 }, { "x": 116, "y": 86 }], "density": 0.28 },
+      { "kind": "urze", "poly": [{ "x": 74, "y": 42 }, { "x": 100, "y": 40 }, { "x": 102, "y": 50 }, { "x": 76, "y": 54 }], "density": 0.26 }
+    ],
+    "rocks": [
+      { "id": "west-rubble", "area": { "poly": [{ "x": 34, "y": 72 }, { "x": 48, "y": 70 }, { "x": 50, "y": 84 }, { "x": 36, "y": 88 }] }, "count": 5, "radius": [1, 2] }
+    ]
+  },
+  "objects": [
+    { "kind": "gate", "id": "oxthraca-ruins.gate.south-gate", "at": { "x": 88, "y": 114 }, "state": "open", "rotation": 0 },
+    { "kind": "gate", "id": "oxthraca-ruins.gate.east-postern", "at": { "x": 140, "y": 76 }, "state": "open", "rotation": 1.57 },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.chief-house", "at": { "x": 66, "y": 68 }, "rotation": 0.3, "meta": { "condition": "standing" } },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.weaver-house", "at": { "x": 108, "y": 62 }, "rotation": -0.6, "meta": { "condition": "standing" } },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.west-house", "at": { "x": 62, "y": 88 }, "rotation": 1.4 },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.east-house", "at": { "x": 112, "y": 88 }, "rotation": -1.2 },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.north-house", "at": { "x": 88, "y": 48 }, "rotation": 0.1, "meta": { "condition": "standing" } },
+    { "kind": "roundhouse", "id": "oxthraca-ruins.roundhouse.south-house", "at": { "x": 88, "y": 96 }, "rotation": -0.2, "meta": { "condition": "standing" } },
+    { "kind": "watchtower", "id": "oxthraca-ruins.watchtower.east-lookout", "at": { "x": 158, "y": 44 } },
+    { "kind": "campfire", "id": "oxthraca-ruins.campfire.great-hearth", "at": { "x": 88, "y": 74 }, "state": "cold" },
+    { "kind": "supply-depot", "id": "oxthraca-ruins.supply-depot.old-granary", "at": { "x": 78, "y": 67 } },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.north-west-wall", "at": { "x": 74, "y": 58 }, "rotation": 0.9 },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.north-east-wall", "at": { "x": 120, "y": 58 }, "rotation": -0.9 },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.west-wall", "at": { "x": 54, "y": 78 }, "rotation": 0.2 },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.east-wall", "at": { "x": 126, "y": 78 }, "rotation": -0.2 },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.south-west-wall", "at": { "x": 68, "y": 102 }, "rotation": -0.4 },
+    { "kind": "barricade", "id": "oxthraca-ruins.barricade.south-east-wall", "at": { "x": 108, "y": 102 }, "rotation": 0.4 },
+    { "kind": "rock-formation", "id": "oxthraca-ruins.rock-formation.cairn", "at": { "x": 102, "y": 46 } },
+    { "kind": "rock-formation", "id": "oxthraca-ruins.rock-formation.fallen-stones", "at": { "x": 76, "y": 82 } },
+    { "kind": "rock-formation", "id": "oxthraca-ruins.rock-formation.east-footings", "at": { "x": 122, "y": 86 } },
+    { "kind": "abandoned-equipment", "id": "oxthraca-ruins.abandoned-equipment.forge", "at": { "x": 56, "y": 96 } },
+    { "kind": "abandoned-equipment", "id": "oxthraca-ruins.abandoned-equipment.cart", "at": { "x": 100, "y": 108 } },
+    { "kind": "abandoned-equipment", "id": "oxthraca-ruins.abandoned-equipment.tools", "at": { "x": 72, "y": 92 } },
+    { "kind": "concealment", "id": "oxthraca-ruins.concealment.west-orchard", "at": { "x": 46, "y": 112 } },
+    { "kind": "concealment", "id": "oxthraca-ruins.concealment.east-thicket", "at": { "x": 132, "y": 64 } },
+    { "kind": "concealment", "id": "oxthraca-ruins.concealment.north-scrub", "at": { "x": 60, "y": 38 } },
+    { "kind": "trap-site", "id": "oxthraca-ruins.trap-site.cleft-snare", "at": { "x": 128, "y": 44 } },
+    { "kind": "trap-site", "id": "oxthraca-ruins.trap-site.old-pit", "at": { "x": 94, "y": 104 } },
+    { "kind": "extraction-point", "id": "oxthraca-ruins.extraction-point.west-track", "at": { "x": 4, "y": 84 } },
+    { "kind": "extraction-point", "id": "oxthraca-ruins.extraction-point.east-track", "at": { "x": 176, "y": 64 } },
+    { "kind": "extraction-point", "id": "oxthraca-ruins.extraction-point.hidden-cleft", "at": { "x": 140, "y": 10 } }
+  ],
+  "discoveries": [
+    { "id": "oxthraca-ruins.discovery.cold-hearth", "kind": "hearth", "label": "The cold hearth", "object_id": "oxthraca-ruins.campfire.great-hearth", "find": 0, "at": { "x": 88, "y": 77 }, "note": "Ash, flat stones, a ring of burnt earth. No one has cooked here for a long time." },
+    { "id": "oxthraca-ruins.discovery.chief-house", "kind": "dwelling", "label": "Chief's house", "object_id": "oxthraca-ruins.roundhouse.chief-house", "find": 1, "at": { "x": 66, "y": 75 }, "note": "A broad stone footing. The roof fell in; the threshold still faces the rising sun." },
+    { "id": "oxthraca-ruins.discovery.old-granary", "kind": "store", "label": "Empty granary", "object_id": "oxthraca-ruins.supply-depot.old-granary", "find": 2, "at": { "x": 78, "y": 73 }, "note": "A raised store floor, swept clean. A few grains remain in the cracks." },
+    { "id": "oxthraca-ruins.discovery.forge", "kind": "workshop", "label": "Smith's forge", "object_id": "oxthraca-ruins.abandoned-equipment.forge", "find": 3, "at": { "x": 56, "y": 102 }, "note": "Cold slag, a broken hammer, and stone blackened by old heat." },
+    { "id": "oxthraca-ruins.discovery.lookout", "kind": "height", "label": "The eastern lookout", "object_id": "oxthraca-ruins.watchtower.east-lookout", "find": 4, "at": { "x": 152, "y": 44 }, "note": "The tower base commands the south road and the cleft behind it." },
+    { "id": "oxthraca-ruins.discovery.gate-stone", "kind": "threshold", "label": "Gate stone", "object_id": "oxthraca-ruins.gate.south-gate", "find": 5, "at": { "x": 88, "y": 108 }, "note": "The gate hangs open. Its hinge stone is worn smooth by hands and ropes." },
+    { "id": "oxthraca-ruins.discovery.hidden-cleft", "kind": "passage", "label": "Hidden cleft", "object_id": "oxthraca-ruins.trap-site.cleft-snare", "find": 6, "at": { "x": 136, "y": 24 }, "note": "A narrow cut in the north cliff. The wind passes through it; so can a person." },
+    { "id": "oxthraca-ruins.discovery.cairn", "kind": "burial", "label": "Cairn of the fallen", "object_id": "oxthraca-ruins.rock-formation.cairn", "find": 7, "at": { "x": 102, "y": 52 }, "note": "Loose stones piled with care. No name, no mark, no grave goods left." },
+    { "id": "oxthraca-ruins.discovery.overgrown-orchard", "kind": "growth", "label": "Overgrown orchard", "object_id": "oxthraca-ruins.concealment.west-orchard", "find": 8, "at": { "x": 46, "y": 106 }, "note": "Old fruit trees, unpruned. The ground beneath them is soft with leaves." },
+    { "id": "oxthraca-ruins.discovery.abandoned-cart", "kind": "trace", "label": "Abandoned cart", "object_id": "oxthraca-ruins.abandoned-equipment.cart", "find": 9, "at": { "x": 100, "y": 102 }, "note": "One wheel, a cracked axle, and a load that was never taken away." }
+  ],
+  "routes": [
+    { "id": "south-approach", "side": "lusitanos", "purpose": "main road through the south gate to the gathering place", "pts": [{ "x": 88, "y": 140 }, { "x": 88, "y": 128 }, { "x": 87, "y": 118 }, { "x": 86, "y": 108 }, { "x": 80, "y": 102 }, { "x": 78, "y": 96 }, { "x": 80, "y": 88 }, { "x": 84, "y": 82 }, { "x": 88, "y": 78 }, { "x": 88, "y": 76 }] },
+    { "id": "west-overgrown", "side": "lusitanos", "purpose": "overgrown orchard track to the west wall", "pts": [{ "x": 4, "y": 84 }, { "x": 20, "y": 88 }, { "x": 34, "y": 94 }, { "x": 44, "y": 104 }, { "x": 48, "y": 110 }, { "x": 56, "y": 104 }, { "x": 64, "y": 98 }, { "x": 72, "y": 90 }, { "x": 80, "y": 84 }, { "x": 86, "y": 80 }, { "x": 88, "y": 76 }] },
+    { "id": "east-postern", "side": "lusitanos", "purpose": "east track through the postern to the gathering place", "pts": [{ "x": 176, "y": 64 }, { "x": 164, "y": 68 }, { "x": 150, "y": 76 }, { "x": 140, "y": 76 }, { "x": 126, "y": 72 }, { "x": 114, "y": 68 }, { "x": 104, "y": 72 }, { "x": 96, "y": 76 }, { "x": 88, "y": 76 }] },
+    { "id": "hidden-cleft", "side": "lusitanos", "purpose": "concealed route behind the north cliff", "pts": [{ "x": 88, "y": 74 }, { "x": 96, "y": 64 }, { "x": 101, "y": 55 }, { "x": 110, "y": 48 }, { "x": 120, "y": 41 }, { "x": 128, "y": 34 }, { "x": 136, "y": 24 }, { "x": 140, "y": 16 }, { "x": 140, "y": 10 }] },
+    { "id": "high-ground", "side": "lusitanos", "purpose": "east postern to the elevated lookout", "pts": [{ "x": 140, "y": 76 }, { "x": 146, "y": 68 }, { "x": 150, "y": 62 }, { "x": 154, "y": 54 }, { "x": 156, "y": 48 }, { "x": 152, "y": 44 }] }
+  ],
+  "objectives": [
+    { "id": "find-hearth", "kind": "search", "at": { "x": 88, "y": 77 }, "label": "Read the cold hearth" },
+    { "id": "search-chief-house", "kind": "search", "at": { "x": 66, "y": 75 }, "label": "Search the chief's house" },
+    { "id": "search-granary", "kind": "search", "at": { "x": 78, "y": 73 }, "label": "Search the empty granary" },
+    { "id": "reach-lookout", "kind": "reach", "at": { "x": 152, "y": 44 }, "label": "Reach the eastern lookout" },
+    { "id": "reach-cleft", "kind": "reach", "at": { "x": 136, "y": 24 }, "label": "Find the hidden cleft" }
+  ],
+  "entrances": [
+    { "id": "south-road", "side": "lusitanos", "at": { "x": 88, "y": 140 } },
+    { "id": "west-track", "side": "lusitanos", "at": { "x": 4, "y": 84 } },
+    { "id": "east-track", "side": "lusitanos", "at": { "x": 176, "y": 64 } },
+    { "id": "north-cleft", "side": "lusitanos", "at": { "x": 140, "y": 10 } }
+  ],
+  "spawns": [
+    { "id": "viriato", "side": "lusitanos", "men": 1, "role": "chefe", "at": { "x": 88, "y": 132 } }
+  ],
+  "extractions": [
+    { "id": "west-track", "side": "lusitanos", "at": { "x": 4, "y": 84 } },
+    { "id": "east-track", "side": "lusitanos", "at": { "x": 176, "y": 64 } },
+    { "id": "hidden-cleft", "side": "lusitanos", "at": { "x": 140, "y": 10 } }
+  ],
+  "exploration": {
+    "location": { "id": "oxthraca", "kind": "ruin", "cell": [71, 38], "era": "attested_uncertain", "terrain": "hills" },
+    "spawn_at": { "x": 88, "y": 132 },
+    "plaza": { "at": { "x": 88, "y": 74 }, "radius_m": 10 },
+    "camera_focus": { "x": 90, "y": 76 },
+    "camera_zoom": 1.65,
+    "direct_control": "pending: hybrid direct control or a future local scene; this export adds no controller",
+    "notes": "Viriato starts on the south causeway. The settlement has four ways in and three ways out."
+  },
+  "metadata": {
+    "encounterTypes": ["exploration", "ruins"],
+    "region": "lusitania-oxthraca",
+    "terrain": ["hillfort", "ruins", "overgrown"],
+    "settlement": "oxthraca",
+    "era": "attested_uncertain",
+    "weather": ["fog", "clear", "rain"],
+    "timeOfDay": ["dawn", "day", "dusk"],
+    "objectives": ["search", "reach", "discover"],
+    "sizes": ["medium"],
+    "exploration": true,
+    "location_contract": "sentinel.location.enter/1",
+    "art_status": "provisional: ruin footings, walls and tower reuse existing Vau textures"
+  }
+}

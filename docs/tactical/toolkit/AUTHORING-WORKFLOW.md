@@ -25,6 +25,8 @@ The file is a `sentinel.scenario/1` document. The fields that matter most:
 | `routes` | Authored player routes. Validation checks that they are walkable. |
 | `objectives` | Markers and labels. They are metadata in Godot, not victory rules. |
 | `spawns`, `entrances`, `extractions` | Band spawns, Roman approach and exits. |
+| `discoveries` | Exploration points with stable ids, `object_id`, `find` index and a short trace note. Metadata only. |
+| `exploration` | Location block, Viriato spawn, camera focus, plaza and the direct-control handoff note. |
 | `metadata` | Campaign-facing tags (encounter type, terrain, time of day, region). |
 
 Ground kinds map to existing Godot tiles: `prado`→grass, `seco`/`clareira`→meadow, `urze`→heather,
@@ -35,11 +37,12 @@ Ground kinds map to existing Godot tiles: `prado`→grass, `seco`/`clareira`→m
 
 ```sh
 node tools/sentinel-map-tool.mjs validate mountain-pass-ambush
+node tools/sentinel-map-tool.mjs validate --in work/oxthraca-ruins.spec.json
 ```
 
-Fix errors (unreachable objectives, blocked entrances, overlapping structures, impossible slopes). Warnings are
-usually about tight routes or missing crossings. The exporter also proves the tile result by compiling the map and
-checking that preparation anchors and exits are on walkable ground.
+Fix errors (unreachable objectives or discoveries, blocked entrances, overlapping structures, impossible slopes).
+Warnings are usually about tight routes or missing crossings. The exporter also proves the tile result by compiling the
+map and checking that preparation anchors, discoveries and exits are on walkable ground.
 
 ## 3. Export the Godot scenario
 
@@ -55,6 +58,8 @@ The export contains:
 - `road.waypoints` and authored `trails`.
 - `exits` with pixel rects; `prep_anchors` with planner kinds, costs, radii and effects.
 - `objectives`, `spawns`, `roman_column` and `battle` settings.
+- `discoveries` and `exploration` when the spec declares them. An exploration export has no Roman column, no
+  preparation anchors and `battle.type = "exploration"`.
 - `mapping`: scale, conversions, snapped objectives and unsupported interactions.
 
 ## 4. Preview and test
@@ -62,13 +67,18 @@ The export contains:
 ```powershell
 godot --path experiments/godot-sentinel-2d --resolution 1600x900 `
   res://scenes/mountain_pass_playtest.tscn -- --scenario=res://data/scenarios/mountain-pass-ambush.json
+
+godot --path experiments/godot-sentinel-2d --resolution 1280x720 `
+  res://scenes/oxthraca_preview.tscn
 ```
 
-Headless checks:
+The Oxthraca preview is camera-only. It proves the exported place is navigable and readable; it is not an exploration
+engine. Headless checks:
 
 ```powershell
 godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_scenario_import.gd
 godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_playtest_flow.gd
+godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_oxthraca_scenario.gd
 node --test tests/tactical-toolkit.test.mjs
 ```
 
@@ -97,6 +107,8 @@ Authored distances, radii and timings in metres do not carry over unchanged. Ret
 
 1. Copy a template file or dump a spec and change `id`, `size`, terrain, objects, routes, spawns and extractions.
 2. Give every object a stable id: `<scenario>.<kind>.<name>`.
-3. Validate and export.
-4. Point a playtest scene copy (or `--scenario=`) at the new JSON and check reachability and anchors.
-5. Commit the spec (if authored as JSON) and the export together. Keep `art/troops/` and other unrelated files out.
+3. For an exploration place, add `discoveries` and `exploration`; give each discovery a stable id and a `find` index.
+4. Validate and export.
+5. Point a playtest scene copy (or `--scenario=`) at the new JSON and check reachability and anchors. For an
+   exploration place, use a camera preview and a reachability test; do not add a controller to the toolkit.
+6. Commit the spec (if authored as JSON) and the export together. Keep `art/troops/` and other unrelated files out.

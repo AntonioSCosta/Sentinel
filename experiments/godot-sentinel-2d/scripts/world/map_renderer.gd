@@ -59,6 +59,10 @@ var _stairs: Array[Rect2] = []
 var _trail_runs: Array[PackedVector2Array] = []
 var _rng := RandomNumberGenerator.new()
 var _house_pos: Array[Vector2] = []
+var ruin_layer: _Painter
+var _ruin_walls: Array = []
+var _ruin_footings: Array = []
+var _ruin_hearths: Array = []
 
 func setup(p_map: EaglesRoadMap) -> void:
 	map = p_map
@@ -79,6 +83,13 @@ func setup(p_map: EaglesRoadMap) -> void:
 	prep_layer.name = "PrepLayer"
 	prep_layer.z_index = -2
 	add_child(prep_layer)
+
+	# Provisional ruin masonry is drawn above the ground and below props and soldiers. Astra replaces it later.
+	ruin_layer = _Painter.new()
+	ruin_layer.name = "RuinMasonry"
+	ruin_layer.z_index = -1
+	ruin_layer.cb = _paint_ruins
+	add_child(ruin_layer)
 
 	depth = Node2D.new()
 	depth.name = "Depth"
@@ -410,6 +421,43 @@ func _build_scenery() -> void:
 			var hut := _prop("hut", pos + Vector2(0, 22), 0.66)
 			_house_pos.append(pos + Vector2(0, 8))
 			hut.set_meta("house", true)
+		elif kind == "ruin_hut":
+			# The two least-damaged houses. Desaturated, no hearth light, stones fallen at the base.
+			var hut := _prop("hut", pos + Vector2(0, 22), 0.56)
+			hut.modulate = Color(0.64, 0.62, 0.57)
+			for i in 2:
+				var hut_angle := h * 3.0 + float(i) * 2.4
+				_prop("bluff", pos + Vector2(cos(hut_angle) * 22.0, sin(hut_angle) * 11.0 + 15.0), 0.16, "rock").modulate = Color(0.78, 0.76, 0.69)
+		elif kind == "ruin_footing":
+			# A broken ring of masonry: the footprint of a roundhouse, not a standing hut.
+			_ruin_footings.append([pos, 18.0 + h * 4.0, h])
+			var floor_shadow := _sprite(ground, "shadow", pos + Vector2(0, 8))
+			floor_shadow.scale = Vector2(0.24, 0.12)
+			floor_shadow.modulate = Color(0.2, 0.18, 0.15, 0.65)
+			for i in 3:
+				var rubble_angle := h * 4.0 + float(i) * 2.1
+				_prop("granite", pos + Vector2(cos(rubble_angle) * 13.0, sin(rubble_angle) * 8.0 + 10.0), 0.18, "rock").modulate = Color(0.7, 0.68, 0.62)
+		elif kind == "ruin_wall":
+			# A collapsed wall line, drawn as broken masonry rather than natural boulders.
+			_ruin_walls.append([pos + Vector2(0, 7), float(p.get("rot", 0.0)), 34.0, h])
+		elif kind == "ruin_gate":
+			# Two standing gate posts with a fallen lintel between them.
+			var gate_rot := float(p.get("rot", 0.0))
+			var gate_dir := Vector2(cos(gate_rot), sin(gate_rot))
+			for side in [-1.0, 1.0]:
+				var post := _prop("bluff", pos + gate_dir * (side * 13.0) + Vector2(0, 10.0), 0.22, "rock")
+				post.rotation = gate_rot
+				post.modulate = Color(0.72, 0.7, 0.64)
+			var lintel := _prop("logs", pos + Vector2(0, 9.0), 0.34, "")
+			lintel.rotation = gate_rot + 0.12
+			lintel.modulate = Color(0.58, 0.55, 0.48)
+		elif kind == "ruin_tower":
+			_prop("bluff", pos + Vector2(0, 14), 0.52, "rock")
+			for i in 3:
+				var tower_angle := TAU * float(i) / 3.0 + 0.4
+				_prop("granite", pos + Vector2(cos(tower_angle) * 17.0, sin(tower_angle) * 10.0 + 11.0), 0.3, "rock")
+		elif kind == "ruin_hearth":
+			_ruin_hearths.append([pos + Vector2(0, 6), 12.0])
 	# 2) cliff walls
 	for f: Dictionary in _faces:
 		_build_wall(f)
@@ -529,6 +577,52 @@ func sync_preparations(active_preps: Dictionary) -> void:
 			sp.offset.y = -float(sp.texture.get_height()) * 0.5
 		depth.add_child(root)
 		_prep_nodes[anchor_id] = root
+
+## One dry-stone block. Rotation follows the wall; the light top edge makes the course readable.
+func _ruin_stone(c: CanvasItem, p: Vector2, angle: float, w: float, h: float, tone: float) -> void:
+	c.draw_set_transform(p + Vector2(0, 2.0), angle, Vector2.ONE)
+	c.draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(0.12, 0.11, 0.09, 0.4))
+	c.draw_set_transform(p, angle, Vector2.ONE)
+	var base := Color(0.48 + tone, 0.46 + tone, 0.4 + tone)
+	c.draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), base)
+	c.draw_line(Vector2(-w * 0.5 + 1, -h * 0.5), Vector2(w * 0.5 - 1, -h * 0.5), Color(0.7, 0.67, 0.58), 1.0)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Provisional masonry: broken wall courses and footings drawn with stone blocks. No collision, no gameplay.
+func _paint_ruins(c: CanvasItem) -> void:
+	for ring in _ruin_footings:
+		var ring_centre: Vector2 = ring[0]
+		var ring_radius: float = ring[1]
+		var phase: float = ring[2]
+		for segment in [[-0.1, 1.3], [1.75, 3.25], [3.7, 5.1]]:
+			var a0: float = float(segment[0]) + phase
+			var a1: float = float(segment[1]) + phase
+			for i in 5:
+				var t := float(i) / 4.0
+				var angle := lerpf(a0, a1, t)
+				var p := ring_centre + Vector2(cos(angle) * ring_radius, sin(angle) * ring_radius * 0.62)
+				_ruin_stone(c, p, angle + PI * 0.5, 8.0, 4.5, sin(float(i) * 2.7 + phase) * 0.035)
+	for wall in _ruin_walls:
+		var origin: Vector2 = wall[0]
+		var rot: float = wall[1]
+		var wall_length: float = wall[2]
+		var seed: float = wall[3]
+		var dir := Vector2(cos(rot), sin(rot))
+		for i in 4:
+			var mid := origin + dir * ((float(i) - 1.5) * 9.0 + (seed - 0.5) * 3.0)
+			_ruin_stone(c, mid, rot, wall_length * 0.22, 5.0, sin(float(i) * 3.1 + seed) * 0.04)
+	for hearth in _ruin_hearths:
+		var hearth_centre: Vector2 = hearth[0]
+		var hearth_radius: float = hearth[1]
+		c.draw_set_transform(hearth_centre, 0.0, Vector2(1.0, 0.62))
+		c.draw_circle(Vector2.ZERO, hearth_radius * 0.72, Color(0.14, 0.12, 0.1, 0.92))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for i in 9:
+			if i == 4:
+				continue
+			var hearth_angle := TAU * float(i) / 9.0
+			var hp := hearth_centre + Vector2(cos(hearth_angle) * hearth_radius, sin(hearth_angle) * hearth_radius * 0.62)
+			_ruin_stone(c, hp, hearth_angle + PI * 0.5, 6.0, 4.0, 0.02)
 
 # ───────────────────────────── per-frame ─────────────────────────────
 

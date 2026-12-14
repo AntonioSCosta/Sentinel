@@ -15,6 +15,7 @@ export const VALIDATION_CODES = Object.freeze({
   OUT_OF_BOUNDS: 'OUT_OF_BOUNDS',
   BLOCKED_ENTRANCE: 'BLOCKED_ENTRANCE',
   UNREACHABLE_OBJECTIVE: 'UNREACHABLE_OBJECTIVE',
+  UNREACHABLE_DISCOVERY: 'UNREACHABLE_DISCOVERY',
   INACCESSIBLE_EXTRACTION: 'INACCESSIBLE_EXTRACTION',
   OVERLAPPING_OBJECTS: 'OVERLAPPING_OBJECTS',
   TERRAIN_COLLISION: 'TERRAIN_COLLISION',
@@ -74,6 +75,13 @@ function structural(spec) {
       seen.add(item.id);
     }
   }
+  for (const discovery of spec.discoveries ?? []) {
+    if (!OBJECT_ID_PATTERN.test(discovery.id ?? '')) errors.push(finding(VALIDATION_CODES.INVALID_ID, `Discovery id must look like "<scenario>.discovery.<slug>": ${discovery.id ?? '(missing)'}`, discovery.at));
+    else if (ids.has(discovery.id)) errors.push(finding(VALIDATION_CODES.DUPLICATE_ID, `Duplicate discovery id: ${discovery.id}`, discovery.at));
+    if (discovery.at.x < 0 || discovery.at.y < 0 || discovery.at.x > w || discovery.at.y > h) errors.push(finding(VALIDATION_CODES.OUT_OF_BOUNDS, `${discovery.id} lies outside the ${w} × ${h} m field`, discovery.at));
+    if (discovery.object_id && !ids.has(discovery.object_id)) errors.push(finding(VALIDATION_CODES.INVALID_ID, `${discovery.id} names unknown object ${discovery.object_id}`, discovery.at));
+    ids.add(discovery.id);
+  }
   if (!spec.routes?.length) warnings.push(finding(VALIDATION_CODES.NO_ROUTES, 'No authored routes: tactical options cannot be reviewed'));
   if (!spec.metadata || !Object.keys(spec.metadata).length) warnings.push(finding(VALIDATION_CODES.NO_METADATA, 'No campaign metadata: the campaign cannot select this map (P4)'));
   return { errors, warnings };
@@ -123,6 +131,14 @@ export function validateCompiled(compiled) {
     if (!nearestPassable(nav, objective.at, 12)) { errors.push(finding(VALIDATION_CODES.UNREACHABLE_OBJECTIVE, `${objective.id} stands on impassable ground`, objective.at)); continue; }
     if (!entry.some(from => canReach(nav, pointOf(from), objective.at))) errors.push(finding(VALIDATION_CODES.UNREACHABLE_OBJECTIVE, `${objective.id} cannot be reached from any entrance or spawn`, objective.at));
   }
+
+  // --- discoveries: on passable ground and reachable from an entrance or spawn ---
+  for (const discovery of compiled.spec.discoveries ?? []) {
+    if (!nearestPassable(nav, discovery.at, 12)) { errors.push(finding(VALIDATION_CODES.UNREACHABLE_DISCOVERY, `${discovery.id} stands on impassable ground`, discovery.at)); continue; }
+    if (!entry.some(from => canReach(nav, pointOf(from), discovery.at))) errors.push(finding(VALIDATION_CODES.UNREACHABLE_DISCOVERY, `${discovery.id} cannot be reached from any entrance or spawn`, discovery.at));
+  }
+  const explorationSpawn = compiled.spec.exploration?.spawn_at;
+  if (explorationSpawn && !nearestPassable(nav, explorationSpawn, 12)) errors.push(finding(VALIDATION_CODES.BLOCKED_ENTRANCE, `exploration spawn has no passable ground`, explorationSpawn));
 
   // --- extraction points: on passable ground and reachable ---
   for (const extraction of extractions) {

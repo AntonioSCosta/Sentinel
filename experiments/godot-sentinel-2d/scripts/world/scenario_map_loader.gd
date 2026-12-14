@@ -81,6 +81,7 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 			"pos": vec2(p["px"]),
 			"tile": Vector2i(int(tile[0]), int(tile[1])),
 			"canopy": bool(p.get("canopy", false)),
+			"rot": float(p.get("rot", 0.0)),
 		})
 
 	map.road_waypoints = PackedVector2Array()

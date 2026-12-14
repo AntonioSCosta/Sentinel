@@ -70,6 +70,7 @@ function pointAlong(pts, t) {
 export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   const compiled = compileScenario(spec);
   const { map } = compiled;
+  const isExploration = Boolean(spec.exploration);
   const { w: mw, h: mh } = spec.size;
   const n = GODOT2D.w * GODOT2D.h;
   const kinds = new Array(n), elev = new Array(n), cost = new Array(n), cover = new Array(n), sourceKinds = new Array(n), heights = new Array(n);
@@ -136,6 +137,23 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   const T = spec.terrain ?? {};
   for (const road of T.roads ?? []) stamp(road.pts, 'ROAD', 'estrada');
   for (const path of T.paths ?? []) stamp(path.pts, 'GOAT_TRAIL', 'trilho');
+  if (isExploration && spec.exploration?.plaza) {
+    const plaza = spec.exploration.plaza, centre = plaza.at ?? { x: mw / 2, y: mh / 2 }, radius = plaza.radius_m ?? 10;
+    for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
+      const x = (tx + 0.5) / GODOT2D.w * mw, y = (ty + 0.5) / GODOT2D.h * mh;
+      if (Math.hypot(x - centre.x, y - centre.y) <= radius) setTile(tx, ty, 'ROAD', 'estrada');
+    }
+  }
+
+  // Object footprints are CRAG in the baked map. Keep them out of the cliff-band pass and the boulder scatter.
+  const objectTiles = new Set();
+  for (const object of compiled.objects) {
+    if (!object.blocksMovement) continue;
+    const cx = object.at.x / mw * GODOT2D.w, cy = object.at.y / mh * GODOT2D.h, rr = object.radius / mw * GODOT2D.w;
+    for (let ty = Math.floor(cy - rr); ty <= Math.ceil(cy + rr); ty++) for (let tx = Math.floor(cx - rr); tx <= Math.ceil(cx + rr); tx++) {
+      if (Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) <= rr) objectTiles.add(tile(tx, ty));
+    }
+  }
 
   // Rock walls: connected components of impassable crag. A long band with open ground below becomes one
   // continuous cliff (top, face, base); round crag clusters stay boulders. This keeps walls joined instead of
@@ -159,6 +177,7 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
         if (!visited.has(ni) && isCrag(ni)) { visited.add(ni); stack.push(ni); }
       }
     }
+    if (isExploration && cells.some(i => objectTiles.has(i))) continue;
     const xs = cells.map(i => i % GODOT2D.w), ys = cells.map(i => Math.floor(i / GODOT2D.w));
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
     const width = maxX - minX + 1, height = maxY - minY + 1;
@@ -213,7 +232,7 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     } else if (kind === 'HEATHER' && h < 0.2) addProp('bush_heather', tx, ty);
     else if (kind === 'GRASS' && h < 0.012) addProp('bush_heather', tx, ty);
     else if (kind === 'MEADOW' && h < 0.008) addProp('tree_pine', tx, ty, true);
-    else if (kind === 'CRAG' && !adapted.has(i) && boulders < 90) {
+    else if (kind === 'CRAG' && !adapted.has(i) && !(isExploration && objectTiles.has(i)) && boulders < 90) {
       const open = cost[tile(tx + 1, ty)] > 0 || cost[tile(tx - 1, ty)] > 0 || cost[tile(tx, ty + 1)] > 0 || cost[tile(tx, ty - 1)] > 0;
       if (open && h < 0.5) { addProp('boulder_granite', tx, ty); boulders++; }
     }
@@ -221,8 +240,18 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   for (const object of compiled.objects) {
     const tx = clamp(Math.floor(object.at.x / mw * GODOT2D.w), 0, GODOT2D.w - 1);
     const ty = clamp(Math.floor(object.at.y / mh * GODOT2D.h), 0, GODOT2D.h - 1);
-    if (object.kind === 'roundhouse') props.push({ kind: 'roundhouse', tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy: false });
-    else if (object.kind === 'abandoned-equipment') props.push({ kind: 'jar', tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy: false });
+    const prop = (kind, extra = {}) => ({ kind, tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy: false, ...extra });
+    if (isExploration) {
+      // Provisional ruin silhouettes use existing Vau textures. Astra replaces them with the final ruin set.
+      if (object.kind === 'roundhouse') props.push(prop(object.meta?.condition === 'standing' ? 'ruin_hut' : 'ruin_footing'));
+      else if (object.kind === 'watchtower') props.push(prop('ruin_tower'));
+      else if (object.kind === 'barricade') props.push(prop('ruin_wall', { rot: object.rotation ?? 0 }));
+      else if (object.kind === 'gate') props.push(prop('ruin_gate', { rot: object.rotation ?? 0 }));
+      else if (object.kind === 'campfire') props.push(prop('ruin_hearth'));
+      else if (object.kind === 'concealment') props.push(prop('bush_heather'));
+      else if (object.kind === 'supply-depot' || object.kind === 'abandoned-equipment') props.push(prop('jar'));
+    } else if (object.kind === 'roundhouse') props.push(prop('roundhouse'));
+    else if (object.kind === 'abandoned-equipment') props.push(prop('jar'));
   }
 
   const roadMetres = T.roads?.[0]?.pts ?? [];
@@ -254,6 +283,35 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
       ...(moved ? { snapped_from: rawTile } : {}),
     };
   });
+
+  // Discoveries are metadata with stable ids. Nothing here awards them; a local scene or the campaign does that.
+  const discoveries = (spec.discoveries ?? []).map(discovery => {
+    const rawTile = [Math.floor(discovery.at.x / mw * GODOT2D.w), Math.floor(discovery.at.y / mh * GODOT2D.h)];
+    const snapped = nearestOpenTile(rawTile[0], rawTile[1]);
+    const moved = snapped.tx !== rawTile[0] || snapped.ty !== rawTile[1];
+    return {
+      id: discovery.id, kind: discovery.kind ?? 'trace', label: discovery.label ?? discovery.id,
+      object_id: discovery.object_id ?? null, find: discovery.find ?? null, note: discovery.note ?? '',
+      px: [(snapped.tx + 0.5) * tilePx, (snapped.ty + 0.5) * tilePx],
+      tile: [snapped.tx, snapped.ty],
+      ...(moved ? { snapped_from: rawTile } : {}),
+    };
+  });
+
+  const exploration = spec.exploration ? (() => {
+    const spawnAt = spec.exploration.spawn_at ?? spec.spawns?.[0]?.at ?? { x: mw / 2, y: mh * 0.85 };
+    const focusAt = spec.exploration.camera_focus ?? { x: mw / 2, y: mh / 2 };
+    const spawnTile = [clamp(Math.floor(spawnAt.x / mw * GODOT2D.w), 0, GODOT2D.w - 1), clamp(Math.floor(spawnAt.y / mh * GODOT2D.h), 0, GODOT2D.h - 1)];
+    return {
+      location: spec.exploration.location ?? { id: compiled.spec.id, kind: 'ruin' },
+      spawn: [(spawnTile[0] + 0.5) * tilePx, (spawnTile[1] + 0.5) * tilePx],
+      spawn_tile: spawnTile,
+      camera_focus: px(focusAt.x, focusAt.y, mw, mh, tilePx),
+      camera_zoom: spec.exploration.camera_zoom ?? 1.8,
+      direct_control: spec.exploration.direct_control ?? 'pending',
+      notes: spec.exploration.notes ?? '',
+    };
+  })() : null;
 
   // --- preparation anchors: objects the Godot G4 planner already understands ---
   const anchors = [], unsupported = [];
@@ -297,6 +355,18 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     ...anchors.map(anchor => anchor.pos),
     ...objectives.map(objective => objective.px),
     ...exits.map(exit => exit.center),
+    ...discoveries.map(discovery => discovery.px),
+    ...(isExploration ? trails.flat() : []),
+    ...(isExploration ? compiled.objects.map(object => px(object.at.x, object.at.y, mw, mh, tilePx)) : []),
+    ...(isExploration ? compiled.objects.filter(object => ['watchtower', 'gate'].includes(object.kind)).flatMap(object => {
+      const p = px(object.at.x, object.at.y, mw, mh, tilePx);
+      const radii = object.kind === 'watchtower' ? [40, 80, 120] : [30, 60];
+      return radii.flatMap(radius => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos(Math.PI * 2 * i / 16) * radius, p[1] + Math.sin(Math.PI * 2 * i / 16) * radius]));
+    }) : []),
+    ...(exploration ? [exploration.camera_focus, ...[[72, 10], [110, 14], [148, 18]].flatMap(([radius, count]) => Array.from({ length: count }, (_, i) => [
+      exploration.camera_focus[0] + Math.cos(Math.PI * 2 * i / count) * radius,
+      exploration.camera_focus[1] + Math.sin(Math.PI * 2 * i / count) * radius,
+    ]))] : []),
   ];
   const roadSamples = [];
   for (let i = 1; i < roadMetres.length; i++) {
@@ -311,7 +381,19 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   });
 
   const focus = objectives.find(o => o.kind === 'hold') ?? objectives[0];
-  const battle = {
+  const battle = isExploration ? {
+    id: compiled.spec.id,
+    type: 'exploration',
+    title: compiled.spec.title,
+    subtitle: 'An abandoned settlement. No column, no battle. Read what remains.',
+    briefing: compiled.spec.notes,
+    camera_focus: exploration?.camera_focus ?? focus?.px ?? [GODOT2D.w * tilePx * 0.5, GODOT2D.h * tilePx * 0.5],
+    camera_zoom: exploration?.camera_zoom ?? 1.8,
+    prep_min_x: 0.0,
+    allow_extract_victory: false,
+    time_limit_s: 0.0,
+    relief_eta_s: 0.0,
+  } : {
     id: compiled.spec.id,
     type: 'ambush',
     title: compiled.spec.title,
@@ -338,12 +420,13 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     road: { waypoints: roadWaypoints },
     trails,
     exits,
-    prep_anchors: anchors,
-    presets,
+    prep_anchors: isExploration ? [] : anchors,
+    presets: isExploration ? [] : presets,
     objectives,
     spawns,
-    roman_column: romanColumn,
+    roman_column: isExploration ? [] : romanColumn,
     battle,
+    ...(discoveries.length || exploration ? { discoveries, exploration } : {}),
     metadata: compiled.metadata,
     mapping: {
       metres_per_tile: [Math.round(mw / GODOT2D.w * 100) / 100, Math.round(mh / GODOT2D.h * 100) / 100],
@@ -351,6 +434,11 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
       adapted: ['rock bands with open ground to the south become CLIFF_TOP / CLIFF_FACE / CLIFF_BASE', 'roads and trails are stamped after sampling', 'other rock stays CRAG with boulder props'],
       unsupported: [...new Set(unsupported)].map(kind => `${kind}: no Godot 2D interactive counterpart; exported as metadata or prop only`),
       objectives: 'metadata only: the Godot battle has no objective runtime; markers on rock are snapped to the nearest open tile',
+      ...(exploration ? {
+        exploration: 'location, spawn, camera and stable discovery ids; no exploration runtime is added',
+        discoveries: 'persistent metadata; find indexes match the location visit finds, nothing is awarded here',
+        ruin_props: 'provisional silhouettes reuse granite, logs, bluff, hut and jar textures; final ruin art is pending',
+      } : {}),
     },
   };
 }
