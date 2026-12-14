@@ -86,6 +86,13 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 	map.road_waypoints = PackedVector2Array()
 	for point: Array in data.get("road", {}).get("waypoints", []):
 		map.road_waypoints.append(vec2(point))
+	map.trail_waypoints.clear()
+	for run: Array in data.get("trails", []):
+		var run_pts := PackedVector2Array()
+		for point: Array in run:
+			run_pts.append(vec2(point))
+		if run_pts.size() > 1:
+			map.trail_waypoints.append(run_pts)
 	if map.road_waypoints.size() < 3:
 		errors.append("At least three road waypoints are required")
 		return {"ok": false, "errors": errors, "counts": {}}

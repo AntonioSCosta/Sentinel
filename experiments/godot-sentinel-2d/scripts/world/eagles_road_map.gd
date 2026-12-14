@@ -58,6 +58,7 @@ var reach := PackedByteArray()         # flood-filled reachability from Eagles' 
 
 var props: Array[Dictionary] = []      # {kind, pos: Vector2, tile: Vector2i, canopy: bool}
 var road_waypoints := PackedVector2Array()
+var trail_waypoints: Array[PackedVector2Array] = []   # imported authored trails; empty means infer from GOAT_TRAIL tiles
 var exits: Array[Dictionary] = []      # {id, name, rect: Rect2, center: Vector2}
 var prep_anchors: Array[Dictionary] = []
 var hearth_lights: Array[Vector2] = []

@@ -185,20 +185,24 @@ func _scan_terrain() -> void:
 				still[key] = _faces.size() - 1
 		open_walls = still
 
-	# Goat trails: one polyline per run of GOAT_TRAIL tiles in the order they were laid (west to east).
+	# Goat trails: authored polylines from an imported scenario, or the built-in heuristic for the Eagles' Road map.
 	_trail_runs.clear()
-	var north := PackedVector2Array()
-	var south := PackedVector2Array()
-	for ttx in EaglesRoadMap.W_TILES:
-		for tty in EaglesRoadMap.H_TILES:
-			if map.tile_kind(ttx, tty) == EaglesRoadMap.TileKind.GOAT_TRAIL:
-				var c := map.tile_to_world(ttx, tty)
-				if tty < 20:
-					north.append(c)
-				else:
-					south.append(c)
-	_trail_runs.append(north)
-	_trail_runs.append(south)
+	if not map.trail_waypoints.is_empty():
+		for run in map.trail_waypoints:
+			_trail_runs.append(run)
+	else:
+		var north := PackedVector2Array()
+		var south := PackedVector2Array()
+		for ttx in EaglesRoadMap.W_TILES:
+			for tty in EaglesRoadMap.H_TILES:
+				if map.tile_kind(ttx, tty) == EaglesRoadMap.TileKind.GOAT_TRAIL:
+					var c := map.tile_to_world(ttx, tty)
+					if tty < 20:
+						north.append(c)
+					else:
+						south.append(c)
+		_trail_runs.append(north)
+		_trail_runs.append(south)
 
 ## Vertical runs of CLIFF_FACE tiles in a column, as (first row, last row).
 func _face_bands(tx: int) -> Array[Vector2i]:

@@ -72,7 +72,7 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   const { map } = compiled;
   const { w: mw, h: mh } = spec.size;
   const n = GODOT2D.w * GODOT2D.h;
-  const kinds = new Array(n), elev = new Array(n), cost = new Array(n), cover = new Array(n), sourceKinds = new Array(n);
+  const kinds = new Array(n), elev = new Array(n), cost = new Array(n), cover = new Array(n), sourceKinds = new Array(n), heights = new Array(n);
   const tile = (tx, ty) => clamp(ty, 0, GODOT2D.h - 1) * GODOT2D.w + clamp(tx, 0, GODOT2D.w - 1);
 
   for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
@@ -86,6 +86,8 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     }
     let best = centre, bestVotes = -1;
     for (const [kind, count] of Object.entries(votes)) if (count > bestVotes) { best = kind; bestVotes = count; }
+    // Thin 9 m walls can lose a majority vote. Three rock samples out of nine keep a wall continuous.
+    if ((votes.granito ?? 0) >= 3) best = 'granito';
     const height = map.heightAt((tx + 0.5) / GODOT2D.w * mw, (ty + 0.5) / GODOT2D.h * mh);
     const tileKind = GODOT_TILE_OF[best] ?? 'GRASS';
     const rules = TILE_RULES[tileKind];
@@ -93,7 +95,26 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     sourceKinds[tile(tx, ty)] = best;
     cost[tile(tx, ty)] = rules.cost;
     cover[tile(tx, ty)] = best === 'sobreiral' ? 0.55 : best === 'souto' ? 0.78 : rules.cover;
-    elev[tile(tx, ty)] = tileKind === 'WATER' || tileKind === 'FORD' ? 0 : height >= (spec.elevationHigh ?? 10) ? 2 : 1;
+    heights[tile(tx, ty)] = height;
+  }
+
+  // Elevation: water is 0; passable ground above the upper height band is ridge (2). Ridge gives more cover and
+  // costs more to cross, so high ground matters without a new combat rule.
+  const highSample = (spec.elevationHigh ?? 10);
+  const passableHeights = [];
+  for (let i = 0; i < n; i++) if (cost[i] > 0) passableHeights.push(heights[i]);
+  passableHeights.sort((a, b) => a - b);
+  const highThreshold = Number.isFinite(spec.elevationHigh) && spec.elevationHigh !== undefined
+    ? highSample
+    : passableHeights.length ? passableHeights[Math.floor(passableHeights.length * 0.78)] : highSample;
+  for (let i = 0; i < n; i++) {
+    if (kinds[i] === 'WATER' || kinds[i] === 'FORD') { elev[i] = 0; continue; }
+    const high = heights[i] >= highThreshold;
+    elev[i] = high ? 2 : 1;
+    if (high && cost[i] > 0 && !['ROAD', 'GOAT_TRAIL', 'BRIDGE'].includes(kinds[i])) {
+      cost[i] = Math.max(cost[i], 1.12);
+      cover[i] = Math.max(cover[i], 0.16);
+    }
   }
 
   const setTile = (tx, ty, kind, source) => {
@@ -116,41 +137,82 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   for (const road of T.roads ?? []) stamp(road.pts, 'ROAD', 'estrada');
   for (const path of T.paths ?? []) stamp(path.pts, 'GOAT_TRAIL', 'trilho');
 
-  // South-facing rock bands become the cliff walls the renderer draws; other rock stays crag and boulder props.
+  // Rock walls: connected components of impassable crag. A long band with open ground below becomes one
+  // continuous cliff (top, face, base); round crag clusters stay boulders. This keeps walls joined instead of
+  // turning each column into a separate rock lump.
   const adapted = new Set();
-  for (let tx = 0; tx < GODOT2D.w; tx++) {
-    let ty = 0;
-    while (ty < GODOT2D.h) {
-      const i = tile(tx, ty);
-      if (kinds[i] !== 'CRAG' || cost[i] !== 0) { ty++; continue; }
-      const start = ty;
-      while (ty < GODOT2D.h && kinds[tile(tx, ty)] === 'CRAG' && cost[tile(tx, ty)] === 0) ty++;
-      const end = ty - 1, length = end - start + 1;
-      const southOpen = end + 1 < GODOT2D.h && cost[tile(tx, end + 1)] > 0;
-      if (length >= 2 && southOpen) {
-        if (length === 2) {
-          setTile(tx, start, 'CLIFF_FACE', 'granito');
-          setTile(tx, end, 'CLIFF_FACE', 'granito');
-        } else {
-          setTile(tx, start, 'CLIFF_TOP', 'granito');
-          for (let r = start + 1; r < end; r++) setTile(tx, r, 'CLIFF_FACE', 'granito');
-          setTile(tx, end, 'CLIFF_BASE', 'granito');
-        }
-        for (let r = start; r <= end; r++) adapted.add(tile(tx, r));
+  const visited = new Set();
+  const isCrag = i => kinds[i] === 'CRAG' && cost[i] === 0;
+  for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
+    const seed = tile(tx, ty);
+    if (!isCrag(seed) || visited.has(seed)) continue;
+    const cells = [], stack = [seed];
+    visited.add(seed);
+    while (stack.length) {
+      const i = stack.pop();
+      cells.push(i);
+      const x = i % GODOT2D.w, y = Math.floor(i / GODOT2D.w);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= GODOT2D.w || ny >= GODOT2D.h) continue;
+        const ni = tile(nx, ny);
+        if (!visited.has(ni) && isCrag(ni)) { visited.add(ni); stack.push(ni); }
+      }
+    }
+    const xs = cells.map(i => i % GODOT2D.w), ys = cells.map(i => Math.floor(i / GODOT2D.w));
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const width = maxX - minX + 1, height = maxY - minY + 1;
+    let bottomOpen = 0;
+    for (let x = minX; x <= maxX; x++) {
+      let bottom = -1;
+      for (const i of cells) if (i % GODOT2D.w === x && Math.floor(i / GODOT2D.w) > bottom) bottom = Math.floor(i / GODOT2D.w);
+      if (bottom >= 0 && bottom + 1 < GODOT2D.h && cost[tile(x, bottom + 1)] > 0) bottomOpen++;
+    }
+    const wall = width >= 3 && height >= 2 && bottomOpen >= Math.max(1, Math.ceil(width * 0.45));
+    if (!wall) continue;
+    const columns = new Map();
+    for (const i of cells) {
+      const x = i % GODOT2D.w;
+      if (!columns.has(x)) columns.set(x, []);
+      columns.get(x).push(Math.floor(i / GODOT2D.w));
+    }
+    for (const col of columns.values()) col.sort((a, b) => a - b);
+    // One band per wall: the dominant top and bottom rows. Equal bands on every column let the renderer join
+    // them into a continuous wall instead of a row of 16 px rock slabs.
+    const mode = values => {
+      const counts = {};
+      for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+      return Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
+    };
+    const top = mode([...columns.values()].map(col => col[0]));
+    const bottom = mode([...columns.values()].map(col => col[col.length - 1]));
+    if (bottom - top < 1) continue;
+    for (let x = minX; x <= maxX; x++) {
+      if (!columns.has(x)) continue;
+      let crossed = false;
+      for (let y = top; y <= bottom; y++) {
+        if (['ROAD', 'GOAT_TRAIL', 'FORD', 'WATER', 'BRIDGE'].includes(kinds[tile(x, y)])) { crossed = true; break; }
+      }
+      if (crossed) continue;
+      for (let y = top; y <= bottom; y++) {
+        setTile(x, y, 'CLIFF_FACE', 'granito');
+        adapted.add(tile(x, y));
       }
     }
   }
 
   // --- props (existing art ids only) ---
-  const props = [];
+  let props = [];
   const addProp = (kind, tx, ty, canopy = false) => props.push({ kind, tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy });
   let boulders = 0;
   for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
     const i = tile(tx, ty), kind = kinds[i], h = hash01(tx, ty, 147);
     if (kind === 'FOREST_FLOOR') {
-      const density = sourceKinds[i] === 'souto' ? 0.42 : 0.26;
+      const density = sourceKinds[i] === 'souto' ? 0.64 : 0.45;
       if (h < density) addProp(h < density * 0.55 ? 'tree_cork_oak' : 'tree_pine', tx, ty, true);
-    } else if (kind === 'HEATHER' && h < 0.08) addProp('bush_heather', tx, ty);
+    } else if (kind === 'HEATHER' && h < 0.2) addProp('bush_heather', tx, ty);
+    else if (kind === 'GRASS' && h < 0.012) addProp('bush_heather', tx, ty);
+    else if (kind === 'MEADOW' && h < 0.008) addProp('tree_pine', tx, ty, true);
     else if (kind === 'CRAG' && !adapted.has(i) && boulders < 90) {
       const open = cost[tile(tx + 1, ty)] > 0 || cost[tile(tx - 1, ty)] > 0 || cost[tile(tx, ty + 1)] > 0 || cost[tile(tx, ty - 1)] > 0;
       if (open && h < 0.5) { addProp('boulder_granite', tx, ty); boulders++; }
@@ -165,6 +227,7 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
 
   const roadMetres = T.roads?.[0]?.pts ?? [];
   const roadWaypoints = roadMetres.map(p => px(p.x, p.y, mw, mh, tilePx));
+  const trails = (T.paths ?? []).map(path => path.pts.map(p => px(p.x, p.y, mw, mh, tilePx))).filter(run => run.length > 1);
 
   const exits = compiled.extractions.map(exit => {
     const [cx, cy] = px(exit.at.x, exit.at.y, mw, mh, tilePx);
@@ -227,6 +290,26 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     return { id: 101 + index, name: ['Vanguard Scouts', 'First Maniple', 'Skirmish Screen', 'Rearguard Maniple'][index], roles, px: px(point.x, point.y, mw, mh, tilePx), scout: scouts, officer: !scouts, ai: 'raider' };
   });
 
+  // Keep small clearings at spawn points, preparation sites, objectives and exits, and keep the road corridor open,
+  // so soldiers are not drawn under a canopy. The trees around them still give cover.
+  const clearings = [
+    ...compiled.spawns.map(spawn => px(spawn.at.x, spawn.at.y, mw, mh, tilePx)),
+    ...anchors.map(anchor => anchor.pos),
+    ...objectives.map(objective => objective.px),
+    ...exits.map(exit => exit.center),
+  ];
+  const roadSamples = [];
+  for (let i = 1; i < roadMetres.length; i++) {
+    const a = roadMetres[i - 1], b = roadMetres[i];
+    const steps = Math.max(1, Math.ceil(len(b.x - a.x, b.y - a.y) / 16));
+    for (let s = 0; s <= steps; s++) roadSamples.push(px(a.x + (b.x - a.x) * s / steps, a.y + (b.y - a.y) * s / steps, mw, mh, tilePx));
+  }
+  props = props.filter(p => {
+    if (!p.canopy) return true;
+    if (clearings.some(q => len(q[0] - p.px[0], q[1] - p.px[1]) < 40)) return false;
+    return !roadSamples.some(q => len(q[0] - p.px[0], q[1] - p.px[1]) < 30);
+  });
+
   const focus = objectives.find(o => o.kind === 'hold') ?? objectives[0];
   const battle = {
     id: compiled.spec.id,
@@ -253,6 +336,7 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     grid: { w: GODOT2D.w, h: GODOT2D.h, kinds, elev, cost, cover },
     props,
     road: { waypoints: roadWaypoints },
+    trails,
     exits,
     prep_anchors: anchors,
     presets,

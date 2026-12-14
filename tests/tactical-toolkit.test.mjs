@@ -271,6 +271,10 @@ test('godot2d: Mountain Pass exports a 64 x 40 tile scenario the 2D project can 
   assert.deepEqual(data.prep_anchors.map(a => a.kind).sort(), ['obstruction', 'obstruction', 'obstruction', 'obstruction', 'screen', 'screen', 'withdrawalMark', 'withdrawalMark']);
   assert.ok(data.presets.length >= 1 && data.presets.every(p => p.ids.length <= 3));
   assert.ok(data.road.waypoints.length >= 4);
+  assert.ok(data.trails.length >= 1 && data.trails.every(run => run.length > 1), 'authored trails are exported as polylines');
+  assert.ok(data.grid.elev.includes(2) && data.grid.elev.includes(1), 'high ground and valley floor are distinct');
+  const highIndex = data.grid.elev.findIndex((value, index) => value === 2 && data.grid.cost[index] > 0);
+  assert.ok(highIndex >= 0 && data.grid.cover[highIndex] >= 0.16 && data.grid.cost[highIndex] >= 1.12, 'ridge gives cover and costs more to cross');
   assert.ok(data.mapping.unsupported.some(s => s.startsWith('watchtower')));
   // objectives sit on walkable tiles so the battle's navigation can reach them
   for (const objective of data.objectives) {
