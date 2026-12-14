@@ -133,7 +133,10 @@ func project_passable(desired: Vector2, fallback: Vector2) -> Vector2:
 		var p := fallback.lerp(desired, t)
 		if map.passable(p) and map.reachable(p):
 			return p
-	return fallback
+	if map.passable(fallback) and map.reachable(fallback):
+		return fallback
+	var nt := _nearest_open(map.world_to_tile(desired))
+	return map.tile_to_world(nt.x, nt.y)
 
 func _nearest_open(t: Vector2i) -> Vector2i:
 	if map.passable_tile(t.x, t.y): return t

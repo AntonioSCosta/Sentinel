@@ -15,10 +15,57 @@ const PERSONAL_RADIUS := 10.5
 
 static func formation_name(f: int) -> String:
 	match f:
-		FormationType.LINE: return "Line"
-		FormationType.WEDGE: return "Wedge"
-		FormationType.COLUMN: return "Column"
-	return "Line"
+		FormationType.LINE: return "Shield Wall"
+		FormationType.WEDGE: return "Wedge Charge"
+		FormationType.COLUMN: return "Loose Skirmish"
+	return "Shield Wall"
+
+## Real mechanical trade-offs per formation (eliminates dominant single-formation play):
+## - LINE (Shield Wall): strong frontal block, resists knockback, holds passes, slower.
+## - WEDGE (Assault Spearhead): massive charge impact & shield-break shock, burns stamina, exposed flanks.
+## - COLUMN (Loose Skirmish): fastest move, low fatigue burn, dodges projectiles, weak in sustained melee.
+const MODS_LINE := {
+	"speed_mult": 0.88,
+	"front_block_bonus": 0.26,
+	"flank_vuln": 1.0,
+	"charge_dmg_mult": 1.0,
+	"charge_morale_shock": 5.0,
+	"knockback_resist": 1.55,
+	"ranged_dmg_mult": 0.88,
+	"fatigue_mult": 0.92,
+	"morale_regen": 1.6,
+	"short_desc": "+26% Front Block · Holds Chokepoints · Slower",
+}
+const MODS_WEDGE := {
+	"speed_mult": 1.06,
+	"front_block_bonus": 0.0,
+	"flank_vuln": 1.18,
+	"charge_dmg_mult": 1.48,
+	"charge_morale_shock": 14.0,
+	"knockback_resist": 0.85,
+	"ranged_dmg_mult": 1.05,
+	"fatigue_mult": 1.24,
+	"morale_regen": 0.0,
+	"short_desc": "+48% Charge · Breaks Shields · High Fatigue",
+}
+const MODS_COLUMN := {
+	"speed_mult": 1.16,
+	"front_block_bonus": -0.14,
+	"flank_vuln": 1.12,
+	"charge_dmg_mult": 1.05,
+	"charge_morale_shock": 4.0,
+	"knockback_resist": 0.75,
+	"ranged_dmg_mult": 0.62,
+	"fatigue_mult": 0.65,
+	"morale_regen": 0.5,
+	"short_desc": "+16% Speed · -38% Ranged Dmg · Low Fatigue",
+}
+
+static func formation_mods(f: int) -> Dictionary:
+	match f:
+		FormationType.WEDGE: return MODS_WEDGE
+		FormationType.COLUMN: return MODS_COLUMN
+		_: return MODS_LINE
 
 ## Local offsets (+X forward, +Y right) for `n` fighters.
 static func local_offsets(n: int, formation: int, squeeze := 0.0) -> Array[Vector2]:

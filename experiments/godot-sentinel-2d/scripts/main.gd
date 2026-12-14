@@ -1,7 +1,7 @@
 extends Node2D
-## SENTINEL: EAGLES' ROAD — Main Scene Coordinator.
-## Wires the deterministic 2D simulation, G4 preparation planner, pixel-art map & actor renderers,
-## smooth tactical camera, retro SFX, and restrained dark-parchment HUD.
+## SENTINEL V2 — Main Scene Coordinator.
+## Wires 3 data-driven encounters, V2 visceral combat juice (micro-hitstop, camera punch, 15 SFX cues),
+## tactical Disengage (E) & Carnyx Rally (B), and structured EncounterResult2D campaign output.
 
 var map: EaglesRoadMap
 var nav: Nav2D
@@ -17,8 +17,10 @@ var paused := false
 var sim_speed := 1.0
 var _sim_acc := 0.0
 var _seed := 147
+var _scenario_id := "convoy_ambush"
+var _hitstop_t := 0.0          # Purely visual micro-pause on crits/officer kills (zero sim determinism impact!)
 
-# Input state (marquee left-drag & formation-facing right-drag)
+# Input state
 var _lmb_down := false
 var _lmb_start := Vector2.ZERO
 var _lmb_marquee := false
@@ -52,7 +54,6 @@ func _ready() -> void:
 	cam = TacticalCamera2D.new()
 	cam.name = "TacticalCamera2D"
 	add_child(cam)
-	cam.frame(Vector2(EaglesRoadMap.W_PX * 0.44, EaglesRoadMap.H_PX * 0.49), 2.15)
 
 	hud = TacticalHud2D.new()
 	hud.name = "TacticalHud2D"
@@ -61,22 +62,24 @@ func _ready() -> void:
 	_connect_hud()
 	_setup_audio()
 
-	start_with_seed(_seed, false)
-	# Default nice tactical preset pre-highlighted? Keep clean 0/5 so player actively chooses or clicks preset!
+	start_scenario(_scenario_id, _seed, false)
 	hud.show_menu(true)
 
 func _exit_tree() -> void:
 	if battle_renderer != null:
 		battle_renderer.hovered_rom_group = null
 		battle_renderer.hovered_cart = null
+		battle_renderer.hovered_cache = null
+		battle_renderer.hovered_pen = null
 		battle_renderer.preview_layouts.clear()
 	if sim != null:
 		sim.dispose()
 
 func _connect_hud() -> void:
-	hud.play_clicked.connect(func() -> void:
+	hud.scenario_play_clicked.connect(func(sid: String) -> void:
+		start_scenario(sid, _seed, false)
 		paused = false
-		hud.show_toast("Prepare traps (5 pts) or reposition squads, then press Enter to begin!", 4.5)
+		hud.show_toast(str(sim.scenario.get("subtitle", "Prepare traps, then press Enter!")), 4.2)
 	)
 	hud.quit_clicked.connect(func() -> void: get_tree().quit())
 	hud.start_ambush_clicked.connect(_begin_ambush)
@@ -86,21 +89,16 @@ func _connect_hud() -> void:
 	hud.select_all_clicked.connect(select_all)
 	hud.hold_clicked.connect(func() -> void:
 		var sel := selected_groups()
-		if not sel.is_empty():
-			sim.cmd_hold(sel)
-			_play_sfx("order")
+		if not sel.is_empty(): sim.cmd_hold(sel); _play_sfx("order")
 	)
+	hud.disengage_clicked.connect(_do_disengage)
 	hud.withdraw_clicked.connect(func() -> void:
 		var sel := selected_groups()
-		if not sel.is_empty():
-			sim.cmd_withdraw(sel)
-			_play_sfx("order")
+		if not sel.is_empty(): sim.cmd_withdraw(sel); _play_sfx("order")
 	)
 	hud.cancel_clicked.connect(func() -> void:
 		var sel := selected_groups()
-		if not sel.is_empty():
-			sim.cmd_cancel(sel)
-			_play_sfx("order")
+		if not sel.is_empty(): sim.cmd_cancel(sel); _play_sfx("order")
 	)
 	hud.toggle_gait_clicked.connect(_toggle_gait)
 	hud.cycle_formation_clicked.connect(_cycle_formation)
@@ -110,39 +108,61 @@ func _connect_hud() -> void:
 	hud.end_raid_clicked.connect(func() -> void: sim.finish_raid_early())
 	hud.replay_clicked.connect(func(new_s: bool) -> void:
 		if new_s: _seed += 37
-		start_with_seed(_seed, false)
+		start_scenario(_scenario_id, _seed, false)
 		hud.show_menu(false)
-		hud.show_toast("Seed %d ready — plan your ambush!" % _seed, 3.0)
+		hud.show_toast("Seed %d ready — plan your battle!" % _seed, 3.0)
+	)
+	hud.next_scenario_clicked.connect(func() -> void:
+		var ids := ScenarioConfig2D.list_ids()
+		var idx := (ids.find(_scenario_id) + 1) % ids.size()
+		start_scenario(ids[idx], _seed, false)
+		hud.show_menu(false)
+		hud.show_toast(str(sim.scenario.get("title", "")), 3.6)
 	)
 	hud.resume_clicked.connect(func() -> void: set_paused(false))
 
 func _setup_audio() -> void:
-	for k in ["order", "horn", "clash", "sling", "loot", "invalid"]:
+	var cues := [
+		"order", "order_done", "horn", "rally", "clash", "shield_block",
+		"crit_cleave", "kill_drop", "rout", "disengage", "trap_snap",
+		"free_prisoner", "sling", "loot", "invalid",
+	]
+	for k in cues:
 		var path := "res://assets/audio/%s.wav" % k
 		if not ResourceLoader.exists(path): continue
 		var ap := AudioStreamPlayer.new()
 		ap.stream = load(path)
-		ap.volume_db = -10.0 if k in ["clash", "sling"] else -6.0
+		ap.volume_db = -10.0 if k in ["clash", "sling", "shield_block"] else (-7.5 if k in ["crit_cleave", "kill_drop"] else -5.5)
 		add_child(ap)
 		_sfx_players[k] = ap
 		_sfx_cd[k] = 0.0
 
 func _play_sfx(kind: String) -> void:
 	if not _sfx_players.has(kind): return
-	var min_cd := 0.14 if kind in ["clash", "sling"] else 0.05
+	var min_cd := 0.13 if kind in ["clash", "sling", "shield_block", "crit_cleave", "kill_drop"] else 0.05
 	if float(_sfx_cd.get(kind, 0.0)) > 0.0: return
 	_sfx_cd[kind] = min_cd
 	var ap: AudioStreamPlayer = _sfx_players[kind]
-	ap.pitch_scale = randf_range(0.94, 1.07)
+	ap.pitch_scale = randf_range(0.93, 1.08)
 	ap.play()
 
 func start_with_seed(p_seed: int, keep_preps := false) -> void:
+	start_scenario(_scenario_id, p_seed, keep_preps)
+
+func start_scenario(p_scenario_id: String, p_seed: int, keep_preps := false) -> void:
+	_scenario_id = p_scenario_id
 	_seed = p_seed
 	paused = false
 	sim_speed = 1.0
 	_sim_acc = 0.0
-	sim.start_new(_seed, keep_preps)
+	_hitstop_t = 0.0
+	sim.start_new(_seed, keep_preps, _scenario_id)
 	map_renderer.sync_preparations(planner.selected)
+	battle_renderer.clear_battlefield_fx()
+	if hud != null:
+		hud.hide_end_screen()
+		hud.rebuild_prep_drawer(sim.scenario, planner)
+	cam.frame(sim.scenario.get("camera_focus", Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.5)), float(sim.scenario.get("camera_zoom", 2.1)))
 	select_group_by_id(1, false)
 
 func _begin_ambush() -> void:
@@ -151,19 +171,14 @@ func _begin_ambush() -> void:
 	sim.begin_battle()
 	_play_sfx("horn")
 	cam.add_shake(0.28)
-	hud.show_toast("Roman convoy spotted on the Western approach — hold for the kill zone!", 4.2)
 
 func _toggle_prep(anchor_id: String) -> void:
 	if sim.mode != "prep": return
 	var res := planner.toggle(anchor_id)
 	map_renderer.sync_preparations(planner.selected)
 	sim._update_concealment()
-	if res["ok"]:
-		_play_sfx("order")
-		hud.show_toast(str(res["reason"]), 2.4)
-	else:
-		_play_sfx("invalid")
-		hud.show_toast(str(res["reason"]), 2.6)
+	_play_sfx("order" if res["ok"] else "invalid")
+	hud.show_toast(str(res["reason"]), 2.4)
 
 func _apply_preset(ids: Array) -> void:
 	if sim.mode != "prep": return
@@ -171,12 +186,17 @@ func _apply_preset(ids: Array) -> void:
 	map_renderer.sync_preparations(planner.selected)
 	sim._update_concealment()
 	_play_sfx("order")
-	hud.show_toast("Ambush plan loaded (%d/%d pts used)." % [planner.spent(), G4Planner2D.BUDGET], 2.5)
+	hud.show_toast("Tactical plan loaded (%d/%d pts used)." % [planner.spent(), G4Planner2D.BUDGET], 2.5)
 
 func _spring_ambush() -> void:
 	if sim.spring_ambush():
-		_play_sfx("horn")
-		cam.add_shake(0.45)
+		_play_sfx("rally" if sim.rally_cd > 12.0 else "horn")
+		cam.add_shake(0.42)
+
+func _do_disengage() -> void:
+	var sel := selected_groups()
+	if not sel.is_empty() and sim.cmd_disengage(sel):
+		_play_sfx("disengage")
 
 func _toggle_gait() -> void:
 	var sel := selected_groups()
@@ -195,7 +215,8 @@ func _cycle_formation() -> void:
 	for g in sel:
 		g.formation = nxt
 	_play_sfx("order")
-	hud.show_toast("Formation: " + Formation2D.formation_name(nxt), 1.8)
+	var mods := Formation2D.formation_mods(nxt)
+	hud.show_toast("%s — %s" % [Formation2D.formation_name(nxt), str(mods["short_desc"])], 2.4)
 
 func _cycle_speed() -> void:
 	if is_equal_approx(sim_speed, 1.0): sim_speed = 2.0
@@ -217,8 +238,7 @@ func selected_groups() -> Array[BattleSim2D.Group2D]:
 func select_group_by_id(gid: int, additive: bool) -> void:
 	for g in sim.lus_groups:
 		if g.id == gid:
-			if additive:
-				g.selected = not g.selected
+			if additive: g.selected = not g.selected
 			else:
 				for o in sim.lus_groups: o.selected = false
 				g.selected = true
@@ -232,40 +252,70 @@ func deselect_all() -> void:
 	for g in sim.lus_groups:
 		g.selected = false
 
-# ─────────────────────────── Simulation Events ───────────────────────────
+# ─────────────────────────── Simulation Events & Game Feel ───────────────────────────
 
 func _on_sim_event(kind: String, pos: Vector2, text: String) -> void:
 	match kind:
 		"order": _play_sfx("order")
+		"order_done": _play_sfx("order_done")
 		"horn":
 			_play_sfx("horn")
 			cam.add_shake(0.32)
-			var short_h := "AMBUSH!" if text.contains("AMBUSH") else "ALARM!"
+			var short_h := "AMBUSH!" if text.contains("AMBUSH") else ("RELIEF!" if text.contains("RELIEF") else "ALARM!")
 			battle_renderer.add_floater(pos, short_h, Color(0.98, 0.80, 0.36))
 			hud.show_toast(text, 3.6)
+		"rally":
+			_play_sfx("rally")
+			cam.add_shake(0.28)
+			battle_renderer.add_floater(pos, "RALLY!", Color(0.98, 0.86, 0.40))
+			hud.show_toast(text, 3.4)
+		"disengage":
+			_play_sfx("disengage")
+			battle_renderer.add_floater(pos, "BREAK AWAY!", Color(0.76, 0.92, 0.78))
+			hud.show_toast(text, 2.4)
 		"clash": _play_sfx("clash")
+		"shield_block": _play_sfx("shield_block")
+		"crit_cleave":
+			_play_sfx("crit_cleave")
+			cam.add_shake(0.14)
+			if _hitstop_t <= 0.0:
+				_hitstop_t = 0.024
+		"kill_drop": _play_sfx("kill_drop")
 		"sling": _play_sfx("sling")
 		"loot":
 			_play_sfx("loot")
-			var short_l := "SECURED!" if text.contains("secured") else "+1 PROVISION!"
+			var short_l := "SECURED!" if text.contains("secured") else ("+1 ARMS!" if text.contains("Arms") else "+1 PROVISION!")
 			battle_renderer.add_floater(pos, short_l, Color(0.98, 0.88, 0.38))
 			hud.show_toast(text, 3.0)
+		"free_prisoner":
+			_play_sfx("free_prisoner")
+			cam.add_shake(0.22)
+			battle_renderer.add_floater(pos, "CAPTIVES FREED!", Color(0.56, 0.96, 0.62))
+			hud.show_toast(text, 3.6)
 		"trap":
-			_play_sfx("horn")
-			var short_t := "LURED!" if text.contains("lured") else "BLOCKED!"
+			_play_sfx("trap_snap")
+			cam.add_shake(0.30)
+			var short_t := "LURED!" if text.contains("lured") else "STALLED!"
 			battle_renderer.add_floater(pos, short_t, Color(0.96, 0.72, 0.32))
 			hud.show_toast(text, 3.4)
 		"rout":
-			battle_renderer.add_floater(pos, "ROUTED!", Color(0.62, 0.94, 0.64))
-			hud.show_toast(text, 2.8)
+			_play_sfx("rout")
+			cam.add_shake(0.28)
+			if text.contains("Centurion"):
+				_hitstop_t = 0.045
+				battle_renderer.add_floater(pos, "OFFICER SLAIN!", Color(0.98, 0.74, 0.26))
+			else:
+				battle_renderer.add_floater(pos, "ROUTED!", Color(0.62, 0.94, 0.64))
+			hud.show_toast(text, 3.2)
 		"warn":
 			_play_sfx("invalid")
-			var short_w := "VIRIATO FALLEN!" if text.contains("Viriato") else "CART ESCAPED!"
+			cam.add_shake(0.35)
+			var short_w := "VIRIATO FALLEN!" if text.contains("Viriato") else ("BURNED!" if text.contains("burned") else "ESCAPED!")
 			battle_renderer.add_floater(pos, short_w, Color(0.96, 0.42, 0.34))
 			hud.show_toast(text, 3.6)
 		"info", "battle_start":
 			if not text.is_empty():
-				hud.show_toast(text, 3.2)
+				hud.show_toast(text, 3.4)
 
 func _on_battle_ended(result: Dictionary) -> void:
 	paused = false
@@ -279,7 +329,6 @@ func _process(delta: float) -> void:
 		if float(_sfx_cd[k]) > 0.0:
 			_sfx_cd[k] = maxf(0.0, float(_sfx_cd[k]) - dt)
 
-	# Camera panning via WASD / Arrow keys
 	var pan := Vector2.ZERO
 	if not hud.is_menu_open():
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): pan.y -= 1.0
@@ -288,8 +337,9 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): pan.x += 1.0
 	cam.step(dt, pan, Input.is_key_pressed(KEY_SHIFT))
 
-	# Fixed-step deterministic simulation tick
-	if sim.mode == "battle" and not paused and not hud.is_menu_open():
+	if _hitstop_t > 0.0:
+		_hitstop_t = maxf(0.0, _hitstop_t - dt)
+	elif sim.mode == "battle" and not paused and not hud.is_menu_open():
 		_sim_acc += dt * sim_speed
 		var steps := 0
 		while _sim_acc >= BattleSim2D.FIXED_DT and steps < 8:
@@ -297,14 +347,10 @@ func _process(delta: float) -> void:
 			_sim_acc -= BattleSim2D.FIXED_DT
 			steps += 1
 
-	# Hover diagnostics (G4 anchor / Roman target / Supply cart)
 	_update_hover()
-
-	# Gather active unit positions for gentle tree canopy fade
 	var upos: Array = []
 	for s in sim.units:
-		if s.alive and not s.extracted:
-			upos.append(s.pos)
+		if s.alive and not s.extracted: upos.append(s.pos)
 	map_renderer.update_visuals(dt, upos)
 	battle_renderer.tick(dt)
 	hud.sync(sim, planner, paused, sim_speed, dt)
@@ -315,36 +361,35 @@ func _update_hover() -> void:
 		battle_renderer.hovered_anchor_id = ""
 		battle_renderer.hovered_rom_group = null
 		battle_renderer.hovered_cart = null
+		battle_renderer.hovered_cache = null
+		battle_renderer.hovered_pen = null
 		return
 	var wp := cam.screen_to_world(mp)
 	battle_renderer.hovered_anchor_id = _pick_prep_anchor(wp) if sim.mode == "prep" else ""
 	battle_renderer.hovered_cart = _pick_cart(wp)
-	battle_renderer.hovered_rom_group = _pick_roman_group(wp) if battle_renderer.hovered_cart == null else null
+	battle_renderer.hovered_cache = _pick_cache(wp)
+	battle_renderer.hovered_pen = _pick_pen(wp)
+	battle_renderer.hovered_rom_group = _pick_roman_group(wp) if (battle_renderer.hovered_cart == null and battle_renderer.hovered_cache == null and battle_renderer.hovered_pen == null) else null
 
 # ─────────────────────────── Input Handling ───────────────────────────
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var kc := (ev as InputEventKey).keycode
-		if kc == KEY_F3:
-			hud.toggle_perf(); return
-		if kc == KEY_F1:
-			hud.toggle_help(); return
+		if kc == KEY_F3: hud.toggle_perf(); return
+		if kc == KEY_F1: hud.toggle_help(); return
 		if hud.is_menu_open():
-			if kc == KEY_ESCAPE:
-				hud.toggle_pause_modal()
+			if kc == KEY_ESCAPE: hud.toggle_pause_modal()
 			return
 		match kc:
-			KEY_SPACE:
-				set_paused(not paused); return
+			KEY_SPACE: set_paused(not paused); return
 			KEY_ENTER, KEY_KP_ENTER:
 				if sim.mode == "prep": _begin_ambush(); return
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				select_group_by_id(kc - KEY_1 + 1, Input.is_key_pressed(KEY_SHIFT)); return
-			KEY_6:
-				select_all(); return
-			KEY_B:
-				_spring_ambush(); return
+			KEY_6: select_all(); return
+			KEY_B: _spring_ambush(); return
+			KEY_E: _do_disengage(); return
 			KEY_H:
 				var s1 := selected_groups()
 				if not s1.is_empty(): sim.cmd_hold(s1); _play_sfx("order")
@@ -357,61 +402,40 @@ func _unhandled_input(ev: InputEvent) -> void:
 				var s3 := selected_groups()
 				if not s3.is_empty(): sim.cmd_cancel(s3); _play_sfx("order")
 				return
-			KEY_G:
-				_toggle_gait(); return
-			KEY_TAB:
-				_cycle_formation(); return
+			KEY_G: _toggle_gait(); return
+			KEY_TAB: _cycle_formation(); return
 			KEY_ESCAPE:
-				if not selected_groups().is_empty():
-					deselect_all()
-				else:
-					set_paused(true)
-					hud.toggle_pause_modal()
+				if not selected_groups().is_empty(): deselect_all()
+				else: set_paused(true); hud.toggle_pause_modal()
 				return
 
-	if hud.is_menu_open():
-		return
-
-	if cam.handle_input(ev):
-		return
+	if hud.is_menu_open(): return
+	if cam.handle_input(ev): return
 
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
-		if mb.pressed and hud.is_pointer_over_ui(mb.position):
-			return
+		if mb.pressed and hud.is_pointer_over_ui(mb.position): return
 		var wp := cam.screen_to_world(mb.position)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_lmb_down = true
-				_lmb_start = mb.position
-				_lmb_marquee = false
+				_lmb_down = true; _lmb_start = mb.position; _lmb_marquee = false
 			elif _lmb_down:
 				_lmb_down = false
-				if _lmb_marquee:
-					_finish_marquee(_lmb_start, mb.position, Input.is_key_pressed(KEY_SHIFT))
-				else:
-					_handle_left_click(wp, Input.is_key_pressed(KEY_SHIFT))
-				_lmb_marquee = false
-				hud.set_marquee(false, Rect2())
+				if _lmb_marquee: _finish_marquee(_lmb_start, mb.position, Input.is_key_pressed(KEY_SHIFT))
+				else: _handle_left_click(wp, Input.is_key_pressed(KEY_SHIFT))
+				_lmb_marquee = false; hud.set_marquee(false, Rect2())
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if mb.pressed:
-				_rmb_down = true
-				_rmb_anchor = wp
-				_rmb_heading = NAN
-				_rmb_dragging = false
+				_rmb_down = true; _rmb_anchor = wp; _rmb_heading = NAN; _rmb_dragging = false
 			elif _rmb_down:
 				_rmb_down = false
 				_finish_right_order(_rmb_anchor, wp, _rmb_dragging)
-				_rmb_dragging = false
-				battle_renderer.preview_active = false
-				battle_renderer.preview_layouts.clear()
+				_rmb_dragging = false; battle_renderer.preview_active = false; battle_renderer.preview_layouts.clear()
 	elif ev is InputEventMouseMotion:
 		var mm := ev as InputEventMouseMotion
-		if _lmb_down:
-			if mm.position.distance_to(_lmb_start) > 10.0:
-				_lmb_marquee = true
-				var r := Rect2(_lmb_start, mm.position - _lmb_start).abs()
-				hud.set_marquee(true, r)
+		if _lmb_down and mm.position.distance_to(_lmb_start) > 10.0:
+			_lmb_marquee = true
+			hud.set_marquee(true, Rect2(_lmb_start, mm.position - _lmb_start).abs())
 		if _rmb_down and sim.mode == "battle":
 			var wp := cam.screen_to_world(mm.position)
 			var dv := wp - _rmb_anchor
@@ -424,29 +448,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 					battle_renderer.preview_layouts = Formation2D.layout_multi_group(sel, _rmb_anchor, _rmb_heading, nav)
 
 func _handle_left_click(wp: Vector2, additive: bool) -> void:
-	# 1. During PREP, clicking a preparation anchor toggles it directly on the map
 	if sim.mode == "prep":
 		var aid := _pick_prep_anchor(wp)
-		if aid != "":
-			_toggle_prep(aid)
-			return
-	# 2. Pick Lusitanian squad
+		if aid != "": _toggle_prep(aid); return
 	var g := _pick_lus_group(wp)
-	if g != null:
-		select_group_by_id(g.id, additive)
-	elif not additive:
-		deselect_all()
+	if g != null: select_group_by_id(g.id, additive)
+	elif not additive: deselect_all()
 
 func _finish_marquee(a: Vector2, b: Vector2, additive: bool) -> void:
 	var sr := Rect2(a, b - a).abs()
-	if not additive:
-		deselect_all()
+	if not additive: deselect_all()
 	for g in sim.lus_groups:
 		if g.alive_count() == 0: continue
 		for s in g.alive_members():
 			if sr.has_point(cam.world_to_screen(s.pos)):
-				g.selected = true
-				break
+				g.selected = true; break
 
 func _finish_right_order(anchor: Vector2, release_wp: Vector2, dragged: bool) -> void:
 	var sel := selected_groups()
@@ -458,64 +474,68 @@ func _finish_right_order(anchor: Vector2, release_wp: Vector2, dragged: bool) ->
 		return
 
 	if not dragged:
-		# Contextual Raid Cart / Attack Roman / Withdraw to Exit
 		var cart := _pick_cart(anchor)
 		if cart != null:
-			sim.cmd_loot_cart(sel, cart)
-			battle_renderer.flash_click(cart.pos, true)
-			return
+			sim.cmd_loot_cart(sel, cart); battle_renderer.flash_click(cart.pos, true); return
+		var pen := _pick_pen(anchor)
+		if pen != null:
+			sim.cmd_free_prisoners(sel, pen); battle_renderer.flash_click(pen.pos, true); return
+		var ca := _pick_cache(anchor)
+		if ca != null:
+			sim.cmd_loot_cache(sel, ca); battle_renderer.flash_click(ca.pos, true); return
 		var rg := _pick_roman_group(anchor)
 		if rg != null:
-			sim.cmd_attack(sel, rg, false)
-			battle_renderer.flash_click(rg.centroid(), true)
-			return
+			sim.cmd_attack(sel, rg, false); battle_renderer.flash_click(rg.centroid(), true); return
 		for ex: Dictionary in map.exits:
 			if (ex["rect"] as Rect2).grow(14.0).has_point(anchor):
-				sim.cmd_withdraw(sel, ex["center"])
-				battle_renderer.flash_click(ex["center"], true)
-				return
+				sim.cmd_withdraw(sel, ex["center"]); battle_renderer.flash_click(ex["center"], true); return
 
 	var heading := atan2(release_wp.y - anchor.y, release_wp.x - anchor.x) if dragged else NAN
 	var queue := Input.is_key_pressed(KEY_CTRL)
 	var res := sim.cmd_move(sel, anchor, heading, false, queue)
 	battle_renderer.flash_click(anchor, res["ok"], str(res["reason"]))
-	if not res["ok"]:
-		_play_sfx("invalid")
+	if not res["ok"]: _play_sfx("invalid")
 
 # ─────────────────────────── Picking Queries ───────────────────────────
 
 func _pick_prep_anchor(wp: Vector2) -> String:
-	var best := ""
-	var bd := 24.0
-	for anc: Dictionary in map.prep_anchors:
+	var best := ""; var bd := 24.0
+	for anc: Dictionary in planner.anchors:
 		var d := wp.distance_to(anc["pos"])
-		if d < bd:
-			bd = d
-			best = str(anc["id"])
+		if d < bd: bd = d; best = str(anc["id"])
 	return best
 
 func _pick_lus_group(wp: Vector2) -> BattleSim2D.Group2D:
-	var best: BattleSim2D.Group2D = null
-	var bd := 24.0
+	var best: BattleSim2D.Group2D = null; var bd := 24.0
 	for g in sim.lus_groups:
 		for s in g.alive_members():
 			var d := wp.distance_to(s.pos - Vector2(0, 6))
-			if d < bd:
-				bd = d; best = g
+			if d < bd: bd = d; best = g
 	return best
 
 func _pick_roman_group(wp: Vector2) -> BattleSim2D.Group2D:
-	var best: BattleSim2D.Group2D = null
-	var bd := 24.0
+	var best: BattleSim2D.Group2D = null; var bd := 24.0
 	for rg in sim.rom_groups:
+		if not rg.spawned: continue
 		for s in rg.alive_members():
 			var d := wp.distance_to(s.pos - Vector2(0, 6))
-			if d < bd:
-				bd = d; best = rg
+			if d < bd: bd = d; best = rg
 	return best
 
 func _pick_cart(wp: Vector2) -> BattleSim2D.SupplyCart:
 	for c in sim.carts:
 		if not c.escaped and wp.distance_to(c.pos - Vector2(0, 6)) < 24.0:
 			return c
+	return null
+
+func _pick_cache(wp: Vector2) -> BattleSim2D.SupplyCache:
+	for ca in sim.caches:
+		if ca.bundles > 0 and wp.distance_to(ca.pos) < 22.0:
+			return ca
+	return null
+
+func _pick_pen(wp: Vector2) -> BattleSim2D.PrisonerPen:
+	for pen in sim.prisoner_pens:
+		if not pen.freed and wp.distance_to(pen.pos) < 26.0:
+			return pen
 	return null

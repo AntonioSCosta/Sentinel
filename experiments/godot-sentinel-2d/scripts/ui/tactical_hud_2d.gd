@@ -1,9 +1,10 @@
 class_name TacticalHud2D
 extends CanvasLayer
-## Dark-retro parchment & bronze tactical HUD for SENTINEL: EAGLES' ROAD.
-## Restrained layout inspired by Bad North, Battle Brothers & Manor Lords so the Iberian map stays the star.
+## Dark-retro parchment & bronze tactical HUD (V2).
+## Features: 3-Scenario Main Menu Selector, Live Objective Tracker, Scenario-Dynamic G4 Drawer,
+## Morale/Fatigue Squad Cards, Disengage (E) & Carnyx Rally (B), and P4 Campaign Rewards + Named Roster Aftermath.
 
-signal play_clicked()
+signal scenario_play_clicked(scenario_id: String)
 signal quit_clicked()
 signal start_ambush_clicked()
 signal prep_toggled(anchor_id: String)
@@ -11,6 +12,7 @@ signal preset_clicked(preset_ids: Array)
 signal group_card_clicked(group_id: int, additive: bool)
 signal select_all_clicked()
 signal hold_clicked()
+signal disengage_clicked()
 signal withdraw_clicked()
 signal cancel_clicked()
 signal toggle_gait_clicked()
@@ -20,6 +22,7 @@ signal pause_toggled()
 signal speed_cycled()
 signal end_raid_clicked()
 signal replay_clicked(new_seed: bool)
+signal next_scenario_clicked()
 signal resume_clicked()
 
 var font_title: Font
@@ -30,7 +33,12 @@ var bundle_tex: Texture2D
 var _root: Control
 var _marquee_layer: _MarqueeOverlay
 var _top_bar: PanelContainer
+var _obj_panel: PanelContainer
+var _obj_title: Label
+var _obj_body: Label
 var _prep_panel: PanelContainer
+var _prep_preset_row: HBoxContainer
+var _prep_list_box: VBoxContainer
 var _bottom_box: VBoxContainer
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
@@ -40,7 +48,6 @@ var _pause_panel: PanelContainer
 var _menu_panel: ColorRect
 var _end_panel: ColorRect
 
-# Dynamic widgets updated per tick
 var _phase_lbl: Label
 var _pause_btn: Button
 var _speed_btn: Button
@@ -52,23 +59,29 @@ var _ambush_btn: Button
 var _end_raid_btn: Button
 
 var _budget_lbl: Label
-var _prep_btns := {}          # anchor_id -> Button
-var _prep_hint_lbl: Label
+var _prep_btns := {}
 
-var _group_cards := {}        # group_id -> {panel, title, meta, status, bar}
+var _group_cards := {}
 var _gait_btn: Button
 var _form_btn: Button
+var _disengage_btn: Button
 
 var _end_title: Label
 var _end_icons: Array[TextureRect] = []
-var _end_stats: Label
+var _end_rewards: Label
 var _end_story: Label
+var _end_roster: Label
+
+var _selected_menu_scenario := "convoy_ambush"
+var _menu_sc_btns := {}
+var _menu_brief_lbl: Label
 
 var _toast_t := 0.0
 var _show_perf := false
 var _last_hud_t := 0.0
 var _card_style_sel: StyleBoxFlat
 var _card_style_norm: StyleBoxFlat
+var _card_style_warn: StyleBoxFlat
 
 class _MarqueeOverlay extends Control:
 	var active := false
@@ -97,21 +110,22 @@ func setup(map: EaglesRoadMap) -> void:
 
 	_card_style_sel = _panel_style(Color(0.15, 0.13, 0.09, 0.94), Color(0.95, 0.80, 0.38, 0.96), 8, 5)
 	_card_style_norm = _panel_style(Color(0.08, 0.075, 0.065, 0.86), Color(0.36, 0.31, 0.22, 0.78), 8, 5)
+	_card_style_warn = _panel_style(Color(0.20, 0.09, 0.08, 0.92), Color(0.90, 0.38, 0.30, 0.92), 8, 5)
+
 	_build_top_bar()
-	_build_prep_drawer(map)
+	_build_objective_panel()
+	_build_prep_drawer()
 	_build_bottom_dock()
 	_build_toast_and_perf()
 	_build_help_modal()
 	_build_pause_modal()
 	_build_end_screen()
-	_build_main_menu()
+	_build_main_menu(map)
 
 func _load_font(path: String) -> Font:
 	if ResourceLoader.exists(path):
 		return load(path)
 	return ThemeDB.fallback_font
-
-# ─────────────────────────── Style Helpers ───────────────────────────
 
 func _panel_style(bg := Color(0.08, 0.075, 0.065, 0.88), border := Color(0.45, 0.37, 0.24, 0.85), pad_x := 10, pad_y := 7) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -146,105 +160,132 @@ func _make_lbl(txt: String, sz := 14, col := Color(0.92, 0.88, 0.78), title := f
 	l.add_theme_color_override("font_color", col)
 	return l
 
-# ─────────────────────────── 1. Top Tactical Bar ───────────────────────────
+# ─────────────────────────── 1. Top Bar & Live Objective Tracker ───────────────────────────
 
 func _build_top_bar() -> void:
 	_top_bar = PanelContainer.new()
 	_top_bar.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.07, 0.06, 0.88), Color(0.46, 0.38, 0.25, 0.85), 14, 6))
 	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_top_bar.offset_left = 12
-	_top_bar.offset_right = -12
-	_top_bar.offset_top = 10
-	_top_bar.offset_bottom = 52
+	_top_bar.offset_left = 12; _top_bar.offset_right = -12
+	_top_bar.offset_top = 10; _top_bar.offset_bottom = 52
 	_root.add_child(_top_bar)
 
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 12)
 	_top_bar.add_child(hb)
 
 	_phase_lbl = _make_lbl("PREPARATION", 15, Color(0.96, 0.82, 0.42), true)
 	hb.add_child(_phase_lbl)
 
 	_pause_btn = Button.new(); _pause_btn.text = "Pause (Space)"; _style_btn(_pause_btn)
-	_pause_btn.pressed.connect(func() -> void: pause_toggled.emit())
-	hb.add_child(_pause_btn)
+	_pause_btn.pressed.connect(func() -> void: pause_toggled.emit()); hb.add_child(_pause_btn)
 
 	_speed_btn = Button.new(); _speed_btn.text = "1.0x"; _style_btn(_speed_btn)
-	_speed_btn.pressed.connect(func() -> void: speed_cycled.emit())
-	hb.add_child(_speed_btn)
+	_speed_btn.pressed.connect(func() -> void: speed_cycled.emit()); hb.add_child(_speed_btn)
 
-	var sp1 := Control.new(); sp1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(sp1)
+	var sp1 := Control.new(); sp1.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(sp1)
 
-	# Visual Provisions Counter (6 pixel-art bundle icons!)
 	var prov_box := HBoxContainer.new()
-	prov_box.add_theme_constant_override("separation", 5)
+	prov_box.add_theme_constant_override("separation", 4)
 	hb.add_child(prov_box)
-	prov_box.add_child(_make_lbl("PROVISIONS", 13, Color(0.84, 0.76, 0.56), true))
+	prov_box.add_child(_make_lbl("SPOILS", 12, Color(0.84, 0.76, 0.56), true))
 	_supply_icons.clear()
-	for i in 6:
+	for _i in 6:
 		var tr := TextureRect.new()
 		tr.texture = bundle_tex
-		tr.custom_minimum_size = Vector2(22, 20)
+		tr.custom_minimum_size = Vector2(20, 18)
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tr.modulate = Color(0.35, 0.32, 0.28, 0.45)
 		prov_box.add_child(tr)
 		_supply_icons.append(tr)
-	_supply_lbl = _make_lbl("0/6", 15, Color(0.98, 0.84, 0.38), false, true)
+	_supply_lbl = _make_lbl("0/6", 14, Color(0.98, 0.84, 0.38), false, true)
 	prov_box.add_child(_supply_lbl)
 
-	var sep := VSeparator.new(); hb.add_child(sep)
-	_lus_lbl = _make_lbl("Lusitanians: 25/25", 14, Color(0.62, 0.90, 0.64), false, true)
-	hb.add_child(_lus_lbl)
-	_rom_lbl = _make_lbl("Romans: 50/50", 14, Color(0.94, 0.56, 0.48), false, true)
-	hb.add_child(_rom_lbl)
+	hb.add_child(VSeparator.new())
+	_lus_lbl = _make_lbl("Lusitanians: 25/25", 14, Color(0.62, 0.90, 0.64), false, true); hb.add_child(_lus_lbl)
+	_rom_lbl = _make_lbl("Romans: 50/50", 14, Color(0.94, 0.56, 0.48), false, true); hb.add_child(_rom_lbl)
 
-	var sp2 := Control.new(); sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(sp2)
+	var sp2 := Control.new(); sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(sp2)
 
 	_ambush_btn = Button.new(); _ambush_btn.text = "Spring Ambush (B)"; _style_btn(_ambush_btn, true)
-	_ambush_btn.pressed.connect(func() -> void: spring_ambush_clicked.emit())
-	hb.add_child(_ambush_btn)
+	_ambush_btn.pressed.connect(func() -> void: spring_ambush_clicked.emit()); hb.add_child(_ambush_btn)
 
-	_end_raid_btn = Button.new(); _end_raid_btn.text = "End Raid"; _style_btn(_end_raid_btn)
-	_end_raid_btn.pressed.connect(func() -> void: end_raid_clicked.emit())
-	hb.add_child(_end_raid_btn)
+	_end_raid_btn = Button.new(); _end_raid_btn.text = "End Battle"; _style_btn(_end_raid_btn)
+	_end_raid_btn.pressed.connect(func() -> void: end_raid_clicked.emit()); hb.add_child(_end_raid_btn)
 
 	var help_btn := Button.new(); help_btn.text = "Controls (F1)"; _style_btn(help_btn)
-	help_btn.pressed.connect(func() -> void: toggle_help())
-	hb.add_child(help_btn)
+	help_btn.pressed.connect(func() -> void: toggle_help()); hb.add_child(help_btn)
 
-# ─────────────────────────── 2. Preparation Drawer (PREP Phase Only) ───────────────────────────
+func _build_objective_panel() -> void:
+	_obj_panel = PanelContainer.new()
+	_obj_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.068, 0.058, 0.82), Color(0.45, 0.38, 0.24, 0.75), 10, 6))
+	_obj_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_obj_panel.offset_left = 12; _obj_panel.offset_right = 310
+	_obj_panel.offset_top = 60; _obj_panel.offset_bottom = 148
+	_obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_obj_panel)
 
-func _build_prep_drawer(map: EaglesRoadMap) -> void:
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_obj_panel.add_child(vb)
+	_obj_title = _make_lbl("EAGLES' ROAD", 13, Color(0.96, 0.84, 0.44), true)
+	_obj_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_obj_title)
+	_obj_body = _make_lbl("", 13, Color(0.88, 0.85, 0.76))
+	_obj_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_obj_body)
+
+# ─────────────────────────── 2. Dynamic Per-Scenario Preparation Drawer ───────────────────────────
+
+func _build_prep_drawer() -> void:
 	_prep_panel = PanelContainer.new()
 	_prep_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.07, 0.06, 0.91), Color(0.56, 0.46, 0.28, 0.90), 12, 10))
 	_prep_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_prep_panel.offset_left = -318
-	_prep_panel.offset_right = -12
-	_prep_panel.offset_top = 62
-	_prep_panel.offset_bottom = -16
+	_prep_panel.offset_left = -318; _prep_panel.offset_right = -12
+	_prep_panel.offset_top = 62; _prep_panel.offset_bottom = -16
 	_root.add_child(_prep_panel)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 6)
 	_prep_panel.add_child(vb)
 
-	vb.add_child(_make_lbl("AMBUSH PREPARATION", 15, Color(0.96, 0.84, 0.46), true))
+	vb.add_child(_make_lbl("TACTICAL PREPARATION", 15, Color(0.96, 0.84, 0.46), true))
 	_budget_lbl = _make_lbl("Budget: 5 / 5 pts  ·  Slots: 0 / 3", 14, Color(0.86, 0.82, 0.72), false, true)
 	vb.add_child(_budget_lbl)
 
-	# Quick strategy presets
-	var pre_hb := HBoxContainer.new()
-	pre_hb.add_theme_constant_override("separation", 4)
-	vb.add_child(pre_hb)
-	var presets := [
-		{"name": "Gorge Hammer", "ids": ["obstruction_defile", "sling_perch_north"]},
-		{"name": "Ghost Pincer", "ids": ["false_trail", "screen_north", "withdrawal_north"]},
-		{"name": "Ford Trap", "ids": ["obstruction_ford", "withdrawal_south"]},
-	]
-	for pr: Dictionary in presets:
+	_prep_preset_row = HBoxContainer.new()
+	_prep_preset_row.add_theme_constant_override("separation", 4)
+	vb.add_child(_prep_preset_row)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+
+	_prep_list_box = VBoxContainer.new()
+	_prep_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prep_list_box.add_theme_constant_override("separation", 4)
+	sc.add_child(_prep_list_box)
+
+	var hint := _make_lbl("Tip: Select squads (1–5) & right-click to reposition. Tab switches Shield Wall / Wedge / Skirmish.", 12, Color(0.78, 0.74, 0.62))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(hint)
+
+	var go_btn := Button.new()
+	go_btn.text = "BEGIN BATTLE  (Enter)"
+	go_btn.custom_minimum_size = Vector2(0, 38)
+	_style_btn(go_btn, true)
+	go_btn.add_theme_font_override("font", font_title)
+	go_btn.add_theme_font_size_override("font_size", 15)
+	go_btn.pressed.connect(func() -> void: start_ambush_clicked.emit())
+	vb.add_child(go_btn)
+
+func rebuild_prep_drawer(scenario: Dictionary, planner: G4Planner2D) -> void:
+	for ch in _prep_preset_row.get_children(): ch.queue_free()
+	for ch in _prep_list_box.get_children(): ch.queue_free()
+	_prep_btns.clear()
+
+	for pr: Dictionary in scenario.get("presets", []):
 		var pb := Button.new()
 		pb.text = str(pr["name"])
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -252,20 +293,9 @@ func _build_prep_drawer(map: EaglesRoadMap) -> void:
 		pb.add_theme_font_size_override("font_size", 12)
 		var ids: Array = pr["ids"]
 		pb.pressed.connect(func() -> void: preset_clicked.emit(ids))
-		pre_hb.add_child(pb)
+		_prep_preset_row.add_child(pb)
 
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 4)
-	sc.add_child(list)
-
-	_prep_btns.clear()
-	for anc: Dictionary in map.prep_anchors:
+	for anc: Dictionary in planner.anchors:
 		var aid := str(anc["id"])
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -274,39 +304,23 @@ func _build_prep_drawer(map: EaglesRoadMap) -> void:
 		_style_btn(btn)
 		btn.add_theme_font_size_override("font_size", 13)
 		btn.pressed.connect(func() -> void: prep_toggled.emit(aid))
-		list.add_child(btn)
+		_prep_list_box.add_child(btn)
 		var dl := _make_lbl("  " + str(anc["desc"]), 12, Color(0.72, 0.69, 0.62))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		list.add_child(dl)
+		_prep_list_box.add_child(dl)
 		_prep_btns[aid] = btn
 
-	_prep_hint_lbl = _make_lbl("Tip: Select squads (1–5) and right-click to reposition before the convoy enters.", 12, Color(0.78, 0.74, 0.62))
-	_prep_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(_prep_hint_lbl)
-
-	var go_btn := Button.new()
-	go_btn.text = "BEGIN AMBUSH  (Enter)"
-	go_btn.custom_minimum_size = Vector2(0, 38)
-	_style_btn(go_btn, true)
-	go_btn.add_theme_font_override("font", font_title)
-	go_btn.add_theme_font_size_override("font_size", 15)
-	go_btn.pressed.connect(func() -> void: start_ambush_clicked.emit())
-	vb.add_child(go_btn)
-
-# ─────────────────────────── 3. Bottom Squad Dock & Order Strip ───────────────────────────
+# ─────────────────────────── 3. Bottom Dock (Squad Cards with Morale & Fatigue + Disengage) ───────────────────────────
 
 func _build_bottom_dock() -> void:
 	_bottom_box = VBoxContainer.new()
 	_bottom_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_bottom_box.offset_left = 12
-	_bottom_box.offset_right = 880
-	_bottom_box.offset_top = -126
-	_bottom_box.offset_bottom = -12
+	_bottom_box.offset_left = 12; _bottom_box.offset_right = 920
+	_bottom_box.offset_top = -138; _bottom_box.offset_bottom = -12
 	_bottom_box.add_theme_constant_override("separation", 6)
 	_bottom_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_bottom_box)
 
-	# Compact order bar
 	var ord_row := HBoxContainer.new()
 	ord_row.add_theme_constant_override("separation", 6)
 	_bottom_box.add_child(ord_row)
@@ -317,6 +331,10 @@ func _build_bottom_dock() -> void:
 	var hold_b := Button.new(); hold_b.text = "Hold (H)"; _style_btn(hold_b)
 	hold_b.pressed.connect(func() -> void: hold_clicked.emit()); ord_row.add_child(hold_b)
 
+	_disengage_btn = Button.new(); _disengage_btn.text = "Disengage (E)"; _style_btn(_disengage_btn)
+	_disengage_btn.tooltip_text = "Break melee lock cleanly with a dust cloud & sprint burst!"
+	_disengage_btn.pressed.connect(func() -> void: disengage_clicked.emit()); ord_row.add_child(_disengage_btn)
+
 	var ret_b := Button.new(); ret_b.text = "Withdraw (R)"; _style_btn(ret_b, true)
 	ret_b.pressed.connect(func() -> void: withdraw_clicked.emit()); ord_row.add_child(ret_b)
 
@@ -326,10 +344,9 @@ func _build_bottom_dock() -> void:
 	_gait_btn = Button.new(); _gait_btn.text = "Gait: Walk (G)"; _style_btn(_gait_btn)
 	_gait_btn.pressed.connect(func() -> void: toggle_gait_clicked.emit()); ord_row.add_child(_gait_btn)
 
-	_form_btn = Button.new(); _form_btn.text = "Form: Line (Tab)"; _style_btn(_form_btn)
+	_form_btn = Button.new(); _form_btn.text = "Form: Shield Wall (Tab)"; _style_btn(_form_btn)
 	_form_btn.pressed.connect(func() -> void: cycle_formation_clicked.emit()); ord_row.add_child(_form_btn)
 
-	# 5 Lusitanian squad cards
 	var cards_row := HBoxContainer.new()
 	cards_row.add_theme_constant_override("separation", 8)
 	_bottom_box.add_child(cards_row)
@@ -337,63 +354,51 @@ func _build_bottom_dock() -> void:
 	for i in 5:
 		var gid := i + 1
 		var pc := PanelContainer.new()
-		pc.custom_minimum_size = Vector2(160, 74)
-		pc.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.075, 0.065, 0.88), Color(0.40, 0.34, 0.24, 0.80), 8, 5))
+		pc.custom_minimum_size = Vector2(168, 86)
+		pc.add_theme_stylebox_override("panel", _card_style_norm)
 		pc.gui_input.connect(func(ev: InputEvent) -> void:
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 				group_card_clicked.emit(gid, Input.is_key_pressed(KEY_SHIFT))
 		)
 		cards_row.add_child(pc)
 
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 2)
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.add_child(cv)
+		var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 2)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE; pc.add_child(cv)
 
-		var top_h := HBoxContainer.new(); top_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(top_h)
+		var top_h := HBoxContainer.new(); top_h.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(top_h)
 		var t_lbl := _make_lbl("%d · Squad" % gid, 14, Color(0.95, 0.90, 0.78), false, true)
-		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_h.add_child(t_lbl)
+		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; top_h.add_child(t_lbl)
 		var cnt_lbl := _make_lbl("5/5", 13, Color(0.70, 0.90, 0.68), false, true)
-		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_h.add_child(cnt_lbl)
+		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; top_h.add_child(cnt_lbl)
 
-		var role_lbl := _make_lbl("Warriors", 12, Color(0.74, 0.70, 0.62))
-		role_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(role_lbl)
+		var role_lbl := _make_lbl("Warriors", 11, Color(0.74, 0.70, 0.62))
+		role_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(role_lbl)
 
 		var st_lbl := _make_lbl("Hidden", 12, Color(0.60, 0.88, 0.64), false, true)
-		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(st_lbl)
+		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(st_lbl)
+
+		var mf_lbl := _make_lbl("Steady · Fresh", 11, Color(0.78, 0.82, 0.74))
+		mf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(mf_lbl)
 
 		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 5)
-		bar.max_value = 100.0
-		bar.value = 100.0
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.show_percentage = false; bar.custom_minimum_size = Vector2(0, 4)
+		bar.max_value = 100.0; bar.value = 100.0; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var fill_sb := StyleBoxFlat.new(); fill_sb.bg_color = Color(0.46, 0.78, 0.44); fill_sb.set_corner_radius_all(2)
 		var bg_sb := StyleBoxFlat.new(); bg_sb.bg_color = Color(0.16, 0.14, 0.12); bg_sb.set_corner_radius_all(2)
-		bar.add_theme_stylebox_override("fill", fill_sb)
-		bar.add_theme_stylebox_override("background", bg_sb)
+		bar.add_theme_stylebox_override("fill", fill_sb); bar.add_theme_stylebox_override("background", bg_sb)
 		cv.add_child(bar)
 
-		_group_cards[gid] = {"panel": pc, "title": t_lbl, "cnt": cnt_lbl, "role": role_lbl, "status": st_lbl, "bar": bar}
+		_group_cards[gid] = {"panel": pc, "title": t_lbl, "cnt": cnt_lbl, "role": role_lbl, "status": st_lbl, "mf": mf_lbl, "bar": bar}
 
-# ─────────────────────────── 4. Toast, Perf, Help, Pause, Menu, Aftermath ───────────────────────────
+# ─────────────────────────── 4. Toast, Help, Pause, P4 Aftermath & 3-Scenario Menu ───────────────────────────
 
 func _build_toast_and_perf() -> void:
 	_toast_panel = PanelContainer.new()
 	_toast_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.10, 0.08, 0.06, 0.90), Color(0.72, 0.58, 0.30, 0.90), 16, 6))
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -260
-	_toast_panel.offset_right = 260
-	_toast_panel.offset_top = 60
-	_toast_panel.offset_bottom = 94
-	_toast_panel.visible = false
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.offset_left = -280; _toast_panel.offset_right = 280
+	_toast_panel.offset_top = 60; _toast_panel.offset_bottom = 94
+	_toast_panel.visible = false; _toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_toast_panel)
 
 	_toast_lbl = _make_lbl("", 14, Color(0.98, 0.90, 0.62), false, true)
@@ -402,10 +407,8 @@ func _build_toast_and_perf() -> void:
 
 	_perf_lbl = _make_lbl("", 12, Color(0.84, 0.92, 0.74))
 	_perf_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_perf_lbl.offset_left = -250
-	_perf_lbl.offset_right = -14
-	_perf_lbl.offset_top = -34
-	_perf_lbl.offset_bottom = -10
+	_perf_lbl.offset_left = -260; _perf_lbl.offset_right = -14
+	_perf_lbl.offset_top = -34; _perf_lbl.offset_bottom = -10
 	_perf_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_perf_lbl.visible = false
 	_root.add_child(_perf_lbl)
@@ -414,26 +417,24 @@ func _build_help_modal() -> void:
 	_help_panel = PanelContainer.new()
 	_help_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.065, 0.055, 0.95), Color(0.68, 0.55, 0.30, 0.92), 20, 16))
 	_help_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_help_panel.offset_left = -280; _help_panel.offset_right = 280
-	_help_panel.offset_top = -225; _help_panel.offset_bottom = 225
+	_help_panel.offset_left = -310; _help_panel.offset_right = 310
+	_help_panel.offset_top = -245; _help_panel.offset_bottom = 245
 	_help_panel.visible = false
 	_root.add_child(_help_panel)
 
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 8)
 	_help_panel.add_child(vb)
-	vb.add_child(_make_lbl("TACTICAL CONTROLS — EAGLES' ROAD", 18, Color(0.96, 0.84, 0.44), true))
+	vb.add_child(_make_lbl("TACTICAL CONTROLS & V2 MECHANICS", 18, Color(0.96, 0.84, 0.44), true))
 	var txt := (
-		"OBJECTIVE: Raid the two Roman ox-drawn supply carts (6 provision loads)\n"
-		+ "and withdraw carrying warriors to the North Refuge or South Escape Trail.\n\n"
-		+ "• Left-Click / Drag Box: Select one or multiple Lusitanian groups (Shift adds)\n"
-		+ "• 1–5 / 6 / Esc: Select group 1–5 / Select all / Deselect or Pause\n"
-		+ "• Right-Click: Move to ground, Attack Roman section, or Raid Supply Cart\n"
-		+ "• Right-Drag: Set formation facing with live slot preview\n"
-		+ "• Ctrl + Right-Click: Queue movement waypoints\n"
-		+ "• B: Spring Ambush Signal (surprise shock against unalerted Romans)\n"
-		+ "• H / R / X: Hold Position / Withdraw to Refuge / Cancel Orders\n"
-		+ "• G / Tab: Toggle Walk–Run / Cycle Formation (Line, Wedge, Column)\n"
-		+ "• Space / WASD / Wheel / Middle-Drag: Pause / Pan / Zoom · F3: Perf Stats"
+		"• Left-Click / Drag Box / 1–5 / 6: Select one, multiple, or all squads\n"
+		+ "• Right-Click: Move, Attack Roman, Raid Cart/Cache, Free Captives, or Withdraw\n"
+		+ "• Right-Drag / Ctrl+Right-Click: Live formation facing preview / Waypoint queue\n"
+		+ "• Tab (Formations): Shield Wall (holds passes), Wedge Charge (breaks shields),\n"
+		+ "  Loose Skirmish (fast, low fatigue, dodges ranged fire)\n"
+		+ "• B: Spring Ambush Signal → later sounds Viriato's Carnyx Rally (+Morale/+Stamina)\n"
+		+ "• E: Disengage — breaks melee glue cleanly with a dust cloud & sprint burst!\n"
+		+ "• H / R / X / G: Hold / Withdraw / Cancel / Walk–Run · Space: Tactical Pause\n"
+		+ "• Slaying a Roman Centurion (gold ring) or flanking shatters enemy morale!"
 	)
 	var bl := _make_lbl(txt, 14, Color(0.90, 0.86, 0.76))
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -454,14 +455,13 @@ func _build_pause_modal() -> void:
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10)
 	_pause_panel.add_child(vb)
 	var tl := _make_lbl("PAUSED", 20, Color(0.96, 0.84, 0.44), true)
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(tl)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; vb.add_child(tl)
 
 	var b1 := Button.new(); b1.text = "Resume"; _style_btn(b1, true)
 	b1.pressed.connect(func() -> void: _pause_panel.visible = false; resume_clicked.emit()); vb.add_child(b1)
-	var b2 := Button.new(); b2.text = "Restart Ambush"; _style_btn(b2)
+	var b2 := Button.new(); b2.text = "Restart Encounter"; _style_btn(b2)
 	b2.pressed.connect(func() -> void: _pause_panel.visible = false; replay_clicked.emit(false)); vb.add_child(b2)
-	var b3 := Button.new(); b3.text = "Main Menu"; _style_btn(b3)
+	var b3 := Button.new(); b3.text = "Select Scenario"; _style_btn(b3)
 	b3.pressed.connect(func() -> void: _pause_panel.visible = false; show_menu(true)); vb.add_child(b3)
 	var b4 := Button.new(); b4.text = "Quit"; _style_btn(b4, false, true)
 	b4.pressed.connect(func() -> void: quit_clicked.emit()); vb.add_child(b4)
@@ -469,110 +469,139 @@ func _build_pause_modal() -> void:
 func _build_end_screen() -> void:
 	_end_panel = ColorRect.new()
 	_end_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_end_panel.color = Color(0.04, 0.035, 0.03, 0.72)
+	_end_panel.color = Color(0.04, 0.035, 0.03, 0.78)
 	_end_panel.visible = false
 	_root.add_child(_end_panel)
 
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.075, 0.065, 0.96), Color(0.74, 0.60, 0.32, 0.95), 28, 22))
+	card.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.07, 0.06, 0.97), Color(0.74, 0.60, 0.32, 0.95), 26, 20))
 	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -290; card.offset_right = 290
-	card.offset_top = -220; card.offset_bottom = 220
+	card.offset_left = -380; card.offset_right = 380
+	card.offset_top = -295; card.offset_bottom = 295
 	_end_panel.add_child(card)
 
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
-	_end_title = _make_lbl("VICTORY ON EAGLES' ROAD", 24, Color(0.96, 0.84, 0.44), true)
+	_end_title = _make_lbl("VICTORY", 23, Color(0.96, 0.84, 0.44), true)
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_end_title)
 
 	var ico_row := HBoxContainer.new()
 	ico_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	ico_row.add_theme_constant_override("separation", 10)
+	ico_row.add_theme_constant_override("separation", 8)
 	vb.add_child(ico_row)
 	_end_icons.clear()
-	for i in 6:
+	for _i in 6:
 		var tr := TextureRect.new()
-		tr.texture = bundle_tex
-		tr.custom_minimum_size = Vector2(36, 30)
+		tr.texture = bundle_tex; tr.custom_minimum_size = Vector2(30, 26)
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ico_row.add_child(tr)
-		_end_icons.append(tr)
+		ico_row.add_child(tr); _end_icons.append(tr)
 
-	_end_stats = _make_lbl("", 15, Color(0.90, 0.86, 0.78), false, true)
-	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(_end_stats)
-
-	_end_story = _make_lbl("", 15, Color(0.84, 0.78, 0.66))
+	_end_story = _make_lbl("", 14, Color(0.86, 0.80, 0.68))
 	_end_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_end_story)
 
+	_end_rewards = _make_lbl("", 14, Color(0.94, 0.88, 0.74), false, true)
+	_end_rewards.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_end_rewards)
+
+	vb.add_child(_make_lbl("WARBAND LEDGER (EXPERIENCE & CONSEQUENCES)", 13, Color(0.86, 0.76, 0.52), true))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	_end_roster = _make_lbl("", 13, Color(0.84, 0.82, 0.74))
+	_end_roster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_end_roster)
+
 	var br := HBoxContainer.new()
 	br.alignment = BoxContainer.ALIGNMENT_CENTER
-	br.add_theme_constant_override("separation", 12)
+	br.add_theme_constant_override("separation", 10)
 	vb.add_child(br)
 	var r1 := Button.new(); r1.text = "Replay (Same Seed)"; _style_btn(r1, true)
 	r1.pressed.connect(func() -> void: _end_panel.visible = false; replay_clicked.emit(false)); br.add_child(r1)
 	var r2 := Button.new(); r2.text = "New Seed"; _style_btn(r2)
 	r2.pressed.connect(func() -> void: _end_panel.visible = false; replay_clicked.emit(true)); br.add_child(r2)
-	var r3 := Button.new(); r3.text = "Main Menu"; _style_btn(r3)
-	r3.pressed.connect(func() -> void: _end_panel.visible = false; show_menu(true)); br.add_child(r3)
+	var r3 := Button.new(); r3.text = "Next Encounter"; _style_btn(r3, true)
+	r3.pressed.connect(func() -> void: _end_panel.visible = false; next_scenario_clicked.emit()); br.add_child(r3)
+	var r4 := Button.new(); r4.text = "Scenarios Menu"; _style_btn(r4)
+	r4.pressed.connect(func() -> void: _end_panel.visible = false; show_menu(true)); br.add_child(r4)
 
-func _build_main_menu() -> void:
+func _build_main_menu(map: EaglesRoadMap) -> void:
 	_menu_panel = ColorRect.new()
 	_menu_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu_panel.color = Color(0.04, 0.035, 0.03, 0.52)
+	_menu_panel.color = Color(0.04, 0.035, 0.03, 0.56)
 	_root.add_child(_menu_panel)
 
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.07, 0.06, 0.94), Color(0.74, 0.60, 0.32, 0.95), 34, 28))
+	card.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.07, 0.06, 0.95), Color(0.74, 0.60, 0.32, 0.95), 32, 24))
 	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -280; card.offset_right = 280
-	card.offset_top = -175; card.offset_bottom = 175
+	card.offset_left = -345; card.offset_right = 345
+	card.offset_top = -225; card.offset_bottom = 225
 	_menu_panel.add_child(card)
 
-	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
 	var t1 := _make_lbl("SENTINEL", 30, Color(0.96, 0.84, 0.44), true)
-	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(t1)
-	var t2 := _make_lbl("EAGLES' ROAD  ·  147 BC", 16, Color(0.84, 0.78, 0.64), true)
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(t2)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; vb.add_child(t1)
+	var t2 := _make_lbl("TACTICAL GAMEPLAY & GAME FEEL V2  ·  147 BC", 14, Color(0.84, 0.78, 0.64), true)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; vb.add_child(t2)
 
-	var desc := _make_lbl(
-		"Command Viriato and 25 Lusitanian mountain fighters against a 50-man Roman supply convoy.\n"
-		+ "Prepare traps, strike from the cork oaks, seize the provisions, and vanish into the Serra.",
-		15, Color(0.86, 0.82, 0.72)
-	)
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(desc)
+	vb.add_child(_make_lbl("SELECT ENCOUNTER TYPE", 13, Color(0.88, 0.78, 0.54), true))
+	var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 8); vb.add_child(srow)
+	_menu_sc_btns.clear()
+	var sc_defs := [
+		{"id": "convoy_ambush", "label": "1. Convoy Ambush\nEagles' Road"},
+		{"id": "village_defense", "label": "2. Village Defense\nCastro da Serra"},
+		{"id": "outpost_raid", "label": "3. Outpost Raid\nCastra Minora"},
+	]
+	for sd: Dictionary in sc_defs:
+		var sid := str(sd["id"])
+		var b := Button.new()
+		b.text = str(sd["label"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 56)
+		b.pressed.connect(func() -> void: _select_menu_scenario(sid, map))
+		srow.add_child(b)
+		_menu_sc_btns[sid] = b
 
-	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 6); vb.add_child(sp)
+	_menu_brief_lbl = _make_lbl("", 14, Color(0.88, 0.84, 0.74))
+	_menu_brief_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_brief_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_brief_lbl.custom_minimum_size = Vector2(0, 62)
+	vb.add_child(_menu_brief_lbl)
+
+	_select_menu_scenario("convoy_ambush", map)
 
 	var play_b := Button.new()
-	play_b.text = "ENTER EAGLES' ROAD"
+	play_b.text = "LAUNCH ENCOUNTER"
 	play_b.custom_minimum_size = Vector2(0, 44)
 	_style_btn(play_b, true)
 	play_b.add_theme_font_override("font", font_title)
 	play_b.add_theme_font_size_override("font_size", 16)
-	play_b.pressed.connect(func() -> void: show_menu(false); play_clicked.emit())
+	play_b.pressed.connect(func() -> void: show_menu(false); scenario_play_clicked.emit(_selected_menu_scenario))
 	vb.add_child(play_b)
 
 	var quit_b := Button.new(); quit_b.text = "Quit"; _style_btn(quit_b)
-	quit_b.pressed.connect(func() -> void: quit_clicked.emit())
-	vb.add_child(quit_b)
+	quit_b.pressed.connect(func() -> void: quit_clicked.emit()); vb.add_child(quit_b)
+
+func _select_menu_scenario(sid: String, map: EaglesRoadMap) -> void:
+	_selected_menu_scenario = sid
+	for k in _menu_sc_btns:
+		_style_btn(_menu_sc_btns[k], str(k) == sid)
+	var sc := ScenarioConfig2D.get_scenario(sid, map)
+	_menu_brief_lbl.text = "%s\n%s" % [str(sc["title"]), str(sc["briefing"])]
 
 # ─────────────────────────── Public API ───────────────────────────
 
 func show_menu(on: bool) -> void:
 	_menu_panel.visible = on
 	_top_bar.visible = not on
+	_obj_panel.visible = not on
 	_bottom_box.visible = not on
 	if on:
 		_prep_panel.visible = false
@@ -604,32 +633,56 @@ func show_toast(msg: String, dur := 3.4) -> void:
 	_toast_panel.visible = true
 	_toast_t = dur
 
-func show_end_screen(stats: Dictionary) -> void:
+func hide_end_screen() -> void:
+	_end_panel.visible = false
+	_pause_panel.visible = false
+	_last_hud_t = 1.0
+
+func show_end_screen(res: Dictionary) -> void:
 	_end_panel.visible = true
 	_prep_panel.visible = false
-	var verdict := str(stats.get("verdict", "RAID ENDED"))
+	var verdict := str(res.get("verdict", "BATTLE ENDED"))
 	_end_title.text = verdict
-	var sup := int(stats.get("supplies_secured", 0))
-	if verdict.contains("VICTORY"):
+	var code := str(res.get("outcome_code", "partial"))
+	if code in ["decisive_victory", "victory"]:
 		_end_title.add_theme_color_override("font_color", Color(0.98, 0.84, 0.38))
-	elif verdict.contains("DEFEAT"):
+	elif code == "defeat":
 		_end_title.add_theme_color_override("font_color", Color(0.92, 0.38, 0.32))
 	else:
 		_end_title.add_theme_color_override("font_color", Color(0.84, 0.86, 0.72))
 
-	for i in _end_icons.size():
-		_end_icons[i].modulate = Color.WHITE if i < sup else Color(0.32, 0.30, 0.28, 0.35)
+	var rw: Dictionary = res.get("rewards", {})
+	var wp: Dictionary = rw.get("weapons_captured", {})
+	var eq: Dictionary = rw.get("equipment_recovered", {})
+	var rep: Dictionary = rw.get("reputation", {})
+	var tel: Dictionary = res.get("tactical_telemetry", {})
 
-	var vir := "Alive" if bool(stats.get("viriato_alive", true)) else "Fallen"
-	_end_stats.text = (
-		"Provisions Secured: %d / 6   ·   Warriors Extracted: %d / 25   ·   Fallen: %d\n"
-		+ "Viriato: %s   ·   Romans Slain: %d   ·   Routed: %d   ·   Traps Triggered: %d   ·   %.1fs"
+	var lit_n := clampi(int(rw.get("provisions", 0)) + int(rw.get("prisoners_freed", 0)) + int(rw.get("buildings_saved", 0)), 0, 6)
+	for i in _end_icons.size():
+		_end_icons[i].modulate = Color.WHITE if i < lit_n else Color(0.32, 0.30, 0.28, 0.35)
+
+	_end_story.text = str(res.get("consequence", ""))
+	_end_rewards.text = (
+		"Provisions: %d   ·   Weapons Captured: %d (%d gladii, %d scuta, %d pila)   ·   Mail/Helms: %d / %d\n"
+		+ "Prisoners Freed: %d   ·   Villagers Saved: %d   ·   Clan Renown: %+d   ·   Roman Heat: +%d\n"
+		+ "Survivors: %d/25 (%d Wounded, %d Fallen, %d Leveled Up)   ·   Flank Crits: %d   ·   Blocks: %d   ·   Routs: %d"
 	) % [
-		sup, int(stats.get("lus_extracted", 0)), int(stats.get("lus_dead", 0)),
-		vir, int(stats.get("rom_dead", 0)), int(stats.get("rom_routed", 0)),
-		int(stats.get("traps_triggered", 0)), float(stats.get("duration_s", 0.0)),
+		int(rw.get("provisions", 0)), int(wp.get("total", 0)), int(wp.get("gladii", 0)), int(wp.get("scuta", 0)), int(wp.get("pila", 0)),
+		int(eq.get("iron_mail", 0)), int(eq.get("helmets", 0)),
+		int(rw.get("prisoners_freed", 0)), int(rw.get("villagers_saved", 0)),
+		int(rep.get("clan_renown", 0)), int(rep.get("roman_heat", 0)),
+		int(res.get("lus_alive", 0)), int(res.get("lus_wounded", 0)), int(res.get("lus_dead", 0)), int(rw.get("warriors_leveled", 0)),
+		int(tel.get("flank_crits", 0)), int(tel.get("shield_blocks", 0)), int(tel.get("enemy_routs", 0)),
 	]
-	_end_story.text = str(stats.get("consequence", ""))
+
+	var lines: PackedStringArray = PackedStringArray()
+	for w: Dictionary in res.get("roster_aftermath", []):
+		var tag := str(w["status"]).to_upper()
+		var lvl := "  [LVL UP -> %s!]" % str(w["veterancy"]) if bool(w.get("leveled_up", false)) else ""
+		lines.append("• %-10s (%-6s · %-9s) — %-9s · %d kills · +%d XP%s" % [
+			str(w["name"]), str(w["squad"]), str(w["role"]), tag, int(w["kills"]), int(w["xp_gained"]), lvl
+		])
+	_end_roster.text = "\n".join(lines)
 
 func is_pointer_over_ui(pos: Vector2) -> bool:
 	if _menu_panel.visible or _pause_panel.visible or _end_panel.visible or _help_panel.visible:
@@ -653,12 +706,20 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		var fps := Engine.get_frames_per_second()
 		var ms := 1000.0 / maxf(float(fps), 1.0)
 		var dc := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
-		_perf_lbl.text = "%d FPS (%.1f ms) · %d draw calls · 75 actors" % [fps, ms, dc]
+		_perf_lbl.text = "%d FPS (%.1f ms) · %d draw calls" % [fps, ms, dc]
 
 	if _menu_panel.visible:
 		return
 
+	# Throttle heavy FreeType label re-shaping to 10Hz for rock-solid 100+ FPS on GTX 1060
+	if _last_hud_t < 0.10 and sim.mode == "battle":
+		return
+	_last_hud_t = 0.0
+
 	_prep_panel.visible = (sim.mode == "prep")
+	_obj_title.text = str(sim.scenario.get("title", "SENTINEL")).to_upper()
+	_obj_body.text = "\n".join(sim.objective_summary_lines())
+
 	if sim.mode == "prep":
 		_phase_lbl.text = "PREPARATION"
 		_phase_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.42))
@@ -669,15 +730,20 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		_phase_lbl.text = "AFTERMATH"
 		_phase_lbl.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68))
 	else:
-		_phase_lbl.text = "AMBUSH LIVE · %02d:%02d" % [int(sim.sim_time) / 60, int(sim.sim_time) % 60]
+		_phase_lbl.text = "BATTLE LIVE · %02d:%02d" % [int(sim.sim_time) / 60, int(sim.sim_time) % 60]
 		_phase_lbl.add_theme_color_override("font_color", Color(0.96, 0.56, 0.42))
 
 	_pause_btn.text = "Resume (Space)" if paused else "Pause (Space)"
 	_speed_btn.text = "%.1fx" % sim_speed
-	_ambush_btn.disabled = (sim.mode != "battle" or sim.signal_used)
+	if not sim.signal_used:
+		_ambush_btn.text = "Ambush Signal (B)"
+		_ambush_btn.disabled = (sim.mode != "battle")
+	else:
+		_ambush_btn.text = "Carnyx Rally (B)" if sim.rally_cd <= 0.1 else "Rally (%.0fs)" % sim.rally_cd
+		_ambush_btn.disabled = (sim.mode != "battle" or sim.rally_cd > 0.1 or not bool(sim.stats.get("viriato_alive", true)))
 	_end_raid_btn.disabled = (sim.mode != "battle")
 
-	var sup := int(sim.stats.get("supplies_secured", 0))
+	var sup := int(sim.stats.get("supplies_secured", 0)) + int(sim.stats.get("arms_secured", 0))
 	var carried := 0
 	var lus_standing := 0
 	for g in sim.lus_groups:
@@ -685,39 +751,37 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		carried += g.carrying_count()
 	var rom_standing := 0
 	for rg in sim.rom_groups:
-		rom_standing += rg.alive_count()
+		if rg.spawned: rom_standing += rg.alive_count()
+		else: rom_standing += rg.start_count
 
 	for i in _supply_icons.size():
-		if i < sup:
-			_supply_icons[i].modulate = Color.WHITE
-		elif i < sup + carried:
-			_supply_icons[i].modulate = Color(0.98, 0.86, 0.42, 0.82)
-		else:
-			_supply_icons[i].modulate = Color(0.35, 0.32, 0.28, 0.40)
-	_supply_lbl.text = "%d/6%s" % [sup, (" (+%d)" % carried) if carried > 0 else ""]
+		if i < sup: _supply_icons[i].modulate = Color.WHITE
+		elif i < sup + carried: _supply_icons[i].modulate = Color(0.98, 0.86, 0.42, 0.82)
+		else: _supply_icons[i].modulate = Color(0.35, 0.32, 0.28, 0.40)
+	_supply_lbl.text = "%d%s" % [sup, (" (+%d)" % carried) if carried > 0 else ""]
 	_lus_lbl.text = "Lusitanians: %d/25" % (lus_standing + int(sim.stats.get("lus_extracted", 0)))
-	_rom_lbl.text = "Romans: %d/50" % rom_standing
+	_rom_lbl.text = "Romans: %d/%d" % [rom_standing, int(sim.stats.get("rom_total", 50))]
 
-	# Preparation panel refresh
 	if _prep_panel.visible:
 		_budget_lbl.text = "Budget: %d / %d pts  ·  Slots: %d / %d" % [planner.remaining(), G4Planner2D.BUDGET, planner.count(), G4Planner2D.MAX_ITEMS]
 		for aid in _prep_btns:
 			var btn: Button = _prep_btns[aid]
 			var anc := planner.find_anchor(str(aid))
+			if anc.is_empty(): continue
 			var sel := planner.is_selected(str(aid))
 			btn.text = ("%s[%dpt] %s" % ["[OK] " if sel else "", int(anc["cost"]), anc["name"]])
 			_style_btn(btn, sel)
 			btn.add_theme_font_size_override("font_size", 13)
 
-	# Squad cards refresh
 	var any_run := false
 	var first_form := Formation2D.FormationType.LINE
 	var has_sel := false
+	var any_disengage_ok := false
 	for g in sim.lus_groups:
 		if not _group_cards.has(g.id): continue
 		var d: Dictionary = _group_cards[g.id]
 		var pc: PanelContainer = d["panel"]
-		var want_sb := _card_style_sel if g.selected else _card_style_norm
+		var want_sb := _card_style_sel if g.selected else (_card_style_warn if (g.morale < 38.0 or g.outnumbered) and g.alive_count() > 0 else _card_style_norm)
 		if pc.get_theme_stylebox("panel") != want_sb:
 			pc.add_theme_stylebox_override("panel", want_sb)
 
@@ -725,24 +789,24 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 		var cc := g.carrying_count()
 		d["title"].text = "%d · %s" % [g.key, g.name]
 		d["cnt"].text = "%d/5%s" % [alive, (" +%d" % cc) if cc > 0 else ""]
-		d["role"].text = g.role_label
+		d["role"].text = "%s · %s" % [g.role_label, Formation2D.formation_name(g.formation)]
 		var st := g.status_text()
-		if g.gait_run and alive > 0:
-			st += " · RUN"
+		if g.gait_run and alive > 0: st += " · RUN"
 		d["status"].text = st
 		if alive == 0:
 			d["status"].add_theme_color_override("font_color", Color(0.60, 0.88, 0.64) if g.extracted_count() > 0 else Color(0.75, 0.38, 0.34))
-		elif g.hidden:
-			d["status"].add_theme_color_override("font_color", Color(0.58, 0.88, 0.64))
-		elif g.phase == "attack":
-			d["status"].add_theme_color_override("font_color", Color(0.94, 0.50, 0.40))
-		elif g.phase == "loot":
-			d["status"].add_theme_color_override("font_color", Color(0.98, 0.82, 0.34))
+			d["mf"].text = "—"
 		else:
-			d["status"].add_theme_color_override("font_color", Color(0.92, 0.86, 0.70))
+			var mf := "%s · %s" % [g.morale_label(), g.fatigue_label()]
+			if g.outnumbered: mf += " · OUTNUM!"
+			d["mf"].text = mf
+			d["mf"].add_theme_color_override("font_color", Color(0.96, 0.50, 0.40) if (g.morale < 42.0 or g.outnumbered or g.avg_stamina() < 28.0) else Color(0.76, 0.82, 0.72))
+			if g.hidden: d["status"].add_theme_color_override("font_color", Color(0.58, 0.88, 0.64))
+			elif g.phase == "attack": d["status"].add_theme_color_override("font_color", Color(0.94, 0.50, 0.40))
+			elif g.phase == "loot": d["status"].add_theme_color_override("font_color", Color(0.98, 0.82, 0.34))
+			else: d["status"].add_theme_color_override("font_color", Color(0.92, 0.86, 0.70))
 
-		var hp_sum := 0.0
-		var hp_max := 0.0
+		var hp_sum := 0.0; var hp_max := 0.0
 		for m in g.members:
 			hp_max += m.max_hp
 			if m.alive: hp_sum += m.hp
@@ -750,9 +814,11 @@ func sync(sim: BattleSim2D, planner: G4Planner2D, paused: bool, sim_speed: float
 
 		if g.selected:
 			if not has_sel:
-				has_sel = true
-				first_form = g.formation
+				has_sel = true; first_form = g.formation
 			if g.gait_run: any_run = true
+			if g.disengage_cd <= 0.1 and alive > 0: any_disengage_ok = true
 
 	_gait_btn.text = "Gait: %s (G)" % ("Run" if any_run else "Walk")
 	_form_btn.text = "Form: %s (Tab)" % Formation2D.formation_name(first_form)
+	_form_btn.tooltip_text = str(Formation2D.formation_mods(first_form)["short_desc"])
+	_disengage_btn.disabled = (sim.mode != "battle" or not any_disengage_ok)
