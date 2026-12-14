@@ -14,7 +14,10 @@ const AtmosphereFx := preload("res://scripts/world/atmosphere_fx.gd")
 
 const TILE := EaglesRoadMap.TILE
 const MARGIN := 176.0
-const BANK := 14.0                  # width of the river's bank strips, drawn outside the water mask
+const GroundArt = preload("res://scripts/world/valley_ground.gd")
+const Profile = preload("res://scripts/world/landscape_profile.gd")
+@export var profile:Profile = preload("res://assets/vau/valley.tres")
+var landscape: GroundArt
 
 const TREE_KINDS := {"tree_cork_oak": ["oak", "holm", "copper"], "tree_pine": ["pine", "fir", "pine"]}
 
@@ -50,18 +53,22 @@ var _wind: Array = []               # [Sprite2D, phase, amplitude]
 var _glows: Array = []              # Sprite2D with additive blend
 var _prep_nodes := {}
 var _fade_clock := 0.0
-var _river: Array = []              # per row: [centre x, width] of the smoothed water mask
+var _river: Array = []              # per row: [centre x, width] of the full simulation channel
 var _ford_rect := Rect2()
 var _bridge_rect := Rect2()
 var _faces: Array[Dictionary] = []  # cliff wall segments {x, y, w, h}
 var _stairs: Array[Rect2] = []
-var _trail_runs: Array[PackedVector2Array] = []
+
 var _rng := RandomNumberGenerator.new()
 var _house_pos: Array[Vector2] = []
 
 func setup(p_map: EaglesRoadMap) -> void:
+	var issues = profile.errors()
+	if not issues.is_empty():
+		push_error("\n".join(issues))
+		return
 	map = p_map
-	_rng.seed = 147
+	_rng.seed = profile.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grade.shader = GRADE
 	grade.set_shader_parameter("sky", sky)
@@ -128,19 +135,8 @@ func _scan_terrain() -> void:
 			raw_c.append((float(lo + hi + 1) * 0.5) * TILE)
 			raw_w.append(float(hi - lo + 1) * TILE)
 	_river.clear()
-	# raw_c/raw_w describe each row's blocked water interval. The drawn water is the part shared by the row and its
-	# two neighbours, shrunk by a pixel, so the polygon between rows lies inside the blocked tiles everywhere.
 	for ty in rows:
-		var lo := -1e9
-		var hi := 1e9
-		for k in range(-1, 2):
-			var j := clampi(ty + k, 0, rows - 1)
-			lo = maxf(lo, raw_c[j] - raw_w[j] * 0.5)
-			hi = minf(hi, raw_c[j] + raw_w[j] * 0.5)
-		if hi - lo < 6.0:
-			lo = raw_c[ty] - raw_w[ty] * 0.5
-			hi = raw_c[ty] + raw_w[ty] * 0.5
-		_river.append([(lo + hi) * 0.5, maxf(hi - lo - 2.0, 4.0)])
+		_river.append([raw_c[ty],raw_w[ty]])
 
 	var ford_min := Vector2(1e9, 1e9)
 	var ford_max := Vector2(-1e9, -1e9)
@@ -182,20 +178,7 @@ func _scan_terrain() -> void:
 				still[key] = _faces.size() - 1
 		open_walls = still
 
-	# Goat trails: one polyline per run of GOAT_TRAIL tiles in the order they were laid (west to east).
-	_trail_runs.clear()
-	var north := PackedVector2Array()
-	var south := PackedVector2Array()
-	for ttx in EaglesRoadMap.W_TILES:
-		for tty in EaglesRoadMap.H_TILES:
-			if map.tile_kind(ttx, tty) == EaglesRoadMap.TileKind.GOAT_TRAIL:
-				var c := map.tile_to_world(ttx, tty)
-				if tty < 20:
-					north.append(c)
-				else:
-					south.append(c)
-	_trail_runs.append(north)
-	_trail_runs.append(south)
+	landscape = GroundArt.new(map,_river,_stairs,_ford_rect,_bridge_rect,profile)
 
 ## Vertical runs of CLIFF_FACE tiles in a column, as (first row, last row).
 func _face_bands(tx: int) -> Array[Vector2i]:
@@ -217,120 +200,9 @@ func _paint_ground(c: CanvasItem) -> void:
 	var full := Rect2(-MARGIN, -MARGIN, EaglesRoadMap.W_PX + MARGIN * 2.0, EaglesRoadMap.H_PX + MARGIN * 2.0)
 	c.draw_texture_rect(meadow, full, true)
 
-	# High ground (tier 2) is a little brighter and warmer than the valley floor.
-	for ty in EaglesRoadMap.H_TILES:
-		var run_start := -1
-		for tx in EaglesRoadMap.W_TILES + 1:
-			var high := tx < EaglesRoadMap.W_TILES and map.elev[map.idx(tx, ty)] == 2
-			if high and run_start < 0:
-				run_start = tx
-			elif not high and run_start >= 0:
-				c.draw_rect(Rect2(run_start * TILE, ty * TILE, (tx - run_start) * TILE, TILE), Color(1.0, 0.95, 0.62, 0.11), true)
-				# soft ends where the high ground runs out sideways (a gentle slope, not a wall)
-				for k in 4:
-					var a := 0.11 * (1.0 - float(k + 1) / 5.0)
-					if run_start > 0:
-						c.draw_rect(Rect2(run_start * TILE - float(k + 1) * 4.0, ty * TILE, 4.0, TILE), Color(1.0, 0.95, 0.62, a), true)
-					if tx < EaglesRoadMap.W_TILES:
-						c.draw_rect(Rect2(tx * TILE + float(k) * 4.0, ty * TILE, 4.0, TILE), Color(1.0, 0.95, 0.62, a), true)
-				run_start = -1
-	# The strip beyond the map edge continues the nearest row/column tier.
-	c.draw_rect(Rect2(-MARGIN, -MARGIN, full.size.x, MARGIN + 144.0), Color(1.0, 0.95, 0.62, 0.11), true)
-
-	for run in _trail_runs:
-		if run.size() > 1:
-			_ribbon(c, run, VauArt.tex("trail"), 17.0, false)
-	_ribbon(c, map.road_waypoints, VauArt.tex("road"), 46.0, false, 13.0)
-	_paint_river(c)
-	if _ford_rect.size.x > 0.0:
-		var ford := VauArt.tex("ford")
-		var dst := _ford_rect.grow_individual(2.0, 0.0, 2.0, 0.0)
-		var src := Rect2(Vector2((ford.get_width() - dst.size.x) * 0.5, (ford.get_height() - dst.size.y) * 0.5), dst.size)
-		c.draw_texture_rect_region(ford, dst, src)
-	if _bridge_rect.size.x > 0.0:
+	landscape.draw(c)
+	if _bridge_rect.has_area():
 		_paint_bridge(c)
-	for r in _stairs:
-		_paint_stairs(c, r)
-
-## Textured ribbon along a polyline. `width` is the visible width; `edge` > 0 keeps the texture's ragged edges
-## (the middle of the texture is repeated, so any width keeps 1:1 pixels).
-func _ribbon(c: CanvasItem, pts: PackedVector2Array, tex: Texture2D, width: float, vertical: bool, edge := 0.0) -> void:
-	var th := float(tex.get_height())
-	var tw := float(tex.get_width())
-	var dist := 0.0
-	for i in range(1, pts.size()):
-		var a := pts[i - 1]
-		var b := pts[i]
-		var seg := a.distance_to(b)
-		if seg < 0.01:
-			continue
-		var dir := (b - a) / seg
-		var nrm := Vector2(-dir.y, dir.x)
-		var u0 := dist / tw
-		var u1 := (dist + seg) / tw
-		dist += seg
-		if edge <= 0.0:
-			var v0 := 0.5 - width / th * 0.5
-			var v1 := 0.5 + width / th * 0.5
-			_quad(c, a - nrm * width * 0.5, b - nrm * width * 0.5, b + nrm * width * 0.5, a + nrm * width * 0.5,
-				Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1), tex)
-		else:
-			# three bands: ragged edge, repeated middle, ragged edge
-			var inner := width - edge * 2.0
-			var m0 := 0.5 - inner / th * 0.5
-			var m1 := 0.5 + inner / th * 0.5
-			var e := edge / th
-			var h := width * 0.5
-			_quad(c, a - nrm * h, b - nrm * h, b - nrm * (h - edge), a - nrm * (h - edge),
-				Vector2(u0, 0.0), Vector2(u1, 0.0), Vector2(u1, e), Vector2(u0, e), tex)
-			_quad(c, a - nrm * (h - edge), b - nrm * (h - edge), b + nrm * (h - edge), a + nrm * (h - edge),
-				Vector2(u0, m0), Vector2(u1, m0), Vector2(u1, m1), Vector2(u0, m1), tex)
-			_quad(c, a + nrm * (h - edge), b + nrm * (h - edge), b + nrm * h, a + nrm * h,
-				Vector2(u0, 1.0 - e), Vector2(u1, 1.0 - e), Vector2(u1, 1.0), Vector2(u0, 1.0), tex)
-
-func _quad(c: CanvasItem, p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2,
-		u0: Vector2, u1: Vector2, u2: Vector2, u3: Vector2, tex: Texture2D) -> void:
-	c.draw_polygon(PackedVector2Array([p0, p1, p2, p3]), PackedColorArray([Color.WHITE]),
-		PackedVector2Array([u0, u1, u2, u3]), tex)
-
-func _paint_river(c: CanvasItem) -> void:
-	var tex := VauArt.tex("river")
-	var tw := float(tex.get_width())
-	var th := float(tex.get_height())
-	var bank_u := BANK / tw
-	for ty in range(0, EaglesRoadMap.H_TILES):
-		var info: Array = _river[ty]
-		var cx: float = info[0]
-		var w: float = info[1]
-		var next: Array = _river[mini(ty + 1, EaglesRoadMap.H_TILES - 1)]
-		var cx2: float = next[0]
-		var w2: float = next[1]
-		var y0 := float(ty) * TILE
-		var y1 := y0 + TILE
-		if ty == 0:
-			y0 -= MARGIN
-		if ty == EaglesRoadMap.H_TILES - 1:
-			y1 += MARGIN
-			cx2 = cx
-			w2 = w
-		var v0 := y0 / th
-		var v1 := y1 / th
-		var l0 := cx - w * 0.5
-		var r0 := cx + w * 0.5
-		var l1 := cx2 - w2 * 0.5
-		var r1 := cx2 + w2 * 0.5
-		# bank strips (ragged edge texture), water (middle of the texture), bank strips
-		_river_quad(c, tex, Vector2(l0 - BANK, y0), Vector2(l0, y0), Vector2(l1, y1), Vector2(l1 - BANK, y1),
-			0.0, bank_u, v0, v1)
-		var half_u := minf(w, w2) * 0.5 / tw
-		_river_quad(c, tex, Vector2(l0, y0), Vector2(r0, y0), Vector2(r1, y1), Vector2(l1, y1),
-			0.5 - half_u, 0.5 + half_u, v0, v1)
-		_river_quad(c, tex, Vector2(r0, y0), Vector2(r0 + BANK, y0), Vector2(r1 + BANK, y1), Vector2(r1, y1),
-			1.0 - bank_u, 1.0, v0, v1)
-
-func _river_quad(c: CanvasItem, tex: Texture2D, p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2,
-		ua: float, ub: float, v0: float, v1: float) -> void:
-	_quad(c, p0, p1, p2, p3, Vector2(ua, v0), Vector2(ub, v0), Vector2(ub, v1), Vector2(ua, v1), tex)
 
 func _paint_bridge(c: CanvasItem) -> void:
 	var tex := VauArt.tex("bridge")
@@ -339,18 +211,6 @@ func _paint_bridge(c: CanvasItem) -> void:
 	var dst := Rect2(span.position.x, span.get_center().y - h * 0.5, span.size.x, h)
 	var src := Rect2(0, 0, minf(span.size.x, float(tex.get_width())), h)
 	c.draw_texture_rect_region(tex, dst, src)
-
-func _paint_stairs(c: CanvasItem, r: Rect2) -> void:
-	# granite steps cut into the slope: lit tread, shaded riser, dark side walls
-	var tread := [Color("b9b3a2"), Color("aaa493")]
-	var riser := Color("7d786b")
-	var dark := Color("56524a")
-	for i in 4:
-		var y := r.position.y + float(i) * 4.0
-		c.draw_rect(Rect2(r.position.x + 1.0, y, r.size.x - 2.0, 3.0), tread[i % 2], true)
-		c.draw_rect(Rect2(r.position.x + 1.0, y + 3.0, r.size.x - 2.0, 1.0), riser, true)
-	c.draw_rect(Rect2(r.position.x, r.position.y, 1.0, r.size.y), dark, true)
-	c.draw_rect(Rect2(r.end.x - 1.0, r.position.y, 1.0, r.size.y), dark, true)
 
 # ───────────────────────────── scenery ─────────────────────────────
 
@@ -381,6 +241,20 @@ func _prop(id: String, p: Vector2, k: float, kind := "") -> Sprite2D:
 		sp.modulate = Color.WHITE.darkened(_rng.randf_range(0.0, 0.14))
 		_wind.append([sp, _rng.randf() * 6.0, 0.015 if tree else 0.042])
 	if tree:
+		# A shadow of the actual crown ties the trunk to the forest floor.
+		var cast = _sprite(ground,id,p)
+		cast.flip_h = sp.flip_h
+		cast.offset.y = sp.offset.y
+		cast.transform = Transform2D(Vector2(k*.98,0),Vector2(-k*.66,k*.39),p)
+		cast.modulate = Color(.07,.10,.16,.29)
+		for f in landscape.flights:
+			var gap = f.grow(6)
+			if Rect2(p-Vector2(w*.46,h),Vector2(w*.92,h)).intersects(gap):
+				var side = -1 if p.x<f.get_center().x else 1
+				sp.skew = -.32*side
+				sp.scale*=.68
+				cast.scale*=.68
+				_wind.pop_back()
 		_canopies.append([sp, Rect2(p - Vector2(w * 0.44, h * 0.91), Vector2(w * 0.88, h * 0.91))])
 	return sp
 
@@ -393,34 +267,23 @@ func _build_scenery() -> void:
 		var h := map._hash(tile.x, tile.y, 5)
 		if TREE_KINDS.has(kind):
 			var ids: Array = TREE_KINDS[kind]
-			_prop(ids[int(h * 3.0) % 3], pos + Vector2(0, 6), 0.52 + h * 0.2, "tree")
+			_prop(ids[int(h * 3.0) % 3], pos + Vector2(0, 6), 0.52 + h * 0.26, "tree")
 		elif kind == "bush_heather":
 			_prop("heather" if h < 0.55 else "scrub", pos + Vector2(0, 4), 0.62 + h * 0.3, "shrub")
 		elif kind == "boulder_granite":
-			_prop("granite", pos + Vector2(0, 6), 0.46 + h * 0.1, "rock")
+			_prop("granite" if h > .34 else "rock", pos + Vector2(0, 6), 0.52 + h * 0.26, "rock")
 		elif kind == "roundhouse":
-			var hut := _prop("hut", pos + Vector2(0, 22), 0.66)
+			var hut := _prop("hut", pos + Vector2(0, 22), 0.75)
 			_house_pos.append(pos + Vector2(0, 8))
 			hut.set_meta("house", true)
 	# 2) cliff walls
 	for f: Dictionary in _faces:
 		_build_wall(f)
-	# 3) river banks: reeds and stones that sit on the passable bank tiles, never in the water
-	for ty in range(1, EaglesRoadMap.H_TILES - 1, 2):
-		var info: Array = _river[ty]
-		var cx: float = info[0]
-		var w: float = info[1]
-		var wy := float(ty) * TILE + 8.0
-		if _on_road_or_bridge(Vector2(cx, wy)):
-			continue
-		for side in [-1.0, 1.0]:
-			var bx: float = cx + side * (w * 0.5 + BANK + _rng.randf_range(2.0, 16.0))
-			if not map.passable(Vector2(bx, wy)):
-				continue
-			var pick := _rng.randi_range(0, 3)
-			_prop(["reed", "rock", "granite", "scrub"][pick], Vector2(bx, wy), _rng.randf_range(0.3, 0.55), "shrub" if pick in [0, 3] else "rock")
+	# 3) Outcrops lead into smaller stones and pockets of marsh vegetation.
+	if not landscape.channels.is_empty():
+		_build_banks()
 	# 4) the border of the valley: a wall of trees outside the playable area
-	for i in 90:
+	for i in 180:
 		var side := i % 4
 		var q := Vector2.ZERO
 		match side:
@@ -428,31 +291,43 @@ func _build_scenery() -> void:
 			1: q = Vector2(_rng.randf_range(-150.0, EaglesRoadMap.W_PX + 150.0), _rng.randf_range(EaglesRoadMap.H_PX + 8.0, EaglesRoadMap.H_PX + 150.0))
 			2: q = Vector2(_rng.randf_range(-150.0, -6.0), _rng.randf_range(-130.0, EaglesRoadMap.H_PX + 150.0))
 			_: q = Vector2(_rng.randf_range(EaglesRoadMap.W_PX + 6.0, EaglesRoadMap.W_PX + 150.0), _rng.randf_range(-130.0, EaglesRoadMap.H_PX + 150.0))
-		var trees := ["oak", "holm", "pine", "fir", "copper", "poplar"]
-		_prop(trees[_rng.randi_range(0, 5)], q, _rng.randf_range(0.6, 1.0), "tree")
-	# 5) small ground clutter on open meadow (never on road, water, stairs or blocked tiles)
-	var placed := 0
-	var tries := 0
-	while placed < 150 and tries < 1500:
-		tries += 1
-		var q := Vector2(_rng.randf_range(20.0, EaglesRoadMap.W_PX - 20.0), _rng.randf_range(20.0, EaglesRoadMap.H_PX - 20.0))
-		var t := map.world_to_tile(q)
-		var tk := map.tile_kind(t.x, t.y)
-		if not (tk in [EaglesRoadMap.TileKind.GRASS, EaglesRoadMap.TileKind.MEADOW, EaglesRoadMap.TileKind.HIGH_GRASS, EaglesRoadMap.TileKind.HEATHER]):
+		var channel := landscape.channel(q.y)
+		if (channel.y > channel.x and absf(q.x - channel.x) < 60) or Array(landscape.road).any(func(point): return q.distance_to(point) < 46):
 			continue
-		if not map.passable(q):
+		_prop(_pick(profile.border_trees), q, _rng.randf_range(0.6, 1.0), "tree")
+	for stair in landscape.flights:
+		for side in [-1,1]:
+			for i in 3:
+				var p = Vector2(stair.get_center().x+side*(stair.size.x*.5+3),stair.position.y+stair.size.y*(.24+.32*i))
+				_prop("rock" if i%2==0 else "heather",p,_rng.randf_range(.27,.44),"shrub" if i%2 else "rock")
+	for site in landscape.planted:
+		if site[1]!=0 or not site[2]:
 			continue
-		placed += 1
-		var pick2 := placed % 3
-		_prop(["heather", "rock", "scrub"][pick2], q, _rng.randf_range(0.22, 0.42), "shrub" if pick2 != 1 else "rock")
+		var q:Vector2 = site[0]
+		_prop(_pick(profile.low_scrub),q,_rng.randf_range(.33,.64),"shrub")
+	for p in _house_pos:
+		_prop("jar",p+Vector2(-24,17),.66)
+		_prop("basket",p+Vector2(25,11),.61)
+		_prop("logs",p+Vector2(-36,0),.55)
+		var yard = _sprite(ground,"shadow",p)
+		yard.scale = Vector2(.84,.72)
+		yard.modulate.a=.4
 	# 6) hearths
 	for i in _house_pos.size():
 		var hp := _house_pos[i]
 		_glow(hp + Vector2(10, -2), 0.48, -1)
-	var hamlet := Vector2(54.5 * TILE, 5.5 * TILE)
+	var hamlet := hearth()
+	if _house_pos.is_empty():
+		return
 	var fire := _prop("fire", hamlet, 1.0)
 	fire.set_meta("fire", true)
 	_glow(hamlet - Vector2(0, 8), 1.23, 0)
+
+func hearth() -> Vector2:
+	var p = Vector2.ZERO
+	for house in _house_pos:
+		p += house
+	return p/maxi(1,_house_pos.size())+Vector2(6,1)
 
 func _on_road_or_bridge(p: Vector2) -> bool:
 	var t := map.world_to_tile(p)
@@ -460,35 +335,64 @@ func _on_road_or_bridge(p: Vector2) -> bool:
 	return tk in [EaglesRoadMap.TileKind.ROAD, EaglesRoadMap.TileKind.ROAD_COBBLE, EaglesRoadMap.TileKind.FORD,
 		EaglesRoadMap.TileKind.BRIDGE, EaglesRoadMap.TileKind.GOAT_TRAIL]
 
-## One wall segment of the CLIFF_FACE band. Only the rock face of the sprite is used (its grassy top is the passable
-## CLIFF_TOP row); the sprite sorts at the top edge of the band so soldiers below it stand in front.
+func _pick(family:PackedStringArray) -> String:
+	return family[_rng.randi_range(0,family.size()-1)] if family.size()>1 else family[0]
+
+func _build_banks():
+	for side in [-1,1]:
+		var y = -140
+		while y < EaglesRoadMap.H_PX+156:
+			y += _rng.randi_range(profile.bank_interval.x,profile.bank_interval.y)
+			var edges = landscape.channel(y)
+			if edges.x>=edges.y:
+				continue
+			var p = Vector2(edges[0 if side==-1 else 1],y)
+			if _ford_rect.grow(21).has_point(p) or _bridge_rect.grow(21).has_point(p):
+				continue
+			var stone = _rng.randf()<.66
+			var base = p+Vector2(side*_rng.randf_range(7,14),4)
+			if stone:
+				if y>0 and y<EaglesRoadMap.H_PX and _rng.randf()<.53:
+					var cluster = p+Vector2(side*22,-4)
+					if landscape.site_allowed(cluster):
+						_prop(_pick(profile.low_scrub),cluster,_rng.randf_range(.62,.95),"shrub")
+				_prop(_pick(profile.bank_stones),base,_rng.randf_range(.37,.68),"rock")
+			for k in _rng.randi_range(1,3):
+				var q = p+Vector2(side*_rng.randf_range(1,14),_rng.randf_range(-10,14))
+				if _on_road_or_bridge(q):
+					continue
+				_prop(_pick(profile.rushes) if k<2 else _pick(profile.low_scrub),q,_rng.randf_range(.4,.91),"shrub")
+
 func _build_wall(f: Dictionary) -> void:
-	var tex := VauArt.tex("cliff")
-	var wall_h: float = f["h"]
-	var x: float = f["x"]
-	var seg_w: float = f["w"]
-	var n := maxi(1, ceili(seg_w / 112.0))
-	var piece := seg_w / float(n)
-	var src_h := minf(wall_h, float(tex.get_height()))
-	for i in n:
-		var sp := Sprite2D.new()
-		sp.texture = tex
-		sp.centered = false
-		sp.region_enabled = true
-		var sw := minf(piece, float(tex.get_width()))
-		# a few extra pixels of the grassy lip above the face; the sort origin stays at the top of the band
-		var lip := 7.0
-		sp.region_rect = Rect2((float(tex.get_width()) - sw) * 0.5, float(tex.get_height()) - src_h - lip, sw, src_h + lip)
-		sp.offset = Vector2(0.0, -lip)
-		sp.position = Vector2(x + piece * float(i), float(f["y"]) + 1.0)
-		sp.flip_h = (i + int(x / TILE)) % 2 == 1
+	var x:float=f.x
+	var y:float=f.y
+	var length:float=f.w
+	var bottom:float=y+float(f.h)
+	var left=x
+	var whole = _sprite(ground,"shadow",Vector2(x+length*.5,bottom+1))
+	whole.scale=Vector2(length/101.0,.62)
+	whole.modulate.a=.62
+	while left<x+length:
+		var span = minf(_rng.randf_range(42,91),x+length-left)
+		if x+length-left-span<25:
+			span=x+length-left
+		var centre = left+span*.5
+		var base=bottom+_rng.randf_range(2,8)
+		var target_h = float(f.h)+_rng.randf_range(10,25)+sin(centre*.045)*5
+		var id = _pick(profile.cliff_short if span<65 or _rng.randf()<.36 else profile.cliff_wide)
+		var sp = _sprite(depth,id,Vector2(centre,y+1))
+		sp.scale = Vector2((span+minf(24,span*.48))/sp.texture.get_width(),target_h/sp.texture.get_height())
+		sp.offset.y = (base-y-1)/sp.scale.y-sp.texture.get_height()*.5
+		sp.flip_h = _rng.randf()<.48
+		sp.modulate = Color.WHITE.darkened(_rng.randf_range(.0,.13))
 		sp.material = grade
-		depth.add_child(sp)
-		# the sorting origin is the sprite position (top of the band), so counter the 1 px nudge on the base shadow
-	# face base shadow, on the ground
-	var dark := _sprite(ground, "shadow", Vector2(x + seg_w * 0.5, float(f["y"]) + wall_h + 2.0))
-	dark.scale = Vector2(seg_w / 128.0 * 1.1, 0.22)
-	dark.modulate.a = 0.45
+		var foot = Vector2(centre+span*_rng.randf_range(-.37,.37),base)
+		_prop("rock" if _rng.randf()<.6 else "granite",foot,_rng.randf_range(.32,.68),"rock")
+		_prop("heather" if _rng.randf()<.57 else "scrub",Vector2(centre-span*.44,base+3),_rng.randf_range(.38,.84),"shrub")
+		var lip = Vector2(centre+_rng.randf_range(-9,9),base-target_h*.81)
+		if not _on_road_or_bridge(lip):
+			_prop("heather" if _rng.randf()<.37 else "scrub",lip,_rng.randf_range(.32,.67),"shrub")
+		left += span
 
 func _glow(p: Vector2, k: float, index: int) -> void:
 	var sp := _sprite(fx if fx != null else self, "light", p, k)
@@ -533,7 +437,7 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 		sp.skew = sin(_t * 1.7 + float(item[1])) * float(item[2]) * (2.1 if sky == VauArt.SKY_RAIN else 1.0)
 	for g in _glows:
 		var gl: Sprite2D = g[0]
-		var base: float = [0.17, 0.43, 0.98][sky]
+		var base: float = [0.055, 0.28, 0.82][sky]
 		gl.modulate.a = base + sin(_t * 12.0 + float(g[1])) * 0.05
 	_fade_clock += dt
 	var recompute := _fade_clock >= 0.066
@@ -542,15 +446,16 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 	for pair in _canopies:
 		var sp: Sprite2D = pair[0]
 		if recompute:
-			var rect: Rect2 = pair[1]
+			# Test the whole silhouette, including head and shoulders.
+			var rect: Rect2 = pair[1].grow_individual(10, 0, 10, 30)
 			var under := false
 			for up in unit_positions:
 				if rect.has_point(up):
 					under = true
 					break
-			sp.set_meta("fade", 0.4 if under else 1.0)
+			sp.set_meta("fade", 0.19 if under else 1.0)
 		var goal: float = sp.get_meta("fade", 1.0)
-		sp.modulate.a = move_toward(sp.modulate.a, goal, dt * 5.0)
+		sp.modulate.a = move_toward(sp.modulate.a, goal, dt * (10.0 if goal < 1.0 else 4.0))
 	fx.queue_redraw()
 
 func house_positions() -> Array[Vector2]:
