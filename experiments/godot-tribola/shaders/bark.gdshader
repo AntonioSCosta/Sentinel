@@ -18,6 +18,7 @@ void vertex() {
 
 void fragment() {
 	if (lod_discard(inst_dist, FRAGCOORD.xy)) discard;
+	if (see_discard((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, FRAGCOORD.xy)) discard;
 	vec3 col = texture(albedo_tex, UV).rgb * albedo.rgb;
 	if (b_refine > 0.5) {
 		float r = fract(sin(dot(origin.xz, vec2(127.1, 311.7))) * 43758.5453);

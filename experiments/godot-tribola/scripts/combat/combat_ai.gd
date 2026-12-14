@@ -25,24 +25,23 @@ const SPEAR_BASH_PRESSURE_S := 0.70
 const SPEAR_CORNERED_SWAP_S := 3.20
 
 var _mem: Dictionary = {} # entity_id -> Dictionary state
+## attacker entity_id -> defender entity_id, kept in step with _mem[..]["target_id"] by set_target (its only writer), so
+## pick_target no longer rebuilds it from every unit's memory on every call.
+var _targets: Dictionary = {}
 
 
 func reset() -> void:
 	_mem.clear()
+	_targets.clear()
 
 
 func clear_unit(entity_id: int) -> void:
 	_mem.erase(entity_id)
+	_targets.erase(entity_id)
 
 
 func current_targets() -> Dictionary:
-	var out: Dictionary = {}
-	for raw_id: Variant in _mem:
-		var m: Dictionary = _mem[raw_id] as Dictionary
-		var tid: int = int(m.get("target_id", -1))
-		if tid >= 0:
-			out[int(raw_id)] = tid
-	return out
+	return _targets.duplicate()
 
 
 func set_target(entity_id: int, target_id: int, rng: RandomNumberGenerator = null) -> void:
@@ -50,6 +49,10 @@ func set_target(entity_id: int, target_id: int, rng: RandomNumberGenerator = nul
 	if int(m["target_id"]) != target_id:
 		m["target_id"] = target_id
 		m["target_guard_t"] = 0.0
+		if target_id >= 0:
+			_targets[entity_id] = target_id
+		else:
+			_targets.erase(entity_id)
 
 
 func _ensure_mem(entity_id: int, rng: RandomNumberGenerator = null) -> Dictionary:
@@ -83,11 +86,8 @@ func pick_target(unit: CombatUnit, all_units: Array[CombatUnit], director: Engag
 	var st := unit.state
 	var mem := _ensure_mem(st.entity_id, rng)
 	var prev_id: int = int(mem["target_id"])
-	var tmap := current_targets()
-	var by_id: Dictionary = {}
-	for u: CombatUnit in all_units:
-		if u != null and u.state.alive:
-			by_id[u.state.entity_id] = u
+	var tmap := _targets
+	var by_id: Dictionary = {}   # built on first use: most candidates never reach the flank rescue below
 
 	var best: CombatUnit = null
 	var best_score := INF
@@ -97,18 +97,26 @@ func pick_target(unit: CombatUnit, all_units: Array[CombatUnit], director: Engag
 		var dist := st.position.distance_to(cand.state.position)
 		if dist > max_range:
 			continue
-		if visible_check.is_valid() and not bool(visible_check.call(st.entity_id, cand.state.entity_id)):
-			continue
 		var score := dist
 		if cand.state.entity_id == prev_id:
 			score *= 0.68 # target stickiness prevents crowd dithering
 		if not prefer_ids.is_empty() and prefer_ids.has(cand.state.entity_id):
 			score *= 0.78
+		# Perf (exact): the busy count only adds and the flank rescue takes at most 2.4 off, so a candidate whose best
+		# possible score still loses to `best` cannot win or tie. The line-of-sight test (the costly part) is skipped.
+		if score - 2.4 > best_score + 0.001:
+			continue
+		if visible_check.is_valid() and not bool(visible_check.call(st.entity_id, cand.state.entity_id)):
+			continue
 		if director != null:
 			var busy := director.attacker_count(cand.state.entity_id, st.entity_id, tmap)
 			score += float(busy) * 2.8
 		# Flanked-ally rescue bonus (adapted from legacy src/tactical/proto/roman-stub.js attackerOf).
 		var foe_tid: int = int(tmap.get(cand.state.entity_id, -1))
+		if foe_tid >= 0 and foe_tid != st.entity_id and by_id.is_empty():
+			for u: CombatUnit in all_units:
+				if u != null and u.state.alive:
+					by_id[u.state.entity_id] = u
 		if foe_tid >= 0 and foe_tid != st.entity_id and by_id.has(foe_tid):
 			var ally_u: CombatUnit = by_id[foe_tid] as CombatUnit
 			if ally_u.state.side == st.side:
@@ -137,6 +145,14 @@ func decide_unit(unit: CombatUnit, all_units: Array[CombatUnit], weapons: Dictio
 	var tier := clampi(difficulty, 0, 2)
 	var mem := _ensure_mem(st.entity_id, rng)
 	var visible_check: Callable = options.get("visible_check", Callable()) as Callable
+	if visible_check.is_valid():
+		# Perf (exact): positions do not move inside this call, so each foe is traced once for both passes below.
+		var raw_check := visible_check
+		var seen_memo: Dictionary = {}
+		visible_check = func(observer_id: int, foe_id: int) -> bool:
+			if not seen_memo.has(foe_id):
+				seen_memo[foe_id] = bool(raw_check.call(observer_id, foe_id))
+			return seen_memo[foe_id]
 	var arena_edge_near: bool = bool(options.get("near_boundary", false))
 	var velocity: Vector2 = options.get("velocity", Vector2.ZERO) as Vector2
 	var forced_target: CombatUnit = options.get("target", null) as CombatUnit
@@ -188,16 +204,20 @@ func decide_unit(unit: CombatUnit, all_units: Array[CombatUnit], weapons: Dictio
 		var d := st.position.distance_to(other.state.position)
 		if d > max_range:
 			continue
-		if visible_check.is_valid() and not bool(visible_check.call(st.entity_id, other.state.entity_id)):
-			continue
-		if d < nearest_foe_dist or (is_equal_approx(d, nearest_foe_dist) and (nearest_foe == null or other.state.entity_id < nearest_foe.state.entity_id)):
-			nearest_foe_dist = d
-			nearest_foe = other
+		var nearer := d < nearest_foe_dist or (is_equal_approx(d, nearest_foe_dist) and (nearest_foe == null or other.state.entity_id < nearest_foe.state.entity_id))
 		var foe_w: WeaponProfile = weapons.get(other.state.attack_weapon_id) as WeaponProfile
 		if foe_w == null:
 			foe_w = weapons.get(other.state.active_weapon_id) as WeaponProfile
 		var threat_reach := (foe_w.max_reach if foe_w != null else 2.0) + 1.15
 		var foe_winding := other.state.phase in [CombatState.Phase.WINDUP, CombatState.Phase.STRIKE] and (foe_w == null or not foe_w.is_ranged)
+		# Perf (exact): a foe that is neither the nearest so far nor a winding threat changes nothing below, seen or not.
+		if not nearer and not (foe_winding and d <= threat_reach):
+			continue
+		if visible_check.is_valid() and not bool(visible_check.call(st.entity_id, other.state.entity_id)):
+			continue
+		if nearer:
+			nearest_foe_dist = d
+			nearest_foe = other
 		if foe_winding and d <= threat_reach:
 			var facing_us := CombatResolver.angle_from_facing_deg(other.state.yaw, other.state.position, st.position) <= (foe_w.half_arc_deg + 25.0 if foe_w != null else 85.0)
 			if facing_us:

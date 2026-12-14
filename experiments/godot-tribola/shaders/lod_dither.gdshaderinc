@@ -19,3 +19,21 @@ bool lod_discard(float inst_dist, vec2 frag) {
 	float b = lod_bayer(frag);
 	return lod_index < 0.5 ? t > b : t <= b;
 }
+
+// See-through (scripts/readability.gd, F7): vegetation between the camera and the fight dissolves in the same Bayer
+// dither, never fully (a quarter of the pixels stay so the tree still reads). see_focus = (focus xyz, radius); w = 0 is off.
+global uniform vec4 see_focus;
+
+bool see_discard(vec3 wpos, vec2 frag) {
+	if (see_focus.w <= 0.0) return false;
+	vec3 a = lod_cam;
+	vec3 ab = see_focus.xyz - a;
+	float len2 = max(dot(ab, ab), 0.001);
+	float u = dot(wpos - a, ab) / len2;
+	if (u <= 0.0 || u >= 1.0) return false;           // behind the camera or beyond the focus
+	float d = distance(wpos, a + ab * u);
+	float r = see_focus.w * mix(0.55, 1.0, clamp(u, 0.0, 1.0));   // narrower near the lens, full around the fight
+	float k = 1.0 - smoothstep(r * 0.45, r, d);
+	k *= smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.9, 1.0, u));
+	return k * 0.8 > lod_bayer(frag);
+}

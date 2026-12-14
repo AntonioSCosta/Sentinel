@@ -113,6 +113,7 @@ func _reset_dynamic_state(p_seed: int) -> void:
 		c.queue_free()
 	agents.clear(); _agents_by_id.clear(); _groups_by_id.clear(); lus.clear(); rom.clear(); boulders.clear(); javelins.clear(); loose_bundles.clear(); _chain.clear(); _loot.clear()
 	cart = null
+	_los_cache.clear()
 	spatial_grid.clear()
 	_unit_grid.clear()
 	combat_events.clear()
@@ -299,6 +300,9 @@ func allow_scrub_limit() -> bool:
 	return true
 
 ## Symmetric visibility predicate consumed by CombatAI (no omniscient reads across cover or terrain crests).
+const LOS_REFRESH_STEPS := 6
+var _los_cache := {}   # observer_id * 65536 + target_id -> [step traced, clear]
+
 func core_can_see(observer_id: int, target_id: int) -> bool:
 	var obs := agent_by_id(observer_id)
 	var tgt := agent_by_id(target_id)
@@ -308,13 +312,23 @@ func core_can_see(observer_id: int, target_id: int) -> bool:
 		return false
 	if obs.side == "rom" and allow_scrub_limit() and absf(tgt.position.z - valley.road_z(tgt.position.x)) > (38.0 if tgt == obs.target else 34.0):
 		return false
+	# shortcut: the terrain trace is reused for LOS_REFRESH_STEPS simulation steps per pair (0.1 s), so the AI sees or
+	# loses a foe up to 0.1 s late. It was ~60 % of the step cost at 30 men (O(n^2) traces at 60 Hz); upgrade by tracing
+	# only the foes the AI is about to choose between.
+	var key := observer_id * 65536 + target_id
+	var hit: Variant = _los_cache.get(key)
+	if hit != null and _step_index - int(hit[0]) < LOS_REFRESH_STEPS:
+		return bool(hit[1])
 	var a3 := obs.position + Vector3(0.0, 1.6, 0.0)
 	var b3 := tgt.position + Vector3(0.0, 1.0 if tgt.crouch else 1.5, 0.0)
+	var clear := true
 	for k in range(1, 7):
 		var q := a3.lerp(b3, float(k) / 7.0)
 		if terrain.height_at(q.x, q.z) > q.y:
-			return false
-	return true
+			clear = false
+			break
+	_los_cache[key] = [_step_index, clear]
+	return clear
 
 func sync_spatial_grid() -> void:
 	spatial_grid.clear()

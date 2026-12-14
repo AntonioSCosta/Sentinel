@@ -23,6 +23,10 @@ var atmosphere: Atmosphere
 var water: Water
 var cam := Camera3D.new()
 var rig: CameraRig
+var readability: Readability
+var _blend_from := Transform3D.IDENTITY   # the camera just before a tactical <-> third-person switch
+var _blend_t := 0.0
+const BLEND_S := 0.45
 var hud_help: Label
 var hud_perf: Label
 var _frames := PackedFloat32Array()
@@ -48,6 +52,7 @@ func _ready() -> void:
 	_frame_view(0)
 	cam.fov = CameraRig.FOV; cam.near = 0.1; cam.far = 2400.0; cam.name = "Camera"
 	add_child(cam); cam.current = true
+	readability = Readability.new(self); add_child(readability)
 	_build_hud()
 	var seed_arg := 1
 	for arg in OS.get_cmdline_user_args():
@@ -216,6 +221,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			vegetation.set_grass_variant((vegetation.grass_variant % 3) + 1)
 			if not _refine: _set_refine(true)
 		elif key == KEY_F3: hud_perf.visible = not hud_perf.visible
+		elif key == KEY_F7: readability.toggle_see()
+		elif key == KEY_F8: readability.toggle_fill()
 		elif key == KEY_F12: _save_screenshot(OS.get_user_data_dir().path_join("tribola-%d.png" % Time.get_unix_time_from_system()))
 		elif key == KEY_H:
 			if hud != null: hud.toggle_help()
@@ -265,11 +272,16 @@ func _process(dt: float) -> void:
 	else:
 		rig.update(dt, mv, rot, tilt, _key(KEY_SHIFT) or _test_fast)
 		_place_camera()
+	if _blend_t > 0.0:
+		_blend_t = maxf(0.0, _blend_t - dt)
+		var k := 1.0 - _blend_t / BLEND_S
+		cam.global_transform = _blend_from.interpolate_with(cam.global_transform, k * k * (3.0 - 2.0 * k))
 	if _shake > 0.0:
 		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
 		_shake = maxf(0.0, _shake - dt * 1.6)
 	atmosphere.update_height(cam.global_position.y, terrain.height_at(cam.global_position.x, cam.global_position.z), dt)
 	if not _lodseq: RenderingServer.global_shader_parameter_set("lod_cam", cam.global_position)
+	readability.update(dt, tp.hero.position + Vector3(0, 1.2, 0) if _third and tp.active and tp.hero != null else rig.target())
 	if terrain.ground_mat != null: terrain.ground_mat.set_shader_parameter("camera_position", cam.global_position)
 	if match_node != null: _t1_frame(dt)
 	_frames.append(dt * 1000.0)
@@ -565,6 +577,7 @@ func _toggle_third() -> void:
 	var m := match_node
 	var hero := _hero()
 	if m.phase != "battle" or hero == null or not hero.alive or hero.gone: return
+	_blend_from = cam.global_transform; _blend_t = BLEND_S
 	_third = true
 	tp.enter(hero, cam, pc)
 	var sq := hero.squad
@@ -576,6 +589,7 @@ func _toggle_third() -> void:
 	_say("Viriato: left click strikes (hold for more force), right click raises the shield, Q the javelin, V back to the tactical camera.", 6.0)
 
 func _leave_third() -> void:
+	_blend_from = cam.global_transform; _blend_t = BLEND_S
 	_third = false
 	var hero := _hero()
 	tp.exit(cam)
