@@ -1,0 +1,38 @@
+[
+  {
+    "hair": 0,
+    "beard": 0,
+    "tunic": 0,
+    "shield": 0,
+    "helmet": 0,
+    "pack": 0,
+    "veteran": false
+  },
+  {
+    "hair": 1,
+    "beard": 1,
+    "tunic": 1,
+    "shield": 1,
+    "helmet": 0,
+    "pack": 1,
+    "veteran": false
+  },
+  {
+    "hair": 2,
+    "beard": 2,
+    "tunic": 0,
+    "shield": 2,
+    "helmet": 1,
+    "pack": 1,
+    "veteran": true
+  },
+  {
+    "hair": 3,
+    "beard": 2,
+    "tunic": 2,
+    "shield": 0,
+    "helmet": 2,
+    "pack": 0,
+    "veteran": true
+  }
+]
