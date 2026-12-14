@@ -1,0 +1,327 @@
+{
+ "source": "src/campaign (exported by tools/export-world-rules.mjs; do not edit by hand)",
+ "start": {
+  "men": 14,
+  "food": 60,
+  "arms": 15,
+  "fame": 20
+ },
+ "men_per_food": 12,
+ "calendar": {
+  "year_days": 245,
+  "months": [
+   {
+    "name": "março",
+    "days": 31,
+    "season": "primavera"
+   },
+   {
+    "name": "abril",
+    "days": 30,
+    "season": "primavera"
+   },
+   {
+    "name": "maio",
+    "days": 31,
+    "season": "primavera"
+   },
+   {
+    "name": "junho",
+    "days": 30,
+    "season": "verão"
+   },
+   {
+    "name": "julho",
+    "days": 31,
+    "season": "verão"
+   },
+   {
+    "name": "agosto",
+    "days": 31,
+    "season": "verão"
+   },
+   {
+    "name": "setembro",
+    "days": 30,
+    "season": "outono"
+   },
+   {
+    "name": "outubro",
+    "days": 31,
+    "season": "outono"
+   }
+  ],
+  "year": 147
+ },
+ "communities": {
+  "ids": [
+   "ribeira",
+   "penedo",
+   "souto",
+   "vau",
+   "fonte"
+  ],
+  "offices": {
+   "lavradores": {
+    "label": "lavradores",
+    "yield": {
+     "primavera": 0.8,
+     "verão": 2,
+     "outono": 1
+    },
+    "arms": 0
+   },
+   "pastores": {
+    "label": "pastores e guerreiros",
+    "yield": {
+     "primavera": 1,
+     "verão": 0.8,
+     "outono": 1
+    },
+    "arms": 0
+   },
+   "serra": {
+    "label": "pastores de cabras; castanha e bolota",
+    "yield": {
+     "primavera": 0.6,
+     "verão": 0.6,
+     "outono": 1.6
+    },
+    "arms": 0
+   },
+   "barqueiros": {
+    "label": "barqueiros e pescadores",
+    "yield": {
+     "primavera": 0.8,
+     "verão": 0.8,
+     "outono": 0.8
+    },
+    "arms": 0
+   },
+   "ferreiros": {
+    "label": "ferreiros que trabalham para a guarnição",
+    "yield": {
+     "primavera": 0.4,
+     "verão": 0.4,
+     "outono": 0.4
+    },
+    "arms": 4
+   }
+  },
+  "traits": {
+   "prudente": {
+    "label": "prudente",
+    "fearGain": 1.5
+   },
+   "orgulhoso": {
+    "label": "orgulhoso",
+    "refusal": 2,
+    "avenge": 2
+   },
+   "generoso": {
+    "label": "generosa",
+    "foodGive": 1.5
+   },
+   "desconfiado": {
+    "label": "desconfiado",
+    "trustGain": 0.5
+   },
+   "devedor": {
+    "label": "devedor a Roma",
+    "paysTribute": true
+   }
+  },
+  "identity": {
+   "ribeira": {
+    "name": "Aldeia da Ribeira",
+    "kind": "aldeia",
+    "place": "no fundo do vale, à beira da estrada e do rio",
+    "office": "lavradores",
+    "chief": {
+     "name": "Camalo",
+     "trait": "prudente"
+    },
+    "role": "Celeiro do vale: a maior colheita, mas à vista da estrada e do tributo.",
+    "families": 70,
+    "youthRate": 0.5,
+    "trust": 30,
+    "fear": 55
+   },
+   "penedo": {
+    "name": "Castro do Penedo",
+    "kind": "castro",
+    "place": "no alto, muralhado",
+    "office": "pastores",
+    "chief": {
+     "name": "Tângino",
+     "trait": "orgulhoso"
+    },
+    "role": "Reserva de guerreiros: mais jovens do que as outras, e um chefe que não esquece uma ofensa.",
+    "families": 40,
+    "youthRate": 0.7,
+    "trust": 40,
+    "fear": 30
+   },
+   "souto": {
+    "name": "Aldeia do Souto",
+    "kind": "aldeia",
+    "place": "na serra, entre castanheiros",
+    "office": "serra",
+    "chief": {
+     "name": "Búcia",
+     "trait": "generoso"
+    },
+    "role": "Refúgio e olhos da serra: esconde o bando e manda notícias depressa.",
+    "families": 30,
+    "youthRate": 0.5,
+    "trust": 55,
+    "fear": 25
+   },
+   "vau": {
+    "name": "Aldeia do Vau",
+    "kind": "aldeia",
+    "place": "no único vau do rio fora da ponte romana",
+    "office": "barqueiros",
+    "chief": {
+     "name": "Arco",
+     "trait": "desconfiado"
+    },
+    "role": "Guarda o vau: quem a tem atravessa o rio sem passar pela estrada.",
+    "families": 25,
+    "youthRate": 0.5,
+    "trust": 50,
+    "fear": 30
+   },
+   "fonte": {
+    "name": "Aldeia da Fonte",
+    "kind": "aldeia",
+    "place": "à sombra do posto romano",
+    "office": "ferreiros",
+    "chief": {
+     "name": "Cauno",
+     "trait": "devedor"
+    },
+    "role": "Forja do vale: a única que faz armas, e denuncia o bando enquanto tiver medo.",
+    "families": 45,
+    "youthRate": 0.5,
+    "trust": 15,
+    "fear": 60
+   }
+  }
+ },
+ "postures": [
+  {
+   "id": "colabora",
+   "min": -1000000000
+  },
+  {
+   "id": "receosa",
+   "min": -39
+  },
+  {
+   "id": "neutra",
+   "min": -14
+  },
+  {
+   "id": "amiga",
+   "min": 15
+  },
+  {
+   "id": "comprometida",
+   "min": 40
+  }
+ ],
+ "hysteresis": 5,
+ "recruit_rule": {
+  "comprometida": {
+   "over": 3
+  },
+  "amiga": {
+   "over": 4
+  },
+  "neutra": {
+   "volunteers": 3
+  },
+  "receosa": {},
+  "colabora": {}
+ },
+ "levy": {
+  "free": 6,
+  "trust": -2
+ },
+ "death_trust": -3,
+ "start_food": 0.6,
+ "hunger_margin": 15,
+ "news_rule": {
+  "comprometida": {
+   "delay": 0,
+   "chance": 1
+  },
+  "amiga": {
+   "delay": 1,
+   "chance": 1
+  },
+  "neutra": {
+   "delay": null,
+   "chance": 0.5
+  },
+  "receosa": null,
+  "colabora": null
+ },
+ "castigo_production": 0.5,
+ "rome": {
+  "attention_gain": {
+   "cobradores": 15,
+   "patrulha": 10,
+   "tributo": 10,
+   "denuncia": 5
+  },
+  "bands": [
+   {
+    "id": "rotina",
+    "min": 0
+   },
+   {
+    "id": "vigilancia",
+    "min": 25
+   },
+   {
+    "id": "castigo",
+    "min": 50
+   },
+   {
+    "id": "pretor",
+    "min": 75
+   }
+  ],
+  "attention_decay_days": 2,
+  "punish": {
+   "fear": 25,
+   "days": 20,
+   "production": 0.5
+  },
+  "burn_loss": 0.4,
+  "suspect_days": 30,
+  "tribute": {
+   "share": 0.3,
+   "days": 10,
+   "trust": -5
+  }
+ },
+ "names": [
+  "Tautalo",
+  "Caturo",
+  "Boutio",
+  "Medugeno",
+  "Reburro",
+  "Amaeco",
+  "Pintamo",
+  "Celtio",
+  "Tongio",
+  "Vironio",
+  "Talabaro",
+  "Malgeino",
+  "Cilio",
+  "Doquiro"
+ ]
+}
