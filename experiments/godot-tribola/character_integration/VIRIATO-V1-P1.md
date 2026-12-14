@@ -32,9 +32,19 @@ Passam: rig, pés, os loops de repouso, marcha, corrida e guarda, bloqueio, cort
 | VIR_run | abdução do braço esquerdo (vem do clip UAL) | 41,9° (40) |
 | VIR_walk_melee | desvio radial do pulso esquerdo | 21,9° (15) |
 
-## Revisões independentes
+## Revisões independentes (2026-12-14, só em leitura)
 
-(ver secção seguinte, preenchida com o que os agentes devolveram)
+**art-director: precisa de correções.** Rosto, cabelo e corpo estão bons. Problemas vistos nas capturas:
+- a lâmina da falcata parece azul e translúcida (aço do kit com rugosidade 0,26 a refletir o céu da cena), e aparece através da bainha na corrida;
+- a azagaia atravessa a cabeça (throw 0,53 s), e a de reserva atravessa a coxa (walk 0,00 s) e fica atravessada no repouso;
+- a bainha sai rígida da anca em vez de cair ao longo da perna; a caetra fica de cutelo no ombro em VIR_run 0,33 s;
+- a frente da caetra é laranja saturada e grande (65–70 cm); as botas altas parecem de fantasia;
+- não se distinguem o punhal, a cicatriz nem a pele mais escura a esta distância;
+- sugere um torque de bronze como marca de chefe (decisão do dono).
+
+**character-animation-specialist.** Prontos para avaliação: idle, walk, idle_melee, guard, cut, thrust (com notas: repouso quase parado, estocada vira a ponta ≈100° em 4 frames, corte abre muito a caetra). Correções pequenas: run, run_melee (cotovelo aberto), walk_melee (pulso). **Refazer:** block (falcata atravessa a caetra), throw (mão atrás da cabeça, antebraço à frente da cara, mão vazia estendida 0,7 s), reload (azagaia na coxa, a reserva reaparece ao voltar ao repouso), draw (caetra atravessa a cabeça, espada puxada na vertical, viragem de 180°). As 18 falhas do validador correspondem ao que se vê. O validador não apanha item contra item, braço contra cabeça, nem a reserva a reaparecer: a cabeça deve ter tolerância zero.
+
+Nota: na comparação, o Lusitanian Light não tem clips de repouso nem de guarda, por isso aparece parado no primeiro frame da marcha.
 
 ## Ferramentas usadas
 
