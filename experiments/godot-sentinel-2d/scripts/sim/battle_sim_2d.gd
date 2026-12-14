@@ -279,6 +279,20 @@ var _ai_acc := 0.0
 var _road_len := 0.0
 var _road_cum := PackedFloat32Array()
 var _next_uid := 100
+var profile_enabled := false
+var _prof_ticks := 0
+var _prof_us := {}
+
+func reset_profile() -> void:
+	_prof_ticks = 0
+	_prof_us = {"ai_tick": 0, "step_groups": 0, "step_soldiers": 0, "separation": 0, "targeting": 0, "proj_obj": 0}
+
+func get_profile_avg_ms() -> Dictionary:
+	var out := {}
+	var div := maxf(float(_prof_ticks) * 1000.0, 1.0)
+	for k in _prof_us:
+		out[k] = snappedf(float(_prof_us[k]) / div, 0.001)
+	return out
 
 func _init(p_map: EaglesRoadMap, p_nav: Nav2D, p_planner: G4Planner2D) -> void:
 	map = p_map
@@ -821,11 +835,16 @@ func step(dt := FIXED_DT) -> void:
 		rally_cd = maxf(0.0, rally_cd - dt)
 
 	_step_waves()
+	var t_ai := Time.get_ticks_usec() if profile_enabled else 0
 	_ai_acc += dt
 	if _ai_acc >= 0.25:
 		_ai_acc = 0.0
 		_ai_tick()
+	if profile_enabled:
+		_prof_ticks += 1
+		_prof_us["ai_tick"] += Time.get_ticks_usec() - t_ai
 
+	var t_g := Time.get_ticks_usec() if profile_enabled else 0
 	_step_carts(dt)
 	_step_buildings(dt)
 	for g in lus_groups:
@@ -833,10 +852,20 @@ func step(dt := FIXED_DT) -> void:
 	for g in rom_groups:
 		if g.spawned:
 			_step_group(g, dt)
+	if profile_enabled:
+		_prof_us["step_groups"] += Time.get_ticks_usec() - t_g
+
+	var t_s := Time.get_ticks_usec() if profile_enabled else 0
 	_step_soldiers(dt)
+	if profile_enabled:
+		_prof_us["step_soldiers"] += Time.get_ticks_usec() - t_s
+
+	var t_p := Time.get_ticks_usec() if profile_enabled else 0
 	_step_projectiles(dt)
 	_step_objectives_and_extraction(dt)
 	_check_end()
+	if profile_enabled:
+		_prof_us["proj_obj"] += Time.get_ticks_usec() - t_p
 
 func _step_waves() -> void:
 	for rg in rom_groups:
@@ -1382,7 +1411,10 @@ func _step_soldiers(dt: float) -> void:
 				if not s.running and dist > 18.0: max_sp *= 1.22
 				desired_v = (d / dist) * minf(max_sp, dist / maxf(dt, 0.001))
 
+		var t_sep := Time.get_ticks_usec() if profile_enabled else 0
 		desired_v += Formation2D.separation_force(s.pos, s.goal if s.has_goal else s.pos, s.side, units, i) * 1.4
+		if profile_enabled:
+			_prof_us["separation"] += Time.get_ticks_usec() - t_sep
 		s.vel = s.vel.lerp(desired_v, 1.0 - exp(-dt * 12.0))
 		var np := s.pos + s.vel * dt
 		if not map.passable(np):
@@ -1784,6 +1816,7 @@ func _nearest_visible_lus(p: Vector2, max_d: float) -> Group2D:
 	return best
 
 func _nearest_enemy_soldier(a: Soldier, max_d: float, prefer_group: Group2D) -> Soldier:
+	var t0 := Time.get_ticks_usec() if profile_enabled else 0
 	var best: Soldier = null
 	var bd := max_d
 	var list := rom_groups if a.side == "lus" else lus_groups
@@ -1796,6 +1829,8 @@ func _nearest_enemy_soldier(a: Soldier, max_d: float, prefer_group: Group2D) -> 
 				d *= 0.65
 			if d < bd:
 				bd = d; best = o
+	if profile_enabled:
+		_prof_us["targeting"] += Time.get_ticks_usec() - t0
 	return best
 
 func _closest_road_dist(p: Vector2) -> float:

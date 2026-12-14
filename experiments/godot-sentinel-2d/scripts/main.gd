@@ -19,6 +19,7 @@ var _sim_acc := 0.0
 var _seed := 147
 var _scenario_id := "convoy_ambush"
 var _hitstop_t := 0.0          # Purely visual micro-pause on crits/officer kills (zero sim determinism impact!)
+var last_frame_sim_steps := 0
 
 # Input state
 var _lmb_down := false
@@ -337,6 +338,7 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): pan.x += 1.0
 	cam.step(dt, pan, Input.is_key_pressed(KEY_SHIFT))
 
+	last_frame_sim_steps = 0
 	if _hitstop_t > 0.0:
 		_hitstop_t = maxf(0.0, _hitstop_t - dt)
 	elif sim.mode == "battle" and not paused and not hud.is_menu_open():
@@ -346,6 +348,7 @@ func _process(delta: float) -> void:
 			sim.step(BattleSim2D.FIXED_DT)
 			_sim_acc -= BattleSim2D.FIXED_DT
 			steps += 1
+		last_frame_sim_steps = steps
 
 	_update_hover()
 	var upos: Array = []
