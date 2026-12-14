@@ -11,6 +11,7 @@ import { validateScenario, VALIDATION_CODES } from '../src/tactical/toolkit/scen
 import { selectScenario } from '../src/tactical/toolkit/scenario-select.js';
 import { exportScenario, KIND_PALETTE } from '../src/tactical/toolkit/export.js';
 import { SCENARIO_TEMPLATES, templateById } from '../src/tactical/toolkit/templates/index.js';
+import { exportGodot2D, GODOT2D } from '../src/tactical/toolkit/godot2d-export.js';
 
 const codes = report => new Set(report.errors.map(e => e.code));
 
@@ -248,6 +249,41 @@ test('the committed Godot exports match the current layouts', () => {
     const file = new URL(`../art/tactical-terrain-v2-demo/data/${template.id}.json`, import.meta.url);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected, `${template.id} export is stale: run node tools/sentinel-map-tool.mjs export --cell 4`);
   }
+});
+
+test('godot2d: Mountain Pass exports a 64 x 40 tile scenario the 2D project can consume', () => {
+  const data = exportGodot2D(templateById('mountain-pass-ambush'));
+  assert.equal(data.format, GODOT2D.format);
+  assert.equal(data.grid.w, 64);
+  assert.equal(data.grid.h, 40);
+  assert.equal(data.grid.kinds.length, 64 * 40);
+  assert.equal(data.grid.cost.length, 64 * 40);
+  assert.ok(new Set(data.grid.kinds).size >= 8);
+  for (const kind of ['ROAD', 'FOREST_FLOOR', 'CLIFF_FACE', 'GRASS']) assert.ok(data.grid.kinds.includes(kind), kind);
+  assert.ok(data.grid.cost.every(cost => Number.isFinite(cost) && cost >= 0));
+  assert.ok(data.props.every(p => ['tree_cork_oak', 'tree_pine', 'bush_heather', 'boulder_granite', 'roundhouse', 'jar'].includes(p.kind)));
+  assert.ok(data.props.every(p => p.tile[0] >= 0 && p.tile[0] < 64 && p.tile[1] >= 0 && p.tile[1] < 40));
+  assert.equal(data.exits.length, 2);
+  assert.equal(data.objectives.length, 3);
+  assert.equal(data.spawns.length, 5);
+  assert.equal(data.roman_column.length, 4);
+  assert.equal(data.prep_anchors.length, 8);
+  assert.deepEqual(data.prep_anchors.map(a => a.kind).sort(), ['obstruction', 'obstruction', 'obstruction', 'obstruction', 'screen', 'screen', 'withdrawalMark', 'withdrawalMark']);
+  assert.ok(data.presets.length >= 1 && data.presets.every(p => p.ids.length <= 3));
+  assert.ok(data.road.waypoints.length >= 4);
+  assert.ok(data.mapping.unsupported.some(s => s.startsWith('watchtower')));
+  // objectives sit on walkable tiles so the battle's navigation can reach them
+  for (const objective of data.objectives) {
+    const index = objective.tile[1] * 64 + objective.tile[0];
+    assert.ok(data.grid.cost[index] > 0, `${objective.id} is on walkable ground`);
+  }
+  assert.ok(JSON.stringify(data).length < 1_000_000);
+});
+
+test('the committed Godot 2D scenario matches the current Mountain Pass layout', () => {
+  const expected = JSON.parse(JSON.stringify(exportGodot2D(templateById('mountain-pass-ambush'))));
+  const file = new URL('../experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected, 'stale export: run node tools/sentinel-map-tool.mjs godot2d');
 });
 
 test('serialising a scenario keeps the format and reloads to the same terrain', () => {

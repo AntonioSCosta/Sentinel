@@ -11,6 +11,7 @@ import { SCENARIO_TEMPLATES, SCENARIO_TEMPLATE_IDS, templateById } from '../src/
 import { validateScenario } from '../src/tactical/toolkit/scenario-validate.js';
 import { selectScenario } from '../src/tactical/toolkit/scenario-select.js';
 import { exportScenario } from '../src/tactical/toolkit/export.js';
+import { exportGodot2D } from '../src/tactical/toolkit/godot2d-export.js';
 
 const argv = process.argv.slice(2);
 const command = argv[0] ?? 'help';
@@ -24,6 +25,7 @@ function usage() {
   validate [--all | <id> ...]             check reachability, entrances, overlaps, slopes, navigation
   select --encounter <type> [--terrain ..] rank templates for a campaign encounter (P4)
   export [--out <dir>] [--cell 3] [<id>]  write JSON for the Godot demo and the art pass
+  godot2d [--out <dir>] [<id>]            write a Godot 2D tile scenario (default: mountain-pass-ambush)
 
 Scenarios: ${SCENARIO_TEMPLATE_IDS.join(', ')}`);
 }
@@ -72,8 +74,21 @@ function exportAll() {
   }
 }
 
+function godot2d() {
+  const out = path.resolve(flag('out') ?? 'experiments/godot-sentinel-2d/data/scenarios');
+  fs.mkdirSync(out, { recursive: true });
+  const ids = targets.length ? targets : ['mountain-pass-ambush'];
+  for (const id of ids) {
+    const data = exportGodot2D(templateById(id));
+    const file = path.join(out, `${id}.json`);
+    fs.writeFileSync(file, `${JSON.stringify(data)}\n`);
+    console.log(`${path.relative(process.cwd(), file)}  ${data.grid.w}×${data.grid.h} tiles, ${data.props.length} props, ${data.prep_anchors.length} anchors, ${data.exits.length} exits`);
+  }
+}
+
 if (command === 'list') list();
 else if (command === 'validate') validate();
 else if (command === 'select') select();
 else if (command === 'export') exportAll();
+else if (command === 'godot2d') godot2d();
 else usage();

@@ -1,0 +1,272 @@
+// Godot 2D scenario export (compatibility branch). Turns a `sentinel.scenario/1` spec into the tile grid, props, exits
+// and preparation anchors that the active Godot 2D tactical project already consumes (EaglesRoadMap, Nav2D,
+// G4Planner2D, MapRenderer2D, BattleSim2D). Data only: this module invents no renderer, combat or campaign rules.
+//
+// The Godot battle is a 64 × 40 tile map at 16 px per tile. The scenario is a larger field in metres, so the export
+// resamples it: terrain by majority of nine samples per tile, roads and trails by stamping their polylines.
+import { compileScenario } from './scenario-format.js';
+import { len } from '../terrain.js';
+
+export const GODOT2D = Object.freeze({
+  format: 'sentinel.godot2d.scenario/1',
+  export: 'sentinel.godot2d.export/1',
+  w: 64,
+  h: 40,
+  tilePx: 16,
+});
+
+/** Scenario ground kind -> Godot tile kind. */
+export const GODOT_TILE_OF = Object.freeze({
+  prado: 'GRASS', seco: 'MEADOW', urze: 'HEATHER', souto: 'FOREST_FLOOR', sobreiral: 'FOREST_FLOOR',
+  granito: 'CRAG', agua: 'WATER', vau: 'FORD', estrada: 'ROAD', trilho: 'GOAT_TRAIL', socalco: 'HIGH_GRASS', clareira: 'MEADOW',
+});
+
+/** Movement cost and cover per Godot tile, following the existing Eagles' Road values. */
+const TILE_RULES = Object.freeze({
+  GRASS: { cost: 1.0, cover: 0.0, elev: 1 },
+  MEADOW: { cost: 1.05, cover: 0.05, elev: 1 },
+  HEATHER: { cost: 1.08, cover: 0.18, elev: 1 },
+  FOREST_FLOOR: { cost: 1.15, cover: 0.78, elev: 1 },
+  HIGH_GRASS: { cost: 1.08, cover: 0.08, elev: 2 },
+  ROAD: { cost: 0.85, cover: 0.0, elev: 1 },
+  ROAD_COBBLE: { cost: 0.85, cover: 0.0, elev: 1 },
+  GOAT_TRAIL: { cost: 0.92, cover: 0.1, elev: 1 },
+  FORD: { cost: 1.65, cover: 0.0, elev: 0 },
+  BRIDGE: { cost: 0.9, cover: 0.0, elev: 1 },
+  STAIRS: { cost: 1.25, cover: 0.0, elev: 1 },
+  WATER: { cost: 0.0, cover: 0.0, elev: 0 },
+  CLIFF_TOP: { cost: 1.15, cover: 0.1, elev: 2 },
+  CLIFF_FACE: { cost: 0.0, cover: 0.0, elev: 1 },
+  CLIFF_BASE: { cost: 1.1, cover: 0.08, elev: 1 },
+  CRAG: { cost: 0.0, cover: 0.0, elev: 1 },
+});
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const hash01 = (x, y, s) => {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+const px = (x, y, w, h, tilePx) => [Math.round(x / w * GODOT2D.w * tilePx * 10) / 10, Math.round(y / h * GODOT2D.h * tilePx * 10) / 10];
+
+function pointAlong(pts, t) {
+  const total = pts.slice(1).reduce((sum, p, i) => sum + len(p.x - pts[i].x, p.y - pts[i].y), 0);
+  let target = clamp(t, 0, 1) * total, acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], seg = len(b.x - a.x, b.y - a.y);
+    if (acc + seg >= target || i === pts.length - 1) {
+      const u = seg ? (target - acc) / seg : 0;
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+    acc += seg;
+  }
+  return { ...pts[0] };
+}
+/**
+ * Export one scenario for the Godot 2D project.
+ * `spec` is a `sentinel.scenario/1` object. Returns plain JSON: grid, props, road, exits, preparation anchors,
+ * objectives, spawns, Roman column and battle settings.
+ */
+export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
+  const compiled = compileScenario(spec);
+  const { map } = compiled;
+  const { w: mw, h: mh } = spec.size;
+  const n = GODOT2D.w * GODOT2D.h;
+  const kinds = new Array(n), elev = new Array(n), cost = new Array(n), cover = new Array(n), sourceKinds = new Array(n);
+  const tile = (tx, ty) => clamp(ty, 0, GODOT2D.h - 1) * GODOT2D.w + clamp(tx, 0, GODOT2D.w - 1);
+
+  for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
+    const votes = {};
+    let centre = null;
+    for (const ox of [-0.3, 0, 0.3]) for (const oy of [-0.3, 0, 0.3]) {
+      const x = (tx + 0.5 + ox) / GODOT2D.w * mw, y = (ty + 0.5 + oy) / GODOT2D.h * mh;
+      const kind = map.kindNameAt(x, y);
+      if (ox === 0 && oy === 0) centre = kind;
+      votes[kind] = (votes[kind] ?? 0) + 1;
+    }
+    let best = centre, bestVotes = -1;
+    for (const [kind, count] of Object.entries(votes)) if (count > bestVotes) { best = kind; bestVotes = count; }
+    const height = map.heightAt((tx + 0.5) / GODOT2D.w * mw, (ty + 0.5) / GODOT2D.h * mh);
+    const tileKind = GODOT_TILE_OF[best] ?? 'GRASS';
+    const rules = TILE_RULES[tileKind];
+    kinds[tile(tx, ty)] = tileKind;
+    sourceKinds[tile(tx, ty)] = best;
+    cost[tile(tx, ty)] = rules.cost;
+    cover[tile(tx, ty)] = best === 'sobreiral' ? 0.55 : best === 'souto' ? 0.78 : rules.cover;
+    elev[tile(tx, ty)] = tileKind === 'WATER' || tileKind === 'FORD' ? 0 : height >= (spec.elevationHigh ?? 10) ? 2 : 1;
+  }
+
+  const setTile = (tx, ty, kind, source) => {
+    if (tx < 0 || ty < 0 || tx >= GODOT2D.w || ty >= GODOT2D.h) return;
+    const i = tile(tx, ty);
+    if (kinds[i] === 'CLIFF_FACE') return;
+    const rules = TILE_RULES[kind];
+    kinds[i] = kind; sourceKinds[i] = source; cost[i] = rules.cost; cover[i] = rules.cover; elev[i] = rules.elev;
+  };
+  const stamp = (pts, kind, source) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], steps = Math.max(1, Math.ceil(len(b.x - a.x, b.y - a.y) / (Math.min(mw / GODOT2D.w, mh / GODOT2D.h) * 0.4)));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+        setTile(Math.floor(x / mw * GODOT2D.w), Math.floor(y / mh * GODOT2D.h), kind, source);
+      }
+    }
+  };
+  const T = spec.terrain ?? {};
+  for (const road of T.roads ?? []) stamp(road.pts, 'ROAD', 'estrada');
+  for (const path of T.paths ?? []) stamp(path.pts, 'GOAT_TRAIL', 'trilho');
+
+  // South-facing rock bands become the cliff walls the renderer draws; other rock stays crag and boulder props.
+  const adapted = new Set();
+  for (let tx = 0; tx < GODOT2D.w; tx++) {
+    let ty = 0;
+    while (ty < GODOT2D.h) {
+      const i = tile(tx, ty);
+      if (kinds[i] !== 'CRAG' || cost[i] !== 0) { ty++; continue; }
+      const start = ty;
+      while (ty < GODOT2D.h && kinds[tile(tx, ty)] === 'CRAG' && cost[tile(tx, ty)] === 0) ty++;
+      const end = ty - 1, length = end - start + 1;
+      const southOpen = end + 1 < GODOT2D.h && cost[tile(tx, end + 1)] > 0;
+      if (length >= 2 && southOpen) {
+        if (length === 2) {
+          setTile(tx, start, 'CLIFF_FACE', 'granito');
+          setTile(tx, end, 'CLIFF_FACE', 'granito');
+        } else {
+          setTile(tx, start, 'CLIFF_TOP', 'granito');
+          for (let r = start + 1; r < end; r++) setTile(tx, r, 'CLIFF_FACE', 'granito');
+          setTile(tx, end, 'CLIFF_BASE', 'granito');
+        }
+        for (let r = start; r <= end; r++) adapted.add(tile(tx, r));
+      }
+    }
+  }
+
+  // --- props (existing art ids only) ---
+  const props = [];
+  const addProp = (kind, tx, ty, canopy = false) => props.push({ kind, tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy });
+  let boulders = 0;
+  for (let ty = 0; ty < GODOT2D.h; ty++) for (let tx = 0; tx < GODOT2D.w; tx++) {
+    const i = tile(tx, ty), kind = kinds[i], h = hash01(tx, ty, 147);
+    if (kind === 'FOREST_FLOOR') {
+      const density = sourceKinds[i] === 'souto' ? 0.42 : 0.26;
+      if (h < density) addProp(h < density * 0.55 ? 'tree_cork_oak' : 'tree_pine', tx, ty, true);
+    } else if (kind === 'HEATHER' && h < 0.08) addProp('bush_heather', tx, ty);
+    else if (kind === 'CRAG' && !adapted.has(i) && boulders < 90) {
+      const open = cost[tile(tx + 1, ty)] > 0 || cost[tile(tx - 1, ty)] > 0 || cost[tile(tx, ty + 1)] > 0 || cost[tile(tx, ty - 1)] > 0;
+      if (open && h < 0.5) { addProp('boulder_granite', tx, ty); boulders++; }
+    }
+  }
+  for (const object of compiled.objects) {
+    const tx = clamp(Math.floor(object.at.x / mw * GODOT2D.w), 0, GODOT2D.w - 1);
+    const ty = clamp(Math.floor(object.at.y / mh * GODOT2D.h), 0, GODOT2D.h - 1);
+    if (object.kind === 'roundhouse') props.push({ kind: 'roundhouse', tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy: false });
+    else if (object.kind === 'abandoned-equipment') props.push({ kind: 'jar', tile: [tx, ty], px: [(tx + 0.5) * tilePx, (ty + 0.5) * tilePx], canopy: false });
+  }
+
+  const roadMetres = T.roads?.[0]?.pts ?? [];
+  const roadWaypoints = roadMetres.map(p => px(p.x, p.y, mw, mh, tilePx));
+
+  const exits = compiled.extractions.map(exit => {
+    const [cx, cy] = px(exit.at.x, exit.at.y, mw, mh, tilePx);
+    const halfW = 3.5 * tilePx, halfH = 3 * tilePx;
+    const x = clamp(cx - halfW, 0, GODOT2D.w * tilePx - halfW * 2), y = clamp(cy - halfH, 0, GODOT2D.h * tilePx - halfH * 2);
+    return { id: exit.id, name: exit.id.replace(/-/g, ' '), rect: [x, y, halfW * 2, halfH * 2], center: [cx, cy] };
+  });
+  const openTile = (tx, ty) => tx >= 0 && ty >= 0 && tx < GODOT2D.w && ty < GODOT2D.h && cost[tile(tx, ty)] > 0;
+  const nearestOpenTile = (tx, ty) => {
+    if (openTile(tx, ty)) return { tx, ty };
+    for (let r = 1; r <= 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && openTile(tx + dx, ty + dy)) return { tx: tx + dx, ty: ty + dy };
+    }
+    return { tx, ty };
+  };
+  const objectives = compiled.objectives.map(objective => {
+    const rawTile = [Math.floor(objective.at.x / mw * GODOT2D.w), Math.floor(objective.at.y / mh * GODOT2D.h)];
+    const snapped = nearestOpenTile(rawTile[0], rawTile[1]);
+    const moved = snapped.tx !== rawTile[0] || snapped.ty !== rawTile[1];
+    return {
+      id: objective.id, kind: objective.kind, label: objective.label,
+      px: [(snapped.tx + 0.5) * tilePx, (snapped.ty + 0.5) * tilePx],
+      tile: [snapped.tx, snapped.ty],
+      ...(moved ? { snapped_from: rawTile } : {}),
+    };
+  });
+
+  // --- preparation anchors: objects the Godot G4 planner already understands ---
+  const anchors = [], unsupported = [];
+  for (const object of compiled.objects) {
+    const pos = px(object.at.x, object.at.y, mw, mh, tilePx);
+    let anchor = null;
+    if (object.kind === 'barricade') anchor = { kind: 'obstruction', cost: 3, radius: 34, effect: { stall_s: 14, speed_factor: 0.5 }, desc: 'Blocks carts and slows the column.' };
+    else if (object.kind === 'trap-site') anchor = { kind: 'obstruction', cost: 2, radius: 26, effect: { stall_s: 8, speed_factor: 0.65 }, desc: 'A prepared trap line on the approach.' };
+    else if (object.kind === 'concealment') anchor = { kind: 'screen', cost: 1, radius: 52, effect: { sight_factor: 0.45 }, desc: 'Conceals the band from the road.' };
+    else if (object.kind === 'extraction-point') {
+      const nearest = exits.reduce((best, exit) => (len(exit.center[0] - pos[0], exit.center[1] - pos[1]) < len(best.center[0] - pos[0], best.center[1] - pos[1]) ? exit : best), exits[0]);
+      anchor = { kind: 'withdrawalMark', cost: 2, radius: 58, lane_end: nearest?.center ?? pos, effect: { speed_factor: 1.35 }, desc: 'Marked escape lane.' };
+    } else if (!['rock-formation'].includes(object.kind)) unsupported.push(object.kind);
+    if (anchor) anchors.push({ id: object.id, name: object.label, pos, ...anchor });
+  }
+  const byKind = kind => anchors.filter(a => a.kind === kind).map(a => a.id);
+  const presets = [
+    { name: 'Road Block', ids: [...byKind('obstruction').slice(0, 2)] },
+    { name: 'Hidden Line', ids: [...byKind('screen').slice(0, 1), ...byKind('obstruction').slice(0, 1)] },
+    { name: 'Break Contact', ids: [...byKind('screen').slice(0, 1), ...byKind('withdrawalMark').slice(0, 1)] },
+  ].filter(preset => preset.ids.length >= 2).map(preset => ({ ...preset, ids: preset.ids.slice(0, 3) }));
+
+  const spawns = compiled.spawns.map((spawn, index) => {
+    const roles = [];
+    for (let i = 0; i < spawn.men; i++) roles.push(spawn.role === 'fundeiro' ? 'fundeiro' : index === 0 && i === 0 ? 'viriato' : 'espadeiro');
+    return { id: index + 1, name: spawn.id, role_label: spawn.role === 'fundeiro' ? 'Slingers' : index === 0 ? 'Viriato & Blades' : 'Spearmen', roles, px: px(spawn.at.x, spawn.at.y, mw, mh, tilePx), heading: 0.0 };
+  }).slice(0, 5);
+  const fractions = [0.95, 0.86, 0.78, 0.70];
+  const romanColumn = fractions.map((fraction, index) => {
+    const point = roadMetres.length ? pointAlong(roadMetres, fraction) : { x: mw * 0.9, y: mh * 0.5 };
+    const scouts = index === 0 || index === 2;
+    const roles = [];
+    for (let i = 0; i < (scouts ? 4 : 8); i++) roles.push(scouts ? 'velite' : 'legionario');
+    return { id: 101 + index, name: ['Vanguard Scouts', 'First Maniple', 'Skirmish Screen', 'Rearguard Maniple'][index], roles, px: px(point.x, point.y, mw, mh, tilePx), scout: scouts, officer: !scouts, ai: 'raider' };
+  });
+
+  const focus = objectives.find(o => o.kind === 'hold') ?? objectives[0];
+  const battle = {
+    id: compiled.spec.id,
+    type: 'ambush',
+    title: compiled.spec.title,
+    subtitle: 'A Roman column enters the pass. Break it from cover, then leave by the high track.',
+    briefing: compiled.spec.notes,
+    camera_focus: focus?.px ?? [GODOT2D.w * tilePx * 0.5, GODOT2D.h * tilePx * 0.5],
+    camera_zoom: 2.0,
+    prep_min_x: 0.0,
+    allow_extract_victory: true,
+    time_limit_s: 240.0,
+    relief_eta_s: 0.0,
+  };
+
+  return {
+    format: GODOT2D.format,
+    export: GODOT2D.export,
+    id: compiled.spec.id,
+    title: compiled.spec.title,
+    seed: compiled.spec.seed,
+    source: { scenario_format: compiled.spec.format, size_m: spec.size },
+    tile_px: tilePx,
+    grid: { w: GODOT2D.w, h: GODOT2D.h, kinds, elev, cost, cover },
+    props,
+    road: { waypoints: roadWaypoints },
+    exits,
+    prep_anchors: anchors,
+    presets,
+    objectives,
+    spawns,
+    roman_column: romanColumn,
+    battle,
+    metadata: compiled.metadata,
+    mapping: {
+      metres_per_tile: [Math.round(mw / GODOT2D.w * 100) / 100, Math.round(mh / GODOT2D.h * 100) / 100],
+      tiles: GODOT_TILE_OF,
+      adapted: ['rock bands with open ground to the south become CLIFF_TOP / CLIFF_FACE / CLIFF_BASE', 'roads and trails are stamped after sampling', 'other rock stays CRAG with boulder props'],
+      unsupported: [...new Set(unsupported)].map(kind => `${kind}: no Godot 2D interactive counterpart; exported as metadata or prop only`),
+      objectives: 'metadata only: the Godot battle has no objective runtime; markers on rock are snapped to the nearest open tile',
+    },
+  };
+}
