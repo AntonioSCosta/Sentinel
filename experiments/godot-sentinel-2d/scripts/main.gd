@@ -342,9 +342,10 @@ func _process(delta: float) -> void:
 	if _hitstop_t > 0.0:
 		_hitstop_t = maxf(0.0, _hitstop_t - dt)
 	elif sim.mode == "battle" and not paused and not hud.is_menu_open():
-		_sim_acc += dt * sim_speed
+		var max_steps := 3 if sim_speed > 1.5 else 2
+		_sim_acc = minf(_sim_acc + dt * sim_speed, BattleSim2D.FIXED_DT * float(max_steps))
 		var steps := 0
-		while _sim_acc >= BattleSim2D.FIXED_DT and steps < 8:
+		while _sim_acc >= BattleSim2D.FIXED_DT and steps < max_steps:
 			sim.step(BattleSim2D.FIXED_DT)
 			_sim_acc -= BattleSim2D.FIXED_DT
 			steps += 1

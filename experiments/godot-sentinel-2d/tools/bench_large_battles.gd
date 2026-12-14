@@ -59,7 +59,9 @@ func _run() -> void:
 			f.store_string(JSON.stringify(report, "  "))
 			f.close()
 
+	main.sim.dispose()
 	main.queue_free()
+	await process_frame
 	await process_frame
 	quit(0)
 

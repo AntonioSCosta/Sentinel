@@ -5,10 +5,10 @@ extends RefCounted
 ## Rebuilding backwards (N-1 -> 0) ensures every cell traversal visits unit indices in strict ascending
 ## order, preserving bit-exact determinism while turning O(N^2) proximity scans into O(1) local lookups.
 
-const CELL_SZ := 24.0
+const CELL_SZ := 16.0
 const INV_CELL := 1.0 / CELL_SZ
-const GRID_W := 43          # ceil(1024 / 24)
-const GRID_H := 27          # ceil(640 / 24)
+const GRID_W := 64          # exact match to 1024 / 16
+const GRID_H := 40          # exact match to 640 / 16
 const GRID_CELLS := GRID_W * GRID_H
 
 var all_head := PackedInt32Array()
@@ -124,7 +124,7 @@ func find_nearest_enemy(my_pos: Vector2, my_side: String, max_d: float, prefer_g
 	var check_hidden := (my_side == "rom")
 	var cx := clampi(int(my_pos.x * INV_CELL), 0, GRID_W - 1)
 	var cy := clampi(int(my_pos.y * INV_CELL), 0, GRID_H - 1)
-	var local_max_ring := mini(3, int(ceil(max_d * INV_CELL)))
+	var local_max_ring := mini(4, int(ceil(max_d * INV_CELL)))
 	var best = null
 	var best_score2 := max_d * max_d
 	var has_pref := (prefer_group != null)
@@ -157,8 +157,8 @@ func find_nearest_enemy(my_pos: Vector2, my_side: String, max_d: float, prefer_g
 							best = o
 					idx = side_next[idx]
 
-	# Early return if local rings already found an enemy closer than ring-3 boundary (or max_d <= 72 px)
-	if max_d <= 72.0:
+	# Early return if local rings already found an enemy closer than ring-4 boundary (or max_d <= 64 px)
+	if max_d <= 64.0:
 		return best
 	var local_safe_d := 48.0 * (0.65 if has_pref else 1.0)
 	if best != null and best_score2 <= local_safe_d * local_safe_d:

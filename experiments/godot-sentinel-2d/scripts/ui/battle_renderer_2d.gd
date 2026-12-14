@@ -38,6 +38,11 @@ var _corpse_node: _DrawProxy
 var _actor_node: _DrawProxy
 var _fx_node: _DrawProxy
 
+# Zero-allocation O(N) Y-bucket sort buffers for _draw_actors (160 buckets of 4 px = 640 px)
+const Y_BUCKETS := 160
+var _y_head := PackedInt32Array()
+var _y_next := PackedInt32Array()
+
 class _DrawProxy extends Node2D:
 	var owner_cb: Callable
 	func _draw() -> void:
@@ -58,6 +63,8 @@ func setup(p_sim: BattleSim2D, p_map: EaglesRoadMap, p_planner: G4Planner2D) -> 
 	else:
 		label_font = ThemeDB.fallback_font
 
+	_y_head.resize(Y_BUCKETS)
+	_y_head.fill(-1)
 	_ground_node = _make_proxy("GroundOverlay", -1, _draw_ground_overlay)
 	_corpse_node = _make_proxy("FallenLayer", 0, _draw_corpses)
 	_actor_node = _make_proxy("ActorLayer", 2, _draw_actors)
@@ -324,36 +331,61 @@ func _draw_corpses(c: CanvasItem) -> void:
 
 func _draw_actors(c: CanvasItem) -> void:
 	if sim == null: return
-	var draw_list: Array[Dictionary] = []
-	for s in sim.units:
+	# Zero-allocation O(N) bucketed Y-sort across soldiers, carts, caches & dropped bundles
+	var units := sim.units
+	var un := units.size()
+	var cn := sim.carts.size()
+	var can := sim.caches.size()
+	var dn := sim.dropped_bundles.size()
+	var total := un + cn + can + dn
+	if _y_next.size() < total:
+		_y_next.resize(total)
+	_y_head.fill(-1)
+
+	for i in range(un - 1, -1, -1):
+		var s := units[i]
 		if not s.alive or s.extracted: continue
-		draw_list.append({"y": s.pos.y, "kind": 0, "obj": s})
-	for cart in sim.carts:
+		var b := clampi(int(s.pos.y * 0.25), 0, Y_BUCKETS - 1)
+		_y_next[i] = _y_head[b]
+		_y_head[b] = i
+	for ci in cn:
+		var cart := sim.carts[ci]
 		if cart.escaped: continue
-		draw_list.append({"y": cart.pos.y, "kind": 1, "obj": cart})
-	for ca in sim.caches:
-		if ca.bundles > 0:
-			draw_list.append({"y": ca.pos.y, "kind": 2, "obj": ca})
-	for bd: Dictionary in sim.dropped_bundles:
-		draw_list.append({"y": (bd["pos"] as Vector2).y, "kind": 3, "obj": bd["pos"]})
+		var id := un + ci
+		var b := clampi(int(cart.pos.y * 0.25), 0, Y_BUCKETS - 1)
+		_y_next[id] = _y_head[b]
+		_y_head[b] = id
+	for cai in can:
+		var ca := sim.caches[cai]
+		if ca.bundles <= 0: continue
+		var id := un + cn + cai
+		var b := clampi(int(ca.pos.y * 0.25), 0, Y_BUCKETS - 1)
+		_y_next[id] = _y_head[b]
+		_y_head[b] = id
+	for di in dn:
+		var bp: Vector2 = sim.dropped_bundles[di]["pos"]
+		var id := un + cn + can + di
+		var b := clampi(int(bp.y * 0.25), 0, Y_BUCKETS - 1)
+		_y_next[id] = _y_head[b]
+		_y_head[b] = id
 
-	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
-
-	for item: Dictionary in draw_list:
-		var k := int(item["kind"])
-		if k == 0:
-			_draw_soldier(c, item["obj"])
-		elif k == 1:
-			_draw_cart(c, item["obj"])
-		elif k == 2:
-			var ca: BattleSim2D.SupplyCache = item["obj"]
-			if bundle_tex != null:
-				for bi in ca.bundles:
-					c.draw_texture(bundle_tex, ca.pos + Vector2(-10.0 + float(bi) * 9.0, -9.0))
-		else:
-			var bp: Vector2 = item["obj"]
-			if bundle_tex != null:
-				c.draw_texture(bundle_tex, bp - Vector2(7, 9))
+	for b in Y_BUCKETS:
+		var id := _y_head[b]
+		while id != -1:
+			if id < un:
+				_draw_soldier(c, units[id])
+			elif id < un + cn:
+				_draw_cart(c, sim.carts[id - un])
+			elif id < un + cn + can:
+				var ca := sim.caches[id - un - cn]
+				if bundle_tex != null:
+					for bi in ca.bundles:
+						c.draw_texture(bundle_tex, ca.pos + Vector2(-10.0 + float(bi) * 9.0, -9.0))
+			else:
+				var bp: Vector2 = sim.dropped_bundles[id - un - cn - can]["pos"]
+				if bundle_tex != null:
+					c.draw_texture(bundle_tex, bp - Vector2(7, 9))
+			id = _y_next[id]
 
 	# Batch all damaged HP pips in one pass after sprites
 	for s in sim.units:
