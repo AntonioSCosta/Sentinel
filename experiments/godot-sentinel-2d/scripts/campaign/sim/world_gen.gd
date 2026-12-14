@@ -20,6 +20,7 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	_company(state, ctx)
 	_rome(state, ctx)
 	Exploration.init(state, ctx)
+	Locations.init(state)
 	Vision.update_intel(state, ctx)
 	Exploration.tick(state, ctx)
 	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})
@@ -33,16 +34,21 @@ static func _settlements(state: Dictionary, ctx: SimContext) -> void:
 			ids.append(id)
 	ids.sort()
 	for id in ids:
-		var ident: Dictionary = ctx.campaign.communities.identity[id]
-		var s := {
-			"id": id, "kind": ctx.region.sites[id].kind, "families": int(ident.families),
-			"food": float(ident.families) * float(ctx.campaign.start_food) + float(ident.families),
-			"away": 0, "trust": float(ident.trust), "fear": float(ident.fear), "posture": "", "hungry": false,
-			"situation": "free", "until": 0, "motives": [], "helped_day": -99, "raid": null,
-			"volunteers": 0, "volunteer_day": -99,
-		}
-		s.posture = Settlements.posture_for(ctx, Settlements.margin(ctx, s))
-		state.settlements.append(s)
+		state.settlements.append(settlement(ctx, id))
+
+
+## A settlement as a new campaign starts it (also used by the save migration for settlements an old world lacked).
+static func settlement(ctx: SimContext, id: String) -> Dictionary:
+	var ident := Settlements.identity_of(ctx, id)
+	var s := {
+		"id": id, "kind": ctx.region.sites[id].kind, "families": int(ident.families),
+		"food": float(ident.families) * float(ctx.campaign.start_food) + float(ident.families),
+		"away": 0, "trust": float(ident.trust), "fear": float(ident.fear), "posture": "", "hungry": false,
+		"situation": "free", "until": 0, "motives": [], "helped_day": -99, "raid": null,
+		"volunteers": 0, "volunteer_day": -99,
+	}
+	s.posture = Settlements.posture_for(ctx, Settlements.margin(ctx, s))
+	return s
 
 
 static func _company(state: Dictionary, ctx: SimContext) -> void:
@@ -52,6 +58,7 @@ static func _company(state: Dictionary, ctx: SimContext) -> void:
 		"pos": [start.x, start.y], "path": [], "target": null, "stance": "rest",
 		"food": float(ctx.campaign.start.food), "silver": int(cr.start_silver), "fame": float(ctx.campaign.start.fame),
 		"items": [], "warriors": [], "fallen": [], "next_warrior": 0, "next_item": 1, "scout": null, "busy_until": 0.0, "at": "",
+		"fatigue": 0.0,
 	}
 	var viriato := Company.make_warrior(state, ctx, "chefe", "", "Viriato")
 	viriato.trait = "valente"
@@ -72,8 +79,17 @@ static func _company(state: Dictionary, ctx: SimContext) -> void:
 		Company.add_item(state, kind)
 
 
+## Fort ids in the order world_rules.forts lists them (V2 forts first, so V2 seeds keep their order of play).
+static func forts(ctx: SimContext) -> Array:
+	var ids := []
+	for id in ctx.rules.forts:
+		if ctx.rules.forts[id] is Dictionary and ctx.region.sites.has(id):
+			ids.append(id)
+	return ids
+
+
 static func _rome(state: Dictionary, ctx: SimContext) -> void:
-	for id in ["fort_aquae", "fort_alta"]:
+	for id in forts(ctx):
 		var f: Dictionary = ctx.rules.forts[id]
 		state.forts.append({"id": id, "garrison": int(f.garrison), "food": float(f.food), "convoy_due": false})
 	for spec in ctx.rules.patrols:

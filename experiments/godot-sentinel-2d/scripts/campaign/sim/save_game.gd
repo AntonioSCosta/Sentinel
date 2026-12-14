@@ -2,9 +2,14 @@ class_name SaveGame
 extends RefCounted
 ## Versioned save: {format, version, state}. The whole world is plain data (including the RNG state, revision,
 ## pending encounter and receipts), so loading restores it exactly and never re-applies a result.
+## Version 2 is the V3 world (80x52 km, places, location visits, fatigue). Version 1 saves (V0.3 and V2 builds) load
+## through an explicit migration (WorldUpgrade.to_v3); the file on disk is never rewritten until the player saves.
 
 const FORMAT := "sentinel.world.save"
-const VERSION := 1
+const VERSION := 2
+const OLDEST := 1
+
+static var _default_ctx: SimContext = null   ## the shipped data, read once, for loads that do not pass a context
 const REQUIRED := ["seed", "rng", "revision", "hours", "ticks", "weather", "company", "settlements", "forts", "romans",
 	"rome", "intel", "encounter", "chronicle"]
 
@@ -13,12 +18,14 @@ static func serialize(state: Dictionary) -> String:
 	return JSON.stringify({"format": FORMAT, "version": VERSION, "state": state}, "", true, true)
 
 
-## Parses and validates a save. Returns {ok, state, why}.
-static func deserialize(text: String) -> Dictionary:
+## Parses, migrates and validates a save. Returns {ok, state, why, from_version}. `ctx` is the world the save is
+## loaded into (the default data when omitted).
+static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 	var data: Variant = JSON.parse_string(text)
 	if not (data is Dictionary) or data.get("format") != FORMAT:
 		return {"ok": false, "why": "format"}
-	if int(data.get("version", 0)) != VERSION:
+	var version := int(data.get("version", 0))
+	if version < OLDEST or version > VERSION:
 		return {"ok": false, "why": "version"}
 	var state: Variant = data.get("state")
 	if not (state is Dictionary):
@@ -28,10 +35,15 @@ static func deserialize(text: String) -> Dictionary:
 			return {"ok": false, "why": "missing:" + k}
 	state = normalize(state)
 	Exploration.upgrade(state)   # V2 fields are optional: a V0.3 save loads with their defaults
+	if ctx == null:
+		if _default_ctx == null:
+			_default_ctx = SimContext.load_from()
+		ctx = _default_ctx
+	WorldUpgrade.to_v3(state, ctx)   # version 1 → 2; a no-op on version 2
 	var why := _check(state)
 	if why != "":
 		return {"ok": false, "why": why}
-	return {"ok": true, "state": state, "why": ""}
+	return {"ok": true, "state": state, "why": "", "from_version": version}
 
 
 ## JSON reads every number as float: integral values become ints again so counters and ids behave as before saving.

@@ -20,7 +20,7 @@ func _at(s: Dictionary, id: String) -> bool:
 func test_acceptance_flow_from_new_campaign_to_reload() -> String:
 	# 1. New campaign.
 	var s := WorldGen.new_campaign(147, ctx)
-	if s.company.warriors.size() != 13 or s.settlements.size() != 4 or s.forts.size() != 2:
+	if s.company.warriors.size() != 13 or s.settlements.size() != 8 or s.forts.size() != 3:   # V3 world
 		return "1: world not populated"
 	# 2-3. Travel freely to Vau and visit it.
 	if not Commands.move_to(s, ctx, ctx.region.site_pos("vau")).ok:

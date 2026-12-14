@@ -55,7 +55,8 @@ static func _speed(ctx: SimContext, p: Dictionary) -> float:
 		base = float(ctx.rules.convoy.speed_kmh)
 	elif p.kind == "praetor":
 		base = float(ctx.rules.praetor.speed_kmh)
-	return base * float(ctx.region.terrain_at(pos_of(p)).speed)
+	var pace := float(ctx.rules.get("travel", {}).get("pace", 1.0))
+	return base * float(ctx.region.terrain_at(pos_of(p)).speed) * pace * Company.size_factor(ctx, int(p.men))
 
 
 static func sight(state: Dictionary, ctx: SimContext, p: Dictionary) -> float:
@@ -349,9 +350,11 @@ static func _tribute(state: Dictionary, ctx: SimContext, d: int) -> void:
 		if d < due:
 			continue
 		var targets := []
+		var reach := float(ctx.rules.tribute.get("range_km", INF))   # remote villages are beyond the collectors' reach
 		for s in state.settlements:
 			var w := float(Settlements.profile(ctx, s.id).get("tribute_weight", 1.0))
-			if w > 0.0 and s.raid == null and s.situation != "burnt" and s.kind != "castro":
+			if w > 0.0 and s.raid == null and s.situation != "burnt" and s.kind != "castro" \
+					and ctx.region.site_pos(s.id).distance_to(ctx.region.site_pos(f.id)) <= reach:
 				targets.append({"id": s.id, "weight": w})
 		var collector := {}
 		for p in state.romans:

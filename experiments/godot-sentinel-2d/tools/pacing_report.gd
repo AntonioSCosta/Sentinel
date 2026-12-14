@@ -2,11 +2,13 @@ extends SceneTree
 ## Campaign pacing measurement (P5). Plays fixed seeds for N days with two scripted players and prints what a player
 ## would feel (idle rests; careful roams but only takes convoys and defends villages; roamer fights whatever it can beat): travel times, food runway, how often something happens, the longest quiet stretch, recruitment,
 ## Roman pressure and losses. Scripted players are crude: the numbers show tendencies, not fun.
-## Run: godot --headless --path . --script res://tools/pacing_report.gd -- --days=30 --seeds=8
+## Run: godot --headless --path . --script res://tools/pacing_report.gd -- --days=30 --seeds=8 [--rest_at=70] [--debug]
+## (--debug prints one line per seed and policy).
 
 const QUIET_CODES := ["sighted", "visit", "promoted", "encounter_closed", "posture"]
 
 var ctx: SimContext
+var rest_at := 70.0
 
 
 func _init() -> void:
@@ -17,8 +19,12 @@ func _init() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	var days := int(args.get("days", "30"))
 	var seeds := int(args.get("seeds", "8"))
+	rest_at = float(args.get("rest_at", "70"))   # V3: scripted players rest at the worn-out warning, as a player reading it would (101 = never)
 	_travel_table()
-	for policy in ["idle", "careful", "roamer"]:
+	var policies := ["idle", "careful", "roamer"]
+	if ctx.region.sites.has("oxthraca"):
+		policies.append("explorer")   # V3: walks the new land and searches its places
+	for policy in policies:
 		var rows := []
 		for sd in seeds:
 			rows.append(_play(sd + 1, days, policy))
@@ -31,6 +37,10 @@ func _travel_table() -> void:
 	var speed := Company.speed_kmh(c, ctx, "plain")
 	var pairs := [["company_start", "vau"], ["vau", "ribeira"], ["ribeira", "souto"], ["souto", "penedo"], ["vau", "penedo"],
 		["vau", "fort_aquae"], ["depot", "fort_aquae"], ["fort_aquae", "fort_alta"]]
+	for p in [["penedo", "covao"], ["ribeira", "castra_hiberna"], ["souto", "erisana"], ["erisana", "oxthraca"],
+			["vau", "barca"], ["covao", "cova_loba"]]:
+		if ctx.region.sites.has(p[1]):
+			pairs.append(p)
 	print("== Travel (company, clear day, hours) ==")
 	for p in pairs:
 		var a: Vector2 = ctx.region.site_pos(p[0]) if p[0] != "company_start" else Vector2(ctx.region.company_start[0] + 0.5, ctx.region.company_start[1] + 0.5)
@@ -41,8 +51,14 @@ func _travel_table() -> void:
 			var v := Vector2(q[0], q[1])
 			h += prev.distance_to(v) / Company.speed_kmh(c, ctx, ctx.region.kind_at(Region.cell_of(prev.lerp(v, 0.5))))
 			prev = v
-		print("  %-14s → %-10s %5.1f h" % [p[0], p[1], h])
-	print("  base speed %.1f km/h; food per day for 13 men: %.2f" % [speed, Company.food_per_day(c, ctx, "plain")])
+		var km := 0.0
+		prev = a
+		for q in path:
+			km += prev.distance_to(Vector2(q[0], q[1]))
+			prev = Vector2(q[0], q[1])
+		print("  %-14s → %-14s %5.1f km %5.1f h  food %4.1f" % [p[0], p[1], km, h, h / 24.0 * Company.food_per_day(c, ctx, "plain")])
+	print("  plain speed %.2f km/h (travel factor %.2f); food per day for 13 men: %.2f" % [speed,
+		Company.travel_factor(c, ctx), Company.food_per_day(c, ctx, "plain")])
 
 
 func _play(seed: int, days: int, policy: String) -> Dictionary:
@@ -50,18 +66,33 @@ func _play(seed: int, days: int, policy: String) -> Dictionary:
 	var provider := TestTacticalAdapter.new(ctx.rules)
 	var m := {"enc": 0, "won": 0, "withdrawn": 0, "recruits": 0, "dead": 0, "deserted": 0, "raids": 0, "threats": 0,
 		"hungry_days": 0, "max_gap": 0.0, "gaps_over_24": 0, "band_max": "rotina", "praetor": false, "food_end": 0.0,
-		"men_end": 0, "events": 0, "food_out_day": -1, "kinds": {}, "codes": {}, "praetor_days": 0.0, "castigo_days": 0.0}
+		"men_end": 0, "events": 0, "food_out_day": -1, "kinds": {}, "codes": {}, "praetor_days": 0.0, "castigo_days": 0.0,
+		"food_eaten": 0.0, "km": 0.0, "fatigue_max": 0.0, "searched": 0, "found_men": 0}
 	var last_event := float(s.hours)
 	var seen_h := float(s.hours) - 1.0   # the chronicle is capped, so read it by time, not by index
 	var route := ["vau", "ribeira", "souto", "penedo"]
+	if policy == "explorer":
+		route = ["penedo", "covao", "berroes", "erisana", "oxthraca", "vale_ermo", "fonte", "barca", "mons_veneris", "anta"]
+	var day_was := Clock.day_of(s.hours)
 	var leg := 0
 	if policy == "idle":
 		Commands.rest(s)
 	var end := float(s.hours) + days * 24.0
 	while float(s.hours) < end and s.over == null:
-		if policy != "idle" and s.encounter.pending == null:
+		var tired := float(s.company.get("fatigue", 0.0))
+		if policy != "idle" and s.encounter.pending == null and s.company.stance == "rest" and tired > 25.0:
+			pass   # camped until the men are fit to march
+		elif policy != "idle" and s.encounter.pending == null and tired >= rest_at:
+			Commands.rest(s)
+		elif policy != "idle" and s.encounter.pending == null:
 			leg = _roam(s, route, leg, m)
+		var at0 := Vision.company_pos(s)
 		WorldSim.step(s, ctx, 4)
+		m.km += at0.distance_to(Vision.company_pos(s))
+		m.fatigue_max = maxf(m.fatigue_max, float(s.company.get("fatigue", 0.0)))
+		if Clock.day_of(s.hours) != day_was:
+			day_was = Clock.day_of(s.hours)
+			m.food_eaten += Company.food_per_day(s, ctx, ctx.region.kind_at(Region.cell_of(Vision.company_pos(s))))
 		if s.encounter.pending != null:
 			m.enc += 1
 			var req: Dictionary = s.encounter.pending
@@ -109,6 +140,8 @@ func _play(seed: int, days: int, policy: String) -> Dictionary:
 	m.food_end = float(s.company.food)
 	m.men_end = s.company.warriors.size()
 	m.max_gap = maxf(m.max_gap, float(s.hours) - last_event)
+	if OS.get_cmdline_user_args().has("--debug"):
+		print("SEED ", policy, " ", seed, " deserted ", m.deserted, " hungry ", m.hungry_days, " men ", m.men_end, " food_out ", m.food_out_day, " recruits ", m.recruits)
 	return m
 
 
@@ -118,7 +151,15 @@ func _roam(s: Dictionary, route: Array, leg: int, m: Dictionary) -> int:
 	if not c.path.is_empty() or c.target != null or float(c.busy_until) > float(s.hours):
 		return leg
 	var here := Company.settlement_here(s, ctx, Vision.company_pos(s))
-	if not here.is_empty():
+	var place: String = route[leg]
+	if s.has("locations") and Vision.company_pos(s).distance_to(ctx.region.site_pos(place)) <= 1.0 and Locations.why_not(s, ctx, place) == "":
+		var men: int = c.warriors.size()
+		if Commands.investigate(s, ctx, place, AbstractLocationResolver.new()).ok:
+			m.searched += 1
+			m.found_men += c.warriors.size() - men
+	if here.is_empty() and Vision.company_pos(s).distance_to(ctx.region.site_pos(place)) <= 1.0:
+		leg = (leg + 1) % route.size()
+	elif not here.is_empty():
 		var need := Company.food_per_day(s, ctx, "plain") * 7.0 - float(c.food)
 		if need > 0:
 			Commands.buy_food(s, ctx, here.id, ceili(need))
@@ -131,7 +172,8 @@ func _roam(s: Dictionary, route: Array, leg: int, m: Dictionary) -> int:
 func _summary(policy: String, rows: Array, days: int) -> void:
 	print("\n== Policy: %s (%d seeds × %d days) ==" % [policy, rows.size(), days])
 	var keys := ["enc", "won", "withdrawn", "recruits", "dead", "deserted", "threats", "raids", "hungry_days", "food_out_day",
-		"events", "max_gap", "gaps_over_24", "men_end", "food_end", "praetor_days", "castigo_days"]
+		"events", "max_gap", "gaps_over_24", "men_end", "food_end", "praetor_days", "castigo_days", "food_eaten", "km",
+		"fatigue_max", "searched", "found_men"]
 	for k in keys:
 		var vals := rows.map(func(r): return float(r[k]))
 		var lo: float = vals.min()

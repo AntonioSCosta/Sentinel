@@ -11,10 +11,24 @@ const SUITES := [
 	"res://tests/campaign/acceptance_flow_test.gd",
 	"res://tests/campaign/village_threat_test.gd",
 	"res://tests/campaign/world_experience_test.gd",
+	"res://tests/campaign/world_expansion_test.gd",
 ]
 
 
+## Counts script errors. A test that hits one is aborted by Godot and returns its default value ("" for `-> String`),
+## which would read as a pass; the runner fails any test during which this count grew.
+class ScriptErrors extends Logger:
+	var n := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool,
+			error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			n += 1
+
+
 func _init() -> void:
+	var errors := ScriptErrors.new()
+	OS.add_logger(errors)
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
@@ -33,9 +47,10 @@ func _init() -> void:
 				continue
 			var suite: Object = script.new()
 			suite.set("ctx", SimContext.load_from())
+			var seen := errors.n
 			var err: Variant = suite.call(name)
-			if not (err is String) or err != "":
-				var why: String = err if err is String else "script error (see above)"
+			if errors.n > seen or not (err is String) or err != "":
+				var why: String = err if err is String and err != "" else "script error (see above)"
 				failed.append("%s.%s: %s" % [path.get_file(), name, why])
 				print("FAIL ", name, " — ", why)
 			else:

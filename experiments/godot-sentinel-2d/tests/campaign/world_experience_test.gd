@@ -243,10 +243,12 @@ func test_v03_save_loads_with_everything_known_and_keeps_going() -> String:
 	if not r.ok:
 		return "V0.3 save refused: " + str(r.why)
 	var a: Dictionary = r.state
-	# Assert: the old player loses nothing they knew
+	# Assert: the old player loses nothing they knew, and the V3 land beyond the valley is still to be found
 	for id in ctx.region.sites:
-		if not Exploration.knows(a, id):
+		if not WorldUpgrade._new_place(id) and not Exploration.knows(a, id):
 			return "old save forgot " + id
+		if WorldUpgrade._new_place(id) and Exploration.knows(a, id):
+			return "old save already knows the new place " + id
 	if a.encounter.receipts.size() != 4:
 		return "receipts lost: %d" % a.encounter.receipts.size()
 	# Act: it plays on, and identically after a reload

@@ -10,7 +10,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 	var dt := float(ctx.rules.tick_hours)
 	var ran := 0
 	for i in ticks:
-		if state.encounter.pending != null or state.over != null:
+		if state.encounter.pending != null or state.over != null or state.get("locations", {}).get("pending") != null:
 			break
 		var day_before := Clock.day_of(state.hours)
 		state.hours = float(state.hours) + dt
@@ -18,6 +18,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		var before := _positions(state)
 		_company(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
+		Atmosphere.tick(state, ctx, dt)
 		_fort_watch(state, ctx)
 		Vision.update_intel(state, ctx)
 		Exploration.tick(state, ctx)
@@ -50,6 +51,8 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 
 static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	var c: Dictionary = state.company
+	var cell_kind := ctx.region.kind_for(Region.cell_of(Vision.company_pos(state)), state.intel.paths)
+	Company.tire(state, ctx, dt, not c.path.is_empty() and float(c.busy_until) <= float(state.hours), cell_kind)
 	if float(c.busy_until) > float(state.hours):
 		return
 	var target: Variant = c.target

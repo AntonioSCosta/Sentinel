@@ -59,6 +59,19 @@ static func _raise(state: Dictionary, ctx: SimContext, id: String, to: String, h
 	return true
 
 
+## Public entry points for other systems (locations): open a hidden path, make a site known, place a party on the map.
+static func open_path(state: Dictionary, ctx: SimContext, id: String, how: String) -> bool:
+	return _open_path(state, ctx, id, how)
+
+
+static func reveal(state: Dictionary, ctx: SimContext, id: String, how: String) -> bool:
+	return _raise(state, ctx, id, "known", how)
+
+
+static func tell_party(state: Dictionary, p: Dictionary, how: String) -> void:
+	_tell_party(state, p, how)
+
+
 static func _open_path(state: Dictionary, ctx: SimContext, id: String, how: String) -> bool:
 	if state.intel.paths.has(id):
 		return false
@@ -175,6 +188,15 @@ static func talk(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 		var r := SimRng.weighted(state, pool)
 		pool.erase(r)
 		_tell(state, ctx, s, r)
+
+
+## One paid rumour (Commands.ask). Returns false when the village has nothing new to tell.
+static func ask(state: Dictionary, ctx: SimContext, s: Dictionary) -> bool:
+	var pool := _candidates(state, ctx, s)
+	if pool.is_empty():
+		return false
+	_tell(state, ctx, s, SimRng.weighted(state, pool))
+	return true
 
 
 static func _candidates(state: Dictionary, ctx: SimContext, here: Dictionary) -> Array:

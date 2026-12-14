@@ -59,7 +59,7 @@ func test_corrupt_saves_are_rejected() -> String:
 	if SaveGame.deserialize(JSON.stringify(data)).ok:
 		return "duplicate warrior accepted"
 	data = JSON.parse_string(SaveGame.serialize(s))
-	data.version = 2
+	data.version = SaveGame.VERSION + 1
 	if SaveGame.deserialize(JSON.stringify(data)).why != "version":
 		return "future version accepted"
 	if SaveGame.deserialize("{not json").ok:

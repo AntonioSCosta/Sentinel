@@ -17,7 +17,13 @@ static func profile(ctx: SimContext, id: String) -> Dictionary:
 
 
 static func identity(ctx: SimContext, s: Dictionary) -> Dictionary:
-	return ctx.campaign.communities.identity[s.id]
+	return identity_of(ctx, s.id)
+
+
+## Identity from the JS campaign (campaign_rules.json), or for a V3 settlement it lacks, from world_rules.json.
+static func identity_of(ctx: SimContext, id: String) -> Dictionary:
+	var js: Dictionary = ctx.campaign.communities.identity
+	return js[id] if js.has(id) else ctx.rules.settlement_identity[id]
 
 
 ## Trust minus fear, minus the hunger margin while the village is hungry (communities.js `margin`).
@@ -181,7 +187,10 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 		shift(state, ctx, s, float(t.trust), 0.0, "tribute")
 	elif kind == "punish":
 		s.food = float(s.food) * (1.0 - float(r.raid_food_loss))
+		var had := int(s.families)
 		s.families = maxi(1, int(round(float(s.families) * (1.0 - float(r.raid_family_loss)))))
+		if ctx.rules.has("atmosphere"):
+			Atmosphere.flee(state, ctx, s, had - int(s.families))   # the families Rome drove out go somewhere
 		s.situation = "punished"
 		s.until = Clock.day_of(state.hours) + int(punish.days)
 		shift(state, ctx, s, 0.0, float(punish.fear), "punished")

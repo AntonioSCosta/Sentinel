@@ -338,6 +338,7 @@ static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt:
 	receipt["type"] = req.encounter_type
 	receipt["with"] = req.sides[1].source.id
 	receipt["at"] = req.site.anchor_km   # where it happened: the map keeps the mark
+	receipt["h"] = state.hours           # and for how long the ground shows it (Atmosphere)
 	enc.receipts[req.encounter_id] = receipt
 	enc.cooldowns[req.sides[1].source.id] = float(state.hours) + float(ctx.rules.encounter.cooldown_hours)
 	enc.pending = null

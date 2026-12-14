@@ -225,6 +225,98 @@ static func give_food(state: Dictionary, ctx: SimContext, settlement_id: String,
 	return _ok(state, {"given": n})
 
 
+## V3 services (world_rules.services). Buys the smith's next piece; the smiths' trust grows a little with trade.
+static func buy_arms(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty() or not Settlements.profile(ctx, s.id).has("smith"):
+		return _no("not_here")
+	var kind := Interactions.smith_item(state, ctx, s.id)
+	var price := Interactions.smith_price(state, ctx, s.id)
+	if int(state.company.silver) < price:
+		return _no("no_silver")
+	state.company.silver = int(state.company.silver) - price
+	var it := Company.add_item(state, kind)
+	s.smith_sold = int(s.get("smith_sold", 0)) + 1
+	s.helped_day = Clock.day_of(state.hours)
+	Chronicle.add(state, ctx, "bought_arms", {"id": s.id, "item": kind, "n": price})
+	return _ok(state, {"item": it.id, "cost": price})
+
+
+## Pays the village's healers: every wounded warrior heals `treat_heal`.
+static func treat(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var sv: Dictionary = ctx.rules.services
+	if int(state.company.silver) < int(sv.treat_silver):
+		return _no("no_silver")
+	var n := 0
+	for w in state.company.warriors:
+		if not Company.is_fit(ctx, w):
+			w.health = minf(100.0, float(w.health) + float(sv.treat_heal))
+			n += 1
+	if n == 0:
+		return _no("no_wounded")
+	state.company.silver = int(state.company.silver) - int(sv.treat_silver)
+	Chronicle.add(state, ctx, "treated", {"id": s.id, "n": n})
+	return _ok(state, {"treated": n})
+
+
+## Pays for news: one more rumour from this village, once a day.
+static func ask(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var d := Clock.day_of(state.hours)
+	if int(s.get("ask_day", -1)) == d:
+		return _no("asked")
+	if int(state.company.silver) < int(ctx.rules.services.ask_silver):
+		return _no("no_silver")
+	var told := Exploration.ask(state, ctx, s)
+	if not told:
+		return _no("nothing_new")
+	s.ask_day = d
+	state.company.silver = int(state.company.silver) - int(ctx.rules.services.ask_silver)
+	return _ok(state)
+
+
+## The band works for the village for a few hours (fields, walls, a burnt roof): trust, once a day.
+static func help(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty() or s.situation == "burnt":
+		return _no("not_here")
+	var d := Clock.day_of(state.hours)
+	if int(s.get("help_day", -9)) == d:
+		return _no("helped")
+	s.help_day = d
+	s.helped_day = d
+	Settlements.shift(state, ctx, s, float(ctx.rules.services.help_trust), 0.0, "worked_for_us")
+	state.company.path = []
+	state.company.busy_until = float(state.hours) + float(ctx.rules.services.help_hours)
+	Chronicle.add(state, ctx, "helped", {"id": s.id})
+	return _ok(state)
+
+
+## Visits a place (ruin, sacred place, cave, the camp's prisoner pen) through the location contract and applies the
+## exit result once. `resolver` is anything with resolve(request) -> exit result (AbstractLocationResolver for now).
+static func investigate(state: Dictionary, ctx: SimContext, site_id: String, resolver: Variant) -> Dictionary:
+	var why := Locations.why_not(state, ctx, site_id)
+	if why != "":
+		return _no(why)
+	var req := Locations.enter(state, ctx, site_id)
+	var out := Locations.apply(state, ctx, resolver.resolve(req))
+	out["visit_id"] = req.visit_id
+	return out
+
+
 ## Gives an item to a warrior (taking it from whoever carried it) in the item's slot.
 static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_id: String) -> Dictionary:
 	if _free(state) != "":

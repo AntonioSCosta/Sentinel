@@ -123,7 +123,8 @@ static func sight_km(state: Dictionary, ctx: SimContext) -> float:
 	return s
 
 
-## March speed here (km/h): terrain, wounded slowing the column, mountain-born guides.
+## March speed here (km/h): terrain, wounded slowing the column, mountain-born guides, and (V3) the campaign pace,
+## the column's size, its fatigue and what it carries. Weather is applied by the caller.
 static func speed_kmh(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
 	var c: Dictionary = state.company
 	var v := float(ctx.rules.company.base_speed_kmh) * float(ctx.rules.terrain[terrain_kind].speed)
@@ -131,7 +132,55 @@ static func speed_kmh(state: Dictionary, ctx: SimContext, terrain_kind: String) 
 		v *= float(ctx.rules.company.wounded_speed_factor)
 	if terrain_kind in ["hills", "mountain"] and has_trait(ctx, c, "montanhes"):
 		v *= float(ctx.rules.traits.montanhes.rough_speed_mult)
-	return v
+	return v * travel_factor(state, ctx)
+
+
+## The V3 travel multiplier alone (1.0 without a `travel` section): pace x size x fatigue x load.
+static func travel_factor(state: Dictionary, ctx: SimContext) -> float:
+	var tr: Dictionary = ctx.rules.get("travel", {})
+	if tr.is_empty():
+		return 1.0
+	var c: Dictionary = state.company
+	var f := float(tr.pace) * size_factor(ctx, c.warriors.size())
+	f *= 1.0 - float(tr.fatigue_slow) * clampf(float(c.get("fatigue", 0.0)) / 100.0, 0.0, 1.0)
+	return f * load_factor(state, ctx)
+
+
+## Bigger columns are slower: free up to size_free men, then size_slow per man, never below size_min. Rome uses it too.
+static func size_factor(ctx: SimContext, men: int) -> float:
+	var tr: Dictionary = ctx.rules.get("travel", {})
+	if tr.is_empty():
+		return 1.0
+	return maxf(float(tr.size_min), 1.0 - maxf(0.0, men - float(tr.size_free)) * float(tr.size_slow))
+
+
+## Carrying more food and spare gear than the men can bear slows the march, down to load_min.
+static func load_factor(state: Dictionary, ctx: SimContext) -> float:
+	var tr: Dictionary = ctx.rules.get("travel", {})
+	var c: Dictionary = state.company
+	var cap := maxf(1.0, c.warriors.size() * float(tr.carry_per_man))
+	var load := float(c.food) + spare_items(state, ctx).size() * float(tr.item_load)
+	if load <= cap:
+		return 1.0
+	return maxf(float(tr.load_min), 1.0 - float(tr.load_slow) * (load - cap) / cap)
+
+
+## Fatigue (0..100) for one tick: marching tires by terrain, standing still rests, a haven rests faster.
+static func tire(state: Dictionary, ctx: SimContext, dt: float, marching: bool, terrain_kind: String) -> void:
+	var tr: Dictionary = ctx.rules.get("travel", {})
+	if tr.is_empty():
+		return
+	var c: Dictionary = state.company
+	var f := float(c.get("fatigue", 0.0))
+	if marching:
+		f += float(tr.fatigue_per_hour.get(terrain_kind, 1.0)) * dt
+	else:
+		var haven: bool = c.stance == "rest" and _in_haven(state, ctx, Vector2(c.pos[0], c.pos[1]))
+		f -= float(tr.fatigue_haven_hour if haven else tr.fatigue_rest_hour) * dt
+	var above := float(tr.fatigue_morale_above)
+	if f > above and float(c.get("fatigue", 0.0)) <= above:
+		Chronicle.add(state, ctx, "worn_out", {})   # from here the men lose heart every day until they rest
+	c.fatigue = clampf(f, 0.0, 100.0)
 
 
 ## Food eaten per day: foodPerDay from state.js (1 per 12 men, at least 1), plus gluttons, minus what hunters bring.
@@ -173,6 +222,8 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		if w.trait == "saudoso" and w.origin != "" and ctx.region.sites.has(w.origin):
 			if pos.distance_to(ctx.region.site_pos(w.origin)) > float(ctx.rules.traits.saudoso.homesick_km):
 				dm += float(ctx.rules.traits.saudoso.homesick_morale_day)
+		if float(c.get("fatigue", 0.0)) > float(ctx.rules.get("travel", {}).get("fatigue_morale_above", 101)):
+			dm += float(ctx.rules.travel.fatigue_morale_day)   # a column driven too hard loses heart
 		set_morale(ctx, w, float(w.morale) + dm)
 		if w.archetype != "chefe" and float(w.morale) < float(mr.desert_below):
 			w.low_days = int(w.low_days) + 1
@@ -203,7 +254,7 @@ static func leave(state: Dictionary, ctx: SimContext, w: Dictionary, why: String
 ## Resting somewhere safe: a refuge, or a settlement that is friendly to Viriato.
 static func _in_haven(state: Dictionary, ctx: SimContext, pos: Vector2) -> bool:
 	for id in ctx.region.sites:   # a refuge only shelters a company that has found it
-		if ctx.region.sites[id].kind == "refuge" and Exploration.knows(state, id) and pos.distance_to(ctx.region.site_pos(id)) <= 1.0:
+		if ctx.region.sites[id].kind in ["refuge", "cave"] and Exploration.knows(state, id) and pos.distance_to(ctx.region.site_pos(id)) <= 1.0:
 			return true
 	var s := settlement_here(state, ctx, pos)
 	if s.is_empty():
