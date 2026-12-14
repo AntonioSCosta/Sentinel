@@ -1,0 +1,440 @@
+{
+  "contract": "sentinel.encounter.request",
+  "contract_version": 1,
+  "campaign_id": "sw-147",
+  "encounter_id": "enc-0001",
+  "snapshot_revision": 0,
+  "seed": 1396802441,
+  "ruleset_id": "sentinel-world-v1",
+  "encounter_type": "campo-aberto",
+  "initiative": "meeting",
+  "world_time": {
+    "hours": 8.25,
+    "day": 0,
+    "hour": 8.25,
+    "date": {
+      "month": "março",
+      "day_of_month": 1,
+      "season": "primavera",
+      "year": 147
+    },
+    "night": false
+  },
+  "weather": {
+    "id": "clear",
+    "visibility": 1.0,
+    "ground": "dry"
+  },
+  "site": {
+    "anchor_km": [
+      20.5,
+      16.5
+    ],
+    "cell": [
+      20,
+      16
+    ],
+    "terrain": "road",
+    "patch": {
+      "radius": 3,
+      "legend": {
+        ".": "plain",
+        "=": "road",
+        ":": "track",
+        "f": "forest",
+        "h": "hills",
+        "M": "mountain",
+        "~": "river",
+        "o": "ford",
+        "b": "bridge",
+        "r": "refuge"
+      },
+      "rows": [
+        "...=...",
+        "...=...",
+        "...=...",
+        "..==...",
+        "===....",
+        ".......",
+        "......."
+      ]
+    },
+    "settlement_id": null,
+    "road_near": true
+  },
+  "sides": [
+    {
+      "side": "lusitanos",
+      "source": {
+        "kind": "company",
+        "id": "company"
+      },
+      "at_start": 13,
+      "warriors": [
+        {
+          "id": "w000",
+          "name": "Viriato",
+          "archetype": "chefe",
+          "rank": "veterano",
+          "xp": 80,
+          "health": 100.0,
+          "morale": 80.0,
+          "trait": "valente",
+          "group": 1,
+          "origin": "",
+          "equipment": {
+            "weapon": {
+              "id": "i001",
+              "kind": "falcata"
+            },
+            "shield": {
+              "id": "i002",
+              "kind": "caetra"
+            },
+            "armor": {
+              "id": "i003",
+              "kind": "pele"
+            }
+          }
+        },
+        {
+          "id": "w001",
+          "name": "Pintamo",
+          "archetype": "espadeiro",
+          "rank": "recruta",
+          "xp": 16,
+          "health": 100.0,
+          "morale": 67.5,
+          "trait": "curandeiro",
+          "group": 1,
+          "origin": "ribeira",
+          "equipment": {
+            "weapon": {
+              "id": "i004",
+              "kind": "falcata"
+            },
+            "shield": {
+              "id": "i005",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w002",
+          "name": "Vironio",
+          "archetype": "espadeiro",
+          "rank": "recruta",
+          "xp": 17,
+          "health": 100.0,
+          "morale": 57.1,
+          "trait": "glutao",
+          "group": 2,
+          "origin": "souto",
+          "equipment": {
+            "weapon": {
+              "id": "i006",
+              "kind": "falcata"
+            },
+            "shield": {
+              "id": "i007",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w003",
+          "name": "Boutio",
+          "archetype": "espadeiro",
+          "rank": "recruta",
+          "xp": 6,
+          "health": 100.0,
+          "morale": 65.5,
+          "trait": "valente",
+          "group": 3,
+          "origin": "souto",
+          "equipment": {
+            "weapon": {
+              "id": "i008",
+              "kind": "falcata"
+            },
+            "shield": {
+              "id": "i009",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w004",
+          "name": "Talabaro",
+          "archetype": "espadeiro",
+          "rank": "guerreiro",
+          "xp": 21,
+          "health": 100.0,
+          "morale": 50.8,
+          "trait": "saudoso",
+          "group": 1,
+          "origin": "penedo",
+          "equipment": {
+            "weapon": {
+              "id": "i010",
+              "kind": "falcata"
+            },
+            "shield": {
+              "id": "i011",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w005",
+          "name": "Tongio",
+          "archetype": "lanceiro",
+          "rank": "recruta",
+          "xp": 12,
+          "health": 100.0,
+          "morale": 65.9,
+          "trait": "olhos_de_lince",
+          "group": 2,
+          "origin": "souto",
+          "equipment": {
+            "weapon": {
+              "id": "i012",
+              "kind": "lanca"
+            },
+            "shield": {
+              "id": "i013",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w006",
+          "name": "Amaeco",
+          "archetype": "lanceiro",
+          "rank": "guerreiro",
+          "xp": 22,
+          "health": 100.0,
+          "morale": 51.5,
+          "trait": "calado",
+          "group": 3,
+          "origin": "ribeira",
+          "equipment": {
+            "weapon": {
+              "id": "i014",
+              "kind": "lanca"
+            },
+            "shield": {
+              "id": "i015",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w007",
+          "name": "Caturo",
+          "archetype": "lanceiro",
+          "rank": "guerreiro",
+          "xp": 29,
+          "health": 100.0,
+          "morale": 60.7,
+          "trait": "olhos_de_lince",
+          "group": 1,
+          "origin": "penedo",
+          "equipment": {
+            "weapon": {
+              "id": "i016",
+              "kind": "lanca"
+            },
+            "shield": {
+              "id": "i017",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w008",
+          "name": "Tautalo",
+          "archetype": "fundeiro",
+          "rank": "recruta",
+          "xp": 19,
+          "health": 100.0,
+          "morale": 65.0,
+          "trait": "valente",
+          "group": 2,
+          "origin": "ribeira",
+          "equipment": {
+            "weapon": {
+              "id": "i018",
+              "kind": "funda"
+            },
+            "shield": null,
+            "armor": null
+          }
+        },
+        {
+          "id": "w009",
+          "name": "Cilio",
+          "archetype": "fundeiro",
+          "rank": "guerreiro",
+          "xp": 29,
+          "health": 100.0,
+          "morale": 55.5,
+          "trait": "montanhes",
+          "group": 3,
+          "origin": "ribeira",
+          "equipment": {
+            "weapon": {
+              "id": "i019",
+              "kind": "funda"
+            },
+            "shield": null,
+            "armor": null
+          }
+        },
+        {
+          "id": "w010",
+          "name": "Celtio",
+          "archetype": "fundeiro",
+          "rank": "guerreiro",
+          "xp": 21,
+          "health": 100.0,
+          "morale": 69.7,
+          "trait": "saudoso",
+          "group": 1,
+          "origin": "souto",
+          "equipment": {
+            "weapon": {
+              "id": "i020",
+              "kind": "funda"
+            },
+            "shield": null,
+            "armor": null
+          }
+        },
+        {
+          "id": "w011",
+          "name": "Reburro",
+          "archetype": "batedor",
+          "rank": "recruta",
+          "xp": 1,
+          "health": 100.0,
+          "morale": 55.0,
+          "trait": "glutao",
+          "group": 2,
+          "origin": "vau",
+          "equipment": {
+            "weapon": {
+              "id": "i021",
+              "kind": "azagaia"
+            },
+            "shield": {
+              "id": "i022",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        },
+        {
+          "id": "w012",
+          "name": "Doquiro",
+          "archetype": "batedor",
+          "rank": "guerreiro",
+          "xp": 26,
+          "health": 100.0,
+          "morale": 56.8,
+          "trait": "valente",
+          "group": 3,
+          "origin": "vau",
+          "equipment": {
+            "weapon": {
+              "id": "i023",
+              "kind": "azagaia"
+            },
+            "shield": {
+              "id": "i024",
+              "kind": "caetra"
+            },
+            "armor": null
+          }
+        }
+      ],
+      "groups": [
+        {
+          "id": "g1",
+          "warrior_ids": [
+            "w000",
+            "w001",
+            "w004",
+            "w007",
+            "w010"
+          ]
+        },
+        {
+          "id": "g2",
+          "warrior_ids": [
+            "w002",
+            "w005",
+            "w008",
+            "w011"
+          ]
+        },
+        {
+          "id": "g3",
+          "warrior_ids": [
+            "w003",
+            "w006",
+            "w009",
+            "w012"
+          ]
+        }
+      ],
+      "cargo": {
+        "food": 60.0,
+        "silver": 20
+      }
+    },
+    {
+      "side": "romanos",
+      "source": {
+        "kind": "patrol",
+        "id": "patrol_1"
+      },
+      "at_start": 8,
+      "groups": [
+        {
+          "id": "r1",
+          "role": "legionario",
+          "men": 6
+        },
+        {
+          "id": "r2",
+          "role": "velite",
+          "men": 2
+        }
+      ],
+      "cargo": null
+    }
+  ],
+  "objectives": [
+    {
+      "code": "break-enemy",
+      "target_ref": {
+        "kind": "patrol",
+        "id": "patrol_1"
+      }
+    }
+  ],
+  "conditions": {
+    "withdrawal_allowed": true,
+    "withdrawal_costs": false,
+    "max_minutes": 30
+  },
+  "provider_hint": "antigravity.battle_sim_2d"
+}

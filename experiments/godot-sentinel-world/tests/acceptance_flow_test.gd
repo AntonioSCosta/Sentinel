@@ -1,0 +1,81 @@
+extends RefCounted
+## The owner's acceptance list, played through the same commands the UI sends:
+## new campaign, free travel, visit, recruit, provisions, a patrol, a convoy, an encounter through the contract,
+## its consequences, save and load.
+
+var ctx: SimContext
+var encounters := []
+
+
+func _fight(s: Dictionary) -> void:
+	var req: Dictionary = s.encounter.pending
+	var out := Commands.fight(s, ctx, TestTacticalAdapter.new(ctx.rules))
+	encounters.append({"id": req.encounter_id, "type": req.encounter_type, "ok": out.ok, "outcome": out.result.outcome})
+
+
+func _at(s: Dictionary, id: String) -> bool:
+	return Vision.company_pos(s).distance_to(ctx.region.site_pos(id)) <= 1.0
+
+
+func test_acceptance_flow_from_new_campaign_to_reload() -> String:
+	# 1. New campaign.
+	var s := WorldGen.new_campaign(147, ctx)
+	if s.company.warriors.size() != 13 or s.settlements.size() != 4 or s.forts.size() != 2:
+		return "1: world not populated"
+	# 2-3. Travel freely to Vau and visit it.
+	if not Commands.move_to(s, ctx, ctx.region.site_pos("vau")).ok:
+		return "2: cannot move"
+	TestUtil.run(s, ctx, 4 * 24 * 2, _fight, func(st): return _at(st, "vau"))
+	if not _at(s, "vau"):
+		return "2: never reached Vau"
+	if not s.chronicle.any(func(e): return e.code == "visit" and e.args.id == "vau"):
+		return "3: no visit recorded"
+	# 4. Recruit under Vau's posture.
+	var before: int = s.company.warriors.size()
+	var rec := Commands.recruit(s, ctx, "vau", 2)
+	if not rec.ok or s.company.warriors.size() <= before:
+		return "4: recruit failed: " + str(rec.why)
+	# 5. Provisions: buy, sell, and daily consumption.
+	var silver: int = s.company.silver
+	var buy := Commands.buy_food(s, ctx, "vau", 4)
+	if not buy.ok or int(s.company.silver) >= silver:
+		return "5: buy failed: " + str(buy.why)
+	if not Commands.sell_food(s, ctx, "vau", 1).ok:
+		return "5: sell failed"
+	var food: float = s.company.food
+	Commands.rest(s)
+	TestUtil.run(s, ctx, 4 * 24, _fight)
+	if float(s.company.food) >= food:
+		return "5: no food eaten in a day"
+	# 6. A patrol: the ford watch passes by Vau.
+	TestUtil.run(s, ctx, 4 * 24 * 3, _fight, func(st): return st.intel.known.has("patrol_2"))
+	if not s.intel.known.has("patrol_2"):
+		return "6: patrol_2 never seen"
+	# 7. A convoy: watch the Roman road near the bridge until one passes.
+	Commands.move_to(s, ctx, Vector2(14.5, 17.5))
+	TestUtil.run(s, ctx, 4 * 24 * 8, _fight, func(st): return st.intel.known.keys().any(func(k): return k.begins_with("convoy")))
+	var convoy_id := ""
+	for k in s.intel.known:
+		if k.begins_with("convoy"):
+			convoy_id = k
+	if convoy_id == "":
+		return "7: no convoy discovered"
+	# 8-9. Intercept it (or whatever the road brings first) through the contract; consequences are applied.
+	var n_before := encounters.size()
+	if Rome.party(s, convoy_id).active:
+		Commands.follow(s, ctx, convoy_id)
+		TestUtil.run(s, ctx, 4 * 24 * 2, _fight, func(st): return encounters.size() > n_before)
+	if encounters.is_empty():
+		return "8: no encounter was triggered"
+	var last: Dictionary = encounters[-1]
+	if not last.ok or not s.encounter.receipts.has(last.id):
+		return "9: consequences not applied"
+	# 10. Save and load: same world, nothing duplicated.
+	var text := SaveGame.serialize(s)
+	var loaded := SaveGame.deserialize(text)
+	if not loaded.ok or TestUtil.digest(loaded.state) != TestUtil.digest(s):
+		return "10: reload differs"
+	print("     acceptance: %d encounters %s, day %d, %d warriors, food %.1f, silver %d" % [encounters.size(),
+		str(encounters.map(func(e): return e.type + ":" + e.outcome)), Clock.day_of(s.hours), s.company.warriors.size(),
+		float(s.company.food), int(s.company.silver)])
+	return ""

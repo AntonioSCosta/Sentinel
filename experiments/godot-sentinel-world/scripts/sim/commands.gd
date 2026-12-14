@@ -1,0 +1,257 @@
+class_name Commands
+extends RefCounted
+## Everything the player can order. Each command validates against the world, returns {ok, why, ...} and bumps the
+## state revision when it changes something (the revision is frozen into encounter requests).
+
+const ARCH_OF_WEAPON := {"falcata": "espadeiro", "gladius": "espadeiro", "lanca": "lanceiro", "pilum": "lanceiro",
+	"funda": "fundeiro", "azagaia": "batedor"}
+
+
+static func _ok(state: Dictionary, extra: Dictionary = {}) -> Dictionary:
+	state.revision = int(state.revision) + 1
+	var out := {"ok": true, "why": ""}
+	out.merge(extra)
+	return out
+
+
+static func _no(why: String) -> Dictionary:
+	return {"ok": false, "why": why}
+
+
+static func _free(state: Dictionary) -> String:
+	if state.encounter.pending != null:
+		return "encounter_pending"
+	if state.over != null:
+		return "campaign_over"
+	return ""
+
+
+static func move_to(state: Dictionary, ctx: SimContext, to: Vector2) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var path := ctx.region.path(Vision.company_pos(state), to, "lus")
+	if path.is_empty():
+		return _no("unreachable")
+	var c: Dictionary = state.company
+	c.path = path
+	c.target = null
+	c.stance = "march"
+	c.scout = null
+	return _ok(state)
+
+
+## Follows a Roman party the company knows about (re-paths every hour).
+static func follow(state: Dictionary, ctx: SimContext, party_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	if not state.intel.known.has(party_id):
+		return _no("unknown")
+	var c: Dictionary = state.company
+	c.target = {"party": party_id}
+	c.path = []
+	c.stance = "march"
+	c.scout = null
+	return _ok(state)
+
+
+static func halt(state: Dictionary) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	state.company.path = []
+	state.company.target = null
+	state.company.stance = "march"
+	return _ok(state)
+
+
+static func rest(state: Dictionary) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	state.company.path = []
+	state.company.target = null
+	state.company.stance = "rest"
+	return _ok(state)
+
+
+## Lies in wait beside a road or track, in cover. Romans passing close trigger an ambush with the initiative.
+static func ambush(state: Dictionary, ctx: SimContext) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var p := Vision.company_pos(state)
+	if not ctx.region.near_road(p, float(ctx.rules.company.ambush_road_km)):
+		return _no("no_road")
+	if float(ctx.region.terrain_at(p).cover) < 0.2:
+		return _no("no_cover")
+	state.company.path = []
+	state.company.target = null
+	state.company.stance = "ambush"
+	return _ok(state)
+
+
+static func scout(state: Dictionary, ctx: SimContext, fort_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	if Vision.company_pos(state).distance_to(ctx.region.site_pos(fort_id)) > float(ctx.rules.company.scout_km):
+		return _no("too_far")
+	state.company.path = []
+	state.company.target = null
+	state.company.stance = "scout"
+	state.company.scout = {"fort": fort_id, "hours": 0.0}
+	return _ok(state)
+
+
+static func _here(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	var s := Settlements.by_id(state, settlement_id)
+	if s.is_empty() or Vision.company_pos(state).distance_to(ctx.region.site_pos(s.id)) > 1.0:
+		return {}
+	return s
+
+
+## Recruits up to n: volunteers first (they bring their own weapon), then young men armed from spare weapons under the
+## village's posture rule (communities.js recruitLimit and levy).
+static func recruit(state: Dictionary, ctx: SimContext, settlement_id: String, n: int) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var joined := []
+	while n > 0 and int(s.volunteers) > 0:
+		var w := Company.make_warrior(state, ctx, SimRng.pick(state, ctx.rules.recruit_archetypes), s.id)
+		s.volunteers = int(s.volunteers) - 1
+		s.away = int(s.away) + 1
+		joined.append(w.id)
+		n -= 1
+	var spare := Company.spare_items(state, ctx, "weapon")
+	var lim := Settlements.recruit_limit(ctx, s, spare.size())
+	var take := mini(n, int(lim.limit))
+	for i in take:
+		var weapon: Dictionary = spare[i]
+		var w := Company.make_warrior(state, ctx, ARCH_OF_WEAPON[weapon.kind], s.id, "", false)
+		w.equipment.weapon = weapon.id
+		var shield := Company.spare_items(state, ctx, "shield")
+		if not shield.is_empty() and w.archetype != "fundeiro":
+			w.equipment.shield = shield[0].id
+		joined.append(w.id)
+	if take > 0:
+		Settlements.levy(state, ctx, s, take)
+	if joined.is_empty():
+		return _no(lim.why if lim.why != "" else "none")
+	s.helped_day = Clock.day_of(state.hours)
+	Chronicle.add(state, ctx, "recruited", {"id": s.id, "n": joined.size()})
+	return _ok(state, {"joined": joined})
+
+
+static func buy_food(state: Dictionary, ctx: SimContext, settlement_id: String, n: int) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var price := Settlements.food_price(ctx, s, state.company)
+	if price < 0.0:
+		return _no("refuses")
+	n = mini(n, floori(Settlements.spare_food(s)))
+	n = mini(n, floori(float(state.company.silver) / price))
+	if n <= 0:
+		return _no("cannot_afford" if Settlements.spare_food(s) >= 1.0 else "no_spare")
+	var cost := ceili(n * price)
+	state.company.silver = int(state.company.silver) - cost
+	state.company.food = float(state.company.food) + n
+	s.food = float(s.food) - n
+	s.helped_day = Clock.day_of(state.hours)
+	return _ok(state, {"bought": n, "cost": cost})
+
+
+static func sell_food(state: Dictionary, ctx: SimContext, settlement_id: String, n: int) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var price := Settlements.food_price(ctx, s, state.company)
+	if price < 0.0:
+		return _no("refuses")
+	n = mini(n, floori(float(state.company.food)))
+	if n <= 0:
+		return _no("no_food")
+	var gain := floori(n * price * float(ctx.rules.trade.sell_food_factor))
+	state.company.food = float(state.company.food) - n
+	state.company.silver = int(state.company.silver) + gain
+	s.food = float(s.food) + n
+	return _ok(state, {"sold": n, "gain": gain})
+
+
+static func sell_item(state: Dictionary, ctx: SimContext, settlement_id: String, item_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	if Settlements.food_price(ctx, s, state.company) < 0.0:
+		return _no("refuses")
+	var it := Company.item(state, item_id)
+	if it.is_empty() or Company.equipped_ids(state).has(item_id):
+		return _no("not_spare")
+	var gain := floori(float(ctx.rules.items[it.kind].value) * float(ctx.rules.trade.sell_item_factor))
+	state.company.items.erase(it)
+	state.company.silver = int(state.company.silver) + gain
+	return _ok(state, {"gain": gain})
+
+
+## Gives food to a settlement: trust rises, twice as much when it is hungry.
+static func give_food(state: Dictionary, ctx: SimContext, settlement_id: String, n: int) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	n = mini(n, floori(float(state.company.food)))
+	if n <= 0:
+		return _no("no_food")
+	var hungry: bool = s.hungry
+	state.company.food = float(state.company.food) - n
+	s.food = float(s.food) + n
+	var trust := float(ctx.rules.villages.give_food_trust_per_10) * n / 10.0 * (2.0 if hungry else 1.0)
+	Settlements.shift(state, ctx, s, trust, 0.0, "fed_us")
+	s.helped_day = Clock.day_of(state.hours)
+	if hungry and float(s.food) >= float(s.families) * 0.5:
+		s.hungry = false
+		Settlements.refresh_posture(state, ctx, s)
+	Chronicle.add(state, ctx, "gave_food", {"id": s.id, "n": n})
+	return _ok(state, {"given": n})
+
+
+## Gives an item to a warrior (taking it from whoever carried it) in the item's slot.
+static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var w := Company.warrior(state, warrior_id)
+	var it := Company.item(state, item_id)
+	if w.is_empty() or it.is_empty():
+		return _no("unknown")
+	var slot: String = ctx.rules.items[it.kind].slot
+	for o in state.company.warriors:
+		for sl in o.equipment:
+			if o.equipment[sl] == item_id:
+				o.equipment[sl] = ""
+	w.equipment[slot] = item_id
+	return _ok(state)
+
+
+static func set_group(state: Dictionary, ctx: SimContext, warrior_id: String, group: int) -> Dictionary:
+	var w := Company.warrior(state, warrior_id)
+	if w.is_empty() or group < 1 or group > int(ctx.rules.company.max_groups):
+		return _no("invalid")
+	w.group = group
+	return _ok(state)
+
+
+## Resolves the pending encounter with a provider and applies the result once.
+static func fight(state: Dictionary, ctx: SimContext, provider: TacticalProvider) -> Dictionary:
+	var req: Variant = state.encounter.pending
+	if req == null:
+		return _no("no_pending")
+	var result := provider.resolve(req)
+	var out := Encounters.apply(state, ctx, result)
+	out["result"] = result
+	return out

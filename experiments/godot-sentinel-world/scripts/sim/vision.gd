@@ -1,0 +1,90 @@
+class_name Vision
+extends RefCounted
+## Who sees what. Sight comes from the observer (base, hills bonus, weather, night); cover of the target's cell shortens
+## the distance at which it is seen. The company's knowledge of Roman parties lives in state.intel (last seen).
+
+
+static func _conditions(state: Dictionary, ctx: SimContext) -> float:
+	var m := 1.0
+	for w in ctx.rules.weather:
+		if w.id == state.weather.id:
+			m *= float(w.sight)
+	if Clock.is_night(ctx, state.hours):
+		m *= float(ctx.rules.night.sight)
+	return m
+
+
+## Effective cover of a position (terrain, plus the company's own fieldcraft when it is the target).
+static func cover_at(state: Dictionary, ctx: SimContext, p: Vector2, is_company: bool) -> float:
+	var cover := float(ctx.region.terrain_at(p).cover)
+	if is_company:
+		var c: Dictionary = state.company
+		if c.stance == "ambush":
+			cover += float(ctx.rules.company.ambush_cover_bonus)
+		if Company.has_trait(ctx, c, "calado"):
+			cover += float(ctx.rules.traits.calado.cover_bonus)
+	return clampf(cover, 0.0, 0.9)
+
+
+static func company_sight(state: Dictionary, ctx: SimContext) -> float:
+	var p := company_pos(state)
+	return (Company.sight_km(state, ctx) + float(ctx.region.terrain_at(p).sight)) * _conditions(state, ctx)
+
+
+static func company_pos(state: Dictionary) -> Vector2:
+	return Vector2(state.company.pos[0], state.company.pos[1])
+
+
+## Does the company see a point (a party standing there)?
+static func company_sees(state: Dictionary, ctx: SimContext, p: Vector2) -> bool:
+	var reach := company_sight(state, ctx) * (1.0 - cover_at(state, ctx, p, false))
+	return company_pos(state).distance_to(p) <= maxf(1.0, reach)
+
+
+## Does an observer with base sight `km` at `from` see the company?
+static func sees_company(state: Dictionary, ctx: SimContext, from: Vector2, km: float) -> bool:
+	var p := company_pos(state)
+	var reach := (km + float(ctx.region.terrain_at(from).sight)) * _conditions(state, ctx) * (1.0 - cover_at(state, ctx, p, true))
+	return from.distance_to(p) <= maxf(0.5, reach)
+
+
+## Updates what the player knows: explored cells, Roman parties in sight, and news from friendly villages.
+static func update_intel(state: Dictionary, ctx: SimContext) -> void:
+	var intel: Dictionary = state.intel
+	var p := company_pos(state)
+	var r := company_sight(state, ctx)
+	var explored: String = intel.explored
+	var w := ctx.region.width
+	for y in range(maxi(0, floori(p.y - r)), mini(ctx.region.height, ceili(p.y + r) + 1)):
+		for x in range(maxi(0, floori(p.x - r)), mini(w, ceili(p.x + r) + 1)):
+			if p.distance_to(Vector2(x + 0.5, y + 0.5)) <= r:
+				var i := y * w + x
+				if explored[i] == "0":
+					explored = explored.substr(0, i) + "1" + explored.substr(i + 1)
+	intel.explored = explored
+	for party in state.romans:
+		if not party.active:
+			continue
+		var pp := Vector2(party.pos[0], party.pos[1])
+		var how := ""
+		if company_sees(state, ctx, pp):
+			how = "seen"
+		else:
+			how = _village_news(state, ctx, pp)
+		if how != "":
+			var known: Dictionary = intel.known.get(party.id, {})
+			if known.is_empty() or float(known.h) < float(state.hours) - 6.0:
+				Chronicle.add(state, ctx, "sighted", {"id": party.id, "kind": party.kind, "how": how})
+			intel.known[party.id] = {"pos": [pp.x, pp.y], "h": state.hours, "kind": party.kind, "men": party.men, "how": how,
+				"goal": party.goal.kind}
+
+
+## Friendly villages report Roman parties near them (NEWS_RULE: committed and friendly villages always tell).
+static func _village_news(state: Dictionary, ctx: SimContext, pp: Vector2) -> String:
+	for s in state.settlements:
+		var rule: Variant = ctx.campaign.news_rule.get(s.posture)
+		if rule == null or float(rule.chance) < 1.0 or s.situation == "burnt":
+			continue
+		if ctx.region.site_pos(s.id).distance_to(pp) <= float(ctx.rules.villages.sight_km):
+			return "news:" + s.id
+	return ""
