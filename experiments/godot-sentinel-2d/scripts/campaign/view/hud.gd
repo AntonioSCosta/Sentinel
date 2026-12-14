@@ -16,7 +16,7 @@ var state: Dictionary
 var ctx: SimContext
 var strings: Strings
 var speed := 2
-var paused := false
+var paused := "--atlas" in OS.get_cmdline_user_args()
 var selected := ""
 var real_battle := false   # true: "Fight" opens the real tactical battle; false: the labelled test adapter
 
@@ -52,8 +52,8 @@ func _ready() -> void:
 	_company = _label(Vector2(1152, 12), 14, INK)
 	_chronicle = _label(Vector2(16, 796), 13, DIM)
 	_toast = _label(Vector2(16, 772), 14, GOLD)
-	var tag := _label(Vector2(1152, 870), 10, Color(DIM, 0.8))
-	tag.name = "ProvisionalTag"
+	var tag := _label(Vector2(1152, 866), 13, GOLD)
+	tag.name = "AtlasKeys"
 	_help = _label(Vector2(1152, 776), 12, DIM)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_help.size.x = 432
@@ -137,7 +137,7 @@ func refresh(delta: float) -> void:
 		return
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
-	get_node("ProvisionalTag").text = strings.t("ui.provisional")
+	get_node("AtlasKeys").text = strings.t("ui.atlas_keys")
 	_draw_top()
 	_draw_chronicle()
 	_refresh_side()

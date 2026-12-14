@@ -2,7 +2,7 @@
  "default": "en",
  "locales": {
   "en": {
-   "ui.provisional": "PROVISIONAL ART — placeholder presentation, final art direction by Astra",
+   "ui.atlas_keys": "M  Atlas    ·    N  Light study    ·    V  Place names",
    "ui.paused": "PAUSED",
    "ui.speed": "Speed {n}",
    "ui.day": "{day} {month} {year} BC · {hour}:00",
@@ -382,7 +382,7 @@
    "ui.res.path": "a hidden way"
   },
   "pt-PT": {
-   "ui.provisional": "ARTE PROVISÓRIA — apresentação temporária, a direção artística final é do Astra",
+   "ui.atlas_keys": "M  Atlas    ·    N  Estudo de luz    ·    V  Nomes",
    "ui.paused": "PAUSA",
    "ui.speed": "Velocidade {n}",
    "ui.day": "{day} de {month} de {year} a.C. · {hour}h",

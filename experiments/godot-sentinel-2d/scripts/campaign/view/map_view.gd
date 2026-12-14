@@ -1,24 +1,20 @@
 class_name MapView
 extends Node2D
-## PROVISIONAL presentation of the region: flat retro tiles drawn with _draw, no art assets. It only reads the state;
-## everything it shows comes from the simulation (fog from intel, Romans at their last known position, villages as
-## they are now, a mark wherever an encounter was closed). Astra's final art replaces this node, not the simulation.
-
+## Atlas of the Montes Hermínios (Astra's regional art). View-only layer over the simulation: the static relief is
+## cached and repainted only when the region, a burnt village or the set of known places changes; everything on top
+## (sites, Romans at their last report, traces, cues, the company) is drawn each frame from the state.
+const Relief = preload("regional_landscape.gd")
+const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
 
 const CELL := 28.0
-const TERRAIN := {
-	"plain": Color("2e3527"), "road": Color("6e5c3f"), "track": Color("4d4431"), "forest": Color("1d2c1e"),
-	"hills": Color("3d3d2e"), "mountain": Color("55534e"), "river": Color("1f3b4d"), "ford": Color("33596b"),
-	"bridge": Color("6e5c3f"), "refuge": Color("2e3527"),
-}
 const POSTURE := {
 	"colabora": Color("8c3b30"), "receosa": Color("a2703a"), "neutra": Color("a89f86"), "amiga": Color("7fa35a"),
 	"comprometida": Color("d6b85a"),
 }
 const ROMAN := Color("c8463a")
-const DIM_INK := Color("9a917a")
 const GOLD := Color("e3c167")
+const DIM_INK := Color("9a917a")
 
 var state: Dictionary
 var ctx: SimContext
@@ -28,16 +24,92 @@ var _font: Font
 var _blink := 0.0
 
 
+var atlas := false
+var names_visible := true
+var preview := 0
+var _time := 0.0
+var _night := 0.0
+var _relief := Relief.new()
+var _cache := SubViewport.new()
+var _grade := ShaderMaterial.new()
+var _fog: ImageTexture
+var _explored := ""
+var _last := {}
+var _motion := {}
+var _from := {}
+
+
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	atlas = "--atlas" in OS.get_cmdline_user_args()
+	_cache.disable_3d = true
+	_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_cache)
+	_cache.add_child(_relief)
+	_grade.shader = LIGHT
+	var paper := Sprite2D.new()
+	paper.texture = _cache.get_texture()
+	paper.centered = false
+	paper.material = _grade
+	paper.z_index = -1
+	add_child(paper)
 
 
 func _process(delta: float) -> void:
-	_blink = fmod(_blink + delta, 1.0)
+	if not is_visible_in_tree() or state.is_empty():
+		return
+	_time += delta
+	_blink = fmod(_time, 1.0)
+	var damage := {}
+	for s in state.settlements:
+		if s.situation=="burnt":
+			damage[s.id]=true
+	var known := {}
+	for id in ctx.region.sites:
+		if Exploration.knows(state, id):
+			known[id] = true
+	if _relief.region != ctx.region or _relief.damage != damage or _relief.known != known:
+		_relief.region = ctx.region
+		_relief.damage = damage
+		_relief.known = known
+		_cache.size = Vector2i(ctx.region.width,ctx.region.height)*int(CELL)
+		_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_relief.queue_redraw()
+		_grade.set_shader_parameter("extent",Vector2(_cache.size))
+	if _explored != state.intel.explored:
+		_explored = state.intel.explored
+		var bytes := _explored.to_ascii_buffer()
+		for i in bytes.size():
+			bytes[i] = 255 if bytes[i]==49 else 0
+		var mask := Image.create_from_data(ctx.region.width, ctx.region.height, false, Image.FORMAT_R8, bytes)
+		if _fog:
+			_fog.update(mask)
+		else:
+			_fog = ImageTexture.create_from_image(mask)
+			_grade.set_shader_parameter("knowledge",_fog)
+	var h := Clock.hour_of(state.hours)
+	if preview:
+		h = [0.0,12.0,19.5,23.0][preview]
+	_night = 1.0-smoothstep(4.5,7.8,h)+smoothstep(18.6,21.5,h)
+	_grade.set_shader_parameter("dusk",_night)
+	_grade.set_shader_parameter("amber",0.9*(1.0-smoothstep(0.0,2.4,minf(absf(h-6.7),absf(h-19.3)))))
+	_grade.set_shader_parameter("company",to_px(Vision.company_pos(state)))
+	_grade.set_shader_parameter("sight",Vision.company_sight(state,ctx)*CELL)
+	_grade.set_shader_parameter("atlas",atlas)
+	_grade.set_shader_parameter("mist",0.42 if state.weather.id=="fog" else (0.13 if state.weather.id=="rain" else 0.0))
 	queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or state.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_M: atlas = not atlas
+			KEY_N: preview = (preview+1)%4
+			KEY_V: names_visible = not names_visible
+			_: return
+		get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed:
 		var km := to_local(event.position) / CELL
 		if km.x >= 0 and km.y >= 0 and km.x < ctx.region.width and km.y < ctx.region.height:
@@ -50,9 +122,9 @@ func to_px(km: Vector2) -> Vector2:
 
 
 func _draw() -> void:
-	if state.is_empty():
+	if state.is_empty() or not _relief.region:
 		return
-	_draw_terrain()
+	_draw_water()
 	_draw_paths()
 	_draw_routes()
 	_draw_traces()
@@ -61,66 +133,184 @@ func _draw() -> void:
 	_draw_sites()
 	_draw_parties()
 	_draw_company()
-	if Clock.is_night(ctx, state.hours):
-		draw_rect(Rect2(Vector2.ZERO, Vector2(ctx.region.width, ctx.region.height) * CELL), Color(0.02, 0.03, 0.09, 0.38))
-	draw_rect(Rect2(Vector2.ZERO, Vector2(ctx.region.width, ctx.region.height) * CELL), Color("5a5340"), false, 2.0)
+	if state.weather.id=="rain":
+		for i in 235:
+			var p := Vector2(fposmod(i*373-_time*74,_cache.size.x),fposmod(i*71+_time*285,_cache.size.y))
+			draw_line(p,p+Vector2(-2,8),Color(0.8,0.87,1,0.26))
+	draw_rect(Rect2(Vector2.ZERO, Vector2(_cache.size)), Color("897249"), false, 2.0)
 
 
-## Cells on screen (the 80x52 world is larger than the window: only what the camera shows is drawn).
-func _visible_cells() -> Rect2i:
-	var inv := get_global_transform().affine_inverse()
-	var vr := get_viewport_rect()
-	var a := inv * vr.position / CELL
-	var b := inv * vr.end / CELL
-	var x0 := clampi(floori(minf(a.x, b.x)) - 1, 0, ctx.region.width)
-	var y0 := clampi(floori(minf(a.y, b.y)) - 1, 0, ctx.region.height)
-	var x1 := clampi(ceili(maxf(a.x, b.x)) + 1, 0, ctx.region.width)
-	var y1 := clampi(ceili(maxf(a.y, b.y)) + 1, 0, ctx.region.height)
-	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+func _draw_water() -> void:
+	var n := _relief.stream.size()
+	if n == 0:
+		return
+	for i in mini(140, n / 4):
+		var k := int(fmod(i*97+_time*9, n))
+		var p := _relief.stream[k]+Vector2(sin(i*72.4)*7,cos(i*31.1)*5)
+		if ctx.region.kind_at(Region.cell_of(p/CELL))=="river":
+			draw_line(p,p+Vector2(2+i%4,0),Color(0.78,1,1,(0.18+0.15*sin(_time*2+i))*(1.0-_night*0.75)))
 
 
-func _draw_terrain() -> void:
-	var explored: String = state.intel.explored
-	var cp := Vision.company_pos(state)
-	var sight := Vision.company_sight(state, ctx)
-	var vis := _visible_cells()
-	for y in range(vis.position.y, vis.end.y):
-		for x in range(vis.position.x, vis.end.x):
-			var c := Vector2i(x, y)
-			var kind := ctx.region.kind_at(c)
-			var r := Rect2(Vector2(x, y) * CELL, Vector2(CELL, CELL))
-			var col: Color = TERRAIN[kind]
-			# Light texture from the cell's own coordinates: stable, no randomness.
-			col = col.lightened(float((x * 7 + y * 13) % 5) * 0.012)
-			draw_rect(r, col)
-			_glyph(kind, r)
-			var lit := cp.distance_to(Vector2(x + 0.5, y + 0.5)) <= sight
-			if explored[y * ctx.region.width + x] == "0":
-				draw_rect(r, Color(0.03, 0.035, 0.03, 0.78))
-			elif not lit:
-				draw_rect(r, Color(0.03, 0.035, 0.03, 0.3))
+## Persistent marks of closed encounters: a cairn where warriors fell, a crossed mark for other fights.
+func _draw_marks() -> void:
+	var fell := {}
+	for f in state.company.fallen:
+		fell[f.encounter] = int(fell.get(f.encounter, 0)) + 1
+	for id in state.encounter.receipts:
+		var rc: Dictionary = state.encounter.receipts[id]
+		if not rc.has("at") or rc.outcome == "withdrawn":
+			continue
+		var p := to_px(Vector2(rc.at[0], rc.at[1]))
+		if fell.has(id):
+			for i in mini(int(fell[id]), 4):
+				draw_circle(p + Vector2(0, 4 - i * 4), 4.0 - i * 0.6, Color("9d978a"))
+		else:
+			draw_line(p + Vector2(-5, -5), p + Vector2(5, 5), Color("7a2a22"), 2.0)
+			draw_line(p + Vector2(-5, 5), p + Vector2(5, -5), Color("7a2a22"), 2.0)
 
 
-func _glyph(kind: String, r: Rect2) -> void:
-	var c := r.get_center()
-	match kind:
-		"forest":
-			for o in [Vector2(-6, 3), Vector2(5, -4), Vector2(3, 7)]:
-				draw_circle(c + o, 4.5, Color("142114"))
-		"mountain":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-10, 8), c + Vector2(0, -9), c + Vector2(10, 8)]), Color("6b6862"))
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -4), c + Vector2(0, -9), c + Vector2(3, -4)]), Color("b9b4a6"))
-		"hills":
-			draw_arc(c + Vector2(0, 6), 8.0, PI, TAU, 8, Color("4f4d3a"), 2.0)
-		"river":
-			draw_line(c + Vector2(-9, -2), c + Vector2(9, 2), Color("2d5468"), 2.0)
-		"ford":
-			for o in [-6, 0, 6]:
-				draw_circle(c + Vector2(o, 0), 2.0, Color("8a8a76"))
-		"bridge":
-			draw_rect(Rect2(c - Vector2(11, 4), Vector2(22, 8)), Color("8a7050"))
-		"road":
-			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), Color("806b49"))
+func _tag(p: Vector2, label: String, tint: Color, dot := Color.TRANSPARENT) -> void:
+	var w := ceilf(_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x)
+	var pad := 12 if dot.a else 0
+	var x := clampf(roundf(p.x-w*0.5+pad*0.5),6+pad,_cache.size.x-w-6)
+	var y := clampf(roundf(p.y),15,_cache.size.y-6)
+	draw_rect(Rect2(x-5-pad,y-14,w+10+pad,18),Color(0.06,0.055,0.044,0.8*tint.a))
+	if pad:
+		draw_circle(Vector2(x-6,y-5),4,dot)
+	draw_string(_font,Vector2(x,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
+
+
+func _draw_sites() -> void:
+	for id in ctx.region.sites:
+		var site: Dictionary = ctx.region.sites[id]
+		var p := _relief.site_center(id)
+		var dot := Color.TRANSPARENT
+		var status := Exploration.status(state, id)
+		if status == "unknown":
+			continue   # nobody has told the band of it yet
+		if status == "rumoured":   # heard of, never seen: a question mark where people say it is, no state
+			draw_circle(p, 10.0, Color(0.06, 0.055, 0.044, 0.7))
+			draw_string(_font, p + Vector2(-4, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(GOLD, 0.85))
+			if names_visible or id == selected:
+				_tag(p + Vector2(0, 30), strings.name_of(ctx, id), Color(1, 0.94, 0.8, 0.6) if id != selected else GOLD)
+			continue
+		var light := p+Vector2(0,10)
+		if site.kind=="refuge":
+			light += Vector2(-4 if id=="lapa" else 4,3)
+		if _night>0:
+			var f := 0.8+0.15*sin(_time*5+p.x)
+			draw_texture_rect(VauArt.tex("light"),Rect2(light-Vector2(31,31),Vector2(62,62)),false,Color(1,1,1,f*_night))
+			draw_circle(light,1.7,Color(1,0.74,0.25,_night))
+		match site.kind:
+			"village", "castro":
+				var s := Settlements.by_id(state,id)
+				dot = POSTURE.get(s.posture, Color.WHITE)
+				_draw_settlement(s,p)
+			"fort":
+				_draw_fort(id,p)
+		if _searched(id):
+			draw_arc(p, 20.0, 0, TAU, 24, Color(DIM_INK, 0.55), 1.0)   # the band has taken what was there
+		if names_visible or id==selected:
+			_tag(p+Vector2(0,40 if site.kind in ["castro","fort"] else 33),strings.name_of(ctx,id),GOLD if id==selected else Color("fff0cb"),dot)
+		if id == selected:
+			draw_arc(to_px(ctx.region.site_pos(id)),25.0,0,TAU,48,GOLD,1.5)
+
+
+func _draw_settlement(s: Dictionary,p: Vector2) -> void:
+	if s.situation=="burnt":
+		for i in 4:
+			var t := fmod(_time*0.55+i*0.25,1.0)
+			draw_circle(p+Vector2(8*t,-12-25*t),2+4*t,Color(0.32,0.3,0.28,1-t))
+	elif s.situation=="punished":
+		draw_arc(p,30.0,0,TAU,32,Color("8c3b30"),2.0)
+	if s.raid != null and _blink < 0.6:
+		draw_arc(p,34.0,0,TAU,36,ROMAN,3.0)
+	if int(s.volunteers)>0:
+		draw_circle(p+Vector2(22,-18),5.0,Color("403026"))
+		draw_circle(p+Vector2(22,-18),3.5,GOLD)
+
+
+func _draw_fort(id: String, p: Vector2) -> void:
+	# Supply as last scouted (ten days of food = full bar); unknown until the company has watched the fort.
+	var known: Dictionary = state.intel.get("forts", {}).get(id, {})
+	if known.is_empty():
+		return
+	var frac := clampf(float(known.food_days) / 10.0, 0.0, 1.0)
+	draw_rect(Rect2(p + Vector2(-11, 21), Vector2(22, 3)), Color("201a18"))
+	draw_rect(Rect2(p + Vector2(-11, 21), Vector2(22 * frac, 3)), Color("b49a5a") if frac > 0.3 else ROMAN)
+
+
+func _draw_parties() -> void:
+	for id in state.intel.known:
+		var k: Dictionary = state.intel.known[id]
+		var p := Rome.party(state, id)
+		if p.is_empty() or not p.active:
+			continue
+		var age := float(state.hours) - float(k.h)
+		if age > 48.0:
+			continue
+		var at := to_px(Vector2(k.pos[0], k.pos[1]))
+		var a := 1.0 if age < 0.01 else clampf(0.75 - age / 64.0, 0.25, 0.75)
+		var fresh := age < 0.01
+		var moving := _walking(id,at) and fresh
+		if moving:
+			at = _between(id,at)
+		if k.kind=="convoy":
+			_actor(8,at+Vector2(-12,6),0.63,a,moving)
+			_actor(7,at+Vector2(7,6),0.59,a,moving)
+			_actor(4,at+Vector2(-7,12),0.48,a,moving)
+		else:
+			_actor(9,at+Vector2(-4,0),0.68,a,false)
+			_actor(4,at+Vector2(9,6),0.57,a,moving)
+			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6,10),0.67,a,moving)
+		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(1,0.85,0.8,a))
+		if k.goal in ["pursue", "hunt"] and age < 0.01:
+			draw_arc(at, 13.0, 0, TAU, 16, Color(ROMAN, 0.6 + 0.4 * _blink), 1.5)
+
+
+func _draw_company() -> void:
+	var c: Dictionary = state.company
+	var at := to_px(Vision.company_pos(state))
+	var moving := _walking("player",at)
+	if moving:
+		at = _between("player",at)
+	var prev := at
+	for i in c.path.size():
+		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
+		draw_dashed_line(prev, q, Color(GOLD, 0.55), 1.5, 5.0)
+		prev = q
+	draw_arc(at, Vision.company_sight(state, ctx) * CELL, 0, TAU, 48, Color(GOLD, 0.12), 1.0)
+	var a := 0.63 if c.stance=="ambush" else 1.0
+	_actor(2,at+Vector2(-16,4),0.72,a,moving)
+	_actor(1,at+Vector2(16,6),0.69,a,moving)
+	_actor(0,at+Vector2(0,13),0.96,a,moving)
+	draw_line(at+Vector2(-4,-10),at+Vector2(-4,-36),Color("543728"),2)
+	draw_colored_polygon(PackedVector2Array([at+Vector2(-3,-36),at+Vector2(13,-32+sin(_time*5)),at+Vector2(-3,-27)]),Color(GOLD,a))
+	if c.stance=="rest":
+		draw_texture_rect(VauArt.tex("fire"),Rect2(at+Vector2(17,1),Vector2(15,15)),false)
+
+
+# Ease only between adjacent observations. Never extrapolate, read hidden
+# coordinates, or interpolate across a long jump on load / reacquisition.
+func _between(id: String,p: Vector2) -> Vector2:
+	var weight := clampf((_time-float(_motion.get(id,-1)))/0.12,0,1)
+	return Vector2(_from.get(id,p)).lerp(p,weight)
+
+
+func _walking(id: String, p: Vector2) -> bool:
+	if _last.has(id) and _last[id]!=p:
+		var prev := _between(id,_last[id])
+		_from[id] = prev if p.distance_to(prev)<CELL*1.35 else p
+		_motion[id]=_time
+	_last[id]=p
+	return _time-float(_motion.get(id,-1))<0.18
+
+
+func _actor(role: int,p: Vector2,s: float,a: float,moving: bool) -> void:
+	var frame := (int(_time*10)+role)%8 if moving else VauArt.FRAME_IDLE
+	var src := Rect2(Vector2(frame*72,role*4*56),Vector2(72,56))
+	var dst := Rect2((p-Vector2(36,53)*s).round(),(Vector2(72,56)*s).round())
+	draw_texture_rect_region(VauArt.sheet(32),dst,src,Color(1,1,1,a))
 
 
 ## Hidden ways the band has found: a dotted track over the mountain or river cells they cross.
@@ -170,70 +360,6 @@ func _draw_traces() -> void:
 					draw_circle(p + Vector2(-4 + i * 4, -i * 3), 2.5 + i * 0.6, Color(0.45, 0.45, 0.45, a * 0.6))
 
 
-## Persistent marks of closed encounters: a cairn where warriors fell, a crossed mark for other fights.
-func _draw_marks() -> void:
-	var fell := {}
-	for f in state.company.fallen:
-		fell[f.encounter] = int(fell.get(f.encounter, 0)) + 1
-	for id in state.encounter.receipts:
-		var rc: Dictionary = state.encounter.receipts[id]
-		if not rc.has("at") or rc.outcome == "withdrawn":
-			continue
-		var p := to_px(Vector2(rc.at[0], rc.at[1]))
-		if fell.has(id):
-			for i in mini(int(fell[id]), 4):
-				draw_circle(p + Vector2(0, 4 - i * 4), 4.0 - i * 0.6, Color("9d978a"))
-		else:
-			draw_line(p + Vector2(-5, -5), p + Vector2(5, 5), Color("7a2a22"), 2.0)
-			draw_line(p + Vector2(-5, 5), p + Vector2(5, -5), Color("7a2a22"), 2.0)
-
-
-func _draw_sites() -> void:
-	for id in ctx.region.sites:
-		var site: Dictionary = ctx.region.sites[id]
-		var p := to_px(ctx.region.site_pos(id))
-		var label := strings.name_of(ctx, id)
-		var known := Exploration.status(state, id)
-		if known == "unknown":
-			continue   # nobody has told the band of it yet
-		if known == "rumoured":
-			# Heard of, never seen: a question mark where people say it is, no state shown.
-			draw_circle(p, 9.0, Color(0.1, 0.09, 0.07, 0.6))
-			draw_string(_font, p + Vector2(-4, 5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(GOLD, 0.8))
-			draw_string(_font, Vector2(clampf(p.x - 70.0, 0.0, ctx.region.width * CELL - 140.0), p.y + 24), label,
-				HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(0.85, 0.8, 0.7, 0.55) if id != selected else GOLD)
-			continue
-		match site.kind:
-			"village", "castro":
-				_draw_settlement(Settlements.by_id(state, id), p)
-			"fort":
-				_draw_fort(id, p)
-			"depot":
-				draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color("5d2a24"))
-			"refuge":
-				draw_arc(p + Vector2(0, 5), 8.0, PI, TAU, 10, Color("a89f86"), 3.0)
-			"cave":
-				draw_arc(p + Vector2(0, 6), 9.0, PI, TAU, 12, Color("a89f86"), 3.0)
-				draw_rect(Rect2(p + Vector2(-5, -1), Vector2(10, 7)), Color("0b0a09"))
-			"ruin":
-				for i in 4:   # broken wall stubs of uneven height
-					draw_rect(Rect2(p + Vector2(-10 + i * 5, 6 - (3 + (i * 5) % 7)), Vector2(4, 3 + (i * 5) % 7)), Color("8a8169"))
-			"sacred":
-				draw_rect(Rect2(p + Vector2(-2, -9), Vector2(4, 15)), Color("b9b4a6"))
-				draw_rect(Rect2(p + Vector2(-8, 4), Vector2(16, 3)), Color("8a8169"))
-			"abandoned":
-				for i in 3:
-					var hp := p + Vector2(cos(TAU * i / 3.0), sin(TAU * i / 3.0)) * 7.0
-					draw_arc(hp, 4.0, 0, TAU, 8, Color("5e574a"), 1.5)
-		if _searched(id):
-			draw_arc(p, 12.0, 0, TAU, 16, Color(DIM_INK, 0.5), 1.0)   # the band has taken what was there
-		var col := Color("ddd3b8") if id != selected else GOLD
-		var lx := clampf(p.x - 70.0, 0.0, ctx.region.width * CELL - 140.0)   # keep edge labels on the map
-		draw_string(_font, Vector2(lx, p.y + 26), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, col)
-		if id == selected:
-			draw_arc(p, 19.0, 0, TAU, 24, GOLD, 1.5)
-
-
 func _searched(id: String) -> bool:
 	return not Locations.spec(ctx, id).is_empty() and Locations.left(state, ctx, id).is_empty()
 
@@ -272,87 +398,3 @@ func _draw_cues() -> void:
 				draw_arc(p + Vector2(0, 2), 12.0, PI * 0.15, PI * 0.85, 8, Color(Color("8f8457"), a), 2.0)
 			"guerrilla_camp":
 				draw_circle(p + Vector2(10, 8), 3.0, Color(Color("d0662d"), 0.5 + 0.5 * _blink))
-
-
-func _draw_settlement(s: Dictionary, p: Vector2) -> void:
-	var col: Color = POSTURE.get(s.posture, Color.WHITE)
-	var burnt: bool = s.situation == "burnt"
-	if burnt:
-		col = Color("2a2522")
-	var houses := 3 if s.kind == "village" else 5
-	for i in houses:
-		var a := TAU * i / houses
-		var hp := p + Vector2(cos(a), sin(a)) * (7.0 if s.kind == "village" else 9.0)
-		draw_circle(hp, 4.5, col.darkened(0.25))
-		draw_circle(hp, 3.0, col)
-	if s.kind == "castro":
-		draw_arc(p, 15.0, 0, TAU, 24, Color("8a8169"), 2.5)
-	if burnt:
-		for i in 3:
-			var off := Vector2(-5 + i * 5, -14 - fmod(_blink * 10.0 + i * 4.0, 10.0))
-			draw_circle(p + off, 2.5, Color(0.5, 0.5, 0.5, 0.5))
-		draw_circle(p, 2.5, Color("d0662d"))
-	elif s.situation == "punished":
-		draw_arc(p, 13.0, 0, TAU, 20, Color("8c3b30"), 2.0)
-	if s.raid != null and _blink < 0.6:
-		draw_arc(p, 17.0, 0, TAU, 24, ROMAN, 3.0)
-	if int(s.volunteers) > 0:
-		draw_circle(p + Vector2(12, -12), 4.0, GOLD)
-
-
-func _draw_fort(id: String, p: Vector2) -> void:
-	var r := Rect2(p - Vector2(11, 11), Vector2(22, 22))
-	draw_rect(r, Color("4a2a26"))
-	draw_rect(r, ROMAN, false, 2.0)
-	for i in 4:
-		draw_rect(Rect2(p + Vector2(-11 + i * 6, -15), Vector2(4, 4)), ROMAN)
-	# Supply as last scouted (ten days of food = full bar); unknown until the company has watched the fort.
-	var known: Dictionary = state.intel.get("forts", {}).get(id, {})
-	if known.is_empty():
-		return
-	var frac := clampf(float(known.food_days) / 10.0, 0.0, 1.0)
-	draw_rect(Rect2(p + Vector2(-11, 14), Vector2(22, 3)), Color("201a18"))
-	draw_rect(Rect2(p + Vector2(-11, 14), Vector2(22 * frac, 3)), Color("b49a5a") if frac > 0.3 else ROMAN)
-
-
-func _draw_parties() -> void:
-	for id in state.intel.known:
-		var k: Dictionary = state.intel.known[id]
-		var p := Rome.party(state, id)
-		if p.is_empty() or not p.active:
-			continue
-		var age := float(state.hours) - float(k.h)
-		if age > 48.0:
-			continue
-		var at := to_px(Vector2(k.pos[0], k.pos[1]))
-		var a := 1.0 if age < 0.01 else clampf(0.75 - age / 64.0, 0.25, 0.75)
-		var col := Color(ROMAN, a)
-		match k.kind:
-			"convoy":
-				draw_rect(Rect2(at - Vector2(8, 5), Vector2(16, 10)), Color(Color("8a6a3a"), a))
-				draw_circle(at + Vector2(-5, 6), 2.5, col)
-				draw_circle(at + Vector2(5, 6), 2.5, col)
-			_:
-				var s := 11.0 if k.kind == "praetor" else 8.0
-				draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s, 0), at + Vector2(0, s), at + Vector2(-s, 0)]), col)
-		draw_string(_font, at + Vector2(10, -6), str(k.men) + ("" if age < 0.01 else " ?"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.85, 0.8, a))
-		if k.goal in ["pursue", "hunt"] and age < 0.01:
-			draw_arc(at, 13.0, 0, TAU, 16, Color(ROMAN, 0.6 + 0.4 * _blink), 1.5)
-
-
-func _draw_company() -> void:
-	var c: Dictionary = state.company
-	var at := to_px(Vision.company_pos(state))
-	var prev := at
-	for i in c.path.size():
-		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
-		draw_dashed_line(prev, q, Color(GOLD, 0.55), 1.5, 5.0)
-		prev = q
-	draw_arc(at, Vision.company_sight(state, ctx) * CELL, 0, TAU, 48, Color(GOLD, 0.12), 1.0)
-	# Banner: a pole and a pennant; ambush crouches it, rest plants it.
-	draw_line(at + Vector2(0, 8), at + Vector2(0, -12), Color("d8cfb6"), 2.0)
-	var flag := PackedVector2Array([at + Vector2(1, -12), at + Vector2(13, -8), at + Vector2(1, -4)])
-	draw_colored_polygon(flag, GOLD if c.stance != "ambush" else Color(GOLD, 0.5))
-	draw_circle(at + Vector2(0, 8), 4.0, Color("1a1510"))
-	if c.stance == "rest":
-		draw_circle(at + Vector2(-8, 6), 2.5, Color("d0662d"))
