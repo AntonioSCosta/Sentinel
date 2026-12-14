@@ -47,7 +47,7 @@ godot --path experiments/godot-sentinel-2d res://scenes/mountain_pass_playtest.t
 - Concealment and cover come from imported `cover` values. Ridge tiles (elevation 2) give cover and cost more to cross.
 - Exit markers work: a squad ordered into an exit withdraws and leaves the field. When the last squad leaves, the
   encounter ends with the runtime's own result screen.
-- A full scripted run ends after 18.8 s of battle time with **TACTICAL WITHDRAWAL**, 14 of 24 band members extracted,
+- A full scripted run ends after 18.9 s of battle time with **TACTICAL WITHDRAWAL**, 14 of 24 band members extracted,
   10 fallen, 3 Romans dead and 2 promotions. It is a withdrawal, not a victory.
 
 ## Validation
