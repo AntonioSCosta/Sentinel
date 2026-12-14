@@ -11,6 +11,20 @@ Isolated Godot 4.7.2 2D strategic pivot prototype for **Sentinel** (Lusitanian g
 & "C:\Users\joseb\tools\godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tools/test_sentinel_2d.gd
 ```
 
+## Mountain Pass playtest
+
+A standalone playable scene imports the toolkit's Mountain Pass Ambush into this project, with no second renderer or
+combat engine:
+
+- `SENTINEL-MOUNTAIN-PASS-PLAYTEST.bat` in the repository root, or
+- `godot --path experiments/godot-sentinel-2d --resolution 1600x900 res://scenes/mountain_pass_playtest.tscn`.
+
+The scene starts in preparation with eight anchors, three presets and five squads. Begin with `Enter`. Right-click an
+exit marker to withdraw; when the last squad leaves, the battle ends with the runtime's result screen. `F1` lists the
+controls.
+
+Playtest notes, controls, screenshots, the recording and known limits: `docs/PLAYTEST.md`.
+
 ## Imported scenarios from the tactical toolkit
 The repository's offline toolkit authors maps in metres, then exports them as
 `sentinel.godot2d.scenario/1` (64 × 40 tiles at 16 px). This project loads that file into the existing map,
@@ -37,11 +51,15 @@ On a fresh clone, import once before running a script by path (Godot 4.7 registe
 & "C:\Users\joseb\tools\godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tools/test_scenario_import.gd
 ```
 
-`test_scenario_import.gd` checks the tile map, reachability of every objective and exit, the preparation budget,
-the five band groups and four Roman groups, 120 battle steps and the renderer setup. It does not review art direction
-or a played session. Objectives are carried as metadata: the battle has no objective runtime.
+`test_scenario_import.gd` checks the tile map, reachability of every objective and exit, preparation placement, the
+preparation budget, the five band groups and four Roman groups, battle steps, extraction through an imported exit and
+the renderer setup: 28 checks. Objectives are carried as metadata: the battle has no objective runtime.
 
-Compatibility details and limits: `docs/TOOLKIT-COMPATIBILITY.md`.
+`test_playtest_flow.gd` plays preparation → battle → withdrawal through the exits → result. `test_playtest_combat.gd`
+fights first, then withdraws, and prints the verdict. Both use the real simulation, not mocks.
+
+Compatibility details: `docs/TOOLKIT-COMPATIBILITY.md`. Authoring workflow: `docs/tactical/toolkit/AUTHORING-WORKFLOW.md`.
+Hybrid combat proposal: `docs/HYBRID-COMPATIBILITY-PROPOSAL.md`.
 
 ## Regenerating Pixel Art & Retro SFX
 ```powershell

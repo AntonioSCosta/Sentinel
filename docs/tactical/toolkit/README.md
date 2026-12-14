@@ -28,11 +28,12 @@ Godot project). The 3D viewer under `art/tactical-terrain-v2-demo/` is preserved
 | `src/tactical/toolkit/scenario-select.js` | P4 metadata matching. Pure: the campaign asks, this module answers |
 | `src/tactical/toolkit/templates/` | The four experimental layouts |
 | `src/tactical/toolkit/export.js` | JSON for the Godot demo and the art pass |
-| `src/tactical/toolkit/godot2d-export.js` | `sentinel.godot2d.scenario/1`: 64×40 tile grid, props, exits, preparation anchors for the active Godot 2D battle |
+| `src/tactical/toolkit/godot2d-export.js` | `sentinel.godot2d.scenario/1`: 64×40 tile grid, props, trails, exits, preparation anchors for the active Godot 2D battle |
 | `tools/sentinel-map-tool.mjs` | CLI: list, validate, select, export, godot2d |
 | `art/tactical-terrain-v2-demo/` | Small Godot 4 viewer for the exported JSON |
 | `tests/tactical-toolkit.test.mjs` | Composition determinism, layouts, object identity, every validation failure, selection, export |
 | `docs/tactical/toolkit/scenario-format.md` | Field reference, object catalogue, validation codes |
+| `docs/tactical/toolkit/AUTHORING-WORKFLOW.md` | Edit, validate, export, preview and test a map for the Godot 2D battle |
 
 ## Commands
 
@@ -43,13 +44,15 @@ node tools/sentinel-map-tool.mjs list
 node tools/sentinel-map-tool.mjs validate --all
 node tools/sentinel-map-tool.mjs select --encounter ambush --terrain rocky
 node tools/sentinel-map-tool.mjs export --cell 4
-node tools/sentinel-map-tool.mjs godot2d
+node tools/sentinel-map-tool.mjs spec mountain-pass-ambush --out work/mp.json
+node tools/sentinel-map-tool.mjs godot2d --in work/mp.json
 node --test tests/tactical-toolkit.test.mjs
 ```
 
 `validate` exits with status 1 when a layout has an error. `export` writes `art/tactical-terrain-v2-demo/data/*.json`.
-`godot2d` writes `experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json` by default; pass an id or
-`--out <dir>` for another layout.
+`spec` dumps an editable scenario document; `godot2d --in <file>` exports an edited one. `godot2d` writes
+`experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json` by default; pass an id or `--out <dir>` for
+another layout.
 
 ## The four experimental layouts
 

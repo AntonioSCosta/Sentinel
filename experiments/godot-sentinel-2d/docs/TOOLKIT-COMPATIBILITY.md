@@ -3,6 +3,9 @@
 Branch: `compat/tactical-toolkit-godot-2d`, from `origin/feature/sentinel-world-expansion-v3` (`f1a5f00`).
 Toolkit commits cherry-picked unchanged. No merge into `main`; the legacy 3D demo is preserved but not developed.
 
+Status: the offline authoring pipeline is accepted as a technical direction. The imported Mountain Pass is playable in
+a standalone scene and has passed visual and gameplay validation. It is not a campaign feature.
+
 ## 1. Repository access (P1)
 
 ```
@@ -17,112 +20,126 @@ art/sentinel-regional-world-map          418885950e4be8493bc8e54032bb09b9441deae
 art/vau-2d-interactive                   405edcdb25bdabc387b439efdbdf3e11de18f971
 ```
 
-All expected branches exist on `AntonioSCosta/Sentinel`. Access was never blocked: fetch and HTTPS push work without
-a prompt. The earlier "unavailable" state was a stale local clone — its fetch refspec was already the normal
-wildcard, but no fetch had run since those branches were pushed. `git fetch origin --prune` added the missing objects
-(126 remote refs now). `63185d2` from the brief is present on `experiment/sentinel-2d-hybrid-combat-v2`; that branch has
-since advanced to `070cb95`.
+All expected branches exist on `AntonioSCosta/Sentinel`. Access was never blocked. The earlier "unavailable" state was
+a stale local clone: the fetch refspec was already correct, but no fetch had run since those branches were pushed.
+`git fetch origin --prune` added the missing objects (126 remote refs). `63185d2` from the brief is an ancestor of the
+hybrid tip `070cb95`.
 
-Base choice: `feature/sentinel-world-expansion-v3` is the newest 2D line (80 × 52 campaign world, location contract) and
-already contains the battle scene, navigation, preparation planner and the 64 × 40 Eagles' Road map.
+Base: `feature/sentinel-world-expansion-v3` (`f1a5f00`), the newest 2D line with the battle scene, navigation,
+preparation planner and the 64 × 40 Eagles' Road map.
 
 ## 2. Assessment (P2)
 
 | Concern | Active Godot 2D | Toolkit export | Verdict |
 | --- | --- | --- | --- |
-| Terrain | `EaglesRoadMap` typed arrays: 64 × 40 `kind`, float `elev`, `cost`, `cover`; 16 tile kinds | Majority resampling of the metre grid, then roads and trails stamped; rock bands adapted to cliff tiles | Works |
-| Elevation | Two tiers used by navigation and renderer (`CLIFF_TOP`, `HIGH_GRASS`) | Metres → tier 0/1/2 from the scenario's high contour | Works, coarse (two visual levels) |
-| Navigation | `Nav2D` reads `cost` and `reach`; `_compute_reachability()` from road waypoint 2 | Cost table mirrors existing Eagles' Road values; loader recomputes reachability | Works |
-| Collision | Movement blocking by cost 0 (water, crag, cliff face); no physics bodies | Impassable rock becomes `CRAG`/`CLIFF_FACE`; water remains water | Works for units |
-| Object identifiers | Anchors with string `id`; exits with string `id` | Toolkit object ids are kept verbatim (`mountain-pass-ambush.barricade.north-barricade`, `mountain-pass-ambush.extraction.north-track`) | Works |
-| Interactive objects | G4 planner: `obstruction`, `screen`, `withdrawalMark`; objectives have no runtime | Barricade/trap → obstruction, concealment → screen, extraction → withdrawalMark | Partial: watchtower, rock formations, campfire and abandoned equipment have no counterpart |
-| Scenario selection | `ScenarioConfig2D` dictionary consumed by `BattleSim2D.start_new()` | `ScenarioSource2D` emits the same shape | Works programmatically; not added to the campaign menu |
-| Astra art | `MapRenderer2D` draws existing prop ids (`tree_cork_oak`, `tree_pine`, `bush_heather`, `boulder_granite`, `roundhouse`) and cliff bands | Export uses only those ids, plus `jar` for abandoned equipment | Works, no new atlas needed |
+| Terrain | `EaglesRoadMap` arrays: 64 × 40 `kind`, `elev`, `cost`, `cover`, 16 tile kinds | Majority resampling plus rock-component and trail handling | Works |
+| Elevation | Tier 0 water, 1 valley, 2 ridge; renderer tint and cover | Ridge from the upper height band; ridge adds cover and cost | Works, visually subtle |
+| Navigation | `Nav2D` reads `cost`/`reach`; reachability from road waypoint 2 | Cost table mirrors existing values; loader recomputes reachability | Works |
+| Collision | Impassable tiles (cost 0); no physics bodies | Rock walls and crags stay impassable; roads and trails stay open | Works for units |
+| Object identifiers | Anchor ids, exit ids, prop art ids | Toolkit ids kept verbatim | Works |
+| Interactive objects | Planner kinds `obstruction`, `screen`, `withdrawalMark` | Barricade/trap → obstruction; concealment → screen; extraction → withdrawalMark | Partial: watchtower, rock formations, campfire, abandoned equipment have no counterpart |
+| Scenario selection | `ScenarioConfig2D` dictionary for `BattleSim2D` | `ScenarioSource2D` emits the same shape | Works programmatically; not in the campaign menu |
+| Astra art | `MapRenderer2D` prop ids and cliff bands | Only existing ids, plus `jar` for abandoned equipment | Works, no new atlas |
 
-A JavaScript offline exporter is acceptable here: it authors data, and the Godot runtime consumes the result. No
-GDScript rewrite of the toolkit was done.
+A JavaScript offline exporter is the right seam: it authors data, and the Godot runtime consumes it. No GDScript
+rewrite of the toolkit was done.
 
-## 3. What was added (P3)
-
-On `compat/tactical-toolkit-godot-2d` only:
+## 3. What is in the branch (P3–P5)
 
 | File | Role |
 | --- | --- |
-| `src/tactical/toolkit/godot2d-export.js` | `sentinel.godot2d.scenario/1` exporter: grid, props, road, exits, preparation anchors, presets, objectives, spawns, Roman column, battle settings |
-| `tools/sentinel-map-tool.mjs` | New `godot2d` command (default: Mountain Pass Ambush) |
-| `experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json` | Committed export, 71 KB |
-| `experiments/godot-sentinel-2d/scripts/world/scenario_map_loader.gd` | Applies an export to an existing `EaglesRoadMap`, recomputes reachability |
-| `experiments/godot-sentinel-2d/scripts/sim/scenario_source_2d.gd` | Builds the `BattleSim2D` scenario dictionary |
-| `experiments/godot-sentinel-2d/tools/test_scenario_import.gd` | Headless compatibility test (26 checks) |
-| `experiments/godot-sentinel-2d/scripts/world/map_renderer.gd` | Small guard: draw the river only when the map has water |
+| `src/tactical/toolkit/godot2d-export.js` | `sentinel.godot2d.scenario/1` exporter |
+| `tools/sentinel-map-tool.mjs` | `spec`, `godot2d --in`, `godot2d --out` |
+| `experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json` | Committed export |
+| `scripts/world/scenario_map_loader.gd` | Applies an export to an existing `EaglesRoadMap`; trails and reachability |
+| `scripts/sim/scenario_source_2d.gd` | Builds the `BattleSim2D` scenario dictionary |
+| `scenes/mountain_pass_playtest.tscn` | Standalone playable scene; loads the export through `main.gd` |
+| `scripts/main.gd` | Guarded import path: `imported_scenario_path` or `--scenario=`; no change to built-in scenarios |
+| `scripts/world/map_renderer.gd` | River only when water exists; authored trail polylines instead of the tile heuristic |
+| `scripts/world/eagles_road_map.gd` | `trail_waypoints` field |
+| `tools/test_scenario_import.gd` | 28 import and runtime checks |
+| `tools/test_playtest_flow.gd` | Preparation → battle → extraction → result |
+| `tools/test_playtest_combat.gd` | Fight, then withdraw; reports verdict and losses |
+| `tools/record_playtest.gd`, `tools/playtest_gif.py` | Scripted recording and assembly |
+| `SENTINEL-MOUNTAIN-PASS-PLAYTEST.bat` | Desktop launcher |
 
-### Mapping decisions
+### Current export
 
-- Field: 220 × 160 m → 64 × 40 tiles, about 3.44 × 4.00 m per tile. Distances and timings tuned for the 220 m field
-  do not carry over; the export keeps the geometry, not the pacing.
-- Terrain: `prado`→`GRASS`, `seco`/`clareira`→`MEADOW`, `urze`→`HEATHER`, `souto`/`sobreiral`→`FOREST_FLOOR`,
-  `granito`→`CRAG`, `estrada`→`ROAD`, `trilho`→`GOAT_TRAIL`, `socalco`→`HIGH_GRASS`, `agua`→`WATER`, `vau`→`FORD`.
-- Rock: a vertical run of impassable rock with open ground to the south becomes `CLIFF_TOP`/`CLIFF_FACE`/`CLIFF_BASE`
-  (two-row runs become face-only); other rock stays `CRAG` with boulder props. Result: 132 cliff faces and 44 crags.
-- Props: 166, all existing art ids, placed deterministically from the export seed.
-- Objectives: three, carried as metadata (`ambush-road`, `seal-east`, `watch-road`). A marker that lands on rock is
-  snapped to the nearest open tile (`watch-road` moved; its original tile is recorded in `snapped_from`).
-- Preparation: 8 anchors — 4 obstruction (2 barricades, 2 trap sites), 2 screen, 2 withdrawalMark. Three presets.
-- Battle: 5 band groups, 4 Roman groups on the approach road, 2 extraction exits, `end_mode: "clear"` because this
-  scenario has no carts for the default convoy-end rule.
+Mountain Pass: 64 × 40 tiles; 303 props; 232 cliff faces; 8 preparation anchors; 2 exits; 3 objectives; 5 band groups;
+4 Roman groups. Ridge tiles: 536. Road: 8 waypoints. Trails: 2 authored polylines.
 
-Unsupported interactions, reported in the export's `mapping.unsupported`: watchtower, rock formations, campfire and
-abandoned equipment have no Godot interactive counterpart. They remain terrain, props or briefing text.
+Mapping decisions:
+
+- Field 220 × 160 m → 64 × 40 tiles, about 3.44 × 4.00 m per tile.
+- Thin rock walls would lose a majority vote, so three rock samples out of nine keep them. Each wall component is
+  normalised to one top/bottom band so the renderer joins it into a continuous cliff.
+- Trees are denser in `souto`, scattered on heather and grass, and removed in small clearings at spawns, anchors,
+  objectives, exits and the road corridor. This fixes soldiers hidden under canopies.
+- Objectives are metadata. A marker on rock is snapped to the nearest open tile and records `snapped_from`.
+- `end_mode: "clear"` is set because this scenario has no carts for the default convoy end rule.
 
 ## 4. Validation (P4)
 
-Godot found and executed: `C:\Users\joseb\tools\godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe`, version
-`4.7.2.stable.official.ed1daf0bf`.
+Godot 4.7.2, Forward+, NVIDIA GTX 1060, real window and renderer:
 
 ```
-$ godot --headless --path experiments/godot-sentinel-2d --import
-$ godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_scenario_import.gd
-26 passed, 0 failed
+test_scenario_import.gd     28 passed, 0 failed
+test_playtest_flow.gd        9 passed, 0 failed   (TACTICAL WITHDRAWAL in 11.6 s)
+test_playtest_combat.gd      mode=ended, TACTICAL WITHDRAWAL, 18.3 s, 14 extracted, 10 dead
+test_integration_2d.gd      23 / 23 passed
+node --test tests/tactical-toolkit.test.mjs   21 passed
 ```
 
-Checks that passed: export loads; format; 64 × 40 grid; ground kinds; walkable road; cliffs and crags; elevation tiers;
-road waypoints; 166 props; 2 exits; 8 anchors; all 3 objectives reachable; both exits reachable; planner selections stay
-within the 5-point budget; 5 band groups; 4 Roman groups; anchors and objectives carried into the scenario dictionary;
-`BattleSim2D` starts and runs 120 fixed steps with 48 units; `MapRenderer2D` builds 434 scenery nodes and 26 cliff bands.
+Playtest evidence: `docs/playtest/` (six screenshots, extraction frame, 20 s WebP recording) and `docs/PLAYTEST.md`.
+The scripted run completes a basic encounter by withdrawing through the imported exits. It is not a victory.
 
-Not validated:
+## 5. Visual validation
 
-- Visual quality and art direction: the test builds the renderer headlessly but takes no screenshot. Nobody has looked
-  at the imported map on screen.
-- Playability and balance: 120 simulated steps are a smoke check, not a session. The scenario is not reachable from the
-  campaign menu; it is loaded programmatically.
-- Objectives as victory conditions: metadata only, no runtime.
-- Audio, UI, campaign progression, and the legacy 3D viewer.
+Verified on screen, compared with O Vau:
 
-## 5. Integration
+- Terrain composition is natural; the authored trail replaced the blocky heuristic fills.
+- Cliff walls are continuous escarpments after band normalisation. They are still low, because the source wall is about
+  two 4 m tiles thick.
+- Paths and entrances read clearly; the road corridor is free of canopy.
+- Vegetation is dense in the forests and scattered elsewhere; 303 props.
+- Prop scale matches the Vau set; trees are large, as in O Vau.
+- Elevation is tinted and adds cover, but the tint is subtle.
+- Soldiers are visible in clearings and on the road; forest interiors can still hide them.
+- Empty meadow remains in the north-west; it is plausible for a pass, not a defect.
+
+Remaining visual work belongs to Astra: taller crags, darker grade, better density and final assets.
+
+## 6. Hybrid combat compatibility (P3)
+
+Read-only review of `experiment/sentinel-2d-hybrid-combat-v2` (`070cb95`): the hybrid sim accepts the map, but builds a
+fixed O Vau encounter with hardcoded tiles, fixed roster and its own traps/groves/cairn. It does not read toolkit
+anchors, exits or scenarios. Its high-ground check treats every land tile as high ground.
+
+Proposal, interface and test plan: `docs/HYBRID-COMPATIBILITY-PROPOSAL.md`. No hybrid file was modified.
+
+## 7. Authoring workflow (P4)
+
+`docs/tactical/toolkit/AUTHORING-WORKFLOW.md` documents the spec → validate → `godot2d` → preview → test loop, the
+fields that shape terrain, routes, structures and objectives, and the separation of visual assets, tactical properties
+and campaign consequences.
+
+## 8. Limits
+
+- Objectives have no victory runtime; the HUD shows the battle's real condition.
+- Unsupported object interactions are reported in `mapping.unsupported` and are not presented as functional.
+- No campaign menu entry, save, rewards or progression.
+- Balance is not tuned for 3.44 × 4 m tiles; the scripted fight loses ten band members.
+- The visual pass is provisional; final art direction is Astra's.
+- The legacy 3D viewer is preserved but not developed.
+
+## 9. Integration
 
 ```sh
-node tools/sentinel-map-tool.mjs godot2d
-node --test tests/tactical-toolkit.test.mjs        # includes the stale-export check
+node tools/sentinel-map-tool.mjs spec mountain-pass-ambush --out work/mp.json
+node tools/sentinel-map-tool.mjs godot2d --in work/mp.json
+godot --path experiments/godot-sentinel-2d res://scenes/mountain_pass_playtest.tscn
 ```
 
-```gdscript
-var data := ScenarioMapLoader.load_file("res://data/scenarios/mountain-pass-ambush.json")
-var map := EaglesRoadMap.new()
-var report := ScenarioMapLoader.apply(map, data)
-if report["ok"]:
-    var sim := BattleSim2D.new(map, Nav2D.new(map), G4Planner2D.new(map))
-    sim.start_new(147, false, "", ScenarioSource2D.battle_scenario(data, map))
-```
-
-Housekeeping: on a fresh clone run the `--import` step before `--script`, otherwise Godot has not registered the global
-`class_name` scripts. The headless test exits with code 1 on failure. It reports leaked ObjectDB instances at exit
-because the test quits before the freed renderer drains; that is a test-harness artifact, not a runtime error.
-
-## 6. Limits and next work
-
-1. Look at the map on screen, then tune prop density and cliff silhouettes.
-2. Retune movement, preparation radius and Roman timing for 3.44 × 4 m tiles.
-3. Add the remaining interactive kinds only if the Godot planner grows counterparts; do not fake them in the exporter.
-4. Register the scenario in the campaign selection layer when the campaign owns one; the data shape is ready.
-5. Keep the 3D demo frozen as an archive of the toolkit's own viewer.
+On a fresh clone run `godot --headless --path experiments/godot-sentinel-2d --import` before `--script`, so global
+class names are registered. The headless tests exit with code 1 on failure. They report leaked ObjectDB instances at
+exit because the test quits before the freed renderer drains; this is a harness artifact.
