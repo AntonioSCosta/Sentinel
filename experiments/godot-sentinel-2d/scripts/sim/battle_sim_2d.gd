@@ -174,6 +174,10 @@ var planner: G4Planner2D
 var rng := RandomNumberGenerator.new()
 var seed_v := 147
 
+## Benchmark rosters: 25, 75 or 150 people. 75 is the game; the other two exist only so the real simulation can be
+## measured at other scales (more or fewer groups of the same units). Set before start_new().
+var roster := 75
+
 var mode := "prep"             # prep | battle | ended
 var sim_time := 0.0
 var tick_count := 0
@@ -277,7 +281,15 @@ func start_new(p_seed := 147, keep_preps := false) -> void:
 	}
 	_spawn_lusitanians()
 	_spawn_roman_convoy()
+	stats["lus_total"] = _count_side("lus")
+	stats["rom_total"] = _count_side("rom")
 	_update_concealment()
+
+func _count_side(side: String) -> int:
+	var n := 0
+	for u in units:
+		if u.side == side: n += 1
+	return n
 
 func _spawn_lusitanians() -> void:
 	# 25 Lusitanian fighters across 5 distinct tactical groups (5 each)
@@ -293,6 +305,20 @@ func _spawn_lusitanians() -> void:
 		{"id": 5, "key": 5, "name": "Stags", "role_label": "Spearmen", "pos": map.tile_to_world(31, 27), "heading": -PI * 0.55,
 			"roles": ["lanceiro", "lanceiro", "lanceiro", "lanceiro", "lanceiro"]},
 	]
+	if roster == 25:
+		defs = [defs[0], defs[2]]
+	elif roster == 150:
+		for i in 5:
+			var extra: Dictionary = defs[i].duplicate()
+			extra["id"] = int(extra["id"]) + 5
+			extra["key"] = int(extra["key"]) + 5
+			extra["name"] = str(extra["name"]) + " II"
+			var second_roles: Array = []
+			for r in (extra["roles"] as Array):
+				second_roles.append("espadeiro" if r == "viriato" else r)   # there is only one Viriato
+			extra["roles"] = second_roles
+			extra["pos"] = (extra["pos"] as Vector2) + Vector2(0.0, 22.0 if i % 2 == 0 else -22.0) + Vector2(34.0, 0.0)
+			defs.append(extra)
 	var uid := 1
 	for d in defs:
 		var g := Group2D.new()
@@ -326,6 +352,15 @@ func _spawn_roman_convoy() -> void:
 		{"id": 105, "name": "Cart II Escort", "dist": 40.0, "roles": _rep("legionario", 6), "scout": false, "escort": c2},
 		{"id": 106, "name": "Rearguard Maniple", "dist": 6.0, "roles": _rep("legionario", 12), "scout": false, "escort": null},
 	]
+	if roster == 25:
+		rom_defs = [rom_defs[2], rom_defs[3], rom_defs[4]]
+		rom_defs[1]["roles"] = _rep("velite", 3)
+	elif roster == 150:
+		rom_defs.append({"id": 107, "name": "Reserve Maniple I", "dist": 250.0, "roles": _rep("legionario", 12), "scout": false, "escort": null})
+		rom_defs.append({"id": 108, "name": "Reserve Skirmishers", "dist": 290.0, "roles": _rep("velite", 8), "scout": true, "escort": null})
+		rom_defs.append({"id": 109, "name": "Reserve Maniple II", "dist": 330.0, "roles": _rep("legionario", 12), "scout": false, "escort": null})
+		rom_defs.append({"id": 110, "name": "Reserve Maniple III", "dist": 380.0, "roles": _rep("legionario", 12), "scout": false, "escort": null})
+		rom_defs.append({"id": 111, "name": "Reserve Rearguard", "dist": 430.0, "roles": _rep("legionario", 6), "scout": false, "escort": null})
 	var uid := 100
 	for d in rom_defs:
 		var g := Group2D.new()

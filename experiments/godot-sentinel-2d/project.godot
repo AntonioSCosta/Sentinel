@@ -3,8 +3,8 @@ config_version=5
 
 [application]
 
-config/name="SENTINEL: Eagles' Road"
-config/description="SENTINEL 2D Tactical Prototype V0.1 — Guerrilla ambush in 147 BC Lusitania."
+config/name="SENTINEL 2D V0.2"
+config/description="SENTINEL 2D V0.2 — Eagles' Road ambush: tactical prototype (Antigravity) with the O Vau art pack (Astra)."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 

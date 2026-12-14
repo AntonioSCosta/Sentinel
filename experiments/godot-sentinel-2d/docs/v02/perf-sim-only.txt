@@ -1,0 +1,3 @@
+SIM roster  25 | step avg 0.84 ms | p95 1.52 | worst 2.15 | budget at 60 steps/s = 16.7 ms
+SIM roster  75 | step avg 4.54 ms | p95 8.99 | worst 12.09 | budget at 60 steps/s = 16.7 ms
+SIM roster 150 | step avg 13.93 ms | p95 27.87 | worst 41.11 | budget at 60 steps/s = 16.7 ms

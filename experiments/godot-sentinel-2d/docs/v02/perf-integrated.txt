@@ -1,0 +1,9 @@
+GPU: NVIDIA GeForce GTX 1060 6GB · forward_plus
+roster  25 · 24 px · day   | 25 people | 24.9 s sim | avg 5.43 ms (184 fps) | p95 7.42 | worst 14.32 | script+process 9.01 ms | draw calls 716 | objects 2367 | alive 10 dead 9
+roster  25 · 32 px · day   | 25 people | 25.0 s sim | avg 5.43 ms (184 fps) | p95 7.47 | worst 11.54 | script+process 8.95 ms | draw calls 714 | objects 2363 | alive 9 dead 10
+roster  75 · 24 px · day   | 75 people | 25.0 s sim | avg 10.52 ms (95 fps) | p95 17.86 | worst 56.42 | script+process 19.44 ms | draw calls 793 | objects 2509 | alive 22 dead 30
+roster  75 · 32 px · day   | 75 people | 25.0 s sim | avg 10.41 ms (96 fps) | p95 19.16 | worst 43.96 | script+process 18.84 ms | draw calls 791 | objects 2514 | alive 24 dead 33
+roster 150 · 24 px · day   | 150 people | 15.2 s sim | avg 80.38 ms (12 fps) | p95 123.16 | worst 161.10 | script+process 99.32 ms | draw calls 970 | objects 2850 | alive 95 dead 55
+roster 150 · 32 px · day   | 150 people | 15.6 s sim | avg 79.36 ms (13 fps) | p95 108.77 | worst 146.94 | script+process 95.71 ms | draw calls 968 | objects 2852 | alive 91 dead 59
+roster 150 · 32 px · rain  | 150 people | 15.3 s sim | avg 80.64 ms (12 fps) | p95 111.55 | worst 124.59 | script+process 97.53 ms | draw calls 970 | objects 3413 | alive 92 dead 58
+roster 150 · 32 px · night | 150 people | 14.9 s sim | avg 83.05 ms (12 fps) | p95 114.11 | worst 145.59 | script+process 100.69 ms | draw calls 977 | objects 2865 | alive 95 dead 55

@@ -1,0 +1,11 @@
+OpenGL API 3.3.0 NVIDIA 581.15 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce GTX 1060 6GB
+VAU  25 soldiers 24 px day | avg 8.08 ms (124 fps) | p95 10.26 ms | worst 13.91 ms
+VAU  25 soldiers 32 px day | avg 7.73 ms (129 fps) | p95 10.00 ms | worst 11.69 ms
+VAU  75 soldiers 24 px day | avg 9.01 ms (111 fps) | p95 12.08 ms | worst 16.40 ms
+VAU  75 soldiers 32 px day | avg 8.81 ms (114 fps) | p95 10.77 ms | worst 13.53 ms
+VAU 150 soldiers 24 px day | avg 9.94 ms (101 fps) | p95 12.15 ms | worst 14.47 ms
+VAU 150 soldiers 32 px day | avg 9.46 ms (106 fps) | p95 11.75 ms | worst 14.53 ms
+VAU 150 soldiers 32 px rain | avg 10.55 ms (95 fps) | p95 13.19 ms | worst 18.11 ms
+VAU 150 soldiers 32 px night | avg 9.86 ms (101 fps) | p95 11.68 ms | worst 13.08 ms
+VAU 150 soldiers 32 px zoom x3 + hero navigating | avg 6.75 ms (148 fps) | p95 8.80 ms | worst 10.26 ms
+VAU 150 soldiers 32 px zoom x0.8 (whole valley) | avg 10.99 ms (91 fps) | p95 13.38 ms | worst 20.56 ms

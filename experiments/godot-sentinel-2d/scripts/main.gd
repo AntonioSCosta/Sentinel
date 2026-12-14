@@ -47,7 +47,7 @@ func _ready() -> void:
 	battle_renderer = BattleRenderer2D.new()
 	battle_renderer.name = "BattleRenderer2D"
 	add_child(battle_renderer)
-	battle_renderer.setup(sim, map, planner)
+	battle_renderer.setup(sim, map, planner, map_renderer)
 
 	cam = TacticalCamera2D.new()
 	cam.name = "TacticalCamera2D"
@@ -61,9 +61,26 @@ func _ready() -> void:
 	_connect_hud()
 	_setup_audio()
 
+	_apply_launch_options()
 	start_with_seed(_seed, false)
 	# Default nice tactical preset pre-highlighted? Keep clean 0/5 so player actively chooses or clicks preset!
 	hud.show_menu(true)
+
+## Presentation options (never read by the simulation): 0 day · 1 rain · 2 night, and 24/32 px soldiers.
+func set_sky(value: int) -> void:
+	map_renderer.set_sky(value)
+	hud.show_toast("Atmosphere: %s (F6)" % VauArt.SKY_NAMES[map_renderer.sky], 1.6)
+
+func set_sprite_px(px: int) -> void:
+	battle_renderer.set_sprite_size(px)
+	hud.show_toast("Soldier sprites: %d px (F7)" % battle_renderer.sprite_px, 1.6)
+
+func _apply_launch_options() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--sky="):
+			map_renderer.set_sky(int(arg.get_slice("=", 1)))
+		elif arg.begins_with("--px="):
+			battle_renderer.set_sprite_size(int(arg.get_slice("=", 1)))
 
 func _exit_tree() -> void:
 	if battle_renderer != null:
@@ -328,6 +345,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var kc := (ev as InputEventKey).keycode
 		if kc == KEY_F3:
 			hud.toggle_perf(); return
+		if kc == KEY_F6:
+			set_sky((map_renderer.sky + 1) % 3); return
+		if kc == KEY_F7:
+			set_sprite_px(24 if battle_renderer.sprite_px == 32 else 32); return
 		if kc == KEY_F1:
 			hud.toggle_help(); return
 		if hud.is_menu_open():

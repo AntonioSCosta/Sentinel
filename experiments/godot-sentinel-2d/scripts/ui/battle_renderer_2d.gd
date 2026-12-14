@@ -10,10 +10,13 @@ var sim: BattleSim2D
 var map: EaglesRoadMap
 var planner: G4Planner2D
 
-var unit_tex := {}
-var cart_tex: Texture2D
-var bundle_tex: Texture2D
 var label_font: Font
+var depth_parent: Node2D            # the map renderer's y-sorted layer
+var scenery: MapRenderer2D
+var sprite_px := 32                 # 24 or 32: height of a soldier sprite
+var _actors := {}
+var _carts := {}
+var _fallen_layer: Node2D
 
 # Live interaction state driven by Main
 var preview_layouts: Array[Dictionary] = []
@@ -31,8 +34,7 @@ var _floaters: Array[Dictionary] = []      # {pos, text, col, t, dur}
 var _clock := 0.0
 
 var _ground_node: _DrawProxy
-var _corpse_node: _DrawProxy
-var _actor_node: _DrawProxy
+var _pip_node: _DrawProxy
 var _fx_node: _DrawProxy
 
 class _DrawProxy extends Node2D:
@@ -41,23 +43,24 @@ class _DrawProxy extends Node2D:
 		if owner_cb.is_valid():
 			owner_cb.call(self)
 
-func setup(p_sim: BattleSim2D, p_map: EaglesRoadMap, p_planner: G4Planner2D) -> void:
+func setup(p_sim: BattleSim2D, p_map: EaglesRoadMap, p_planner: G4Planner2D, p_scenery: MapRenderer2D) -> void:
 	sim = p_sim
 	map = p_map
 	planner = p_planner
+	scenery = p_scenery
+	depth_parent = p_scenery.depth
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for role in ["viriato", "espadeiro", "lanceiro", "fundeiro", "legionario", "velite"]:
-		unit_tex[role] = load("res://assets/sprites/units/%s.png" % role)
-	cart_tex = load("res://assets/sprites/units/ox_cart.png")
-	bundle_tex = load("res://assets/sprites/props/supply_bundle.png")
+	_fallen_layer = Node2D.new()
+	_fallen_layer.name = "FallenLayer"
+	_fallen_layer.z_index = -3
+	add_child(_fallen_layer)
 	if ResourceLoader.exists("res://assets/fonts/eb-garamond-latin-600-normal.woff2"):
 		label_font = load("res://assets/fonts/eb-garamond-latin-600-normal.woff2")
 	else:
 		label_font = ThemeDB.fallback_font
 
 	_ground_node = _make_proxy("GroundOverlay", -1, _draw_ground_overlay)
-	_corpse_node = _make_proxy("FallenLayer", 0, _draw_corpses)
-	_actor_node = _make_proxy("ActorLayer", 2, _draw_actors)
+	_pip_node = _make_proxy("PipLayer", 13, _draw_pips)
 	_fx_node = _make_proxy("FxOverlay", 14, _draw_fx_overlay)
 
 func _make_proxy(n: String, z: int, cb: Callable) -> _DrawProxy:
@@ -96,9 +99,9 @@ func tick(dt: float) -> void:
 		if float(f["t"]) < float(f["dur"]):
 			alive_f.append(f)
 	_floaters = alive_f
+	_sync_actors(dt)
 	_ground_node.queue_redraw()
-	_corpse_node.queue_redraw()
-	_actor_node.queue_redraw()
+	_pip_node.queue_redraw()
 	_fx_node.queue_redraw()
 
 # ─────────────────────────── 1. Ground Tactical Overlay ───────────────────────────
@@ -233,100 +236,184 @@ func _draw_ground_overlay(c: CanvasItem) -> void:
 		else:
 			_draw_x_mark(c, _pulse_pos, 7.0, Color(0.95, 0.30, 0.26, a), 2.0)
 
-# ─────────────────────────── 2. Fallen Warriors (z=0) ───────────────────────────
+# ─────────────────────────── 2. Soldiers, carts and the fallen (sprites in the shared depth layer) ───────────────────────────
+# Every soldier and cart is a Sprite2D of the "O Vau" pack placed in the same y-sorted layer as the scenery, so trees,
+# huts and cliff walls pass in front of and behind them. Pure presentation: nothing here is read back by the simulation.
 
-func _draw_corpses(c: CanvasItem) -> void:
-	if sim == null: return
+const STRIKE_TOTAL := 0.28           # BattleSim2D sets atk_anim_t to 0.26-0.28 at the moment a blow lands
+
+func set_sprite_size(px: int) -> void:
+	sprite_px = 32 if px >= 32 else 24
+	for key in _actors:
+		var a: Dictionary = _actors[key]
+		VauArt.apply_size(a["sp"], sprite_px)
+		_place_shadow(a["shadow"], 1.0)
+		if a.has("corpse"):
+			VauArt.apply_size(a["corpse"], sprite_px)
+	for key in _carts:
+		var c: Dictionary = _carts[key]
+		VauArt.apply_size(c["sp"], 32)
+
+func _place_shadow(shadow: Sprite2D, role_k: float) -> void:
+	var k := float(sprite_px) / 32.0
+	shadow.scale = Vector2(0.255, 0.16) * k * role_k
+	shadow.position = Vector2(3, 0) * k
+
+func _make_actor(s: BattleSim2D.Soldier) -> Dictionary:
+	var root := Node2D.new()
+	depth_parent.add_child(root)
+	var shadow := Sprite2D.new()
+	shadow.texture = VauArt.tex("shadow")
+	shadow.modulate.a = 0.84
+	root.add_child(shadow)
+	_place_shadow(shadow, 1.0)
+	var sp := VauArt.make_person(s.role if VauArt.ROLE_ROW.has(s.role) else "espadeiro", VauArt.look_of(s.id), sprite_px)
+	root.add_child(sp)
+	var bundle := Sprite2D.new()
+	bundle.texture = VauArt.tex("basket")
+	bundle.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bundle.scale = Vector2(0.8, 0.8)
+	bundle.visible = false
+	root.add_child(bundle)
+	return {"s": s, "root": root, "sp": sp, "shadow": shadow, "bundle": bundle}
+
+func _ensure_corpse(a: Dictionary, s: BattleSim2D.Soldier) -> void:
+	if a.has("corpse"):
+		return
+	var sp := VauArt.make_person(s.role if VauArt.ROLE_ROW.has(s.role) else "espadeiro", VauArt.look_of(s.id), sprite_px)
+	VauArt.set_frame(sp, VauArt.FRAME_FALLEN)
+	sp.position = s.pos.round()
+	sp.flip_h = s.facing_left
+	sp.modulate = VauArt.SKY_TINT[_sky()] * Color(0.86, 0.82, 0.8)
+	_fallen_layer.add_child(sp)
+	a["corpse"] = sp
+
+func _sky() -> int:
+	return scenery.sky if scenery != null else 0
+
+func _sync_actors(dt: float) -> void:
+	var tint: Color = VauArt.SKY_TINT[_sky()]
+	var seen := {}
 	for s in sim.units:
-		if s.alive or s.extracted: continue
-		var tex: Texture2D = unit_tex.get(s.role)
-		if tex == null: continue
-		var src := Rect2(4 * 20, 0, 20, 24)
-		var dst := Rect2(s.pos.x - 10.0, s.pos.y - 21.0, 20.0, 24.0)
-		if s.facing_left:
-			dst = Rect2(s.pos.x + 10.0, s.pos.y - 21.0, -20.0, 24.0)
-		c.draw_texture_rect_region(tex, dst, src, Color(0.84, 0.80, 0.78, 0.90))
+		var key := s.get_instance_id()
+		if not _actors.has(key):
+			_actors[key] = _make_actor(s)
+		seen[key] = true
+		var a: Dictionary = _actors[key]
+		var root: Node2D = a["root"]
+		if not s.alive or s.extracted:
+			root.visible = false
+			if not s.alive and not s.extracted:
+				_ensure_corpse(a, s)
+			continue
+		root.visible = true
+		root.position = s.pos.round()
+		var sp: Sprite2D = a["sp"]
+		var col := VauArt.FRAME_IDLE
+		if s.atk_anim_t > 0.0:
+			var e := STRIKE_TOTAL - s.atk_anim_t
+			col = VauArt.FRAME_STRIKE if (e > 0.05 and e < 0.2) else VauArt.FRAME_WIND
+		elif s.vel.length_squared() > 12.0:
+			col = int(s.anim_t * 1.5) % 8
+		VauArt.set_frame(sp, col)
+		sp.flip_h = s.facing_left
+		sp.position.y = -1.0 if col in [1, 5] else 0.0
+		var mod := tint
+		if s.hit_flash_t > 0.0:
+			mod = Color(1.0, 0.62, 0.56)
+		elif s.group.hidden:
+			mod = tint * Color(0.84, 0.94, 0.86, 0.72)
+		elif s.disorder_t > 0.0:
+			mod = tint * Color(1.0, 0.86, 0.72)
+		sp.modulate = mod
+		var bundle: Sprite2D = a["bundle"]
+		bundle.visible = s.carrying
+		if s.carrying:
+			var k := float(sprite_px) / 32.0
+			bundle.position = Vector2((-9.0 if not s.facing_left else 9.0) * k, -float(sprite_px) * 0.5)
+			bundle.modulate = tint
+	for key in _actors.keys():
+		if not seen.has(key):
+			var a2: Dictionary = _actors[key]
+			(a2["root"] as Node).queue_free()
+			if a2.has("corpse"):
+				(a2["corpse"] as Node).queue_free()
+			_actors.erase(key)
+	_sync_carts(tint)
 
-# ─────────────────────────── 3. Y-Sorted Living Actors (z=2) ───────────────────────────
-
-func _draw_actors(c: CanvasItem) -> void:
-	if sim == null: return
-	# Collect drawable entries {y, kind, obj} and sort by ground Y
-	var draw_list: Array[Dictionary] = []
-	for s in sim.units:
-		if not s.alive or s.extracted: continue
-		draw_list.append({"y": s.pos.y, "kind": 0, "obj": s})
+func _sync_carts(tint: Color) -> void:
+	var seen := {}
 	for cart in sim.carts:
-		if cart.escaped: continue
-		draw_list.append({"y": cart.pos.y, "kind": 1, "obj": cart})
-	for bp: Vector2 in sim.dropped_bundles:
-		draw_list.append({"y": bp.y, "kind": 2, "obj": bp})
+		var key := cart.get_instance_id()
+		if not _carts.has(key):
+			_carts[key] = _make_cart()
+		seen[key] = true
+		var c: Dictionary = _carts[key]
+		var root: Node2D = c["root"]
+		root.visible = not cart.escaped
+		if cart.escaped:
+			continue
+		root.position = cart.pos.round()
+		var flip := cos(cart.heading) < 0.0
+		var sp: Sprite2D = c["sp"]
+		sp.set_meta("row", VauArt.ROLE_ROW["carroca"] * 4 + clampi(3 - cart.bundles, 0, 3))
+		VauArt.set_frame(sp, (int(cart.anim_t) % 2) if cart.moving else 0)
+		sp.flip_h = flip
+		sp.modulate = tint
+		var sh: Sprite2D = c["shadow"]
+		sh.scale = Vector2(0.43, 0.22)
+		sh.position = Vector2(0, 2)
+		# the yoke pole of the sprite points forward; the oxen walk ahead of it
+		var fwd := -1.0 if flip else 1.0
+		for i in 2:
+			var ox: Sprite2D = c["ox"][i]
+			ox.flip_h = flip
+			ox.modulate = tint
+			var bob := -1.0 if (cart.moving and int(cart.anim_t * 1.5 + float(i)) % 2 == 0) else 0.0
+			ox.get_parent().position = Vector2(fwd * (43.0 + float(i) * 4.0), -9.0 + float(i) * 17.0)
+			ox.position.y = bob
+	for key in _carts.keys():
+		if not seen.has(key):
+			(_carts[key]["root"] as Node).queue_free()
+			_carts.erase(key)
 
-	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
+func _make_cart() -> Dictionary:
+	var root := Node2D.new()
+	depth_parent.add_child(root)
+	var shadow := Sprite2D.new()
+	shadow.texture = VauArt.tex("shadow")
+	shadow.modulate.a = 0.7
+	root.add_child(shadow)
+	var sp := VauArt.make_person("carroca", 0, 32)
+	root.add_child(sp)
+	var oxen: Array = []
+	for i in 2:
+		var holder := Node2D.new()
+		root.add_child(holder)
+		var osh := Sprite2D.new()
+		osh.texture = VauArt.tex("shadow")
+		osh.scale = Vector2(0.43, 0.2)
+		osh.modulate.a = 0.7
+		holder.add_child(osh)
+		var ox := VauArt.make_person("boi", i, 32)
+		holder.add_child(ox)
+		oxen.append(ox)
+	return {"root": root, "sp": sp, "shadow": shadow, "ox": oxen}
 
-	for item: Dictionary in draw_list:
-		var k := int(item["kind"])
-		if k == 0:
-			_draw_soldier(c, item["obj"])
-		elif k == 1:
-			_draw_cart(c, item["obj"])
-		else:
-			var bp: Vector2 = item["obj"]
-			if bundle_tex != null:
-				c.draw_texture(bundle_tex, bp - Vector2(7, 9))
-
-	# Batch all damaged HP pips in one clean pass after sprites so draw_rect never splits sprite batches
+# Health pips of damaged soldiers (above the sprites, one pass so sprite batches are never split)
+func _draw_pips(c: CanvasItem) -> void:
+	if sim == null: return
 	for s in sim.units:
 		if not s.alive or s.extracted or s.hp >= s.max_hp * 0.98: continue
 		var frac := clampf(s.hp / maxf(s.max_hp, 1.0), 0.0, 1.0)
 		var bw := 10.0
-		var bp := Vector2(s.pos.x - bw * 0.5, s.pos.y - 23.0)
+		var bp := Vector2(s.pos.x - bw * 0.5, s.pos.y - float(sprite_px) - 2.0)
 		c.draw_rect(Rect2(bp, Vector2(bw, 2.0)), Color(0.08, 0.07, 0.06, 0.85), true)
 		var hp_col := Color(0.38, 0.82, 0.44) if s.side == "lus" else Color(0.86, 0.30, 0.24)
 		c.draw_rect(Rect2(bp, Vector2(bw * frac, 2.0)), hp_col, true)
-
-func _draw_soldier(c: CanvasItem, s: BattleSim2D.Soldier) -> void:
-	var tex: Texture2D = unit_tex.get(s.role)
-	if tex == null: return
-	var frame := 0
-	if s.atk_anim_t > 0.0:
-		frame = 3
-	elif s.vel.length_squared() > 12.0:
-		frame = 1 if (int(floor(s.anim_t)) % 2 == 0) else 2
-
-	var src := Rect2(frame * 20, 0, 20, 24)
-	var dst := Rect2(s.pos.x - 10.0, s.pos.y - 21.0, 20.0, 24.0)
-	if s.facing_left:
-		dst = Rect2(s.pos.x + 10.0, s.pos.y - 21.0, -20.0, 24.0)
-
-	var mod := Color.WHITE
-	if s.hit_flash_t > 0.0:
-		mod = Color(1.65, 1.35, 1.25, 1.0)
-	elif s.group.hidden:
-		mod = Color(0.84, 0.94, 0.86, 0.72)
-	elif s.disorder_t > 0.0:
-		mod = Color(1.0, 0.86, 0.72, 1.0)
-	c.draw_texture_rect_region(tex, dst, src, mod)
-
-	# Carried supply bundle visibly slung on the warrior's back!
-	if s.carrying and bundle_tex != null:
-		var bx := s.pos.x + (3.0 if s.facing_left else -11.0)
-		var by := s.pos.y - 16.0
-		c.draw_texture_rect(bundle_tex, Rect2(bx, by, 10.0, 9.0), false)
-
-func _draw_cart(c: CanvasItem, cart: BattleSim2D.SupplyCart) -> void:
-	if cart_tex == null: return
-	var frame := 3
-	if cart.bundles >= 3:
-		frame = 0 if (not cart.moving or int(floor(cart.anim_t)) % 2 == 0) else 1
-	elif cart.bundles >= 1:
-		frame = 2
-	var src := Rect2(frame * 48, 0, 48, 28)
-	var flip := cos(cart.heading) < 0.0
-	var dst := Rect2(cart.pos.x - 24.0, cart.pos.y - 23.0, 48.0, 28.0)
-	if flip:
-		dst = Rect2(cart.pos.x + 24.0, cart.pos.y - 23.0, -48.0, 28.0)
-	c.draw_texture_rect_region(cart_tex, dst, src)
+	# dropped supply bundles lie on the ground
+	for bp2: Vector2 in sim.dropped_bundles:
+		c.draw_texture(VauArt.tex("basket"), bp2 - Vector2(11, 12))
 
 # ─────────────────────────── 4. Projectiles, Badges & Callouts (z=14) ───────────────────────────
 
