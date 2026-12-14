@@ -1,0 +1,21 @@
+SENTINEL  /  EAGLES' ROAD
+Montes Hermínios   •   Atlas regional experimental   •   Godot 4.7.2
+
+Extrai a pasta completa. Abre Jogar.bat para iniciar em português, em pausa e com a semente 147.
+Se preferires iniciar a campanha nas condições normais, abre Sentinel-Herminios.exe.
+
+Clica no destino e prime 1 para marchar devagar. Espaço pausa e retoma. Botão direito para parar.
+Para ver o primeiro comboio, aponta para a clareira acima da primeira curva da estrada a sudoeste, a leste da Via Romana.
+
+M   Alterna entre o atlas e o nevoeiro real de exploração.
+N   Mostra meio-dia, poente, noite e volta à luz do relógio da campanha.
+V   Mostra ou oculta os topónimos.
+1 / 2 / 3   Velocidade do tempo.
+L   Alterna entre português e inglês.
+
+O atlas não revela grupos desconhecidos. Uma força com ? representa informação desatualizada.
+A luz de estudo só muda o aspeto. A hora real aparece no topo.
+As bancas de mercadores fazem parte da paisagem. Os comboios pertencem à simulação.
+
+Esta exportação guarda os dados em %APPDATA%\Sentinel-Herminios-Atlas, separados da campanha V0.3.
+Não precisas de instalar o editor Godot.

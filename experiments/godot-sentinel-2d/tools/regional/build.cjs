@@ -1,4 +1,4 @@
-// Run with Node 22 + sharp 0.34. Original sheet in reading order, four columns.
+// Run with Node 24 + sharp 0.35.5. Original sheet in reading order, four columns.
 const sharp = require('sharp'), path = require('node:path')
 const out = path.resolve(__dirname, '../../assets/region')
 const names = ['peak','ridge','hill','cave','castro','camp','fort','market','farm','wheat','vine','shelter']
