@@ -4,13 +4,18 @@ Authoring tools for tactical maps that read as natural terrain, not rectangles. 
 the existing tactical stack (`src/tactical/terrain.js`, `nav.js`), adds reusable scenario objects and four experimental
 layouts, and validates them before anyone plays them.
 
-Branch: `tools/sentinel-tactical-terrain-v2`. The campaign engine, the 3D project and the active integration branches are
-untouched.
+Branches: `tools/sentinel-tactical-terrain-v2` holds the toolkit; `compat/tactical-toolkit-godot-2d` carries it onto the
+active Godot 2D project. The campaign engine and the 3D project are untouched.
 
-Prior work: the map-editor references named in the brief (`integration/sentinel-2d-open-world-v03` f98276f,
-`art/vau-2d-interactive` 405edcd, `experiment/sentinel-2d-hybrid-combat-v2` 63185d2) are not in this repository, and no
-map editor exists here to reuse. The toolkit therefore builds on the tested Vau terrain stack (`src/tactical/terrain.js`,
-`nav.js`, `maps/vau.js`) instead of resurrecting a parallel editor.
+Repository access (corrected): all five expected branches exist on `origin`. The earlier note that they were absent was
+wrong: the local clone had not fetched since those branches were pushed, while its fetch refspec was already the normal
+wildcard. `git fetch origin --prune` brought in 126 remote refs. Godot 2D base: `feature/sentinel-world-expansion-v3`
+`f1a5f00`. `experiment/sentinel-2d-hybrid-combat-v2` now points at `070cb95`, which descends from the `63185d2` named in
+the brief. See `experiments/godot-sentinel-2d/docs/TOOLKIT-COMPATIBILITY.md` for the full diagnosis and compatibility
+report.
+
+The Godot 2D compatibility path uses this toolkit as an offline authoring pipeline (`godot2d` export + the loader in the
+Godot project). The 3D viewer under `art/tactical-terrain-v2-demo/` is preserved but is not the target runtime.
 
 ## What is here
 
@@ -23,7 +28,8 @@ map editor exists here to reuse. The toolkit therefore builds on the tested Vau 
 | `src/tactical/toolkit/scenario-select.js` | P4 metadata matching. Pure: the campaign asks, this module answers |
 | `src/tactical/toolkit/templates/` | The four experimental layouts |
 | `src/tactical/toolkit/export.js` | JSON for the Godot demo and the art pass |
-| `tools/sentinel-map-tool.mjs` | CLI: list, validate, select, export |
+| `src/tactical/toolkit/godot2d-export.js` | `sentinel.godot2d.scenario/1`: 64×40 tile grid, props, exits, preparation anchors for the active Godot 2D battle |
+| `tools/sentinel-map-tool.mjs` | CLI: list, validate, select, export, godot2d |
 | `art/tactical-terrain-v2-demo/` | Small Godot 4 viewer for the exported JSON |
 | `tests/tactical-toolkit.test.mjs` | Composition determinism, layouts, object identity, every validation failure, selection, export |
 | `docs/tactical/toolkit/scenario-format.md` | Field reference, object catalogue, validation codes |
@@ -37,10 +43,13 @@ node tools/sentinel-map-tool.mjs list
 node tools/sentinel-map-tool.mjs validate --all
 node tools/sentinel-map-tool.mjs select --encounter ambush --terrain rocky
 node tools/sentinel-map-tool.mjs export --cell 4
+node tools/sentinel-map-tool.mjs godot2d
 node --test tests/tactical-toolkit.test.mjs
 ```
 
 `validate` exits with status 1 when a layout has an error. `export` writes `art/tactical-terrain-v2-demo/data/*.json`.
+`godot2d` writes `experiments/godot-sentinel-2d/data/scenarios/mountain-pass-ambush.json` by default; pass an id or
+`--out <dir>` for another layout.
 
 ## The four experimental layouts
 
