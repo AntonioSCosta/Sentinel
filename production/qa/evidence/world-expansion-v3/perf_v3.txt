@@ -1,0 +1,5 @@
+WORLD 80x52 km, 22 sites | new campaign 1.0 ms
+PATH lus corner→corner 100 cells | 0.52 ms per query
+PATH rom corner→corner 100 cells | 0.53 ms per query
+TICK avg 0.446 ms | p95 0.677 | worst 3.342 | (960 ticks)
+SAVE 25 KB | round trip 10.6 ms | ok true

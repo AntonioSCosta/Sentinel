@@ -1,0 +1,144 @@
+
+== Travel (company, clear day, hours) ==
+  company_start  → vau              4.4 km   2.2 h  food  0.2
+  vau            → ribeira         13.2 km   5.4 h  food  0.6
+  ribeira        → souto           17.7 km   7.7 h  food  0.8
+  souto          → penedo           7.2 km   4.0 h  food  0.4
+  vau            → penedo          23.1 km  10.1 h  food  1.0
+  vau            → fort_aquae      12.5 km   5.5 h  food  0.6
+  depot          → fort_aquae      22.5 km   7.7 h  food  0.8
+  fort_aquae     → fort_alta       13.7 km   5.2 h  food  0.5
+  penedo         → covao           28.3 km  11.2 h  food  1.2
+  ribeira        → castra_hiberna  18.0 km   7.4 h  food  0.8
+  souto          → erisana         33.5 km  13.6 h  food  1.4
+  erisana        → oxthraca        23.1 km  10.2 h  food  1.1
+  vau            → barca           40.2 km  16.6 h  food  1.7
+  covao          → cova_loba       13.7 km   8.7 h  food  0.9
+  plain speed 2.40 km/h (travel factor 0.60); food per day for 13 men: 2.50
+
+== Policy: idle (8 seeds × 30 days) ==
+  enc           mean    0.0   min    0.0   max    0.0
+  won           mean    0.0   min    0.0   max    0.0
+  withdrawn     mean    0.0   min    0.0   max    0.0
+  recruits      mean    0.0   min    0.0   max    0.0
+  dead          mean    0.0   min    0.0   max    0.0
+  deserted      mean    0.1   min    0.0   max    1.0
+  threats       mean    9.0   min    9.0   max    9.0
+  raids         mean    9.0   min    9.0   max    9.0
+  hungry_days   mean    4.1   min    0.0   max   13.0
+  food_out_day  mean    6.9   min   -1.0   max   21.0
+  events        mean  127.1   min  119.0   max  134.0
+  max_gap       mean   48.0   min   48.0   max   48.0
+  gaps_over_24  mean    2.0   min    1.0   max    4.0
+  men_end       mean   12.9   min   12.0   max   13.0
+  food_end      mean    5.6   min    0.0   max   15.0
+  praetor_days  mean    0.0   min    0.0   max    0.0
+  castigo_days  mean    0.0   min    0.0   max    0.0
+  food_eaten    mean   66.9   min   45.0   max  100.0
+  km            mean    0.0   min    0.0   max    0.0
+  fatigue_max   mean    0.0   min    0.0   max    0.0
+  searched      mean    0.0   min    0.0   max    0.0
+  found_men     mean    0.0   min    0.0   max    0.0
+  band_max      ["rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina"]
+  chronicle /seed sighted 46.5, messenger 23.8, heard_of 12.6, rumour_site 12.6, threat 9.0, raid_start 9.0, raid_done 9.0, tribute_delivered 9.0, convoy_left 8.8, convoy_arrived 8.6, convoy_ordered 6.1, rumour_route 4.4, company_hungry 4.1, rumour_convoy 2.4, rumour_path 2.2, path_found 2.2, rumour_fort 1.8, campaign_start 1.0
+  praetor out   0/8
+
+== Policy: careful (8 seeds × 30 days) ==
+  enc           mean   22.4   min   16.0   max   27.0
+  won           mean    3.8   min    2.0   max    7.0
+  withdrawn     mean   18.6   min   13.0   max   22.0
+  recruits      mean   32.1   min   29.0   max   37.0
+  dead          mean    3.1   min    1.0   max    5.0
+  deserted      mean   14.5   min    7.0   max   22.0
+  threats       mean    9.6   min    9.0   max   10.0
+  raids         mean    8.0   min    7.0   max    9.0
+  hungry_days   mean    0.6   min    0.0   max    3.0
+  food_out_day  mean   10.4   min   -1.0   max   30.0
+  events        mean  293.1   min  266.0   max  332.0
+  max_gap       mean   21.8   min   16.0   max   28.0
+  gaps_over_24  mean    0.5   min    0.0   max    2.0
+  men_end       mean   27.5   min   21.0   max   39.0
+  food_end      mean   20.6   min    0.0   max   39.0
+  praetor_days  mean    0.4   min    0.0   max    3.4
+  castigo_days  mean    2.0   min    0.0   max    6.1
+  food_eaten    mean  107.7   min   68.5   max  134.0
+  km            mean  918.0   min  850.0   max  955.8
+  fatigue_max   mean  100.0   min  100.0   max  100.0
+  searched      mean    0.0   min    0.0   max    0.0
+  found_men     mean    0.0   min    0.0   max    0.0
+  band_max      ["vigilancia", "castigo", "castigo", "castigo", "vigilancia", "pretor", "castigo", "vigilancia"]
+  enc kind  campo-aberto/meeting/patrol_1/investigate        50
+  enc kind  campo-aberto/meeting/patrol_1/route              38
+  enc kind  campo-aberto/meeting/patrol_2/route              20
+  enc kind  campo-aberto/meeting/patrol_2/investigate        16
+  enc kind  campo-aberto/meeting/patrol_3/investigate        16
+  enc kind  assalto-coluna/meeting/convoy_1/travel           8
+  enc kind  campo-aberto/meeting/patrol_3/route              8
+  enc kind  defesa-aldeia/meeting/patrol_4/raid              5
+  chronicle /seed visit 61.2, sighted 52.5, spotted 25.2, promoted 23.4, rumour_route 23.0, encounter_closed 22.4, contact 22.4, investigate 17.2, trace_ruts 16.1, deserted 14.5, messenger 13.6, rumour_site 13.2, heard_of 13.2, rumour_convoy 13.1, trace_campfire 11.6, convoy_left 10.6, rome_band 9.9, threat 9.6
+  praetor out   1/8
+
+== Policy: roamer (8 seeds × 30 days) ==
+  enc           mean   24.2   min   15.0   max   32.0
+  won           mean   23.2   min   15.0   max   29.0
+  withdrawn     mean    0.1   min    0.0   max    1.0
+  recruits      mean   34.1   min   23.0   max   48.0
+  dead          mean    9.2   min    5.0   max   13.0
+  deserted      mean    4.1   min    0.0   max   32.0
+  threats       mean   12.9   min   12.0   max   13.0
+  raids         mean   11.0   min    9.0   max   12.0
+  hungry_days   mean    2.8   min    0.0   max   11.0
+  food_out_day  mean    4.2   min   -1.0   max   20.0
+  events        mean  307.2   min  287.0   max  351.0
+  max_gap       mean   24.8   min   20.5   max   30.2
+  gaps_over_24  mean    0.5   min    0.0   max    2.0
+  men_end       mean   33.8   min    4.0   max   49.0
+  food_end      mean    9.9   min    0.0   max   26.0
+  praetor_days  mean    8.6   min    0.0   max   14.9
+  castigo_days  mean   24.9   min   18.7   max   28.3
+  food_eaten    mean  132.8   min   89.0   max  166.0
+  km            mean  783.0   min  689.7   max  874.1
+  fatigue_max   mean  100.0   min  100.0   max  100.0
+  searched      mean    0.0   min    0.0   max    0.0
+  found_men     mean    0.0   min    0.0   max    0.0
+  band_max      ["pretor", "pretor", "pretor", "pretor", "pretor", "pretor", "pretor", "pretor"]
+  enc kind  campo-aberto/meeting/patrol_1/investigate        56
+  enc kind  campo-aberto/roman/praetor/hunt                  29
+  enc kind  campo-aberto/meeting/patrol_3/investigate        22
+  enc kind  campo-aberto/meeting/patrol_2/investigate        14
+  enc kind  campo-aberto/meeting/patrol_1/route              14
+  enc kind  assalto-coluna/meeting/convoy_1/travel           10
+  enc kind  campo-aberto/meeting/patrol_2/route              8
+  enc kind  campo-aberto/meeting/patrol_3/route              7
+  chronicle /seed promoted 70.4, sighted 52.1, visit 51.8, contact 24.2, encounter_closed 24.2, spotted 21.0, rumour_route 20.8, investigate 19.1, messenger 16.8, trace_ruts 14.0, heard_of 13.4, rumour_site 13.4, threat 12.9, rumour_convoy 12.6, raid_start 12.5, trace_campfire 12.2, raid_done 11.0, convoy_left 10.1
+  praetor out   7/8
+
+== Policy: explorer (8 seeds × 30 days) ==
+  enc           mean    0.2   min    0.0   max    1.0
+  won           mean    0.0   min    0.0   max    0.0
+  withdrawn     mean    0.2   min    0.0   max    1.0
+  recruits      mean   17.4   min   15.0   max   20.0
+  dead          mean    0.0   min    0.0   max    0.0
+  deserted      mean   20.0   min   18.0   max   22.0
+  threats       mean    9.0   min    9.0   max    9.0
+  raids         mean    9.0   min    9.0   max    9.0
+  hungry_days   mean    2.2   min    0.0   max    9.0
+  food_out_day  mean    8.8   min   -1.0   max   29.0
+  events        mean  175.2   min  169.0   max  181.0
+  max_gap       mean   45.8   min   24.0   max   61.0
+  gaps_over_24  mean    2.0   min    0.0   max    4.0
+  men_end       mean   10.4   min    7.0   max   13.0
+  food_end      mean    7.4   min    0.0   max   21.5
+  praetor_days  mean    0.0   min    0.0   max    0.0
+  castigo_days  mean    0.0   min    0.0   max    0.0
+  food_eaten    mean   81.0   min   59.0   max  101.5
+  km            mean  983.9   min  973.5   max 1003.8
+  fatigue_max   mean  100.0   min  100.0   max  100.0
+  searched      mean    5.0   min    5.0   max    5.0
+  found_men     mean    2.0   min    2.0   max    2.0
+  band_max      ["rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina", "rotina"]
+  enc kind  campo-aberto/roman/patrol_4/pursue               1
+  enc kind  campo-aberto/meeting/patrol_4/route              1
+  chronicle /seed sighted 48.6, visit 24.9, rumour_route 21.1, deserted 20.0, messenger 12.9, discovered 12.6, tribute_delivered 9.0, raid_done 9.0, threat 9.0, raid_start 9.0, heard_of 8.8, rumour_site 8.8, convoy_left 8.4, convoy_arrived 8.4, rumour_convoy 7.2, convoy_ordered 5.9, path_found 4.9, rumour_threat 3.5
+  praetor out   0/8
+done
