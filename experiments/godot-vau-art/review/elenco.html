@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel · Estudo de personagens</title>
+<style>
+*{box-sizing:border-box}
+body{background:#131513;color:#f5e8ca;font:16px/1.45 system-ui,sans-serif;margin:0}
+main{width:min(1420px,96%);margin:3vh auto}header,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{font:40px Georgia,serif;margin:4px 0 15px}
+small{font-weight:600;letter-spacing:3px;color:#d9b469}p{color:#c3b9a2}button{background:#252721;color:#fff4d2;padding:10px 19px;font:inherit;border:1px solid #625840;border-radius:4px;cursor:pointer}button[aria-pressed=true]{color:#1d211e;background:#e6bd70}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:#544831;min-width:1100px}
+article{background:#242823;text-align:center;padding:11px 0;font:18px Georgia,serif}
+i{display:block;image-rendering:pixelated;background-repeat:no-repeat;margin:auto}
+figure{margin:0;height:145px;background:radial-gradient(ellipse at 50% 80%,#737449,#373c31 80%);display:flex;align-items:end;justify-content:center;overflow:hidden}
+figure:nth-of-type(even){background:radial-gradient(ellipse at 50% 75%,#625b42,#35362e 83%)}
+figure.tiny{height:60px;background:#756b49;padding-bottom:7px}
+h2{font:18px Georgia,serif;margin:4px 0 12px}
+.frame{overflow:auto}footer{margin-top:12px;color:#ddc594}
+</style>
+<main><header><div><small>SENTINEL &nbsp; / &nbsp; O VAU</small><h1>Rostos da emboscada</h1></div>
+<nav><button id="s24" aria-pressed="false">24 px</button><button id="s32" aria-pressed="true">32 px</button><button id="run">Marcha</button></nav></header>
+<p>Primeira linha à escala nativa. Abaixo, pormenores a 3×. Os dois primeiros trajes são de recruta e os dois últimos de veterano. Viriato conserva a sua identidade em quatro poses.</p>
+<div class="frame"><div class="grid"></div></div>
+<footer>As figuras usam as mesmas folhas de sprites da cena Godot. A altura corporal exclui adornos e equipamento.</footer></main>
+<script>
+const grid=document.querySelector('.grid'), by=id=>document.getElementById(id)
+let size=32,playing=false,t=0
+function show(){
+ grid.innerHTML=''
+ for(let [role,name] of ['Viriato','Espadeiro','Lanceiro','Fundibulário','Legionário','Vélite','Centurião'].entries()){
+  const col=document.createElement('article')
+  col.innerHTML='<h2>'+name+'</h2>'
+  for(let row=-1;row<4;row++){
+   const fig=document.createElement('figure'),i=document.createElement('i'),m=row===-1?1:3
+   if(m===1)fig.className='tiny'
+   const w=size*2.25*m,h=size*1.75*m
+   Object.assign(i.style,{width:w+'px',height:h+'px',flexShrink:0,backgroundImage:'url(../art/people'+size+'.png)',backgroundSize:(9*w)+'px '+(40*h)+'px',backgroundPositionY:-(role*4+Math.max(row,0))*h+'px'})
+   i.dataset.base=role===0&&row>0?row*2:8
+   i.dataset.w=w
+   fig.append(i)
+   col.append(fig)
+  }
+  grid.append(col)
+ }
+ by('s24').setAttribute('aria-pressed',size===24)
+ by('s32').setAttribute('aria-pressed',size===32)
+ draw()
+}
+function draw(){for(let i of grid.querySelectorAll('i'))i.style.backgroundPositionX=-(playing?(t+Number(i.dataset.base))%8:i.dataset.base)*i.dataset.w+'px'}
+for(let s of [24,32])by('s'+s).onclick=()=>{size=s;show()}
+by('run').onclick=()=>{playing=!playing;by('run').textContent=playing?'Repouso':'Marcha';draw()}
+setInterval(()=>{if(playing){t++;draw()}},120)
+show()
+</script>
+</html>
