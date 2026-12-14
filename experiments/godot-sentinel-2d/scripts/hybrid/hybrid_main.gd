@@ -1,0 +1,439 @@
+class_name HybridMain
+extends Node2D
+## SENTINEL — Hybrid Action & Tactical Combat Experiment Entry Scene.
+## Wires Astra's MapRenderer2D (O Vau pack), HybridSim, HybridRenderer, HybridHud,
+## smooth Dual-Mode Camera (Direct Follow in Mode B, Free RTS in Mode A & Tactical Pause),
+## micro-hitstop & punch, and full audio feedback.
+
+const SFX_FILES := {
+	"clash": "res://assets/audio/clash.wav",
+	"crit_cleave": "res://assets/audio/crit_cleave.wav",
+	"disengage": "res://assets/audio/disengage.wav",
+	"horn": "res://assets/audio/horn.wav",
+	"invalid": "res://assets/audio/invalid.wav",
+	"kill_drop": "res://assets/audio/kill_drop.wav",
+	"loot": "res://assets/audio/loot.wav",
+	"order": "res://assets/audio/order.wav",
+	"order_done": "res://assets/audio/order_done.wav",
+	"rally": "res://assets/audio/rally.wav",
+	"rout": "res://assets/audio/rout.wav",
+	"shield_block": "res://assets/audio/shield_block.wav",
+	"sling": "res://assets/audio/sling.wav",
+	"trap_snap": "res://assets/audio/trap_snap.wav",
+}
+
+var map: EaglesRoadMap
+var nav: Nav2D
+var sim: HybridSim
+var map_renderer: MapRenderer2D
+var battle_renderer: HybridRenderer
+var cam: TacticalCamera2D
+var hud: HybridHud
+
+var _sfx_streams := {}
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_cursor := 0
+var _sfx_last_ms := {}
+
+var _started := false
+var _paused := false
+var _acc := 0.0
+var _hitstop_t := 0.0
+
+# Tactical mouse state (used in Mode A and whenever Tactical Pause is active in Mode B!)
+var _lmb_down := false
+var _lmb_start := Vector2.ZERO
+var _rmb_down := false
+var _rmb_start := Vector2.ZERO
+
+func _ready() -> void:
+	map = EaglesRoadMap.new()
+	nav = Nav2D.new(map)
+	sim = HybridSim.new(map, nav)
+	sim.sfx_requested.connect(_on_sfx)
+	sim.fx_requested.connect(_on_fx)
+	sim.order_feedback.connect(_on_order_feedback)
+	sim.battle_ended.connect(_on_battle_ended)
+
+	map_renderer = MapRenderer2D.new()
+	map_renderer.name = "MapRenderer2D"
+	add_child(map_renderer)
+	map_renderer.setup(map)
+
+	battle_renderer = HybridRenderer.new()
+	battle_renderer.name = "HybridRenderer"
+	add_child(battle_renderer)
+
+	cam = TacticalCamera2D.new()
+	cam.name = "TacticalCamera2D"
+	add_child(cam)
+
+	hud = HybridHud.new()
+	hud.name = "HybridHud"
+	add_child(hud)
+	hud.mode_chosen.connect(_start_battle)
+	hud.mode_switched.connect(_switch_mode_live)
+	hud.pause_toggled.connect(_toggle_pause)
+	hud.sky_cycled.connect(_cycle_sky)
+	hud.squad_clicked.connect(_on_squad_btn)
+	hud.quick_order_clicked.connect(_on_quick_order)
+	hud.replay_requested.connect(_start_battle)
+	hud.quit_requested.connect(func(): get_tree().quit())
+
+	_init_audio()
+
+	# Pre-populate the valley so the opening Mode A / Mode B selector floats over live Astra art!
+	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	battle_renderer.setup(sim, map_renderer)
+	cam.frame(sim.hero.pos + Vector2(95, 18), 2.15)
+	hud.set_sky_name(VauArt.SKY_NAMES[map_renderer.sky])
+	hud.sync(sim)
+	hud.show_start_picker()
+
+func _init_audio() -> void:
+	for k in SFX_FILES:
+		var st := load(SFX_FILES[k])
+		if st != null:
+			_sfx_streams[k] = st
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -5.0
+		add_child(p)
+		_sfx_players.append(p)
+
+func _exit_tree() -> void:
+	if sim != null:
+		sim.dispose()
+
+## Programmatic launcher used by both UI buttons and automated tests / capture runs.
+func start_skirmish_mode(p_mode: int, p_seed := 147) -> void:
+	_start_battle(p_mode, p_seed)
+
+func _start_battle(p_mode: int, p_seed := 147) -> void:
+	_started = true
+	_paused = false
+	_acc = 0.0
+	_hitstop_t = 0.0
+	_lmb_down = false
+	_rmb_down = false
+	battle_renderer.set_preview([])
+	battle_renderer.set_box(false, Rect2())
+
+	sim.start_skirmish(p_mode, p_seed)
+	battle_renderer.rebuild_world_nodes()
+	hud.hide_start_picker()
+	hud.set_paused_ui(false)
+	hud.sync(sim)
+
+	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null:
+		cam.frame(sim.hero.pos + Vector2(36, 8), 2.65)
+	else:
+		cam.frame(sim.hero.pos + Vector2(105, 18), 2.05)
+
+func _switch_mode_live(p_mode: int) -> void:
+	if not _started: return
+	if sim.control_mode == p_mode: return
+	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and (sim.hero == null or not sim.hero.alive):
+		_on_sfx("invalid", Vector2.ZERO)
+		return
+	_lmb_down = false
+	_rmb_down = false
+	battle_renderer.set_preview([])
+	battle_renderer.set_box(false, Rect2())
+	sim.set_control_mode(p_mode)
+	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID:
+		cam.goal_zoom = 2.65
+		cam.goal_pos = sim.hero.pos
+	else:
+		cam.goal_zoom = 2.05
+	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
+	hud.sync(sim)
+
+func _toggle_pause() -> void:
+	if not _started or sim.ended: return
+	_paused = not _paused
+	_lmb_down = false
+	_rmb_down = false
+	battle_renderer.set_preview([])
+	battle_renderer.set_box(false, Rect2())
+	hud.set_paused_ui(_paused)
+	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
+
+func _cycle_sky() -> void:
+	map_renderer.set_sky((map_renderer.sky + 1) % 3)
+	hud.set_sky_name(VauArt.SKY_NAMES[map_renderer.sky])
+
+func _is_direct_active() -> bool:
+	return _started and not _paused and not sim.ended and not hud.is_overlay_open() and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null and sim.hero.alive
+
+func _is_tactical_mouse_active() -> bool:
+	return _started and not sim.ended and not hud.is_overlay_open() and (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or _paused)
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		var kc := (ev as InputEventKey).keycode
+		if kc == KEY_F1:
+			hud.toggle_help()
+			return
+		if kc == KEY_ESCAPE:
+			hud.close_help()
+			return
+		if not _started or hud.is_overlay_open():
+			return
+		if kc == KEY_SPACE:
+			_toggle_pause()
+			return
+		if kc == KEY_N:
+			_cycle_sky()
+			return
+		if kc == KEY_M:
+			var nxt := HybridSim.ControlMode.MODE_A_TACTICAL if sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID else HybridSim.ControlMode.MODE_B_HYBRID
+			_switch_mode_live(nxt)
+			return
+
+		# Squad selection hotkeys work in BOTH Mode A and Mode B!
+		var additive := Input.is_key_pressed(KEY_SHIFT)
+		if kc == KEY_1: sim.select_squad_key(1, additive); hud.sync(sim); return
+		if kc == KEY_2: sim.select_squad_key(2, additive); hud.sync(sim); return
+		if kc == KEY_3: sim.select_squad_key(3, additive); hud.sync(sim); return
+		if kc == KEY_4: sim.select_squad_key(4, false); hud.sync(sim); return
+		if kc == KEY_0 and sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL:
+			sim.select_squad_key(0, additive); hud.sync(sim); return
+
+		# Live Mount & Blade squad orders (work seamlessly while fighting in Mode B AND in Mode A!)
+		var sel := sim.selected_squads()
+		var cur_world := cam.screen_to_world(get_viewport().get_mouse_position())
+		if kc == KEY_Z:
+			sim.cmd_follow_hero(sel); hud.sync(sim); return
+		if kc == KEY_X:
+			sim.cmd_move_or_defend(sel, cur_world, NAN, true); hud.sync(sim); return
+		if kc == KEY_C:
+			sim.cmd_attack_area(sel, cur_world); hud.sync(sim); return
+		if kc == KEY_V or kc == KEY_R:
+			sim.cmd_retreat(sel); hud.sync(sim); return
+		if kc == KEY_TAB:
+			sim.cycle_formation(sel); hud.sync(sim); return
+
+		# Direct Hero Actions (Mode B live!)
+		if _is_direct_active():
+			if kc == KEY_Q:
+				sim.toggle_hero_weapon(); hud.sync(sim); return
+			if kc == KEY_F:
+				sim.queue_hero_throw(); return
+			if kc == KEY_E:
+				sim.queue_hero_interact(); return
+			if kc == KEY_CTRL:
+				sim.queue_hero_dodge(); return
+
+	if not _started or hud.is_overlay_open():
+		return
+
+	# Camera wheel zoom & middle-drag pan
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if cam.handle_input(ev):
+				return
+
+	# Mode B Direct Action Mouse (LMB Strike, RMB Hold Caetra Block / Timed Perfect Parry)
+	if _is_direct_active():
+		if ev is InputEventMouseButton:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				sim.input_aim_world = cam.screen_to_world(mb.position)
+				sim.queue_hero_attack()
+				return
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				sim.input_aim_world = cam.screen_to_world(mb.position)
+				sim.input_block = mb.pressed
+				return
+		return
+
+	# Mode A or Tactical Pause: RTS Click/Box Select + Right-Drag Move/Defend/Attack/Orient!
+	if _is_tactical_mouse_active():
+		if cam.handle_input(ev):
+			return
+		_handle_tactical_mouse(ev)
+
+func _handle_tactical_mouse(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		var w := cam.screen_to_world(mb.position)
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_lmb_down = true
+				_lmb_start = w
+				battle_renderer.set_box(true, Rect2(w, Vector2.ZERO))
+			elif _lmb_down:
+				_lmb_down = false
+				battle_renderer.set_box(false, Rect2())
+				_finish_select(_lmb_start, w, Input.is_key_pressed(KEY_SHIFT))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				_rmb_down = true
+				_rmb_start = w
+			elif _rmb_down:
+				_rmb_down = false
+				battle_renderer.set_preview([])
+				_finish_right_order(_rmb_start, w)
+	elif ev is InputEventMouseMotion:
+		var mm := ev as InputEventMouseMotion
+		var w := cam.screen_to_world(mm.position)
+		if _lmb_down:
+			var r := Rect2(_lmb_start, w - _lmb_start).abs()
+			battle_renderer.set_box(true, r)
+		elif _rmb_down:
+			var sel := sim.selected_squads()
+			if not sel.is_empty():
+				var dv := w - _rmb_start
+				var h := atan2(dv.y, dv.x) if dv.length() > 10.0 else sel[0].heading
+				battle_renderer.set_preview(sim.preview_formation(sel, _rmb_start, h))
+
+func _finish_select(a: Vector2, b: Vector2, additive: bool) -> void:
+	var cands: Array[HybridSim.Squad] = []
+	if sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL and sim.hero_squad != null:
+		cands.append(sim.hero_squad)
+	for sq in sim.lus_squads:
+		cands.append(sq)
+
+	if not additive:
+		for sq in cands: sq.selected = false
+
+	if a.distance_to(b) < 10.0:
+		var best: HybridSim.Squad = null
+		var bd := 36.0
+		for sq in cands:
+			for m in sq.alive_members():
+				var d := m.pos.distance_to(b)
+				if d < bd:
+					bd = d; best = sq
+		if best != null:
+			best.selected = not best.selected if additive else true
+	else:
+		var rect := Rect2(a, b - a).abs()
+		for sq in cands:
+			for m in sq.alive_members():
+				if rect.has_point(m.pos):
+					sq.selected = true
+					break
+	hud.sync(sim)
+
+func _finish_right_order(start_w: Vector2, end_w: Vector2) -> void:
+	var sel := sim.selected_squads()
+	if sel.is_empty(): return
+	# If short click near a Roman squad -> Attack!
+	if start_w.distance_to(end_w) < 12.0:
+		for rsq in sim.rom_squads:
+			if rsq.routed or rsq.alive_count() == 0: continue
+			if rsq.centroid().distance_to(start_w) < 42.0:
+				sim.cmd_attack_area(sel, start_w)
+				hud.sync(sim)
+				return
+		sim.cmd_move_or_defend(sel, start_w, NAN, true)
+	else:
+		var dv := end_w - start_w
+		var h := atan2(dv.y, dv.x)
+		sim.cmd_move_or_defend(sel, start_w, h, true)
+	hud.sync(sim)
+
+func _on_squad_btn(k: int) -> void:
+	sim.select_squad_key(k, Input.is_key_pressed(KEY_SHIFT))
+	hud.sync(sim)
+
+func _on_quick_order(kind: String) -> void:
+	var sel := sim.selected_squads()
+	if sel.is_empty():
+		sim.select_squad_key(4, false)
+		sel = sim.selected_squads()
+	var ref_p := sim.hero.pos + sim.hero.aim_dir * 64.0 if sim.hero != null and sim.hero.alive else cam.position
+	match kind:
+		"follow": sim.cmd_follow_hero(sel)
+		"defend": sim.cmd_move_or_defend(sel, ref_p, NAN, true)
+		"attack": sim.cmd_attack_area(sel, ref_p)
+		"retreat": sim.cmd_retreat(sel)
+		"form": sim.cycle_formation(sel)
+	hud.sync(sim)
+
+func _process(dt: float) -> void:
+	var clamped_dt := minf(dt, 0.05)
+
+	# 1. Micro-hitstop for heavy cleaves, kills & Perfect Parries (adds genuine tactile punch!)
+	if _hitstop_t > 0.0:
+		_hitstop_t = maxf(0.0, _hitstop_t - clamped_dt)
+		cam.step(clamped_dt, Vector2.ZERO, false)
+		battle_renderer.step_visuals(clamped_dt * 0.25)
+		return
+
+	# 2. Sample live WASD / Cursor / Sprint / Block inputs
+	var wasd := Vector2.ZERO
+	if not hud.is_overlay_open():
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): wasd.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): wasd.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): wasd.y += 1.0
+
+	if _is_direct_active():
+		sim.input_move = wasd
+		sim.input_sprint = Input.is_key_pressed(KEY_SHIFT)
+		sim.input_block = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		var mouse_w := cam.screen_to_world(get_viewport().get_mouse_position())
+		sim.input_aim_world = mouse_w
+		# Smooth action-tactical camera follow on Viriato with subtle cursor look-ahead!
+		var look_ahead := (mouse_w - sim.hero.pos).limit_length(46.0) * 0.34
+		cam.goal_pos = cam._clamp_pos(sim.hero.pos + look_ahead, cam.goal_zoom)
+		cam.step(clamped_dt, Vector2.ZERO, false)
+	else:
+		sim.input_move = Vector2.ZERO
+		sim.input_block = false
+		cam.step(clamped_dt, wasd if _started else Vector2.ZERO, Input.is_key_pressed(KEY_SHIFT))
+
+	# 3. Fixed-step simulation (60 Hz)
+	if _started and not _paused and not sim.ended:
+		_acc = minf(_acc + clamped_dt, HybridSim.FIXED_DT * 4.0)
+		while _acc >= HybridSim.FIXED_DT:
+			sim.step(HybridSim.FIXED_DT)
+			_acc -= HybridSim.FIXED_DT
+
+	# 4. Visuals & minimal HUD sync (includes Astra's wind, water ripples & automatic tree-canopy fade!)
+	var unit_pos: Array = []
+	for f in sim.fighters:
+		if f.alive and not f.extracted:
+			unit_pos.append(f.pos)
+	map_renderer.update_visuals(clamped_dt, unit_pos)
+	battle_renderer.show_interact_prompt = _is_direct_active()
+	battle_renderer.step_visuals(clamped_dt)
+	hud.sync(sim)
+
+func _on_fx(ev: Dictionary) -> void:
+	battle_renderer.add_fx(ev)
+	var k := str(ev.get("kind", ""))
+	if k == "parry":
+		_hitstop_t = 0.055
+		cam.add_shake(0.32)
+	elif k == "hero_heavy":
+		_hitstop_t = 0.032
+		cam.add_shake(0.22)
+	elif k == "kill":
+		if float(ev.get("scale", 1.0)) > 1.1:
+			_hitstop_t = 0.045
+		cam.add_shake(0.18)
+	elif k == "trap_trigger":
+		_hitstop_t = 0.045
+		cam.add_shake(0.45)
+
+func _on_order_feedback(pos: Vector2, kind: String) -> void:
+	battle_renderer.add_order_pulse(pos, kind)
+
+func _on_battle_ended(res: Dictionary) -> void:
+	hud.show_end_screen(res, sim.control_mode)
+
+func _on_sfx(kind: String, _pos: Vector2) -> void:
+	if not _sfx_streams.has(kind) or _sfx_players.is_empty(): return
+	var now := Time.get_ticks_msec()
+	if now - int(_sfx_last_ms.get(kind, 0)) < 55: return
+	_sfx_last_ms[kind] = now
+	var p := _sfx_players[_sfx_cursor]
+	_sfx_cursor = (_sfx_cursor + 1) % _sfx_players.size()
+	p.stream = _sfx_streams[kind]
+	p.pitch_scale = randf_range(0.93, 1.07)
+	p.play()
