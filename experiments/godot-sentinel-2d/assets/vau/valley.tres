@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource path="res://scripts/world/landscape_profile.gd" type="Script" id="1"]
+
+[resource]
+script = ExtResource("1")
+seed_value = 147
+patch_count = 167
+bank_interval = Vector2i(14, 33)
+bank_stones = PackedStringArray("rock", "granite", "rock")
+rushes = PackedStringArray("reed")
+low_scrub = PackedStringArray("heather", "scrub")
+cliff_short = PackedStringArray("bluff")
+cliff_wide = PackedStringArray("cliff")
+border_trees = PackedStringArray("oak", "holm", "pine", "fir", "copper", "poplar")
