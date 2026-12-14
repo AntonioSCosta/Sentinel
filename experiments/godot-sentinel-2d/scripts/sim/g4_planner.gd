@@ -1,19 +1,27 @@
 class_name G4Planner2D
 extends RefCounted
 ## Reuses the G4 Ambush Preparation Planner contract (budget=5, maxItems=3, 5 guerrilla tools).
-## Each chosen preparation spends budget points, places a visible prop on Eagles' Road,
-## and applies concrete mechanical consequences during the battle simulation.
+## V2 supports per-scenario preparation anchor sets (Convoy Ambush, Village Defense, Outpost Raid)
+## while preserving the exact budget/slot/effect contract.
 
 const BUDGET := 5
 const MAX_ITEMS := 3
 
 var map: EaglesRoadMap
+var anchors: Array[Dictionary] = []
 var selected := {}          # anchor_id -> anchor dict
 var triggered := {}         # anchor_id -> bool / timer info
 var event_log: Array[String] = []
 
 func _init(p_map: EaglesRoadMap) -> void:
 	map = p_map
+	anchors = map.prep_anchors.duplicate(true)
+
+func set_anchors(p_anchors: Array) -> void:
+	anchors.clear()
+	for a in p_anchors:
+		anchors.append((a as Dictionary).duplicate(true))
+	reset()
 
 func reset() -> void:
 	selected.clear()
@@ -36,7 +44,7 @@ func is_selected(anchor_id: String) -> bool:
 	return selected.has(anchor_id)
 
 func find_anchor(anchor_id: String) -> Dictionary:
-	for a in map.prep_anchors:
+	for a in anchors:
 		if str(a["id"]) == anchor_id:
 			return a
 	return {}
@@ -69,7 +77,6 @@ func active_of_kind(kind: String) -> Array[Dictionary]:
 			out.append(a)
 	return out
 
-## Concealment sight multiplier (forest screen halves Roman detection distance).
 func sight_factor_at(pos: Vector2) -> float:
 	var f := 1.0
 	for a in active_of_kind("screen"):
@@ -77,14 +84,12 @@ func sight_factor_at(pos: Vector2) -> float:
 			f = minf(f, float(a["effect"]["sight_factor"]))
 	return f
 
-## Elevated slinger perch bonus (damage & range boost).
 func sling_bonus_at(pos: Vector2) -> Dictionary:
 	for a in active_of_kind("slingPosition"):
 		if pos.distance_to(a["pos"]) <= float(a["radius"]):
 			return {"active": true, "volley": float(a["effect"]["volley_factor"]), "range": float(a["effect"]["range_factor"])}
 	return {"active": false, "volley": 1.0, "range": 1.0}
 
-## Prepared withdrawal route speed boost near marked escape lane.
 func withdrawal_speed_at(pos: Vector2) -> float:
 	for a in active_of_kind("withdrawalMark"):
 		var a0: Vector2 = a["pos"]
@@ -93,7 +98,6 @@ func withdrawal_speed_at(pos: Vector2) -> float:
 			return float(a["effect"]["speed_factor"])
 	return 1.0
 
-## Active road blockade affecting convoy carts/soldiers at `pos` (returns dict or empty).
 func obstruction_at(pos: Vector2) -> Dictionary:
 	for a in active_of_kind("obstruction"):
 		var id := str(a["id"])

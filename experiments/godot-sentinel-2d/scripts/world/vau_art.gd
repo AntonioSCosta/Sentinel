@@ -59,3 +59,11 @@ static func set_frame(sp: Sprite2D, col: int) -> void:
 ## Which of the four looks a soldier wears (stable per soldier id).
 static func look_of(uid: int) -> int:
 	return (uid * 7 + uid / 4) % 4
+
+## A campaign warrior ("w007") keeps the same face in every battle: the look follows the persistent id, not the
+## position in this battle's roster. Anonymous soldiers (benchmarks, practice) fall back to the battle id.
+static func look_of_soldier(s) -> int:
+	var wid: String = s.warrior_id
+	if wid.length() > 1 and wid.substr(1).is_valid_int():
+		return look_of(wid.substr(1).to_int())
+	return look_of(s.id)
