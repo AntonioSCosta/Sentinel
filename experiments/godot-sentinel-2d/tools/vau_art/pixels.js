@@ -119,7 +119,13 @@ function art(style = "C") {
   let buf = new Map(),
     pal = colors(style);
   const at = (x, y) => (y + oy) * WIDTH + x + ox;
+  let remap = null;
+  function pose(fn, paint) {
+    remap = fn;
+    try { paint(); } finally { remap = null; }
+  }
   function p(c, x, y) {
+    if (remap) [x, y] = remap(x, y);
     x = Math.round(x);
     y = Math.round(y);
     if (c === ".") return;
@@ -194,6 +200,6 @@ function art(style = "C") {
     for (const [j, c] of pix) put(j, c);
     return png;
   }
-  return { p, row, pat, l, poly, oval, out };
+  return { p, row, pat, l, poly, oval, out, pose };
 }
 module.exports = { art, colors, palettes, sw };

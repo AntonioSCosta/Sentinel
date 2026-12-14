@@ -12,7 +12,8 @@ const roles = [
   "estandarte",
 ];
 function draw(who, size = 32, opts = {}, frame = 0) {
-  const { p, row, pat, l, poly, oval, out } = art("C");
+  const ink = art("C");
+  const { p, row, pat, l, poly, oval, out } = ink;
   const num = roles.indexOf(who),
     vi = num === 0,
     sw = num === 1,
@@ -194,7 +195,7 @@ function draw(who, size = 32, opts = {}, frame = 0) {
       pat(-4, 10, "FY OD");
     }
   }
-  function head() {
+  function head(profile = false) {
     const x = sw || sl || vi ? 1 : 0;
     const H = ["d", "b", "k", "u"][hair],
       L = ["b", "w", "d", "m"][hair];
@@ -252,6 +253,7 @@ function draw(who, size = 32, opts = {}, frame = 0) {
     p("i", x + 3, 3);
     p("f", x + 2, 4);
     if (veteran) p("H", x - 1, 5);
+    if (profile) return;
     if (pack) {
       pat(-7, 12, "Hbbd odwk bdkk");
       l("H", -4, 10, 3, 16);
@@ -519,7 +521,9 @@ function draw(who, size = 32, opts = {}, frame = 0) {
       p("F", 7, 21);
     }
   }
-  if (num < 7) {
+  if (opts.paintPose) {
+    opts.paintPose(ink, { body, head, caetra, scutum, vi, le, sp, mid, hi });
+  } else if (num < 7) {
     if (vi || ce) cloak();
     legs();
     body();
