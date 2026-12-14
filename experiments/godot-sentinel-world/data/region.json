@@ -1,0 +1,210 @@
+{
+ "name": "Montes Hermínios",
+ "width": 40,
+ "height": 26,
+ "km_per_cell": 1.0,
+ "legend": {
+  ".": "plain",
+  "=": "road",
+  ":": "track",
+  "f": "forest",
+  "h": "hills",
+  "M": "mountain",
+  "~": "river",
+  "o": "ford",
+  "b": "bridge",
+  "r": "refuge"
+ },
+ "rows": [
+  "...............~..............hhhhhh.hh.",
+  "...............~............hhhhhMMhMh..",
+  "...............~...........hhhhMMMMMMhhh",
+  "....ff........~~..........hhhhMMMMMMrMMh",
+  "...fffff......~..........hhhhMMMMMMMMMMM",
+  "..fffffff.....~.........=.hhhhMMMMMMMMMM",
+  "...ffffff.....~.....:::==.hhhMMMMMMMMMMh",
+  "..fffrfff....~~....::..=::.hhMMMMMMMMMMM",
+  ".fffffffff...o::::::f.==.::hhhMMMMMMMMMh",
+  "..fffffff....~...ffff==...:..hhhh:MhMhh.",
+  "..ffffffff...~..fffff=f...:.hh.h::hhh...",
+  "...ffffff...~~..fffff=f...::..h::.h.....",
+  "...fffff....~....fff==....h::h::h.......",
+  ".....ff.....~.......=.....hh:::ff.......",
+  "............~.......=.....hhh:ffff......",
+  "............~~......=....hhhffffff......",
+  ".............~.....==......hhfffff.h....",
+  ".............~..====.........hff.hh.hh..",
+  "............bb===..............hhhhhhhhh",
+  "...........=b.................hhhhhhhhhh",
+  "......======~........fffff...hhhhhhhhhhh",
+  ".....==..f..~.......fffffhhhhhhhhhhhhhhh",
+  "======fffff.~......ffffffhhrhhhhhhhhhhhh",
+  "......ffffff~.......fffffhhhhhhhhhhhhhhh",
+  "......fffff~~.......ffffff.h...hhhhhhhhh",
+  "........f..~.....................hhh.hh."
+ ],
+ "sites": [
+  {
+   "id": "ribeira",
+   "kind": "village",
+   "cell": [
+    14,
+    19
+   ]
+  },
+  {
+   "id": "vau",
+   "kind": "village",
+   "cell": [
+    12,
+    8
+   ]
+  },
+  {
+   "id": "souto",
+   "kind": "village",
+   "cell": [
+    30,
+    15
+   ]
+  },
+  {
+   "id": "penedo",
+   "kind": "castro",
+   "cell": [
+    33,
+    9
+   ]
+  },
+  {
+   "id": "fort_aquae",
+   "kind": "fort",
+   "cell": [
+    20,
+    16
+   ],
+   "name": "Castellum Aquae"
+  },
+  {
+   "id": "fort_alta",
+   "kind": "fort",
+   "cell": [
+    24,
+    4
+   ],
+   "name": "Castra Alta"
+  },
+  {
+   "id": "depot",
+   "kind": "depot",
+   "cell": [
+    0,
+    22
+   ],
+   "name": "Via Romana"
+  },
+  {
+   "id": "lapa",
+   "kind": "refuge",
+   "cell": [
+    36,
+    3
+   ],
+   "name": "Lapa dos Mouros"
+  },
+  {
+   "id": "mata_escura",
+   "kind": "refuge",
+   "cell": [
+    5,
+    7
+   ],
+   "name": "Mata Escura"
+  },
+  {
+   "id": "penhas",
+   "kind": "refuge",
+   "cell": [
+    27,
+    22
+   ],
+   "name": "Penhas Negras"
+  }
+ ],
+ "routes": {
+  "road_south": [
+   [
+    20,
+    16
+   ],
+   [
+    16,
+    17
+   ],
+   [
+    12,
+    18
+   ],
+   [
+    14,
+    19
+   ],
+   [
+    16,
+    17
+   ]
+  ],
+  "ford_watch": [
+   [
+    24,
+    4
+   ],
+   [
+    23,
+    7
+   ],
+   [
+    20,
+    6
+   ],
+   [
+    14,
+    8
+   ],
+   [
+    20,
+    6
+   ],
+   [
+    23,
+    7
+   ]
+  ],
+  "hill_sweep": [
+   [
+    20,
+    16
+   ],
+   [
+    24,
+    14
+   ],
+   [
+    28,
+    13
+   ],
+   [
+    26,
+    9
+   ],
+   [
+    21,
+    11
+   ]
+  ]
+ },
+ "company_start": [
+  8,
+  10
+ ]
+}
