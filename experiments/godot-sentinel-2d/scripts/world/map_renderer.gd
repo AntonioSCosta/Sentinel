@@ -51,6 +51,7 @@ var _glows: Array = []              # Sprite2D with additive blend
 var _prep_nodes := {}
 var _fade_clock := 0.0
 var _river: Array = []              # per row: [centre x, width] of the smoothed water mask
+var _has_water := false             # imported maps may have no river at all
 var _ford_rect := Rect2()
 var _bridge_rect := Rect2()
 var _faces: Array[Dictionary] = []  # cliff wall segments {x, y, w, h}
@@ -110,6 +111,7 @@ func get_time() -> float:
 # ───────────────────────────── terrain scan (simulation data -> drawable shapes) ─────────────────────────────
 
 func _scan_terrain() -> void:
+	_has_water = false
 	var rows := EaglesRoadMap.H_TILES
 	var raw_c: Array[float] = []
 	var raw_w: Array[float] = []
@@ -119,6 +121,7 @@ func _scan_terrain() -> void:
 		for tx in EaglesRoadMap.W_TILES:
 			var tk := map.tile_kind(tx, ty)
 			if tk == EaglesRoadMap.TileKind.WATER or tk == EaglesRoadMap.TileKind.FORD or tk == EaglesRoadMap.TileKind.BRIDGE:
+				_has_water = true
 				lo = mini(lo, tx)
 				hi = maxi(hi, tx)
 		if hi < 0:
@@ -241,7 +244,8 @@ func _paint_ground(c: CanvasItem) -> void:
 		if run.size() > 1:
 			_ribbon(c, run, VauArt.tex("trail"), 17.0, false)
 	_ribbon(c, map.road_waypoints, VauArt.tex("road"), 46.0, false, 13.0)
-	_paint_river(c)
+	if _has_water:
+		_paint_river(c)
 	if _ford_rect.size.x > 0.0:
 		var ford := VauArt.tex("ford")
 		var dst := _ford_rect.grow_individual(2.0, 0.0, 2.0, 0.0)
@@ -406,7 +410,7 @@ func _build_scenery() -> void:
 	for f: Dictionary in _faces:
 		_build_wall(f)
 	# 3) river banks: reeds and stones that sit on the passable bank tiles, never in the water
-	for ty in range(1, EaglesRoadMap.H_TILES - 1, 2):
+	for ty in (range(1, EaglesRoadMap.H_TILES - 1, 2) if _has_water else []):
 		var info: Array = _river[ty]
 		var cx: float = info[0]
 		var w: float = info[1]
