@@ -66,7 +66,7 @@ rewrite of the toolkit was done.
 ### Current export
 
 Mountain Pass: 64 × 40 tiles; 303 props; 232 cliff faces; 8 preparation anchors; 2 exits; 3 objectives; 5 band groups;
-4 Roman groups. Ridge tiles: 536. Road: 8 waypoints. Trails: 2 authored polylines.
+4 Roman groups. Ridge tiles: 503. Road: 8 waypoints. Trails: 2 authored polylines.
 
 Mapping decisions:
 
