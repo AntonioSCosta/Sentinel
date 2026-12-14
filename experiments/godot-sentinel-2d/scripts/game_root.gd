@@ -39,6 +39,7 @@ func _ready() -> void:
 	add_child(world)
 	map = MapView.new()
 	map.position = Vector2(16, 40)
+	map.scale = Vector2(0.75, 0.75)
 	world.add_child(map)
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
@@ -61,7 +62,10 @@ func _ready() -> void:
 		strings.locale = args.lang
 	if args.has("shots"):
 		_tour = ShotTour.new()
-		_tour.run(self, args.shots)
+		if args.get("tour", "") == "v3":
+			_tour.run_v3(self, args.shots)
+		else:
+			_tour.run(self, args.shots)
 
 
 func _args() -> Dictionary:
@@ -98,7 +102,55 @@ func _process(delta: float) -> void:
 	if state.encounter.pending != null and _saved_pending != str(state.encounter.pending.encounter_id):
 		_saved_pending = str(state.encounter.pending.encounter_id)
 		SaveGame.write(autosave_path, state)
+	_camera(delta)
+	hud.site_anchor = map.to_global(map.to_px(ctx.region.site_pos(selected))) if selected != "" else Vector2(-1, -1)
 	hud.refresh(delta)
+
+
+# --- camera (V3: the 80x52 world is larger than the window) -----------------------------------------------------------
+
+const ZOOM_MIN := 0.45
+const ZOOM_MAX := 1.2
+var _drag := false
+var _follow := true   # the map keeps the company in view until the player pans
+
+
+## Arrow keys pan; the camera follows the company until the player pans, C returns to it.
+func _camera(delta: float) -> void:
+	var pan := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if pan != Vector2.ZERO:
+		map.position -= pan * 700.0 * delta
+		_follow = false
+	if _follow:
+		var want := Vector2(568, 420) - map.to_px(Vision.company_pos(state)) * map.scale.x
+		map.position = map.position.lerp(want, minf(1.0, delta * 3.0))
+	_clamp_map()
+
+
+func _clamp_map() -> void:
+	var size := Vector2(ctx.region.width, ctx.region.height) * MapView.CELL * map.scale.x
+	var view := Rect2(16, 40, 1120, 740)
+	map.position.x = clampf(map.position.x, minf(view.end.x - size.x, view.position.x), view.position.x)
+	map.position.y = clampf(map.position.y, minf(view.end.y - size.y, view.position.y), view.position.y)
+
+
+## Wheel zooms around the cursor; middle button drags the map.
+func _unhandled_input(event: InputEvent) -> void:
+	if battle != null:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var before := map.to_local(event.position)
+		var z := clampf(map.scale.x * (1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), ZOOM_MIN, ZOOM_MAX)
+		map.scale = Vector2(z, z)
+		map.position = event.position - before * z
+		_clamp_map()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		_drag = event.pressed
+		_follow = false
+	elif event is InputEventMouseMotion and _drag:
+		map.position += event.relative
+		_clamp_map()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -115,6 +167,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F5: _on_command("save", [])
 		KEY_F9: _on_command("load", [])
 		KEY_L: strings.next_locale()
+		KEY_C: _follow = true
 		_: return
 	get_viewport().set_input_as_handled()
 
@@ -164,6 +217,17 @@ func _on_command(name: String, args: Array) -> void:
 		# shortcut: local scenes are only a hook (no settlement names one yet); upgrade when Astra's maps exist —
 		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
 		"enter": hud.toast(strings.t("ui.id.enter", {"id": strings.name_of(ctx, args[0])}) + " — " + str(args[1]))
+		"act":
+			var before := ResultStrip.snapshot(state)
+			var r := Interactions.run(state, ctx, args[0], args[1])
+			if args[1] == "leave":
+				selected = ""
+			elif r.ok and r.has("visit_id"):
+				before["visit_id"] = r.visit_id
+				hud.show_result(before)   # what the place gave, on the same ribbon as a fight's spoils
+				_autosave()
+			else:
+				_report(r)
 		"fight": fight()
 		"withdraw": _report(Encounters.withdraw(state, ctx))
 		"save":

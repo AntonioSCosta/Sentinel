@@ -47,26 +47,38 @@ static func snapshot(state: Dictionary) -> Dictionary:
 	return {"encounter_id": state.encounter.pending.encounter_id if state.encounter.pending != null else "",
 		"food": float(c.food), "silver": int(c.silver), "fame": float(c.fame), "items": c.items.map(func(it): return it.id),
 		"xp": ranks, "volunteers": vol, "postures": postures, "attention": float(state.rome.attention),
-		"rumours": state.intel.get("next_rumour", 0)}
+		"rumours": state.intel.get("next_rumour", 0), "paths": state.intel.get("paths", {}).size()}
 
 
 ## The chips for an encounter that has closed since `before` was taken: [{key, args, good}] (string keys, so tests
 ## can read them without a renderer). Empty if that encounter has no receipt yet.
+## V3: a snapshot with "visit_id" (set after a location visit) reads that visit's receipt instead.
 static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) -> Array:
-	var rc: Variant = state.encounter.receipts.get(before.get("encounter_id", ""), null)
-	if rc == null:
-		return []
 	var c: Dictionary = state.company
 	var out := []
-	var won: bool = rc.outcome == "vitoria"
-	out.append({"key": "outcome." + str(rc.outcome), "args": {}, "good": won})
+	var rc: Variant = null
+	if before.has("visit_id"):
+		rc = state.get("locations", {}).get("receipts", {}).get(before.visit_id, null)
+		if rc == null:
+			return []
+		out.append({"key": "ui.res.searched", "args": {"id": rc.location}, "good": true})
+	else:
+		rc = state.encounter.receipts.get(before.get("encounter_id", ""), null)
+		if rc == null:
+			return []
+		out.append({"key": "outcome." + str(rc.outcome), "args": {}, "good": rc.outcome == "vitoria"})
 	var food := int(round(float(c.food) - float(before.food)))
 	if food != 0:
 		out.append({"key": "ui.res.food", "args": {"n": "%+d" % food}, "good": food > 0})
 	var silver := int(c.silver) - int(before.silver)
 	if silver != 0:
 		out.append({"key": "ui.res.silver", "args": {"n": "%+d" % silver}, "good": silver > 0})
-	var gained: Array = c.items.filter(func(it): return not before.items.has(it.id)).map(func(it): return it.kind)
+	var kit := {}   # men who joined bring their own gear: that is not loot
+	for w in c.warriors:
+		if not before.xp.has(w.id):
+			for slot in w.equipment:
+				kit[w.equipment[slot]] = true
+	var gained: Array = c.items.filter(func(it): return not before.items.has(it.id) and not kit.has(it.id)).map(func(it): return it.kind)
 	if not gained.is_empty():
 		out.append({"key": "ui.res.items", "args": {"kinds": gained}, "good": true})
 	var fell: Array = rc.get("consequences", []).filter(func(k): return k.code == "warrior_fell").map(func(k): return k.name)
@@ -99,6 +111,11 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 	if band_now != band_was:
 		out.append({"key": "ui.res.rome", "args": {"band": band_now},
 			"good": float(state.rome.attention) < float(before.attention)})
+	var joined: int = c.warriors.filter(func(w): return not before.xp.has(w.id)).size()
+	if joined > 0:
+		out.append({"key": "ui.res.joined", "args": {"n": joined}, "good": true})
+	if state.intel.get("paths", {}).size() > int(before.get("paths", 0)):
+		out.append({"key": "ui.res.path", "args": {}, "good": true})
 	var news := int(state.intel.get("next_rumour", 0)) - int(before.rumours)
 	if news > 0:
 		out.append({"key": "ui.res.rumours", "args": {"n": news}, "good": true})

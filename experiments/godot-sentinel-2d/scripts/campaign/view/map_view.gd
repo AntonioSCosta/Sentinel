@@ -17,6 +17,7 @@ const POSTURE := {
 	"comprometida": Color("d6b85a"),
 }
 const ROMAN := Color("c8463a")
+const DIM_INK := Color("9a917a")
 const GOLD := Color("e3c167")
 
 var state: Dictionary
@@ -56,6 +57,7 @@ func _draw() -> void:
 	_draw_routes()
 	_draw_traces()
 	_draw_marks()
+	_draw_cues()
 	_draw_sites()
 	_draw_parties()
 	_draw_company()
@@ -64,12 +66,26 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(ctx.region.width, ctx.region.height) * CELL), Color("5a5340"), false, 2.0)
 
 
+## Cells on screen (the 80x52 world is larger than the window: only what the camera shows is drawn).
+func _visible_cells() -> Rect2i:
+	var inv := get_global_transform().affine_inverse()
+	var vr := get_viewport_rect()
+	var a := inv * vr.position / CELL
+	var b := inv * vr.end / CELL
+	var x0 := clampi(floori(minf(a.x, b.x)) - 1, 0, ctx.region.width)
+	var y0 := clampi(floori(minf(a.y, b.y)) - 1, 0, ctx.region.height)
+	var x1 := clampi(ceili(maxf(a.x, b.x)) + 1, 0, ctx.region.width)
+	var y1 := clampi(ceili(maxf(a.y, b.y)) + 1, 0, ctx.region.height)
+	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+
+
 func _draw_terrain() -> void:
 	var explored: String = state.intel.explored
 	var cp := Vision.company_pos(state)
 	var sight := Vision.company_sight(state, ctx)
-	for y in ctx.region.height:
-		for x in ctx.region.width:
+	var vis := _visible_cells()
+	for y in range(vis.position.y, vis.end.y):
+		for x in range(vis.position.x, vis.end.x):
 			var c := Vector2i(x, y)
 			var kind := ctx.region.kind_at(c)
 			var r := Rect2(Vector2(x, y) * CELL, Vector2(CELL, CELL))
@@ -196,11 +212,66 @@ func _draw_sites() -> void:
 				draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color("5d2a24"))
 			"refuge":
 				draw_arc(p + Vector2(0, 5), 8.0, PI, TAU, 10, Color("a89f86"), 3.0)
+			"cave":
+				draw_arc(p + Vector2(0, 6), 9.0, PI, TAU, 12, Color("a89f86"), 3.0)
+				draw_rect(Rect2(p + Vector2(-5, -1), Vector2(10, 7)), Color("0b0a09"))
+			"ruin":
+				for i in 4:   # broken wall stubs of uneven height
+					draw_rect(Rect2(p + Vector2(-10 + i * 5, 6 - (3 + (i * 5) % 7)), Vector2(4, 3 + (i * 5) % 7)), Color("8a8169"))
+			"sacred":
+				draw_rect(Rect2(p + Vector2(-2, -9), Vector2(4, 15)), Color("b9b4a6"))
+				draw_rect(Rect2(p + Vector2(-8, 4), Vector2(16, 3)), Color("8a8169"))
+			"abandoned":
+				for i in 3:
+					var hp := p + Vector2(cos(TAU * i / 3.0), sin(TAU * i / 3.0)) * 7.0
+					draw_arc(hp, 4.0, 0, TAU, 8, Color("5e574a"), 1.5)
+		if _searched(id):
+			draw_arc(p, 12.0, 0, TAU, 16, Color(DIM_INK, 0.5), 1.0)   # the band has taken what was there
 		var col := Color("ddd3b8") if id != selected else GOLD
 		var lx := clampf(p.x - 70.0, 0.0, ctx.region.width * CELL - 140.0)   # keep edge labels on the map
 		draw_string(_font, Vector2(lx, p.y + 26), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, col)
 		if id == selected:
 			draw_arc(p, 19.0, 0, TAU, 24, GOLD, 1.5)
+
+
+func _searched(id: String) -> bool:
+	return not Locations.spec(ctx, id).is_empty() and Locations.left(state, ctx, id).is_empty()
+
+
+## What the land shows (Atmosphere cues), provisional marks: drifting smoke, black roofs, pale fields, a file of people,
+## torches combing the hills, dark ground where men fell, an empty road, a column bowed with weariness, a hidden fire.
+func _draw_cues() -> void:
+	for c in Atmosphere.cues(state, ctx):
+		var p := to_px(Vector2(c.pos[0], c.pos[1]))
+		var a := clampf(float(c.intensity), 0.2, 1.0)
+		match str(c.kind):
+			"smoke":
+				for i in 4:
+					var rise := fmod(_blink * 14.0 + i * 6.0, 24.0)
+					draw_circle(p + Vector2(sin(i * 1.7) * 4.0 + rise * 0.3, -14.0 - rise), 3.5 + rise * 0.2, Color(0.55, 0.53, 0.5, maxf(0.35, a) * (0.85 - rise / 40.0)))
+			"burned":
+				for i in 3:   # black shells of houses around the village, one still glowing
+					var hp := p + Vector2(cos(PI * (0.9 + i * 0.6)), sin(PI * (0.9 + i * 0.6))) * 15.0
+					draw_rect(Rect2(hp - Vector2(3, 3), Vector2(6, 5)), Color(0.06, 0.05, 0.05, 0.9))
+				draw_circle(p + Vector2(cos(PI * 0.9), sin(PI * 0.9)) * 15.0, 1.8, Color(Color("d0662d"), 0.5 + 0.5 * _blink))
+			"abandoned_fields":
+				for i in 3:
+					draw_line(p + Vector2(-9, -4 + i * 4), p + Vector2(9, -6 + i * 4), Color(Color("b5a66a"), 0.75 * a), 1.5)
+			"refugees":
+				for i in 4:
+					draw_circle(p + Vector2(-6 + i * 4, (i % 2) * 2), 1.8, Color(Color("d8cfb6"), 0.9))
+			"search_patrol":
+				for i in 3:
+					var ang := _blink * TAU + i * TAU / 3.0
+					draw_circle(p + Vector2(cos(ang), sin(ang)) * 16.0, 2.0, Color(Color("e8a040"), a))
+			"battle_trace":
+				draw_circle(p, 9.0, Color(0.25, 0.05, 0.04, 0.35 * a))
+			"missing_travellers":
+				draw_dashed_line(p + Vector2(-12, 0), p + Vector2(12, 0), Color(DIM_INK, 0.5 * a), 1.0, 3.0)
+			"exhausted_company":
+				draw_arc(p + Vector2(0, 2), 12.0, PI * 0.15, PI * 0.85, 8, Color(Color("8f8457"), a), 2.0)
+			"guerrilla_camp":
+				draw_circle(p + Vector2(10, 8), 3.0, Color(Color("d0662d"), 0.5 + 0.5 * _blink))
 
 
 func _draw_settlement(s: Dictionary, p: Vector2) -> void:

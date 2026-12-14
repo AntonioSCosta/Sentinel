@@ -69,6 +69,85 @@ func run(main: Node, dir: String) -> void:
 	main.get_tree().quit()
 
 
+## V3 tour (`-- --shots=DIR --seed=147 --tour=v3`): the wider world, the action panel beside a site, a place searched
+## through the location contract, the camp's prisoners at night, and what the land shows. Two shots are STAGED and
+## named so: the revealed overview (fog lifted on a copy of the state) and the atmosphere shot (a punishment and its
+## refugees set by hand on a copy, so every cue appears at once). The rest is play, encounters withdrawn.
+func run_v3(main: Node, dir: String) -> void:
+	_main = main
+	_dir = dir
+	DirAccess.make_dir_recursive_absolute(dir)
+	var hud: Hud = main.hud
+	var ctx: SimContext = main.ctx
+	var s: Dictionary = main.state
+	hud.paused = true
+	main.map.scale = Vector2(0.45, 0.45)
+	await _shot("13_start_zoomed_out")
+	var staged: Dictionary = s.duplicate(true)
+	staged.intel.explored = "1".repeat(ctx.region.width * ctx.region.height)
+	for id in ctx.region.sites:
+		staged.intel.sites[id] = "known"
+	main._start(staged)
+	main._follow = false
+	main.map.position = Vector2(16, 40)
+	await _shot("14_world_revealed_STAGED")
+	main._start(s)
+	main._follow = true
+	main.map.scale = Vector2(0.75, 0.75)
+	_walk_to("vau")
+	main.selected = "vau"
+	await _shot("15_vau_action_panel")
+	_walk_to("vale_ermo")
+	main.selected = "vale_ermo"
+	await main.get_tree().process_frame
+	hud._acts._toggle_info()   # the "?" button: the place's story only on request
+	await _shot("16_place_on_request")
+	main._on_command("act", ["vale_ermo", "investigate"])
+	await _shot("17_search_result")
+	_walk_to("castra_hiberna", 1.5)
+	_until(func(): return Clock.is_night(ctx, s.hours), 200)
+	Commands.move_to(s, ctx, ctx.region.site_pos("castra_hiberna"))
+	_until(func(): return s.company.path.is_empty(), 40)
+	if s.encounter.pending != null:
+		Encounters.withdraw(s, ctx)
+	main.selected = "castra_hiberna"
+	await _shot("18_camp_at_night")
+	main._on_command("act", ["castra_hiberna", "free"])
+	await _shot("19_prisoners_freed")
+	var grim: Dictionary = s.duplicate(true)
+	var souto := Settlements.by_id(grim, "souto")
+	souto.situation = "punished"
+	souto.until = Clock.day_of(grim.hours) + 6
+	Atmosphere.flee(grim, ctx, souto, 4)
+	Settlements.by_id(grim, "ribeira").hungry = true
+	grim.company.fatigue = 80.0
+	grim.company.pos = [27.5, 17.5]
+	grim.intel.explored = "1".repeat(ctx.region.width * ctx.region.height)
+	main._start(grim)
+	main.selected = ""
+	main.map.scale = Vector2(1.2, 1.2)
+	WorldSim.step(grim, ctx, 8)
+	await _shot("20_atmosphere_STAGED")
+	main.get_tree().quit()
+
+
+## Walks the company to a site (withdrawing from any encounter on the way), stopping `short` km before it.
+func _walk_to(id: String, short: float = 0.0) -> void:
+	var s: Dictionary = _main.state
+	var ctx: SimContext = _main.ctx
+	var to := ctx.region.site_pos(id)
+	for attempt in 6:
+		var here := Vision.company_pos(s)
+		var goal := to if short <= 0.0 else to + (here - to).normalized() * short
+		Commands.move_to(s, ctx, goal)
+		_until(func(): return s.company.path.is_empty(), 3000)
+		if s.encounter.pending != null:
+			Encounters.withdraw(s, ctx)
+			continue
+		if Vision.company_pos(s).distance_to(goal) <= 1.0:
+			return
+
+
 ## Steps the world until `done` holds (declining any encounter on the way), at most `limit` ticks.
 func _until(done: Callable, limit: int) -> void:
 	var s: Dictionary = _main.state

@@ -34,11 +34,20 @@ var _strip: ResultStrip
 var _snap := {}   # taken while an encounter is pending; compared with the state once it closes
 var _card: PanelContainer
 var _card_id := ""
+var _acts: SiteActions
+var site_anchor := Vector2(-1, -1)   ## screen position of the selected site, set by the game each frame
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# V3: the world is larger than its window on screen; a plain frame hides the map outside it (and takes its clicks).
+	for r in [Rect2(0, 0, 1600, 40), Rect2(1140, 0, 460, 900), Rect2(0, 782, 1600, 118), Rect2(0, 0, 16, 900)]:
+		var cover := ColorRect.new()
+		cover.color = Color("12130f")
+		cover.position = r.position
+		cover.size = r.size
+		add_child(cover)
 	_top = _label(Vector2(16, 12), 15, INK)
 	_company = _label(Vector2(1152, 12), 14, INK)
 	_chronicle = _label(Vector2(16, 796), 13, DIM)
@@ -61,6 +70,9 @@ func _ready() -> void:
 	add_child(_strip)
 	_card = _panel(Rect2(330, 220, 560, 0))
 	_card.visible = false
+	_acts = SiteActions.new()
+	_acts.command.connect(func(n, a): command.emit(n, a))
+	add_child(_acts)
 
 
 func _label(at: Vector2, size_px: int, col: Color) -> Label:
@@ -129,6 +141,7 @@ func refresh(delta: float) -> void:
 	_draw_top()
 	_draw_chronicle()
 	_refresh_side()
+	_acts.show_for(state, ctx, strings, selected if site_anchor.x >= 0.0 else "", site_anchor, Rect2(8, 40, 1136, 720))
 	_refresh_card()
 	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
@@ -155,6 +168,11 @@ func _draw_top() -> void:
 		strings.t("ui.food", {"food": int(c.food), "days": int(float(c.food) / maxf(per_day, 0.1))}),
 		strings.t("ui.silver", {"n": c.silver}), strings.t("ui.fame", {"n": int(c.fame)}),
 		strings.t("ui.rome", {"band": strings.t("band." + Rome.band(ctx, float(state.rome.attention)))})]
+	var tired := int(c.get("fatigue", 0.0))
+	if tired >= 30:
+		_company.text += "\n" + strings.t("ui.fatigue", {"n": tired})
+	if Company.load_factor(state, ctx) < 1.0:
+		_company.text += " · " + strings.t("ui.load")
 	_company.add_theme_color_override("font_color", RED if float(c.food) < per_day * 2.0 else INK)
 
 
@@ -217,19 +235,12 @@ func _settlement_panel(s: Dictionary, at_it: bool) -> void:
 	if not at_it:
 		_text(_side, strings.t("ui.far"), DIM)
 		return
+	# V3: the actions live in the panel beside the site on the map (SiteActions); the less common trades stay here.
 	var price := Settlements.food_price(ctx, s, state.company)
 	var row := HBoxContainer.new()
 	_side.add_child(row)
-	_button(row, strings.t("ui.recruit"), "recruit", [s.id])
-	_button(row, strings.t("ui.buy", {"price": "%.1f" % (price * 5.0) if price >= 0.0 else "—"}), "buy", [s.id], price >= 0.0)
-	var row2 := HBoxContainer.new()
-	_side.add_child(row2)
-	_button(row2, strings.t("ui.sell"), "sell", [s.id], price >= 0.0)
-	_button(row2, strings.t("ui.give"), "give", [s.id])
-	# Hook for Astra's visitable local maps: shown only once a settlement profile names a scene.
-	var scene := str(Settlements.profile(ctx, s.id).get("local_scene", ""))
-	if scene != "":
-		_button(_side, strings.t("ui.id.enter", {"id": strings.name_of(ctx, s.id)}), "enter", [s.id, scene])
+	_button(row, strings.t("ui.sell"), "sell", [s.id], price >= 0.0)
+	_button(row, strings.t("ui.give"), "give", [s.id])
 
 
 ## Who these people are (P2): trade, chief, what the place is to the band, what it needs, who it gives.
@@ -263,8 +274,7 @@ func _fort_panel(id: String) -> void:
 	var weak := str(ctx.rules.get("fort_profiles", {}).get(id, {}).get("weak_point", ""))
 	if weak != "":
 		_text(_side, strings.t("ui.fort.weak." + weak), GOLD, 12)
-	var near := Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= float(ctx.rules.company.scout_km)
-	_button(_side, strings.t("ui.scout"), "scout", [id], near)
+	# Watching the fort (and, at the camp, breaking the prisoners' pen) is in the panel beside the site.
 
 
 func _field_actions() -> void:
@@ -322,6 +332,11 @@ func _rebuild_roster() -> void:
 	_roster.ctx = ctx
 	_roster.strings = strings
 	_roster.rebuild()
+
+
+## V3: the same ribbon after a location visit (the game passes the snapshot it took before the visit).
+func show_result(before: Dictionary) -> void:
+	_strip.show_chips(ResultStrip.summarize(before, state, ctx), strings, ctx)
 
 
 ## P4: snapshot while an encounter waits, then a short ribbon of what changed once it is closed (fought or withdrawn).
