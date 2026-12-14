@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Sentinel tactical map tool — validate, inspect, select and export the experimental scenario layouts.
+// Usage:
+//   node tools/sentinel-map-tool.mjs list
+//   node tools/sentinel-map-tool.mjs validate [--all | <scenario-id> ...]
+//   node tools/sentinel-map-tool.mjs select --encounter ambush --terrain rocky --time-of-day dawn
+//   node tools/sentinel-map-tool.mjs export [--out art/tactical-terrain-v2-demo/data] [--cell 3] [<scenario-id> ...]
+import fs from 'node:fs';
+import path from 'node:path';
+import { SCENARIO_TEMPLATES, SCENARIO_TEMPLATE_IDS, templateById } from '../src/tactical/toolkit/templates/index.js';
+import { validateScenario } from '../src/tactical/toolkit/scenario-validate.js';
+import { selectScenario } from '../src/tactical/toolkit/scenario-select.js';
+import { exportScenario } from '../src/tactical/toolkit/export.js';
+
+const argv = process.argv.slice(2);
+const command = argv[0] ?? 'help';
+const flag = name => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
+const targets = argv.slice(1).filter(a => !a.startsWith('--') && !['all'].includes(a) && !Object.values({ out: flag('out'), cell: flag('cell'), enc: flag('encounter'), terrain: flag('terrain'), time: flag('time-of-day'), region: flag('region'), objectives: flag('objectives') }).includes(a));
+
+function usage() {
+  console.log(`Sentinel tactical map tool
+
+  list                                    show the scenario templates
+  validate [--all | <id> ...]             check reachability, entrances, overlaps, slopes, navigation
+  select --encounter <type> [--terrain ..] rank templates for a campaign encounter (P4)
+  export [--out <dir>] [--cell 3] [<id>]  write JSON for the Godot demo and the art pass
+
+Scenarios: ${SCENARIO_TEMPLATE_IDS.join(', ')}`);
+}
+
+function list() {
+  for (const template of SCENARIO_TEMPLATES) {
+    const m = template.metadata;
+    console.log(`${template.id.padEnd(32)} ${String(template.size.w)}×${template.size.h} m  ${m.encounterTypes.join('/')}  ${m.terrain.join(', ')}  ${template.objects.length} objects, ${template.routes.length} routes`);
+  }
+}
+
+function validate() {
+  const ids = argv.includes('--all') ? SCENARIO_TEMPLATE_IDS : targets.length ? targets : SCENARIO_TEMPLATE_IDS;
+  let failed = 0;
+  for (const id of ids) {
+    const report = validateScenario(templateById(id));
+    console.log(`\n${id}: ${report.summary}`);
+    for (const error of report.errors) console.log(`  ERROR ${error.code}: ${error.message}${error.at ? ` @ ${error.at.x},${error.at.y}` : ''}`);
+    for (const warning of report.warnings) console.log(`  warn  ${warning.code}: ${warning.message}${warning.at ? ` @ ${warning.at.x},${warning.at.y}` : ''}`);
+    if (!report.ok) failed++;
+  }
+  if (failed) { console.error(`\n${failed} scenario(s) failed validation`); process.exitCode = 1; }
+}
+
+function select() {
+  const query = {
+    encounterType: flag('encounter'), region: flag('region'), terrain: flag('terrain'), weather: flag('weather'),
+    timeOfDay: flag('time-of-day'), size: flag('size'), objectives: flag('objectives')?.split(',').map(s => s.trim()).filter(Boolean),
+  };
+  const { selected, ranked } = selectScenario(SCENARIO_TEMPLATES, query);
+  if (!selected) { console.log('No scenario matches those constraints.'); process.exitCode = 2; return; }
+  for (const entry of ranked) console.log(`${String(entry.score).padStart(3)}  ${entry.id}  ${entry.reasons.join('; ')}`);
+  console.log(`\nselected: ${selected.id}`);
+}
+
+function exportAll() {
+  const out = path.resolve(flag('out') ?? 'art/tactical-terrain-v2-demo/data');
+  const cell = Number(flag('cell') ?? 3);
+  fs.mkdirSync(out, { recursive: true });
+  const ids = targets.length ? targets : SCENARIO_TEMPLATE_IDS;
+  for (const id of ids) {
+    const data = exportScenario(templateById(id), { cell });
+    const file = path.join(out, `${id}.json`);
+    fs.writeFileSync(file, `${JSON.stringify(data)}\n`);
+    console.log(`${path.relative(process.cwd(), file)}  ${data.grid.nx}×${data.grid.ny} grid, ${data.objects.length} objects`);
+  }
+}
+
+if (command === 'list') list();
+else if (command === 'validate') validate();
+else if (command === 'select') select();
+else if (command === 'export') exportAll();
+else usage();
