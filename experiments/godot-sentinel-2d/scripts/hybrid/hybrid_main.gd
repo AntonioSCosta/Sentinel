@@ -1,8 +1,8 @@
 class_name HybridMain
 extends Node2D
-## SENTINEL — Hybrid Action & Tactical Combat V2 Entry Scene.
-## Wires Astra's MapRenderer2D (O Vau pack), WolfAtmosphere post-grade shader, HybridSim V2,
-## HybridRenderer V2, austere HybridHud V2, dual-mode camera, micro-hitstop, and audio feedback.
+## SENTINEL — Multi-Scenario Hybrid Action & Tactical Combat Entry Scene.
+## Supports both O Vau (native regression map) and Mountain Pass (imported via ScenarioMapLoader)
+## through `HybridSim.start_encounter(data)`, preserving the clean visual presentation from 070cb95.
 
 const WOLF_SHADER := preload("res://scripts/hybrid/wolf_atmosphere.gdshader")
 const MOOD_NAMES := ["Mist", "Rain", "Night"]
@@ -32,11 +32,15 @@ var battle_renderer: HybridRenderer
 var cam: TacticalCamera2D
 var hud: HybridHud
 
+var current_scenario_id := "o-vau"
+var current_encounter := {}
+
 var _atmo_layer: CanvasLayer
 var _atmo_mat: ShaderMaterial
 var _atmo_t := 0.0
 var _hurt_v := 0.0
 var _pause_v := 0.0
+var _sky_idx := 0
 
 var _sfx_streams := {}
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -54,7 +58,53 @@ var _rmb_down := false
 var _rmb_start := Vector2.ZERO
 
 func _ready() -> void:
+	cam = TacticalCamera2D.new()
+	cam.name = "TacticalCamera2D"
+	add_child(cam)
+
+	_build_wolf_atmosphere()
+
+	hud = HybridHud.new()
+	hud.name = "HybridHud"
+	add_child(hud)
+	hud.scenario_chosen.connect(_on_scenario_preview_selected)
+	hud.mode_chosen.connect(_start_battle)
+	hud.mode_switched.connect(_switch_mode_live)
+	hud.pause_toggled.connect(_toggle_pause)
+	hud.sky_cycled.connect(_cycle_sky)
+	hud.squad_clicked.connect(_on_squad_btn)
+	hud.quick_order_clicked.connect(_on_quick_order)
+	hud.replay_requested.connect(_start_battle)
+	hud.scenario_switch_requested.connect(_open_scenario_picker)
+	hud.quit_requested.connect(func(): get_tree().quit())
+
+	_init_audio()
+
+	# Check optional CLI scenario override (`--scenario=mountain-pass` or `--scenario=o-vau`)
+	var cli_sc := "o-vau"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--scenario="):
+			cli_sc = arg.substr("--scenario=".length()).strip_edges()
+
+	load_scenario(cli_sc)
+	hud.set_sky_name(MOOD_NAMES[_sky_idx])
+	hud.show_start_picker()
+
+## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
+func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass"] else "o-vau"
+	_teardown_world()
+
 	map = EaglesRoadMap.new()
+	if current_scenario_id == "mountain-pass":
+		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map)
+		if not bool(loaded.get("ok", false)):
+			push_error("Failed to load Mountain Pass: %s" % str(loaded.get("errors", [])))
+			return false
+		current_encounter = loaded["encounter"]
+	else:
+		current_encounter = HybridEncounterAdapter.o_vau_encounter(map)
+
 	nav = Nav2D.new(map)
 	sim = HybridSim.new(map, nav)
 	sim.sfx_requested.connect(_on_sfx)
@@ -65,41 +115,46 @@ func _ready() -> void:
 	map_renderer = MapRenderer2D.new()
 	map_renderer.name = "MapRenderer2D"
 	add_child(map_renderer)
+	move_child(map_renderer, 0)
 	map_renderer.setup(map)
+	map_renderer.set_sky(_sky_idx)
 
 	battle_renderer = HybridRenderer.new()
 	battle_renderer.name = "HybridRenderer"
 	add_child(battle_renderer)
+	move_child(battle_renderer, 1)
 
-	cam = TacticalCamera2D.new()
-	cam.name = "TacticalCamera2D"
-	add_child(cam)
+	var res := sim.start_encounter(current_encounter, p_mode, p_seed)
+	if not bool(res.get("ok", false)):
+		push_error("Encounter validation failed for %s: %s" % [current_scenario_id, str(res.get("errors", []))])
+		return false
 
-	_build_wolf_atmosphere()
-
-	hud = HybridHud.new()
-	hud.name = "HybridHud"
-	add_child(hud)
-	hud.mode_chosen.connect(_start_battle)
-	hud.mode_switched.connect(_switch_mode_live)
-	hud.pause_toggled.connect(_toggle_pause)
-	hud.sky_cycled.connect(_cycle_sky)
-	hud.squad_clicked.connect(_on_squad_btn)
-	hud.quick_order_clicked.connect(_on_quick_order)
-	hud.replay_requested.connect(_start_battle)
-	hud.quit_requested.connect(func(): get_tree().quit())
-
-	_init_audio()
-
-	# Start in dark Overcast Mist mood (never cute/sunny!)
-	map_renderer.set_sky(VauArt.SKY_DAY)
-	_atmo_mat.set_shader_parameter("mood", 0)
-	hud.set_sky_name(MOOD_NAMES[0])
-
-	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
 	battle_renderer.setup(sim, map_renderer)
-	cam.frame(sim.hero.pos + Vector2(95, 18), 2.15)
+	var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
+	var zoom_v := float(current_encounter.get("camera_zoom", 2.05))
+	cam.frame(focus, zoom_v)
+	hud.set_selected_scenario(current_scenario_id)
 	hud.sync(sim)
+	return true
+
+func _teardown_world() -> void:
+	if sim != null:
+		sim.dispose()
+		sim = null
+	if is_instance_valid(battle_renderer):
+		battle_renderer.queue_free()
+		battle_renderer = null
+	if is_instance_valid(map_renderer):
+		map_renderer.queue_free()
+		map_renderer = null
+
+func _on_scenario_preview_selected(sc_id: String) -> void:
+	load_scenario(sc_id)
+
+func _open_scenario_picker() -> void:
+	_started = false
+	_paused = false
+	hud.set_paused_ui(false)
 	hud.show_start_picker()
 
 func _build_wolf_atmosphere() -> void:
@@ -135,7 +190,9 @@ func _exit_tree() -> void:
 	if sim != null:
 		sim.dispose()
 
-func start_skirmish_mode(p_mode: int, p_seed := 147) -> void:
+func start_skirmish_mode(p_mode: int, p_seed := 147, scenario_id := "") -> void:
+	if not scenario_id.is_empty() and scenario_id != current_scenario_id:
+		load_scenario(scenario_id, p_mode, p_seed)
 	_start_battle(p_mode, p_seed)
 
 func _start_battle(p_mode: int, p_seed := 147) -> void:
@@ -148,16 +205,17 @@ func _start_battle(p_mode: int, p_seed := 147) -> void:
 	battle_renderer.set_preview([])
 	battle_renderer.set_box(false, Rect2())
 
-	sim.start_skirmish(p_mode, p_seed)
+	sim.start_encounter(current_encounter, p_mode, p_seed)
 	battle_renderer.rebuild_world_nodes()
 	hud.hide_start_picker()
 	hud.set_paused_ui(false)
 	hud.sync(sim)
 
 	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null:
-		cam.frame(sim.hero.pos + Vector2(36, 8), 2.65)
+		cam.frame(sim.hero.pos + Vector2(36, 8), 2.55)
 	else:
-		cam.frame(sim.hero.pos + Vector2(105, 18), 2.05)
+		var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
+		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -171,10 +229,10 @@ func _switch_mode_live(p_mode: int) -> void:
 	battle_renderer.set_box(false, Rect2())
 	sim.set_control_mode(p_mode)
 	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID:
-		cam.goal_zoom = 2.65
+		cam.goal_zoom = 2.55
 		cam.goal_pos = sim.hero.pos
 	else:
-		cam.goal_zoom = 2.05
+		cam.goal_zoom = 2.0
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 	hud.sync(sim)
 
@@ -189,10 +247,11 @@ func _toggle_pause() -> void:
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
 func _cycle_sky() -> void:
-	var nxt := (map_renderer.sky + 1) % 3
-	map_renderer.set_sky(nxt)
-	_atmo_mat.set_shader_parameter("mood", nxt)
-	hud.set_sky_name(MOOD_NAMES[nxt])
+	_sky_idx = (_sky_idx + 1) % 3
+	if map_renderer != null:
+		map_renderer.set_sky(_sky_idx)
+	_atmo_mat.set_shader_parameter("mood", _sky_idx)
+	hud.set_sky_name(MOOD_NAMES[_sky_idx])
 
 func _is_direct_active() -> bool:
 	return _started and not _paused and not sim.ended and not hud.is_overlay_open() and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null and sim.hero.alive and not sim.hero.extracted
@@ -226,7 +285,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_1: sim.select_squad_key(1, additive); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_2: sim.select_squad_key(2, additive); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_3: sim.select_squad_key(3, additive); _pulse_selected(); hud.sync(sim); return
-		if kc == KEY_4: sim.select_squad_key(4, false); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_4: sim.select_squad_key(4, additive); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_5: sim.select_squad_key(5, additive); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_QUOTELEFT: sim.select_all(); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_0 and sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL:
 			sim.select_squad_key(0, additive); hud.sync(sim); return
 
@@ -253,7 +314,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if kc == KEY_CTRL:
 				sim.queue_hero_dodge(); return
 		elif kc == KEY_E:
-			# Mode A squad-triggered traps/brazier!
 			sim.try_squad_interact(sel)
 			return
 
@@ -377,7 +437,7 @@ func _on_squad_btn(k: int) -> void:
 func _on_quick_order(kind: String) -> void:
 	var sel := sim.selected_squads()
 	if sel.is_empty():
-		sim.select_squad_key(4, false)
+		sim.select_all()
 		sel = sim.selected_squads()
 	var ref_p := sim.hero.pos + sim.hero.aim_dir * 64.0 if sim.hero != null and sim.hero.alive else cam.position
 	match kind:
@@ -389,12 +449,12 @@ func _on_quick_order(kind: String) -> void:
 	hud.sync(sim)
 
 func _process(dt: float) -> void:
+	if sim == null or map_renderer == null or battle_renderer == null: return
 	var clamped_dt := minf(dt, 0.05)
 	_atmo_t += clamped_dt
 
-	# Update wolf atmosphere post-grade (mist drift, tactical pause desat, hurt pulse)
 	var target_hurt := 0.0
-	if sim != null and sim.hero != null and sim.hero.alive and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
+	if sim.hero != null and sim.hero.alive and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		var hp_f := sim.hero.hp / maxf(sim.hero.max_hp, 1.0)
 		if sim.hero.hit_flash_t > 0.0: target_hurt = 0.72
 		elif hp_f < 0.36: target_hurt = 0.25 + sin(_atmo_t * 4.5) * 0.12
@@ -404,14 +464,12 @@ func _process(dt: float) -> void:
 	_atmo_mat.set_shader_parameter("hurt", _hurt_v)
 	_atmo_mat.set_shader_parameter("paused", _pause_v)
 
-	# 1. Micro-hitstop for heavy blows, Perfect Parries, kills & boulder/log traps
 	if _hitstop_t > 0.0:
 		_hitstop_t = maxf(0.0, _hitstop_t - clamped_dt)
 		cam.step(clamped_dt, Vector2.ZERO, false)
 		battle_renderer.step_visuals(clamped_dt * 0.25)
 		return
 
-	# 2. Sample live WASD / Cursor / Sprint / Block inputs
 	var wasd := Vector2.ZERO
 	if not hud.is_overlay_open():
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
@@ -433,14 +491,12 @@ func _process(dt: float) -> void:
 		sim.input_block = false
 		cam.step(clamped_dt, wasd if _started else Vector2.ZERO, Input.is_key_pressed(KEY_SHIFT))
 
-	# 3. Fixed-step simulation (60 Hz)
 	if _started and not _paused and not sim.ended:
 		_acc = minf(_acc + clamped_dt, HybridSim.FIXED_DT * 4.0)
 		while _acc >= HybridSim.FIXED_DT:
 			sim.step(HybridSim.FIXED_DT)
 			_acc -= HybridSim.FIXED_DT
 
-	# 4. Visuals & minimal HUD sync
 	var unit_pos: Array = []
 	for f in sim.fighters:
 		if f.alive and not f.extracted:

@@ -178,6 +178,7 @@ class WorldObject extends RefCounted:
 	var pos := Vector2.ZERO
 	var impact_pos := Vector2.ZERO
 	var radius := 44.0
+	var effect := {}
 	var used := false
 	var active_t := 0.0
 
@@ -208,13 +209,21 @@ var tick_count := 0
 
 var hero: Fighter = null
 var hero_squad: Squad = null
-var lus_squads: Array[Squad] = []    # 3 squads of 4 (12 Lusitanians)
-var rom_squads: Array[Squad] = []    # 4 squads of 5 (20 Romans)
-var fighters: Array[Fighter] = []    # All 33 fighters (Viriato + 12 + 20)
+var lus_squads: Array[Squad] = []
+var rom_squads: Array[Squad] = []
+var fighters: Array[Fighter] = []
 var cart: Cart = null
 var objects: Array[WorldObject] = []
 var ambush_zones: Array[Dictionary] = []
+var exits: Array[Dictionary] = []
 var withdrawal_pos := Vector2.ZERO
+var roman_exit := Vector2.ZERO
+var objectives: Array[Dictionary] = []
+var allow_extract_victory := true
+var time_limit_s := 240.0
+var encounter_id := ""
+var encounter_title := ""
+var last_validation := {"ok": true, "errors": []}
 var projectiles: Array[Projectile] = []
 
 var stats := {}
@@ -280,11 +289,27 @@ func dispose() -> void:
 	fighters.clear()
 	objects.clear()
 	ambush_zones.clear()
+	exits.clear()
+	objectives.clear()
 	projectiles.clear()
 	cart = null
 
-func start_skirmish(p_mode: int, p_seed := 147) -> void:
+## Backwards-compatible entry point for the original O Vau regression demonstration.
+func start_skirmish(p_mode: int, p_seed := 147) -> Dictionary:
+	return start_encounter(HybridEncounterAdapter.o_vau_encounter(map), p_mode, p_seed)
+
+## Reusable multi-scenario entry point. Validates every deployment/interaction/exit position strictly
+## without silently relocating invalid coordinates. Returns `{ok, errors}`.
+func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_seed := 147) -> Dictionary:
 	dispose()
+	_build_road_lut()
+	last_validation = HybridEncounterAdapter.validate_encounter(data, map, nav)
+	if not bool(last_validation.get("ok", false)):
+		for err in last_validation.get("errors", []):
+			push_error("HybridSim.start_encounter validation failed: %s" % str(err))
+		ended = true
+		return last_validation
+
 	control_mode = p_mode
 	seed_v = p_seed
 	rng.seed = p_seed
@@ -297,12 +322,37 @@ func start_skirmish(p_mode: int, p_seed := 147) -> void:
 	_buf_dodge_t = 0.0
 	_want_interact = false
 
+	encounter_id = str(data.get("id", "encounter"))
+	encounter_title = str(data.get("title", "Skirmish"))
+	allow_extract_victory = bool(data.get("allow_extract_victory", true))
+	time_limit_s = float(data.get("time_limit_s", 240.0))
+
+	exits.clear()
+	for ex in data.get("exits", []):
+		exits.append((ex as Dictionary).duplicate(true))
+	withdrawal_pos = exits[0]["center"] if not exits.is_empty() else Vector2(160, 260)
+	roman_exit = data.get("roman_exit", HybridEncounterAdapter._resolve_roman_exit(map))
+	objectives.clear()
+	for obj in data.get("objectives", []):
+		objectives.append((obj as Dictionary).duplicate(true))
+
+	_spawn_from_encounter(data)
+
+	var lus_tot := 0
+	var rom_tot := 0
+	for f in fighters:
+		if f.side == "lus": lus_tot += 1
+		else: rom_tot += 1
+
 	stats = {
+		"encounter_id": encounter_id,
 		"mode": "Mode A" if p_mode == ControlMode.MODE_A_TACTICAL else "Mode B",
-		"lus_alive": 13,
+		"lus_total": lus_tot,
+		"lus_alive": lus_tot,
 		"lus_dead": 0,
 		"lus_extracted": 0,
-		"rom_alive": 20,
+		"rom_total": rom_tot,
+		"rom_alive": rom_tot,
 		"rom_dead": 0,
 		"rom_routed": 0,
 		"rom_panicked": 0,
@@ -318,10 +368,8 @@ func start_skirmish(p_mode: int, p_seed := 147) -> void:
 		"duration_s": 0.0,
 	}
 
-	_spawn_hero_and_warband()
-	_spawn_romans_and_cart()
-	_spawn_interactive_objects()
 	_update_terrain_flags()
+	return last_validation
 
 func set_control_mode(p_mode: int) -> void:
 	control_mode = p_mode
@@ -334,101 +382,101 @@ func set_control_mode(p_mode: int) -> void:
 			hero_squad.goal_anchor = hero.pos
 			hero_squad.order = "defend"
 
-func _spawn_hero_and_warband() -> void:
+func _spawn_from_encounter(data: Dictionary) -> void:
+	var hdata: Dictionary = data["hero"]
+	var hpos: Vector2 = hdata["pos"]
+	var hhead := float(hdata.get("heading", 0.0))
+
 	hero_squad = Squad.new()
 	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = "Viriato"; hero_squad.side = "lus"; hero_squad.role = "viriato"
-	hero_squad.anchor = nav.project_passable(map.tile_to_world(20, 17), map.tile_to_world(20, 17))
-	hero_squad.goal_anchor = hero_squad.anchor
-	hero_squad.heading = 0.30; hero_squad.target_heading = 0.30
+	hero_squad.anchor = hpos
+	hero_squad.goal_anchor = hpos
+	hero_squad.heading = hhead; hero_squad.target_heading = hhead
 
-	hero = _make_fighter(1, "lus", "viriato", true, false, hero_squad, 0, hero_squad.anchor, 0.30)
-	hero.max_hp = 165.0; hero.hp = 165.0
-	hero.weapon = WeaponKind.FALCATA
-	hero.ammo = 5
+	hero = _make_fighter(1, "lus", "viriato", true, false, hero_squad, 0, hpos, hhead)
+	hero.max_hp = float(hdata.get("max_hp", 165.0)); hero.hp = hero.max_hp
+	hero.weapon = int(hdata.get("weapon", WeaponKind.FALCATA))
+	hero.ammo = int(hdata.get("ammo", 5))
 	hero_squad.members.append(hero)
 	fighters.append(hero)
 
-	# 12 Lusitanian warriors in 3 crisp squads of 4 positioned around ambush groves & high ridge
-	var defs := [
-		{"id": 1, "key": 1, "name": "Blades", "role": "espadeiro", "pos": map.tile_to_world(19, 15), "h": 0.45, "form": Formation2D.FormationType.WEDGE},
-		{"id": 2, "key": 2, "name": "Spears", "role": "lanceiro", "pos": map.tile_to_world(23, 25), "h": -0.45, "form": Formation2D.FormationType.LINE},
-		{"id": 3, "key": 3, "name": "Slingers", "role": "fundeiro", "pos": map.tile_to_world(22, 7), "h": PI * 0.5, "form": Formation2D.FormationType.COLUMN},
-	]
 	var uid := 2
-	for d: Dictionary in defs:
+	for d: Dictionary in data.get("squads", []):
+		var roles: Array = d.get("roles", [])
+		if roles.is_empty(): continue
 		var sq := Squad.new()
-		sq.id = int(d["id"]); sq.key = int(d["key"]); sq.name = str(d["name"]); sq.side = "lus"; sq.role = str(d["role"])
-		sq.anchor = nav.project_passable(d["pos"], d["pos"])
+		sq.id = int(d.get("id", lus_squads.size() + 1))
+		sq.key = int(d.get("key", lus_squads.size() + 1))
+		sq.name = str(d.get("name", "Squad %d" % sq.key))
+		sq.side = "lus"
+		sq.role = _norm_role(str(roles[0]))
+		sq.anchor = d["pos"]
 		sq.goal_anchor = sq.anchor
-		sq.heading = float(d["h"]); sq.target_heading = sq.heading
-		sq.formation = int(d["form"])
-		sq.order = "defend"
+		sq.heading = float(d.get("heading", 0.0)); sq.target_heading = sq.heading
+		sq.formation = int(d.get("formation", Formation2D.FormationType.LINE))
+		sq.order = str(d.get("order", "defend"))
 		sq.selected = (sq.key == 1)
-		var slots := _compute_spaced_slots(4, sq.anchor, sq.heading, sq.formation)
-		for i in 4:
-			var f := _make_fighter(uid, "lus", sq.role, false, false, sq, i, slots[i], sq.heading)
+		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		for i in roles.size():
+			var r_role := _norm_role(str(roles[i]))
+			var f := _make_fighter(uid, "lus", r_role, false, false, sq, i, slots[i], sq.heading)
 			sq.members.append(f)
 			fighters.append(f)
 			uid += 1
 		lus_squads.append(sq)
 
-func _spawn_romans_and_cart() -> void:
-	cart = Cart.new()
-	cart.road_dist = 475.0
-	var csr := sample_road(cart.road_dist)
-	cart.pos = csr["pos"]; cart.heading = float(csr["heading"])
+	var cdata: Dictionary = data.get("cart", {})
+	if not cdata.is_empty() and _road_len > 10.0:
+		cart = Cart.new()
+		cart.road_dist = float(cdata.get("road_dist", 475.0))
+		cart.bundles = int(cdata.get("bundles", 3))
+		var csr := sample_road(cart.road_dist)
+		cart.pos = csr["pos"]; cart.heading = float(csr["heading"])
 
-	var rdefs := [
-		{"id": 101, "name": "Road Velites", "role": "velite", "pos": map.tile_to_world(28, 19), "h": PI, "officer": false, "order": "patrol"},
-		{"id": 102, "name": "Ford Guard", "role": "legionario", "pos": map.tile_to_world(39, 20), "h": PI, "officer": false, "order": "defend"},
-		{"id": 103, "name": "Bridge Watch", "role": "legionario", "pos": map.tile_to_world(40, 29), "h": -PI * 0.75, "officer": false, "order": "defend"},
-		{"id": 104, "name": "Centurion Guard", "role": "legionario", "pos": map.tile_to_world(31, 19), "h": PI, "officer": true, "order": "patrol"},
-	]
-	var uid := 100
-	for d: Dictionary in rdefs:
+	var ruid := 100
+	for rd: Dictionary in data.get("romans", []):
+		var roles: Array = rd.get("roles", [])
+		if roles.is_empty(): continue
 		var sq := Squad.new()
-		sq.id = int(d["id"]); sq.name = str(d["name"]); sq.side = "rom"; sq.role = str(d["role"])
-		sq.anchor = nav.project_passable(d["pos"], d["pos"])
+		sq.id = int(rd.get("id", 101 + rom_squads.size()))
+		sq.name = str(rd.get("name", "Cohort"))
+		sq.side = "rom"
+		sq.role = _norm_role(str(roles[0]))
+		sq.anchor = rd["pos"]
 		sq.goal_anchor = sq.anchor
-		sq.heading = float(d["h"]); sq.target_heading = sq.heading
-		sq.formation = Formation2D.FormationType.LINE
-		sq.order = str(d["order"])
-		var slots := _compute_spaced_slots(5, sq.anchor, sq.heading, sq.formation)
-		for i in 5:
-			var is_off := bool(d["officer"]) and i == 0
-			var f := _make_fighter(uid, "rom", sq.role, false, is_off, sq, i, slots[i], sq.heading)
+		sq.heading = float(rd.get("heading", PI)); sq.target_heading = sq.heading
+		sq.formation = int(rd.get("formation", Formation2D.FormationType.LINE))
+		sq.order = str(rd.get("order", "patrol"))
+		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		var has_off := bool(rd.get("officer", false))
+		for i in roles.size():
+			var is_off := has_off and i == 0
+			var r_role := _norm_role(str(roles[i]))
+			var f := _make_fighter(ruid, "rom", r_role, false, is_off, sq, i, slots[i], sq.heading)
 			if is_off:
 				f.max_hp = 152.0; f.hp = 152.0
 			sq.members.append(f)
 			fighters.append(f)
-			uid += 1
+			ruid += 1
 		rom_squads.append(sq)
 
-func _spawn_interactive_objects() -> void:
-	var ry26 := int(round(map.road_y_at_tile(26)))
-	withdrawal_pos = nav.project_passable(map.tile_to_world(11, 16), map.tile_to_world(11, 16))
+	for z: Dictionary in data.get("ambush_zones", []):
+		ambush_zones.append({"id": str(z.get("id", "")), "pos": z["pos"], "r": float(z.get("r", 54.0))})
 
-	ambush_zones = [
-		{"id": "grove_north", "pos": map.tile_to_world(19, 15), "r": 58.0},
-		{"id": "hollow_south", "pos": map.tile_to_world(23, 25), "r": 58.0},
-		{"id": "ridge_north", "pos": map.tile_to_world(22, 7), "r": 56.0},
-	]
-
-	var objs := [
-		{"id": "log_trap", "kind": "log_trap", "label": "TIMBER", "pos": map.tile_to_world(26, ry26 - 2), "impact": map.tile_to_world(26, ry26), "r": 46.0},
-		{"id": "rock_trap", "kind": "rock_trap", "label": "BOULDERS", "pos": nav.project_passable(map.tile_to_world(37, 15), map.tile_to_world(37, 15)), "impact": map.tile_to_world(36, 20), "r": 48.0},
-		{"id": "javelins_west", "kind": "javelins", "label": "JAVELINS", "pos": map.tile_to_world(21, 15), "impact": Vector2.ZERO, "r": 38.0},
-		{"id": "brazier_ridge", "kind": "brazier", "label": "BRAZIER", "pos": map.tile_to_world(25, 8), "impact": Vector2.ZERO, "r": 44.0},
-		{"id": "javelins_south", "kind": "javelins", "label": "JAVELINS", "pos": map.tile_to_world(26, 26), "impact": Vector2.ZERO, "r": 38.0},
-		{"id": "withdrawal_cairn", "kind": "withdrawal", "label": "WITHDRAW", "pos": withdrawal_pos, "impact": Vector2.ZERO, "r": 46.0},
-	]
-	for od: Dictionary in objs:
+	for od: Dictionary in data.get("objects", []):
 		var o := WorldObject.new()
-		o.id = str(od["id"]); o.kind = str(od["kind"]); o.label = str(od["label"])
+		o.id = str(od.get("id", ""))
+		o.kind = str(od.get("kind", ""))
+		o.label = str(od.get("label", o.kind.to_upper()))
 		o.pos = od["pos"]
-		o.impact_pos = od["impact"] if od["impact"] != Vector2.ZERO else o.pos
-		o.radius = float(od["r"])
+		o.impact_pos = od.get("impact_pos", o.pos)
+		o.radius = float(od.get("radius", 44.0))
+		o.effect = (od.get("effect", {}) as Dictionary).duplicate(true)
 		objects.append(o)
+
+func _norm_role(r: String) -> String:
+	if r == "fundibulario": return "fundeiro"
+	return r
 
 func _make_fighter(uid: int, side: String, role: String, is_h: bool, is_off: bool, sq: Squad, sidx: int, pos: Vector2, h: float) -> Fighter:
 	var f := Fighter.new()
@@ -478,7 +526,8 @@ func nearest_interactable_for_hero() -> Dictionary:
 	if hero == null or not hero.alive or hero.extracted: return {}
 	for o in objects:
 		if o.kind == "withdrawal":
-			if hero.pos.distance_to(o.pos) <= o.radius and (stats["cart_captured"] or int(stats["rom_dead"]) + int(stats["rom_routed"]) >= 8):
+			var can_extract := bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
+			if hero.pos.distance_to(o.pos) <= o.radius and can_extract:
 				return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
 			continue
 		if not o.used and hero.pos.distance_to(o.pos) <= o.radius:
@@ -511,15 +560,18 @@ func selected_squads() -> Array[Squad]:
 			out.append(sq)
 	return out
 
+func select_all() -> void:
+	for sq in lus_squads:
+		if sq.alive_count() > 0: sq.selected = true
+	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null and hero_squad.alive_count() > 0:
+		hero_squad.selected = true
+
 func select_squad_key(k: int, additive: bool) -> void:
 	if not additive:
 		for sq in lus_squads: sq.selected = false
 		if hero_squad != null: hero_squad.selected = false
-	if k == 4:
-		for sq in lus_squads:
-			if sq.alive_count() > 0: sq.selected = true
-		if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null and hero_squad.alive_count() > 0:
-			hero_squad.selected = true
+	if k < 0 or (k == 4 and lus_squads.size() == 3):
+		select_all()
 		return
 	if k == 0 and control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
 		hero_squad.selected = not hero_squad.selected if additive else true
@@ -640,29 +692,55 @@ func cmd_attack_area(squads: Array, at_pos: Vector2) -> bool:
 	})
 	return true
 
+func _nearest_exit_for(p: Vector2) -> Vector2:
+	if exits.is_empty(): return withdrawal_pos
+	var best: Vector2 = exits[0]["center"]
+	var bd2 := p.distance_squared_to(best)
+	for ex in exits:
+		var c: Vector2 = ex["center"]
+		var d2 := p.distance_squared_to(c)
+		if d2 < bd2:
+			bd2 = d2; best = c
+	return best
+
+func _inside_any_exit(p: Vector2) -> bool:
+	for ex in exits:
+		var r: Rect2 = ex.get("rect", Rect2())
+		if r.size.x > 0.0 and r.has_point(p):
+			return true
+		if p.distance_to(ex["center"]) < 44.0:
+			return true
+	return p.distance_to(withdrawal_pos) < 44.0
+
 func cmd_retreat(squads: Array) -> void:
 	if squads.is_empty(): return
 	var active: Array[Squad] = []
+	var lead_exit := withdrawal_pos
 	for sq: Squad in squads:
 		if sq.alive_count() == 0: continue
+		var sc := sq.centroid()
+		var ex_pt := _nearest_exit_for(sc)
+		if active.is_empty(): lead_exit = ex_pt
 		sq.order = "retreat"
 		sq.target_squad = null
-		sq.goal_anchor = withdrawal_pos
-		sq.anchor = sq.centroid()
-		sq.path = nav.find_path(sq.centroid(), withdrawal_pos)
+		sq.goal_anchor = ex_pt
+		sq.anchor = sc
+		sq.path = nav.find_path(sc, ex_pt)
 		sq.path_i = 0
 		for m in sq.alive_members():
 			m.target = null
 			m.retreating = true
+			m.flee_path = nav.find_path(m.pos, ex_pt)
+			m.flee_i = 0
 		active.append(sq)
 	if not active.is_empty():
 		var ack := _ack_squads(active)
 		sfx_requested.emit("disengage", active[0].centroid())
-		order_feedback.emit(withdrawal_pos, "retreat")
+		order_feedback.emit(lead_exit, "retreat")
 		order_issued.emit({
 			"kind": "retreat",
-			"pos": withdrawal_pos,
-			"heading": PI,
+			"pos": lead_exit,
+			"heading": atan2(lead_exit.y - active[0].centroid().y, lead_exit.x - active[0].centroid().x),
 			"squad_ids": ack["ids"],
 			"origins": ack["origins"],
 		})
@@ -747,7 +825,7 @@ func _update_terrain_flags() -> void:
 		var t := map.world_to_tile(f.pos)
 		var tk := map.tile_kind(t.x, t.y)
 		f.in_ford = (tk == EaglesRoadMap.TileKind.FORD)
-		f.on_high_ground = (map.elevation_at(f.pos) >= 1)
+		f.on_high_ground = (map.elevation_at(f.pos) >= 2)
 
 		# Ambush concealment for Lusitanians in groves / high forest cover
 		if f.side == "lus":
@@ -1023,7 +1101,7 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 		fx_requested.emit({"kind": "trap_trigger", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.65})
 		sfx_requested.emit("trap_snap", impact_pt)
 		if cart != null and cart.pos.distance_to(impact_pt) < 88.0:
-			cart.stalled_t = 14.0
+			cart.stalled_t = float(obj.effect.get("stall_s", 14.0))
 		for f in fighters:
 			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 84.0:
 				var push := (f.pos - impact_pt).normalized()
@@ -1038,7 +1116,7 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 		fx_requested.emit({"kind": "rock_avalanche", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.75})
 		sfx_requested.emit("trap_snap", impact_pt)
 		if cart != null and cart.pos.distance_to(impact_pt) < 92.0:
-			cart.stalled_t = 16.0
+			cart.stalled_t = float(obj.effect.get("stall_s", 16.0))
 		for f in fighters:
 			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 88.0:
 				var push := (f.pos - impact_pt).normalized()
@@ -1088,7 +1166,7 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 	f.target = null
 	f.windup_t = 0.0
 	f.blocking = false
-	var exit_pt := map.road_waypoints[map.road_waypoints.size() - 1] if f.side == "rom" else withdrawal_pos
+	var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
 	f.flee_path = nav.find_path(f.pos, exit_pt)
 	f.flee_i = 0
 	var flee_dir := (exit_pt - f.pos).normalized()
@@ -1143,7 +1221,7 @@ func _ai_tick() -> void:
 			rsq.wavering = true
 			rsq.order = "retreat"
 			stats["rom_routed"] += n
-			var ex := map.road_waypoints[map.road_waypoints.size() - 1]
+			var ex := roman_exit
 			rsq.path = nav.find_path(rsq.centroid(), ex)
 			rsq.path_i = 0
 			for m in rsq.alive_members():
@@ -1194,11 +1272,20 @@ func _ai_tick() -> void:
 				stats["cart_captured"] = true
 				fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
 				sfx_requested.emit("loot", cart.pos)
-		if sq.order == "retreat" and sc.distance_to(withdrawal_pos) < 44.0:
+		if sq.order == "retreat":
+			var any_ext := false
 			for m in sq.alive_members():
-				m.extracted = true
-				stats["lus_extracted"] += 1
-			sfx_requested.emit("order_done", withdrawal_pos)
+				if _inside_any_exit(m.pos):
+					m.extracted = true
+					stats["lus_extracted"] += 1
+					any_ext = true
+			if any_ext:
+				sfx_requested.emit("order_done", sc)
+	if hero_squad != null and hero != null and hero.alive and not hero.extracted:
+		if hero_squad.order == "retreat" and _inside_any_exit(hero.pos):
+			hero.extracted = true
+			stats["lus_extracted"] += 1
+			sfx_requested.emit("order_done", hero.pos)
 
 func _step_cart(dt: float) -> void:
 	if cart == null or cart.captured or cart.escaped: return
@@ -1255,7 +1342,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		# Panicking individuals break formation & follow navigable mountain path to exit!
 		if f.panicking:
 			f.target = null
-			var exit_pt := map.road_waypoints[map.road_waypoints.size() - 1] if f.side == "rom" else withdrawal_pos
+			var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
 			if f.flee_path.is_empty():
 				f.flee_path = nav.find_path(f.pos, exit_pt)
 				f.flee_i = 0
@@ -1265,13 +1352,19 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
-			if f.pos.distance_to(exit_pt) < 34.0 or f.flee_i >= f.flee_path.size():
+			if (f.side == "lus" and _inside_any_exit(f.pos)) or f.pos.distance_to(exit_pt) < 34.0 or f.flee_i >= f.flee_path.size():
 				f.extracted = true
 				if f.side == "lus": stats["lus_extracted"] += 1
 			continue
 		if sq.order == "retreat":
 			f.target = null
-			f.goal = slots[k]
+			var ex_pt := sq.goal_anchor
+			if f.flee_path.is_empty():
+				f.flee_path = nav.find_path(f.pos, ex_pt)
+				f.flee_i = 0
+			while f.flee_i < f.flee_path.size() and f.pos.distance_to(f.flee_path[f.flee_i]) < 24.0:
+				f.flee_i += 1
+			f.goal = f.flee_path[f.flee_i] if f.flee_i < f.flee_path.size() else ex_pt
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
@@ -1648,7 +1741,11 @@ func _check_end() -> void:
 	stats["lus_alive"] = lus_n
 	stats["rom_alive"] = rom_n
 
-	if rom_n == 0 or (cart != null and cart.captured and (rom_n <= 4 or (lus_n == 0 and int(stats["lus_extracted"]) > 0))):
+	var rom_broken := int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0))
+	var extract_win := allow_extract_victory and lus_n == 0 and int(stats.get("lus_extracted", 0)) > 0 and (
+		(cart != null and cart.captured) or (cart == null and rom_broken >= 4)
+	)
+	if rom_n == 0 or (cart != null and cart.captured and rom_n <= 4) or extract_win:
 		_finish("VICTORY")
 	elif lus_n == 0 or (cart != null and cart.escaped and rom_n > 6):
 		_finish("DEFEAT")
