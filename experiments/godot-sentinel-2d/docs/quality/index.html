@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>Sentinel · In the pass</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101411;color:#f2ebd8;font:16px/1.6 system-ui,sans-serif}
+main{width:min(1280px,93%);margin:auto}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin:28px 0 42px;border-bottom:1px solid #474435;padding-bottom:18px}strong,small{font-size:12px;letter-spacing:.18em;color:#d0ad66;text-transform:uppercase}
+h1,h2{font:normal clamp(38px,6vw,78px)/1.07 Georgia,serif;letter-spacing:-.03em;margin:8px 0 20px}
+h2{font-size:clamp(28px,4vw,48px)}p{max-width:76ch;color:#bbbda9;margin:6px 0 18px}
+a{color:#efc477;text-decoration:none}a:hover{text-decoration:underline}button,.open{background:transparent;color:#e3ddcf;border:1px solid #594d34;cursor:pointer;font:600 14px system-ui;padding:11px 16px;border-radius:4px}
+button[aria-pressed=true],.open,button:hover{color:#211708;background:#dfb46c}.open:hover{background:#ffcf79;text-decoration:none}
+section{margin:58px 0 76px}img,video{display:block;width:100%;height:auto;max-width:100%;background:#151c15}video{aspect-ratio:16/9}
+small{display:block}nav{justify-content:start;gap:6px;margin:10px 0}.note{font-size:14px;color:#b9b29d;margin:9px 0}
+#places{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:1px;background:#434533;border:1px solid #434533}
+figure{margin:0;background:#1a201c;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px 0 15px}
+figure img{height:93px;width:132px;object-fit:contain;image-rendering:pixelated;background:none}figcaption{text-align:center;font-size:13px;color:#d5c9a9}
+footer{padding:18px 0 44px;border-top:1px solid #50472e}.hint{font:14px/1.6 system-ui;color:#bcb39e}
+@media(max-width:680px){section{margin:32px 0}header{margin:16px 0 24px}button,.open{padding:9px 11px}body{font-size:15px}}
+</style>
+<main>
+<header><strong>Sentinel &nbsp; / &nbsp; Eagles’ Road</strong><small>Art review &nbsp; · &nbsp; 0.5</small></header>
+<div class="line"><h1>In the pass</h1><a class="open" href="play/" id="launch">Open Godot viewer</a></div>
+<p>Three warriors at the ford. Study the poses, then press <b>M</b> in the viewer to explore O Vau and Mountain Pass. Drag to pan, scroll to zoom and press <b>W</b> for weather. Move the pointer over open ground to test canopy clearance.</p>
+<video id="poses" controls autoplay muted loop playsinline poster="attack.webp" src="motion.mp4"></video>
+<p class="note">Godot recording, slowed for inspection. The middle row is native at 1152 × 648. The bottom row shows V0.4 base frames. Use the viewer for a 1:1 comparison on your display.</p>
+<section><small>01 &nbsp; / &nbsp; Hybrid combat</small>
+<div class="line"><h2>One skirmish, two builds</h2><nav id="replay"><button aria-pressed="false">V0.4</button><button aria-pressed="true">V0.5</button></nav></div>
+<video id="battle" controls muted loop playsinline preload="metadata" poster="combat.webp" src="after/combat.mp4"></video>
+<p class="note">Mode B · Seed 147 · Same input script and follow camera. Switching builds preserves playback time. Fixed simulation steps with the renderer sampled at 20 fps.</p></section>
+<section><small>02 &nbsp; / &nbsp; Field studies</small><h2>Reading the landscape</h2>
+<div class="line"><nav id="maps"><button aria-pressed="true">O Vau</button><button>Mountain Pass</button><button>Oxthraca</button><button>Night</button><button>Souto</button></nav><nav id="version"><button aria-pressed="false">Before</button><button aria-pressed="true">After</button></nav></div>
+<a id="full" href="after/vau.webp" target="_blank"><img id="scene" alt="O Vau" width="1600" height="900" src="after/vau.webp"></a>
+<p class="note" id="detail"></p></section>
+<section><small>03 &nbsp; / &nbsp; Regional landmarks</small><h2>Stone, timber and ash</h2>
+<div id="places"></div><p>Appian records the taking of Oxthraca. Its location, settlement plan and appearance remain uncertain. The broken walls are an artistic interpretation. The sanctuary and ancient tomb refer to regional types.</p>
+<details><summary>Settlement actions in the integrated campaign</summary><img loading="lazy" src="panel.webp" alt="Vau action panel, campaign tour"></details></section>
+<footer><a href="https://github.com/AntonioSCosta/Sentinel/tree/art/sentinel-visual-quality-v05/experiments/godot-sentinel-2d/docs/quality">Source and integration notes</a></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+function choices(id,action){
+ const buttons=[...el(id).querySelectorAll('button')]
+ buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));action(i)})
+}
+let map=0,side=1
+const sides=['before','after']
+const shots=['vau','pass','region1','region3','region2']
+const comments=[
+ 'Tactical practice. The crossing follows the original water mask. Look for damp margins, shallow fans of stones and uneven steps.',
+ 'Freebuff scenario. A dry landscape with the original 303 props, eight anchors and authored trail runs.',
+ 'Staged atlas view. Oxthraca is shown as a ruin on the eastern bank, distinct from inhabited Erisana.',
+ 'Staged atlas view with the night lighting override. The HUD clock stays fixed. Only occupied sites carry lamplight.',
+ 'Staged campaign cues. Punishment at Souto, displaced families and a fatigued company.']
+function display(){
+ el('full').href=el('scene').src=sides[side]+'/'+shots[map]+'.webp'
+ el('scene').alt=comments[map]
+ el('detail').textContent=comments[map]+(map<2?' Both captures use the same multi-scenario build with the renderer swapped.':'')+' Open the image for full size.'
+}
+choices('maps',n=>{map=n;display()});choices('version',n=>{side=n;display()});display()
+const video=el('battle')
+choices('replay',n=>{
+ const t=video.currentTime,playing=!video.paused
+ video.onloadedmetadata=()=>{video.currentTime=t;if(playing)video.play()}
+ video.src=sides[n]+'/combat.mp4'
+})
+video.onplay=()=>el('poses').pause()
+el('poses').onplay=()=>video.pause()
+for(const [id,title] of Object.entries({oxthraca:'Oxthraca',hillfort:'Hill settlement',high_refuge:'Mountain refuge',marching_camp:'Roman camp',abandoned:'Abandoned homes',grotto:'Cave',sanctuary:'Offering place',burned:'Burned homes'})){
+ const f=document.createElement('figure')
+ f.innerHTML='<img src="../../assets/region/'+id+'.png" alt=""><figcaption>'+title+'</figcaption>'
+ el('places').append(f)
+}
+if(location.protocol==='file:'){el('launch').href='README.md';el('launch').textContent='Local viewer instructions'}
+</script></html>
