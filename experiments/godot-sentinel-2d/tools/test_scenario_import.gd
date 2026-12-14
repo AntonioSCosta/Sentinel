@@ -59,6 +59,17 @@ func _run() -> void:
 		var result := nav.validate_destination(start, exit["center"])
 		_check("Exit reachable: %s" % exit["id"], bool(result["valid"]), str(result.get("reason", "")))
 
+	# Preparation: a squad can be placed on an imported anchor, inside the prep zone and on walkable ground.
+	var imp := BattleSim2D.new(map, Nav2D.new(map), G4Planner2D.new(map))
+	imp.start_new(147, false, "", ScenarioSource2D.battle_scenario(data, map))
+	var prep_ok := 0
+	for anchor: Dictionary in map.prep_anchors.slice(0, 2):
+		var check := imp.place_group_prep(imp.lus_groups[prep_ok], anchor["pos"])
+		if bool(check["valid"]):
+			prep_ok += 1
+	_check("Squads take position on preparation anchors", prep_ok >= 1, "%d of 2 anchors accepted" % prep_ok)
+	imp.dispose()
+
 	# Planner: the existing budget and slot rules accept the exported anchors.
 	var planner := G4Planner2D.new(map)
 	planner.set_anchors(map.prep_anchors)
@@ -83,6 +94,15 @@ func _run() -> void:
 	for i in 120:
 		sim.step()
 	_check("BattleSim2D runs 120 fixed steps without failing", sim.tick_count >= 120, "%d ticks, %d units" % [sim.tick_count, sim.units.size()])
+
+	# Extraction: a squad ordered to an imported exit leaves the field through it.
+	var runner := sim.lus_groups[0]
+	sim.cmd_withdraw([runner], map.exits[1]["center"])
+	for i in 2400:
+		sim.step()
+		if runner.extracted_count() > 0:
+			break
+	_check("Squad withdraws and extracts at an imported exit", runner.extracted_count() > 0, "%d of %d extracted" % [runner.extracted_count(), runner.members.size()])
 
 	# Renderer: setup consumes the props, road and cliff bands. No screenshot is taken here.
 	var renderer := MapRenderer2D.new()

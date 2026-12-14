@@ -3,6 +3,8 @@ extends SceneTree
 ## [--cam=x,y,zoom] [--sky=0|1|2] [--px=24|32] [--battle=seconds] [--preset=a,b] [--frames=n]
 ## --battle starts the real ambush and advances the real simulation that many seconds before the shot.
 var main: Node
+var scene_path := "res://scenes/tactical_practice.tscn"
+var show_ui := true
 var out := "capture.png"
 var frames := 8
 var cam := Vector3(450, 300, 2.0)
@@ -19,13 +21,18 @@ func _initialize() -> void:
 			cam = Vector3(float(p[0]), float(p[1]), float(p[2]))
 		elif a.begins_with("--preset="):
 			preset = Array(a.get_slice("=", 1).split(","))
-	main = load("res://scenes/tactical_practice.tscn").instantiate()
+		elif a.begins_with("--scene="):
+			scene_path = a.get_slice("=", 1)
+		elif a.begins_with("--ui="):
+			show_ui = a.get_slice("=", 1) != "0"
+	main = load(scene_path).instantiate()
 	root.add_child(main)
 	_run.call_deferred()
 
 func _run() -> void:
 	await process_frame
 	main.hud.show_menu(false)
+	main.hud.visible = show_ui
 	if not preset.is_empty():
 		main._apply_preset(preset)
 	if battle > 0.0:

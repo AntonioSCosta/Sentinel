@@ -11,6 +11,9 @@ extends Node2D
 signal encounter_finished(result: Dictionary)
 signal encounter_failed(reasons: Array)
 signal returned()
+## Standalone playtest: set `imported_scenario_path` in the scene to play a toolkit export instead of a built-in scenario.
+@export_file("*.json") var imported_scenario_path := ""
+var _imported_data: Dictionary = {}
 var campaign_request: Dictionary = {}
 var campaign_rules: Dictionary = {}
 var _campaign := false
@@ -50,6 +53,18 @@ func _ready() -> void:
 	map = EaglesRoadMap.new()
 	nav = Nav2D.new(map)
 	planner = G4Planner2D.new(map)
+	var scenario_path := imported_scenario_path
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--scenario="):
+			scenario_path = arg.get_slice("=", 1)
+	if not scenario_path.is_empty():
+		_imported_data = ScenarioMapLoader.load_file(scenario_path)
+		var report := ScenarioMapLoader.apply(map, _imported_data)
+		if bool(report["ok"]):
+			print("Imported scenario: %s (%d props, %d anchors)" % [scenario_path, map.props.size(), map.prep_anchors.size()])
+		else:
+			push_error("Imported scenario refused: %s" % str(report["errors"]))
+			_imported_data = {}
 	sim = BattleSim2D.new(map, nav, planner)
 	sim.event_fired.connect(_on_sim_event)
 	sim.battle_ended.connect(_on_battle_ended)
@@ -76,7 +91,11 @@ func _ready() -> void:
 	_setup_audio()
 
 	_apply_launch_options()
-	if campaign_request.is_empty():
+	if not _imported_data.is_empty():
+		start_custom_scenario(ScenarioSource2D.battle_scenario(_imported_data, map), _seed)
+		hud.show_menu(false)
+		hud.show_toast(str(sim.scenario.get("briefing", "")), 6.0)
+	elif campaign_request.is_empty():
 		start_scenario(_scenario_id, _seed, false)
 		hud.show_menu(true)
 	else:
@@ -198,6 +217,9 @@ func start_benchmark(people: int, p_seed := 147) -> void:
 	select_group_by_id(1, false)
 
 func start_scenario(p_scenario_id: String, p_seed: int, keep_preps := false) -> void:
+	if not _imported_data.is_empty() and p_scenario_id == str(_imported_data.get("id", "")):
+		start_custom_scenario(ScenarioSource2D.battle_scenario(_imported_data, map), p_seed)
+		return
 	_scenario_id = p_scenario_id
 	_seed = p_seed
 	paused = false
@@ -205,11 +227,25 @@ func start_scenario(p_scenario_id: String, p_seed: int, keep_preps := false) -> 
 	_sim_acc = 0.0
 	_hitstop_t = 0.0
 	sim.start_new(_seed, keep_preps, _scenario_id)
+	_after_scenario_start()
+
+## Imports a toolkit scenario. The map data is already applied in _ready; this only rebuilds the battle.
+func start_custom_scenario(p_scenario: Dictionary, p_seed := 147) -> void:
+	_scenario_id = str(p_scenario.get("id", "imported"))
+	_seed = p_seed
+	paused = false
+	sim_speed = 1.0
+	_sim_acc = 0.0
+	_hitstop_t = 0.0
+	sim.start_new(_seed, false, "", p_scenario)
+	_after_scenario_start()
+
+func _after_scenario_start() -> void:
 	map_renderer.sync_preparations(planner.selected)
 	battle_renderer.clear_battlefield_fx()
 	if hud != null:
 		hud.hide_end_screen()
-		hud.rebuild_prep_drawer(sim.scenario, planner)
+	hud.rebuild_prep_drawer(sim.scenario, planner)
 	cam.frame(sim.scenario.get("camera_focus", Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.5)), float(sim.scenario.get("camera_zoom", 2.1)))
 	select_group_by_id(1, false)
 
