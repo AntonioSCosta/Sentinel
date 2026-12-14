@@ -98,7 +98,10 @@ export function bakeMap(def) {
     height[k] = def.height(x, y);
     let kd = def.base?.(x, y) ?? 'prado';
     for (const r of def.regions) {
-      const hit = r.poly ? inPoly(x, y, r.poly) : r.line ? lineDist(x, y, r.line.pts).d <= r.line.width / 2 : r.circle ? len(x - r.circle.x, y - r.circle.y) <= r.circle.r : false;
+      let hit = false;
+      if (r.poly) hit = inPoly(x, y, r.poly);
+      else if (r.line) { const s = lineDist(x, y, r.line.pts); hit = s.d <= (r.line.widthAt ? r.line.widthAt(s.along) : r.line.width) / 2; }   // widthAt: variable-width rivers
+      else if (r.circle) hit = len(x - r.circle.x, y - r.circle.y) <= r.circle.r;
       if (hit && (!r.mask || r.mask(x, y))) kd = r.kind;
     }
     kind[k] = KINDS[kd].id;
