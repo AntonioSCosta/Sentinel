@@ -53,6 +53,7 @@ class Soldier extends RefCounted:
 	var anim_t := 0.0
 	var detour_pt := Vector2.INF
 	var detour_cd := 0.0
+	var clear_line_ok := true
 	var kills := 0
 	var damage_dealt := 0.0
 	var target: Soldier = null
@@ -109,8 +110,20 @@ class Group2D extends RefCounted:
 	var lure_pos := Vector2.ZERO
 	var loot_progress := 0.0
 	var order_queue := OrderQueue2D.new()
+	# Per-tick zero-allocation caches (rebuilt once per step() in _refresh_group_caches)
+	var alive_cache: Array[Soldier] = []
+	var cached_alive_n := 0
+	var cached_centroid := Vector2.ZERO
+	var _cache_valid := false
+	var _last_cw_pos := Vector2.INF
+	var _last_slot_pos := Vector2.INF
+	var _last_slot_h := -99.0
+	var _last_slot_form := -1
+	var _last_slot_n := -1
 
 	func alive_members() -> Array[Soldier]:
+		if _cache_valid:
+			return alive_cache
 		var out: Array[Soldier] = []
 		if not spawned: return out
 		for m in members:
@@ -119,7 +132,13 @@ class Group2D extends RefCounted:
 		return out
 
 	func alive_count() -> int:
-		return alive_members().size()
+		if _cache_valid:
+			return cached_alive_n
+		var n := 0
+		if not spawned: return 0
+		for m in members:
+			if m.alive and not m.extracted: n += 1
+		return n
 
 	func extracted_count() -> int:
 		var n := 0
@@ -129,7 +148,8 @@ class Group2D extends RefCounted:
 
 	func carrying_count() -> int:
 		var n := 0
-		for m in members:
+		var src := alive_cache if _cache_valid else members
+		for m in src:
 			if m.alive and not m.extracted and m.carrying: n += 1
 		return n
 
@@ -153,6 +173,8 @@ class Group2D extends RefCounted:
 		return "Steady"
 
 	func centroid() -> Vector2:
+		if _cache_valid:
+			return cached_centroid if cached_alive_n > 0 else leader_pos
 		var al := alive_members()
 		if al.is_empty(): return leader_pos
 		var s := Vector2.ZERO
@@ -327,6 +349,8 @@ func dispose() -> void:
 		s.target = null
 	for g in lus_groups:
 		g.members.clear()
+		g.alive_cache.clear()
+		g._cache_valid = false
 		g.target_group = null
 		g.target_cart = null
 		g.target_cache = null
@@ -335,6 +359,8 @@ func dispose() -> void:
 		g.escort_cart = null
 	for g in rom_groups:
 		g.members.clear()
+		g.alive_cache.clear()
+		g._cache_valid = false
 		g.target_group = null
 		g.target_cart = null
 		g.target_cache = null
@@ -836,6 +862,7 @@ func step(dt := FIXED_DT) -> void:
 		rally_cd = maxf(0.0, rally_cd - dt)
 
 	_step_waves()
+	_refresh_group_caches()
 	spatial_grid.rebuild(units)
 	var t_ai := Time.get_ticks_usec() if profile_enabled else 0
 	_ai_acc += dt
@@ -868,6 +895,39 @@ func step(dt := FIXED_DT) -> void:
 	_check_end()
 	if profile_enabled:
 		_prof_us["proj_obj"] += Time.get_ticks_usec() - t_p
+
+func _refresh_group_caches() -> void:
+	for g in lus_groups:
+		g.alive_cache.clear()
+		var sx := 0.0
+		var sy := 0.0
+		for m in g.members:
+			if m.alive and not m.extracted:
+				g.alive_cache.append(m)
+				sx += m.pos.x
+				sy += m.pos.y
+		var n := g.alive_cache.size()
+		g.cached_alive_n = n
+		g.cached_centroid = Vector2(sx / float(n), sy / float(n)) if n > 0 else g.leader_pos
+		g._cache_valid = true
+	for g in rom_groups:
+		g.alive_cache.clear()
+		if not g.spawned:
+			g.cached_alive_n = 0
+			g.cached_centroid = g.leader_pos
+			g._cache_valid = true
+			continue
+		var sx := 0.0
+		var sy := 0.0
+		for m in g.members:
+			if m.alive and not m.extracted:
+				g.alive_cache.append(m)
+				sx += m.pos.x
+				sy += m.pos.y
+		var n := g.alive_cache.size()
+		g.cached_alive_n = n
+		g.cached_centroid = Vector2(sx / float(n), sy / float(n)) if n > 0 else g.leader_pos
+		g._cache_valid = true
 
 func _step_waves() -> void:
 	for rg in rom_groups:
@@ -1242,11 +1302,15 @@ func _step_group(g: Group2D, dt: float) -> void:
 				g.leader_pos += (to / d) * minf(sp * dt, d)
 				g.record_crumb(g.leader_pos)
 				g.heading = lerp_angle(g.heading, atan2(to.y, to.x), 1.0 - exp(-dt * 5.0))
-		g.corridor_w = nav.corridor_width_at(g.leader_pos, g.heading)
+		if g._last_cw_pos == Vector2.INF or g.leader_pos.distance_squared_to(g._last_cw_pos) >= 64.0:
+			g.corridor_w = nav.corridor_width_at(g.leader_pos, g.heading)
+			g._last_cw_pos = g.leader_pos
 		_assign_slots(g, al)
 	elif g.phase == "reorg":
 		g.reorg_t += dt
-		g.corridor_w = nav.corridor_width_at(g.leader_pos, g.target_heading)
+		if g._last_cw_pos == Vector2.INF or g.leader_pos.distance_squared_to(g._last_cw_pos) >= 64.0:
+			g.corridor_w = nav.corridor_width_at(g.leader_pos, g.target_heading)
+			g._last_cw_pos = g.leader_pos
 		g.heading = lerp_angle(g.heading, g.target_heading, 1.0 - exp(-dt * 6.5))
 		_assign_slots(g, al)
 		var max_err := 0.0
@@ -1268,9 +1332,23 @@ func _step_group(g: Group2D, dt: float) -> void:
 				_emit_fx("order_complete", g.leader_pos, Vector2.UP, 1.0)
 				event_fired.emit("order_done", g.leader_pos, "")
 	elif g.phase == "hold":
-		g.corridor_w = nav.corridor_width_at(g.leader_pos, g.heading)
 		g.heading = lerp_angle(g.heading, g.target_heading, 1.0 - exp(-dt * 4.5))
-		_assign_slots(g, al)
+		var need_slots := (
+			g._last_slot_pos == Vector2.INF
+			or g.leader_pos.distance_squared_to(g._last_slot_pos) > 0.25
+			or absf(angle_difference(g.heading, g._last_slot_h)) > 0.02
+			or g.formation != g._last_slot_form
+			or al.size() != g._last_slot_n
+		)
+		if need_slots:
+			if g._last_cw_pos == Vector2.INF or g.leader_pos.distance_squared_to(g._last_cw_pos) >= 64.0:
+				g.corridor_w = nav.corridor_width_at(g.leader_pos, g.heading)
+				g._last_cw_pos = g.leader_pos
+			_assign_slots(g, al)
+			g._last_slot_pos = g.leader_pos
+			g._last_slot_h = g.heading
+			g._last_slot_form = g.formation
+			g._last_slot_n = al.size()
 	elif g.phase == "loot":
 		var lp := g.destination
 		if g.target_cart != null: lp = g.target_cart.pos
@@ -1299,9 +1377,19 @@ func _assign_slots(g: Group2D, al: Array[Soldier]) -> void:
 		s.running = is_run
 
 func _assign_combat_goals(g: Group2D, al: Array[Soldier]) -> void:
+	var max_d := 95.0 if g.target_group == null else 185.0
+	var max_d2 := max_d * max_d
+	var tk_c := tick_count
 	for s in al:
-		var foe := _nearest_enemy_soldier(s, 95.0 if g.target_group == null else 185.0, g.target_group)
-		s.target = foe
+		var foe := s.target
+		var valid_foe := (
+			foe != null and foe.alive and not foe.extracted
+			and (s.side != "rom" or not foe.group.hidden)
+			and s.pos.distance_squared_to(foe.pos) <= max_d2
+		)
+		if not valid_foe or ((tk_c + s.id) & 3) == 0:
+			foe = _nearest_enemy_soldier(s, max_d, g.target_group)
+			s.target = foe
 		if foe == null:
 			s.has_goal = false
 			continue
@@ -1333,106 +1421,161 @@ func _assign_combat_goals(g: Group2D, al: Array[Soldier]) -> void:
 
 func _step_soldiers(dt: float) -> void:
 	var viriato_pos := _viriato_pos()
+	var k_lunge := 1.0 - exp(-dt * 16.0)
+	var k_knock := 1.0 - exp(-dt * 11.0)
+	var k_vel := 1.0 - exp(-dt * 12.0)
+	var k_hd10 := 1.0 - exp(-dt * 10.0)
+	var k_hd8 := 1.0 - exp(-dt * 8.0)
+	var inv_dt := 1.0 / maxf(dt, 0.001)
+	var tk_c := tick_count
+	var map_w := EaglesRoadMap.W_TILES
+	var map_h := EaglesRoadMap.H_TILES
+	var map_kinds := map.kind
+	var map_costs := map.cost
+	var map_covers := map.cover
+	var map_elevs := map.elev
+	var max_px := float(EaglesRoadMap.W_PX) - 8.0
+	var max_py := float(EaglesRoadMap.H_PX) - 8.0
+
 	for i in units.size():
 		var s := units[i]
 		if not s.alive or s.extracted: continue
-		s.cooldown = maxf(0.0, s.cooldown - dt)
-		s.atk_anim_t = maxf(0.0, s.atk_anim_t - dt)
-		s.hit_flash_t = maxf(0.0, s.hit_flash_t - dt)
-		s.disorder_t = maxf(0.0, s.disorder_t - dt)
-		s.stagger_t = maxf(0.0, s.stagger_t - dt)
-		s.detour_cd = maxf(0.0, s.detour_cd - dt)
-		# Spring physical combat recoil & attack lunge smoothly back to zero
-		s.lunge_off = s.lunge_off.lerp(Vector2.ZERO, 1.0 - exp(-dt * 16.0))
-		s.knock_off = s.knock_off.lerp(Vector2.ZERO, 1.0 - exp(-dt * 11.0))
+		if s.cooldown > 0.0: s.cooldown = maxf(0.0, s.cooldown - dt)
+		if s.atk_anim_t > 0.0: s.atk_anim_t = maxf(0.0, s.atk_anim_t - dt)
+		if s.hit_flash_t > 0.0: s.hit_flash_t = maxf(0.0, s.hit_flash_t - dt)
+		if s.disorder_t > 0.0: s.disorder_t = maxf(0.0, s.disorder_t - dt)
+		if s.stagger_t > 0.0: s.stagger_t = maxf(0.0, s.stagger_t - dt)
+		if s.detour_cd > 0.0: s.detour_cd = maxf(0.0, s.detour_cd - dt)
+		if s.lunge_off.length_squared() > 0.0004:
+			s.lunge_off = s.lunge_off.lerp(Vector2.ZERO, k_lunge)
+		else:
+			s.lunge_off = Vector2.ZERO
+		if s.knock_off.length_squared() > 0.0004:
+			s.knock_off = s.knock_off.lerp(Vector2.ZERO, k_knock)
+		else:
+			s.knock_off = Vector2.ZERO
+
+		var tx := clampi(int(s.pos.x * 0.0625), 0, map_w - 1)
+		var ty := clampi(int(s.pos.y * 0.0625), 0, map_h - 1)
+		var ti := ty * map_w + tx
+		var grp := s.group
 
 		# Opportunistic / assigned combat (skip melee lock while actively Disengaging!)
-		if s.group.disengage_t <= 0.0 and s.stagger_t <= 0.0:
-			if s.group.phase != "attack" and s.group.phase != "retreat" and not s.group.hidden:
-				var check_r := float(s.profile["range_px"]) if (bool(s.profile["ranged"]) and s.ammo > 0) else 22.0
-				if s.role == "fundeiro":
-					check_r *= float(planner.sling_bonus_at(s.pos)["range"])
-					if map.elevation_at(s.pos) >= 2: check_r *= 1.15
-				var near := _nearest_enemy_soldier(s, check_r, null)
-				if near != null:
-					s.target = near
-					_try_combat_action(s, near, viriato_pos)
-			elif s.group.phase == "attack" and s.target != null and s.target.alive and not s.target.extracted:
+		if grp.disengage_t <= 0.0 and s.stagger_t <= 0.0:
+			if grp.phase != "attack" and grp.phase != "retreat" and not grp.hidden:
+				if s.cooldown <= 0.0:
+					var check_r := float(s.profile["range_px"]) if (bool(s.profile["ranged"]) and s.ammo > 0) else 22.0
+					if s.role == "fundeiro":
+						check_r *= float(planner.sling_bonus_at(s.pos)["range"])
+						if map_elevs[ti] >= 2: check_r *= 1.15
+					var near := s.target
+					var keep_near := (
+						near != null and near.alive and not near.extracted
+						and (s.side != "rom" or not near.group.hidden)
+						and s.pos.distance_squared_to(near.pos) <= check_r * check_r
+					)
+					if not keep_near or ((tk_c + s.id) & 3) == 0:
+						near = _nearest_enemy_soldier(s, check_r, null)
+						s.target = near
+					if near != null:
+						_try_combat_action(s, near, viriato_pos)
+			elif grp.phase == "attack" and s.target != null and s.target.alive and not s.target.extracted:
 				_try_combat_action(s, s.target, viriato_pos)
 
-		# Fatigue / Stamina dynamics (zero-allocation hot path)
-		var fmods := Formation2D.formation_mods(s.group.formation)
+		# Fatigue / Stamina dynamics (zero-allocation direct tile lookup)
+		var fmods := Formation2D.formation_mods(grp.formation)
 		var fatigue_k := float(fmods["fatigue_mult"])
-		var wt := map.world_to_tile(s.pos)
-		var tk := map.tile_kind(wt.x, wt.y)
+		var tk := map_kinds[ti]
 		var heavy_terrain := tk == EaglesRoadMap.TileKind.FOREST_FLOOR or tk == EaglesRoadMap.TileKind.FORD or tk == EaglesRoadMap.TileKind.STAIRS
 		if s.role == "legionario" and heavy_terrain:
-			fatigue_k *= 1.45   # heavy Roman mail tires rapidly in forest, ford, and mountain stairs!
-		if s.running and s.vel.length_squared() > 25.0:
+			fatigue_k *= 1.45
+		var v2 := s.vel.length_squared()
+		if s.running and v2 > 25.0:
 			s.stamina = maxf(0.0, s.stamina - 6.8 * fatigue_k * dt)
-		elif s.vel.length_squared() < 10.0:
-			var rec := 11.5 if map.cover_at(s.pos) >= 0.55 else 7.5
+		elif v2 < 10.0:
+			var rec := 11.5 if map_covers[ti] >= 0.55 else 7.5
 			if s.side == "lus" and planner.withdrawal_speed_at(s.pos) > 1.1:
 				rec += 5.0
 			s.stamina = minf(100.0, s.stamina + rec * dt)
 		else:
 			s.stamina = minf(100.0, s.stamina + 2.5 * dt)
 
-		# Locomotion (cached detour + formation speed + fatigue penalty)
+		# Locomotion (staggered clear_line + cached detour + inline tile speed)
 		var desired_v := Vector2.ZERO
 		if s.has_goal and s.disorder_t <= 0.0 and s.stagger_t <= 0.0:
 			var sg := s.goal
-			if s.pos.distance_to(sg) > 22.0 and not nav.clear_line(s.pos, sg):
-				if s.detour_cd <= 0.0 or s.detour_pt == Vector2.INF or s.pos.distance_to(s.detour_pt) < 8.0:
-					s.detour_cd = 0.45
-					var det := nav.find_path(s.pos, sg)
-					s.detour_pt = det[0] if not det.is_empty() else sg
-				sg = s.detour_pt
+			var goal_d2 := s.pos.distance_squared_to(sg)
+			if goal_d2 > 484.0: # 22.0^2
+				if ((tk_c + s.id) & 3) == 0:
+					s.clear_line_ok = nav.clear_line(s.pos, sg)
+				if not s.clear_line_ok:
+					if s.detour_cd <= 0.0 or s.detour_pt == Vector2.INF or s.pos.distance_squared_to(s.detour_pt) < 64.0:
+						s.detour_cd = 0.45
+						var det := nav.find_path(s.pos, sg)
+						s.detour_pt = det[0] if not det.is_empty() else sg
+					sg = s.detour_pt
+				else:
+					s.detour_pt = Vector2.INF
 			else:
+				s.clear_line_ok = true
 				s.detour_pt = Vector2.INF
-			var d := sg - s.pos
-			var dist := d.length()
-			if dist > 2.2:
+			var dx := sg.x - s.pos.x
+			var dy := sg.y - s.pos.y
+			var dist2 := dx * dx + dy * dy
+			if dist2 > 4.84: # 2.2^2
+				var dist := sqrt(dist2)
 				var max_sp := float(s.profile["run"] if s.running else s.profile["walk"])
 				max_sp *= float(fmods["speed_mult"])
 				if s.stamina < 25.0: max_sp *= 0.74
 				elif s.stamina < 55.0: max_sp *= 0.89
-				if s.group.disengage_t > 0.0: max_sp *= 1.25
-				if s.side == "lus" and s.group.phase == "retreat":
+				if grp.disengage_t > 0.0: max_sp *= 1.25
+				if s.side == "lus" and grp.phase == "retreat":
 					max_sp *= planner.withdrawal_speed_at(s.pos)
 				if s.carrying: max_sp *= 0.86
-				max_sp *= map.speed_factor_at(s.pos)
+				var tc := map_costs[ti]
+				max_sp *= (0.35 if tc <= 0.0 else clampf(1.0 / sqrt(tc), 0.52, 1.12))
 				if not s.running and dist > 18.0: max_sp *= 1.22
-				desired_v = (d / dist) * minf(max_sp, dist / maxf(dt, 0.001))
+				var sp_scale := minf(max_sp, dist * inv_dt) / dist
+				desired_v = Vector2(dx * sp_scale, dy * sp_scale)
 
 		var t_sep := Time.get_ticks_usec() if profile_enabled else 0
 		desired_v += Formation2D.separation_force_grid(s.pos, s.goal if s.has_goal else s.pos, s.side, units, i, spatial_grid) * 1.4
 		if profile_enabled:
 			_prof_us["separation"] += Time.get_ticks_usec() - t_sep
-		s.vel = s.vel.lerp(desired_v, 1.0 - exp(-dt * 12.0))
-		var np := s.pos + s.vel * dt
-		if not map.passable(np):
-			if map.passable(Vector2(np.x, s.pos.y)): np = Vector2(np.x, s.pos.y)
-			elif map.passable(Vector2(s.pos.x, np.y)): np = Vector2(s.pos.x, np.y)
-			else: np = s.pos
-		var moved := (np - s.pos).length()
-		s.pos = np
-		if moved > 0.14:
+		s.vel = s.vel.lerp(desired_v, k_vel)
+		var npx := s.pos.x + s.vel.x * dt
+		var npy := s.pos.y + s.vel.y * dt
+		if npx < 8.0 or npy < 8.0 or npx > max_px or npy > max_py or map_costs[clampi(int(npy * 0.0625), 0, map_h - 1) * map_w + clampi(int(npx * 0.0625), 0, map_w - 1)] <= 0.0:
+			if npx >= 8.0 and npx <= max_px and map_costs[ty * map_w + clampi(int(npx * 0.0625), 0, map_w - 1)] > 0.0:
+				npy = s.pos.y
+			elif npy >= 8.0 and npy <= max_py and map_costs[clampi(int(npy * 0.0625), 0, map_h - 1) * map_w + tx] > 0.0:
+				npx = s.pos.x
+			else:
+				npx = s.pos.x; npy = s.pos.y
+		var mdx := npx - s.pos.x
+		var mdy := npy - s.pos.y
+		var moved2 := mdx * mdx + mdy * mdy
+		s.pos.x = npx
+		s.pos.y = npy
+		if moved2 > 0.0196: # 0.14^2
+			var moved := sqrt(moved2)
 			s.anim_t += dt * (8.5 if s.running else 5.5)
-			if s.running or s.group.formation == Formation2D.FormationType.WEDGE:
+			if s.running or grp.formation == Formation2D.FormationType.WEDGE:
 				s.move_charge_dist = minf(48.0, s.move_charge_dist + moved)
 			else:
 				s.move_charge_dist = maxf(0.0, s.move_charge_dist - dt * 12.0)
-			s.heading = lerp_angle(s.heading, atan2(s.vel.y, s.vel.x), 1.0 - exp(-dt * 10.0))
+			s.heading = lerp_angle(s.heading, atan2(s.vel.y, s.vel.x), k_hd10)
 			s.facing_left = cos(s.heading) < 0.0
 		else:
-			s.move_charge_dist = maxf(0.0, s.move_charge_dist - dt * 22.0)
+			if s.move_charge_dist > 0.0:
+				s.move_charge_dist = maxf(0.0, s.move_charge_dist - dt * 22.0)
 			if s.target != null and s.target.alive:
-				var tv := s.target.pos - s.pos
-				s.heading = lerp_angle(s.heading, atan2(tv.y, tv.x), 1.0 - exp(-dt * 10.0))
-				s.facing_left = tv.x < 0.0
-			elif s.group.phase == "hold":
-				s.heading = lerp_angle(s.heading, s.group.heading, 1.0 - exp(-dt * 8.0))
+				var tvx := s.target.pos.x - s.pos.x
+				var tvy := s.target.pos.y - s.pos.y
+				s.heading = lerp_angle(s.heading, atan2(tvy, tvx), k_hd10)
+				s.facing_left = tvx < 0.0
+			elif grp.phase == "hold":
+				s.heading = lerp_angle(s.heading, grp.heading, k_hd8)
 				s.facing_left = cos(s.heading) < 0.0
 
 func _try_combat_action(a: Soldier, t: Soldier, viriato_pos: Vector2) -> void:
@@ -1554,6 +1697,7 @@ func _apply_damage(t: Soldier, dmg: float, attacker: Soldier, dir := Vector2.RIG
 	t.group.morale = maxf(0.0, t.group.morale - dmg * 0.09)
 	if t.hp <= 0.0:
 		t.alive = false
+		t.group._cache_valid = false
 		t.knock_off = dir * 8.0
 		if attacker != null:
 			attacker.kills += 1
@@ -1692,6 +1836,7 @@ func _step_objectives_and_extraction(dt: float) -> void:
 				var r: Rect2 = ex["rect"]
 				if r.has_point(s.pos):
 					s.extracted = true
+					g._cache_valid = false
 					stats["lus_extracted"] += 1
 					if s.carrying:
 						s.carried_secured = true
@@ -1802,7 +1947,8 @@ func _nearest_visible_lus(p: Vector2, max_d: float) -> Group2D:
 
 func _nearest_enemy_soldier(a: Soldier, max_d: float, prefer_group: Group2D) -> Soldier:
 	var t0 := Time.get_ticks_usec() if profile_enabled else 0
-	var best: Soldier = spatial_grid.find_nearest_enemy(a.pos, a.side, max_d, prefer_group, units)
+	var enemy_groups := rom_groups if a.side == "lus" else lus_groups
+	var best: Soldier = spatial_grid.find_nearest_enemy(a.pos, a.side, max_d, prefer_group, units, enemy_groups)
 	if profile_enabled:
 		_prof_us["targeting"] += Time.get_ticks_usec() - t0
 	return best

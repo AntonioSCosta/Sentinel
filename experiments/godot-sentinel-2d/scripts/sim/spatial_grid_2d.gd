@@ -115,27 +115,27 @@ func has_any_in_radius(pos: Vector2, radius: float, units: Array, side := "") ->
 				idx = nexts[idx]
 	return false
 
-## Deterministic expanding-ring nearest enemy query with optional `prefer_group` (0.65x effective distance).
-## Uses squared distance + early ring cutoff so close melee enemies resolve in 1-2 rings (~4-12 checks).
-func find_nearest_enemy(my_pos: Vector2, my_side: String, max_d: float, prefer_group, units: Array):
+## Deterministic hybrid nearest-enemy query:
+## - Local rings 0..3 (<= 72 px): O(1) expanding spatial-grid search (covers all melee/close combat!).
+## - Long-range fallback (> 72 px, e.g. slingers/pursuit): prunes by enemy group cached centroid so we
+##   NEVER iterate hundreds of empty grid cells across the map!
+func find_nearest_enemy(my_pos: Vector2, my_side: String, max_d: float, prefer_group, units: Array, enemy_groups: Array):
 	var enemy_heads := rom_head if my_side == "lus" else lus_head
 	var check_hidden := (my_side == "rom")
 	var cx := clampi(int(my_pos.x * INV_CELL), 0, GRID_W - 1)
 	var cy := clampi(int(my_pos.y * INV_CELL), 0, GRID_H - 1)
-	var max_ring := mini(maxi(GRID_W, GRID_H), int(ceil(max_d * INV_CELL)))
+	var local_max_ring := mini(3, int(ceil(max_d * INV_CELL)))
 	var best = null
 	var best_score2 := max_d * max_d
 	var has_pref := (prefer_group != null)
 
-	for ring in range(0, max_ring + 1):
-		# Early exit: once we have a candidate strictly closer than the minimum possible score
-		# of any unit in this ring (accounting for prefer_group 0.65x weighting), stop immediately!
+	for ring in range(0, local_max_ring + 1):
 		if best != null and ring >= 2:
 			var min_ring_d := float(ring - 1) * CELL_SZ
 			if has_pref:
 				min_ring_d *= 0.65
 			if min_ring_d * min_ring_d >= best_score2:
-				break
+				return best
 		var x0 := maxi(0, cx - ring)
 		var x1 := mini(GRID_W - 1, cx + ring)
 		var y0 := maxi(0, cy - ring)
@@ -156,4 +156,31 @@ func find_nearest_enemy(my_pos: Vector2, my_side: String, max_d: float, prefer_g
 							best_score2 = sc2
 							best = o
 					idx = side_next[idx]
+
+	# Early return if local rings already found an enemy closer than ring-3 boundary (or max_d <= 72 px)
+	if max_d <= 72.0:
+		return best
+	var local_safe_d := 48.0 * (0.65 if has_pref else 1.0)
+	if best != null and best_score2 <= local_safe_d * local_safe_d:
+		return best
+
+	# Long-range fallback: coarse group-centroid pruning (skips distant groups in 1 distance check!)
+	var group_pad := max_d + 54.0
+	var group_pad2 := group_pad * group_pad
+	for g in enemy_groups:
+		if not g.spawned or g.cached_alive_n == 0:
+			continue
+		if check_hidden and g.hidden:
+			continue
+		if my_pos.distance_squared_to(g.cached_centroid) > group_pad2:
+			continue
+		var pref_g: bool = (has_pref and g == prefer_group)
+		for o in g.alive_cache:
+			if not o.alive or o.extracted:
+				continue
+			var d2 := my_pos.distance_squared_to(o.pos)
+			var sc2 := d2 * 0.4225 if pref_g else d2
+			if sc2 < best_score2:
+				best_score2 = sc2
+				best = o
 	return best

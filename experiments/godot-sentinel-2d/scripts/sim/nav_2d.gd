@@ -1,13 +1,50 @@
 class_name Nav2D
 extends RefCounted
-## 2D tactical navigation over EaglesRoadMap (16px tiles).
-## Adapted from TacticalNavigation (commit 2337e0d): A* with binary heap, string-pull smoothing,
-## destination accessibility validation with explicit reasons, and corridor width probing.
+## High-performance 2D tactical navigation over EaglesRoadMap (16px tiles).
+## Uses zero-allocation flat PackedArrays + generation counters for A*, a deterministic 256-entry
+## tile-pair path cache, and direct integer grid stepping for clear_line().
+
+const TOTAL_CELLS := EaglesRoadMap.W_TILES * EaglesRoadMap.H_TILES
+const INV_TILE := 1.0 / float(EaglesRoadMap.TILE)
+const CACHE_CAP := 256
+const DIRS_X := [1, -1, 0, 0, 1, -1, 1, -1]
+const DIRS_Y := [0, 0, 1, -1, 1, 1, -1, -1]
+const DIRS_C := [1.0, 1.0, 1.0, 1.0, 1.4142135, 1.4142135, 1.4142135, 1.4142135]
 
 var map: EaglesRoadMap
 
+# Pre-allocated A* scratch buffers (ZERO per-call Dictionary/Array allocations!)
+var _g_arr := PackedFloat32Array()
+var _came_arr := PackedInt32Array()
+var _seen_gen := PackedInt32Array()
+var _closed_gen := PackedInt32Array()
+var _heap_f := PackedFloat32Array()
+var _heap_id := PackedInt32Array()
+var _heap_n := 0
+var _gen := 0
+
+# Deterministic FIFO tile-pair path cache
+var _path_cache := {}
+var _cache_order := PackedInt32Array()
+var _cache_head := 0
+
 func _init(p_map: EaglesRoadMap) -> void:
 	map = p_map
+	_g_arr.resize(TOTAL_CELLS)
+	_came_arr.resize(TOTAL_CELLS)
+	_seen_gen.resize(TOTAL_CELLS)
+	_closed_gen.resize(TOTAL_CELLS)
+	_seen_gen.fill(0)
+	_closed_gen.fill(0)
+	_heap_f.resize(TOTAL_CELLS * 2)
+	_heap_id.resize(TOTAL_CELLS * 2)
+	_cache_order.resize(CACHE_CAP)
+	_cache_order.fill(-1)
+
+func clear_cache() -> void:
+	_path_cache.clear()
+	_cache_order.fill(-1)
+	_cache_head = 0
 
 func validate_destination(from: Vector2, to: Vector2) -> Dictionary:
 	if to.x < 10.0 or to.y < 10.0 or to.x > EaglesRoadMap.W_PX - 10.0 or to.y > EaglesRoadMap.H_PX - 10.0:
@@ -29,13 +66,31 @@ func validate_destination(from: Vector2, to: Vector2) -> Dictionary:
 		return {"valid": false, "reason": "Route blocked", "point": to, "path": PackedVector2Array()}
 	return {"valid": true, "reason": "", "point": end_p, "path": path}
 
+## Fast direct-array line-of-sight passability check (zero Vector2/tile-helper allocations).
 func clear_line(a: Vector2, b: Vector2) -> bool:
-	var dist := a.distance_to(b)
-	var steps := int(dist / 6.0) + 1
-	for i in steps + 1:
-		var p := a.lerp(b, float(i) / float(steps))
-		if not map.passable(p):
+	var dx := b.x - a.x
+	var dy := b.y - a.y
+	var dist := sqrt(dx * dx + dy * dy)
+	var steps := int(dist * 0.1666667) + 1
+	var inv_s := 1.0 / float(steps)
+	var sx := dx * inv_s
+	var sy := dy * inv_s
+	var px := a.x
+	var py := a.y
+	var costs := map.cost
+	var w := EaglesRoadMap.W_TILES
+	var h := EaglesRoadMap.H_TILES
+	var max_x := float(EaglesRoadMap.W_PX) - 8.0
+	var max_y := float(EaglesRoadMap.H_PX) - 8.0
+	for _i in steps + 1:
+		if px < 8.0 or py < 8.0 or px > max_x or py > max_y:
 			return false
+		var tx := clampi(int(px * INV_TILE), 0, w - 1)
+		var ty := clampi(int(py * INV_TILE), 0, h - 1)
+		if costs[ty * w + tx] <= 0.0:
+			return false
+		px += sx
+		py += sy
 	return true
 
 func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
@@ -45,77 +100,180 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var g := map.world_to_tile(to)
 	if not map.passable_tile(g.x, g.y):
 		return PackedVector2Array()
-	var si := map.idx(s.x, s.y)
-	var gi := map.idx(g.x, g.y)
-	var gcost := {si: 0.0}
-	var came := {}
-	var heap: Array = [[0.0, si]]
-	var closed := {}
-	while not heap.is_empty():
-		var cur: int = _pop(heap)[1]
+	var w := EaglesRoadMap.W_TILES
+	var h := EaglesRoadMap.H_TILES
+	var si := s.y * w + s.x
+	var gi := g.y * w + g.x
+	if si == gi:
+		return PackedVector2Array([to])
+
+	# Deterministic tile-pair path cache lookup
+	var ckey := (si << 12) | gi
+	if _path_cache.has(ckey):
+		var cached: PackedVector2Array = _path_cache[ckey]
+		if cached.is_empty():
+			return PackedVector2Array()
+		var res := cached.duplicate()
+		res[res.size() - 1] = to
+		return res
+
+	# Flat-array generation-stamped A* (zero Dictionary/Array allocations!)
+	_gen += 1
+	if _gen >= 1000000000:
+		_gen = 1
+		_seen_gen.fill(0)
+		_closed_gen.fill(0)
+	var gen := _gen
+	var costs := map.cost
+	var gx := g.x
+	var gy := g.y
+
+	_seen_gen[si] = gen
+	_g_arr[si] = 0.0
+	_came_arr[si] = -1
+	_heap_n = 0
+	_heap_push(0.0, si)
+
+	var found := false
+	while _heap_n > 0:
+		var cur := _heap_pop()
 		if cur == gi:
+			found = true
 			break
-		if closed.has(cur):
+		if _closed_gen[cur] == gen:
 			continue
-		closed[cur] = true
-		var cx := cur % EaglesRoadMap.W_TILES
-		var cy := cur / EaglesRoadMap.W_TILES
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
-			var nx := cx + d.x; var ny := cy + d.y
-			if not map.in_bounds(nx, ny): continue
-			var ni := map.idx(nx, ny)
-			var k := map.cost[ni]
-			if k <= 0.0 or closed.has(ni): continue
-			if d.x != 0 and d.y != 0 and (map.cost[map.idx(nx, cy)] <= 0.0 or map.cost[map.idx(cx, ny)] <= 0.0):
+		_closed_gen[cur] = gen
+		var cx := cur % w
+		var cy := cur / w
+		var base_g := _g_arr[cur]
+		for di in 8:
+			var dx: int = DIRS_X[di]
+			var dy: int = DIRS_Y[di]
+			var nx := cx + dx
+			var ny := cy + dy
+			if nx < 0 or ny < 0 or nx >= w or ny >= h:
 				continue
-			var ng: float = gcost[cur] + k * (1.414 if d.x != 0 and d.y != 0 else 1.0)
-			if not gcost.has(ni) or ng < gcost[ni]:
-				gcost[ni] = ng
-				came[ni] = cur
-				_push(heap, [ng + Vector2(nx - g.x, ny - g.y).length(), ni])
-	if gi != si and not came.has(gi):
+			var ni := ny * w + nx
+			if _closed_gen[ni] == gen:
+				continue
+			var k := costs[ni]
+			if k <= 0.0:
+				continue
+			if dx != 0 and dy != 0:
+				if costs[cy * w + nx] <= 0.0 or costs[ny * w + cx] <= 0.0:
+					continue
+			var ng := base_g + k * float(DIRS_C[di])
+			if _seen_gen[ni] != gen or ng < _g_arr[ni]:
+				_seen_gen[ni] = gen
+				_g_arr[ni] = ng
+				_came_arr[ni] = cur
+				var hdx := float(nx - gx)
+				var hdy := float(ny - gy)
+				_heap_push(ng + sqrt(hdx * hdx + hdy * hdy), ni)
+
+	if not found:
+		_store_cache(ckey, PackedVector2Array())
 		return PackedVector2Array()
-	var cells: Array[int] = []
+
+	var rev_cells := PackedInt32Array()
 	var c := gi
-	while c != si:
-		cells.push_front(c)
-		c = came[c]
+	while c != si and c != -1:
+		rev_cells.append(c)
+		c = _came_arr[c]
 	var pts := PackedVector2Array()
-	for ci in cells:
-		pts.append(map.tile_to_world(ci % EaglesRoadMap.W_TILES, ci / EaglesRoadMap.W_TILES))
+	var tile_f := float(EaglesRoadMap.TILE)
+	for ri in range(rev_cells.size() - 1, -1, -1):
+		var ci := rev_cells[ri]
+		pts.append(Vector2((float(ci % w) + 0.5) * tile_f, (float(ci / w) + 0.5) * tile_f))
 	if pts.is_empty() or pts[pts.size() - 1].distance_to(to) > 4.0:
 		pts.append(to)
+
 	# String-pull smoothing
 	var out := PackedVector2Array()
 	var anchor := from
 	var i := 0
-	while i < pts.size():
-		var j := pts.size() - 1
-		while j > i and not clear_line(anchor, pts[j]):
-			j -= 1
-		out.append(pts[j])
-		anchor = pts[j]
-		i = j + 1
-	return out
+	var pn := pts.size()
+	while i < pn:
+		var far := i
+		for j in range(i + 1, pn):
+			if clear_line(anchor, pts[j]):
+				far = j
+			else:
+				break
+		out.append(pts[far])
+		anchor = pts[far]
+		i = far + 1
 
-func corridor_width_at(pos: Vector2, heading: float, max_half := 34.0) -> float:
+	_store_cache(ckey, out)
+	var dup := out.duplicate()
+	if not dup.is_empty():
+		dup[dup.size() - 1] = to
+	return dup
+
+func _store_cache(ckey: int, path: PackedVector2Array) -> void:
+	var old_key := _cache_order[_cache_head]
+	if old_key != -1:
+		_path_cache.erase(old_key)
+	_cache_order[_cache_head] = ckey
+	_cache_head = (_cache_head + 1) % CACHE_CAP
+	_path_cache[ckey] = path
+
+func _heap_push(f: float, id: int) -> void:
+	var i := _heap_n
+	if i >= _heap_f.size():
+		var ns := _heap_f.size() * 2
+		_heap_f.resize(ns)
+		_heap_id.resize(ns)
+	_heap_n += 1
+	_heap_f[i] = f
+	_heap_id[i] = id
+	while i > 0:
+		var p := (i - 1) >> 1
+		if _heap_f[p] <= _heap_f[i]:
+			break
+		var tf := _heap_f[p]; _heap_f[p] = _heap_f[i]; _heap_f[i] = tf
+		var ti := _heap_id[p]; _heap_id[p] = _heap_id[i]; _heap_id[i] = ti
+		i = p
+
+func _heap_pop() -> int:
+	var top := _heap_id[0]
+	_heap_n -= 1
+	if _heap_n > 0:
+		_heap_f[0] = _heap_f[_heap_n]
+		_heap_id[0] = _heap_id[_heap_n]
+		var i := 0
+		var n := _heap_n
+		while true:
+			var l := (i << 1) + 1
+			var r := l + 1
+			var m := i
+			if l < n and _heap_f[l] < _heap_f[m]: m = l
+			if r < n and _heap_f[r] < _heap_f[m]: m = r
+			if m == i: break
+			var tf := _heap_f[m]; _heap_f[m] = _heap_f[i]; _heap_f[i] = tf
+			var ti := _heap_id[m]; _heap_id[m] = _heap_id[i]; _heap_id[i] = ti
+			i = m
+	return top
+
+## Measures local passable width perpendicular to `heading` for narrow-pass column compression.
+func corridor_width_at(p: Vector2, heading: float, max_half := 42.0) -> float:
 	var fwd := Vector2(cos(heading), sin(heading))
 	var right := Vector2(-fwd.y, fwd.x)
 	var min_w := max_half * 2.0
-	for look: float in [0.0, 18.0]:
-		var probe: Vector2 = pos + fwd * look
-		if not map.passable(probe): continue
-		var rc := 0.0; var lc := 0.0
-		var s := 5.0
+	for k in 2:
+		var probe := p + fwd * (0.0 if k == 0 else 12.0)
+		var rc := 0.0
+		var lc := 0.0
+		var s := 6.0
 		while s <= max_half:
 			if map.passable(probe + right * s): rc = s
 			else: break
-			s += 5.0
-		s = 5.0
+			s += 6.0
+		s = 6.0
 		while s <= max_half:
 			if map.passable(probe - right * s): lc = s
 			else: break
-			s += 5.0
+			s += 6.0
 		min_w = minf(min_w, rc + lc)
 	return min_w
 
@@ -146,25 +304,3 @@ func _nearest_open(t: Vector2i) -> Vector2i:
 				var q := Vector2i(clampi(t.x + dx, 0, EaglesRoadMap.W_TILES - 1), clampi(t.y + dy, 0, EaglesRoadMap.H_TILES - 1))
 				if map.passable_tile(q.x, q.y): return q
 	return t
-
-static func _push(h: Array, e: Array) -> void:
-	h.append(e)
-	var i := h.size() - 1
-	while i > 0:
-		var p := (i - 1) / 2
-		if h[p][0] <= h[i][0]: break
-		var tmp = h[p]; h[p] = h[i]; h[i] = tmp; i = p
-
-static func _pop(h: Array) -> Array:
-	var top: Array = h[0]
-	var last: Array = h.pop_back()
-	if not h.is_empty():
-		h[0] = last
-		var i := 0
-		while true:
-			var l := i * 2 + 1; var r := l + 1; var m := i
-			if l < h.size() and h[l][0] < h[m][0]: m = l
-			if r < h.size() and h[r][0] < h[m][0]: m = r
-			if m == i: break
-			var tmp = h[m]; h[m] = h[i]; h[i] = tmp; i = m
-	return top
