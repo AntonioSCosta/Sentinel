@@ -223,10 +223,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 
 		var additive := Input.is_key_pressed(KEY_SHIFT)
-		if kc == KEY_1: sim.select_squad_key(1, additive); hud.sync(sim); return
-		if kc == KEY_2: sim.select_squad_key(2, additive); hud.sync(sim); return
-		if kc == KEY_3: sim.select_squad_key(3, additive); hud.sync(sim); return
-		if kc == KEY_4: sim.select_squad_key(4, false); hud.sync(sim); return
+		if kc == KEY_1: sim.select_squad_key(1, additive); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_2: sim.select_squad_key(2, additive); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_3: sim.select_squad_key(3, additive); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_4: sim.select_squad_key(4, false); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_0 and sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL:
 			sim.select_squad_key(0, additive); hud.sync(sim); return
 
@@ -364,8 +364,14 @@ func _finish_right_order(start_w: Vector2, end_w: Vector2) -> void:
 		sim.cmd_move_or_defend(sel, start_w, h, true)
 	hud.sync(sim)
 
+func _pulse_selected() -> void:
+	for sq in sim.selected_squads():
+		for m in sq.alive_members():
+			m.order_ack_t = 0.42
+
 func _on_squad_btn(k: int) -> void:
 	sim.select_squad_key(k, Input.is_key_pressed(KEY_SHIFT))
+	_pulse_selected()
 	hud.sync(sim)
 
 func _on_quick_order(kind: String) -> void:
@@ -441,6 +447,7 @@ func _process(dt: float) -> void:
 			unit_pos.append(f.pos)
 	map_renderer.update_visuals(clamped_dt, unit_pos)
 	battle_renderer.show_interact_prompt = _is_direct_active()
+	battle_renderer.is_paused_view = _paused
 	battle_renderer.step_visuals(clamped_dt)
 	hud.sync(sim)
 

@@ -38,6 +38,11 @@ Layered reversible procedural posture transforms (lean/skew, squash/stretch, rec
 - Added reversible full-screen post-grade shader `scripts/hybrid/wolf_atmosphere.gdshader` (`CanvasLayer` layer 5): selectively desaturates storybook yellow-greens while preserving crimson/steel/ember accents, shifts shadows into cold slate/iron, drifts low mountain mist across the gorge, and defaults to **Overcast Mist** (`N` cycles `Mist` -> `Rain` -> `Night`).
 - Stripped HUD prose (`scripts/hybrid/hybrid_hud.gd`): removed bottom tutorial sentences and verbose pause banners; Viriato's dock uses custom-drawn **Falcata/Spear silhouettes**, **Javelin tally bars (`|||||`)**, concealment/high-ground pips, and austere iron-and-bone squad tiles with morale hairlines.
 
+## Visual Regression Fix (Post-Playtest)
+- **Root cause identified & fixed:** `assets/vau/shadow.png` is a `128x64` environmental shadow sprite that had been attached at `scale = 1.0..2.3` underneath every soldier, cart, and prop (creating dark circular blotches across the terrain in both V1 and initial V2, worsened by V2's heavier darkening shader).
+- **Removed:** All permanent circular shadow sprites under soldiers/props/cart; all permanent unit rings/halos (Viriato foot ring, concealment rings, wavering arcs, object/cart rings, circular ground scars/shield discs, and giant expanding rings on morale break or traps).
+- **Preserved & refined:** Natural Astra environmental shadows (`MapRenderer2D` trees, cliffs, huts untouched); discreet thin selection foot-bars only in Mode A / Tactical Pause (and brief `0.42s` fade bar on squad select/order in Mode B); brief, thin, understated temporary order confirmations; and a much lighter, natural atmospheric color grade in `wolf_atmosphere.gdshader` without heavy smog/vignette overlays.
+
 ## Automated Verification (`tools/test_hybrid_combat.gd`)
 
 **26/26 functional checks passed** (`0` failures, `0` leaked ObjectDB instances):
