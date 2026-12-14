@@ -3,6 +3,9 @@ extends Node2D
 ## Atlas of the Montes Hermínios (Astra's regional art). View-only layer over the simulation: the static relief is
 ## cached and repainted only when the region, a burnt village or the set of known places changes; everything on top
 ## (sites, Romans at their last report, traces, cues, the company) is drawn each frame from the state.
+const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
+const TRAVELLERS = preload("res://assets/region/travellers.png")
+var _weary := false
 const Relief = preload("regional_landscape.gd")
 const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
@@ -62,7 +65,7 @@ func _process(delta: float) -> void:
 	_blink = fmod(_time, 1.0)
 	var damage := {}
 	for s in state.settlements:
-		if s.situation=="burnt":
+		if s.situation in ["burnt", "punished"]:
 			damage[s.id]=true
 	var known := {}
 	for id in ctx.region.sites:
@@ -197,9 +200,9 @@ func _draw_sites() -> void:
 		var light := p+Vector2(0,10)
 		if site.kind=="refuge":
 			light += Vector2(-4 if id=="lapa" else 4,3)
-		if _night>0:
+		if _night > 0 and site.kind in ["castro","village","fort","depot"] and not _relief.damage.has(id):
 			var f := 0.8+0.15*sin(_time*5+p.x)
-			draw_texture_rect(VauArt.tex("light"),Rect2(light-Vector2(31,31),Vector2(62,62)),false,Color(1,1,1,f*_night))
+			draw_texture_rect(VauArt.tex("light"),Rect2(light-Vector2(16,16),Vector2(32,32)),false,Color(1,1,1,.62*f*_night))
 			draw_circle(light,1.7,Color(1,0.74,0.25,_night))
 		match site.kind:
 			"village", "castro":
@@ -220,10 +223,10 @@ func _draw_settlement(s: Dictionary,p: Vector2) -> void:
 		for i in 4:
 			var t := fmod(_time*0.55+i*0.25,1.0)
 			draw_circle(p+Vector2(8*t,-12-25*t),2+4*t,Color(0.32,0.3,0.28,1-t))
-	elif s.situation=="punished":
-		draw_arc(p,30.0,0,TAU,32,Color("8c3b30"),2.0)
-	if s.raid != null and _blink < 0.6:
-		draw_arc(p,34.0,0,TAU,36,ROMAN,3.0)
+	if s.raid != null:
+		var pennant := p + Vector2(-24, -6)
+		draw_line(pennant,pennant+Vector2(0,-22),Color("3c2820"),2)
+		draw_colored_polygon(PackedVector2Array([pennant+Vector2(0,-22),pennant+Vector2(13,-18+_blink),pennant+Vector2(0,-14)]),ROMAN)
 	if int(s.volunteers)>0:
 		draw_circle(p+Vector2(22,-18),5.0,Color("403026"))
 		draw_circle(p+Vector2(22,-18),3.5,GOLD)
@@ -258,12 +261,18 @@ func _draw_parties() -> void:
 			_actor(8,at+Vector2(-12,6),0.63,a,moving)
 			_actor(7,at+Vector2(7,6),0.59,a,moving)
 			_actor(4,at+Vector2(-7,12),0.48,a,moving)
+			if k.get("loaded", false):
+				draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-18,-16),Vector2(12,12)),false,Color(1,1,1,a))
+		elif k.kind == "patrol":
+			_actor(5,at+Vector2(-7,1),0.58,a,moving)
+			_actor(4,at+Vector2(7,8),0.59,a,moving)
 		else:
+			_actor(4,at+Vector2(-15,3),0.52,a,moving)
 			_actor(9,at+Vector2(-4,0),0.68,a,false)
 			_actor(4,at+Vector2(9,6),0.57,a,moving)
 			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6,10),0.67,a,moving)
 		# a party on our trail: its count blinks red (P4: no ring around the figures)
-		var hunting: bool = k.goal in ["pursue", "hunt"] and age < 0.01
+		var hunting: bool = k.goal in ["investigate", "pursue", "hunt"] and age < 0.01
 		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
 
 
@@ -278,11 +287,10 @@ func _draw_company() -> void:
 		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
 		draw_dashed_line(prev, q, Color(GOLD, 0.55), 1.5, 5.0)
 		prev = q
-	draw_arc(at, Vision.company_sight(state, ctx) * CELL, 0, TAU, 48, Color(GOLD, 0.12), 1.0)
 	var a := 0.63 if c.stance=="ambush" else 1.0
-	_actor(2,at+Vector2(-16,4),0.72,a,moving)
+	_actor(2,at+Vector2(-23,9) if _weary else at+Vector2(-16,4),0.72,a,moving,_weary)
 	_actor(1,at+Vector2(16,6),0.69,a,moving)
-	_actor(0,at+Vector2(0,13),0.96,a,moving)
+	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary)
 	draw_line(at+Vector2(-4,-10),at+Vector2(-4,-36),Color("543728"),2)
 	draw_colored_polygon(PackedVector2Array([at+Vector2(-3,-36),at+Vector2(13,-32+sin(_time*5)),at+Vector2(-3,-27)]),Color(GOLD,a))
 	if c.stance=="rest":
@@ -305,11 +313,18 @@ func _walking(id: String, p: Vector2) -> bool:
 	return _time-float(_motion.get(id,-1))<0.18
 
 
-func _actor(role: int,p: Vector2,s: float,a: float,moving: bool) -> void:
+func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false) -> void:
 	var frame := (int(_time*10)+role)%8 if moving else VauArt.FRAME_IDLE
 	var src := Rect2(Vector2(frame*72,role*4*56),Vector2(72,56))
 	var dst := Rect2((p-Vector2(36,53)*s).round(),(Vector2(72,56)*s).round())
-	draw_texture_rect_region(VauArt.sheet(32),dst,src,Color(1,1,1,a))
+	var sheet := VauArt.sheet(32)
+	if role in [0,2,4]:
+		var id := "viriato" if role == 0 else ("lanceiro" if role == 2 else "legionario")
+		var clip := "walk" if moving else "ready"
+		var col := (int(_time * (6 if weary else 10)) + role) % 8 if moving else (2 if weary else int(_time / .35 + role) % 4)
+		src.position = Vector2(col * 72, Motion.TABLE.clips[clip].row * 56)
+		sheet = Motion.SHEETS[id]
+	draw_texture_rect_region(sheet,dst,src,Color(.84,.80,.74,a) if weary else Color(1,1,1,a))
 
 
 ## Hidden ways the band has found: a dotted track over the mountain or river cells they cross.
@@ -366,34 +381,35 @@ func _searched(id: String) -> bool:
 ## What the land shows (Atmosphere cues), provisional marks: drifting smoke, black roofs, pale fields, a file of people,
 ## torches combing the hills, dark ground where men fell, an empty road, a column bowed with weariness, a hidden fire.
 func _draw_cues() -> void:
+	_weary = false
 	for c in Atmosphere.cues(state, ctx):
 		var p := to_px(Vector2(c.pos[0], c.pos[1]))
 		var a := clampf(float(c.intensity), 0.2, 1.0)
+		if ctx.region.sites.has(c.ref) and not _relief.known.has(c.ref):
+			continue
 		match str(c.kind):
 			"smoke":
 				for i in 4:
 					var rise := fmod(_blink * 14.0 + i * 6.0, 24.0)
 					draw_circle(p + Vector2(sin(i * 1.7) * 4.0 + rise * 0.3, -14.0 - rise), 3.5 + rise * 0.2, Color(0.55, 0.53, 0.5, maxf(0.35, a) * (0.85 - rise / 40.0)))
 			"burned":
-				for i in 3:   # black shells of houses around the village, one still glowing
-					var hp := p + Vector2(cos(PI * (0.9 + i * 0.6)), sin(PI * (0.9 + i * 0.6))) * 15.0
-					draw_rect(Rect2(hp - Vector2(3, 3), Vector2(6, 5)), Color(0.06, 0.05, 0.05, 0.9))
-				draw_circle(p + Vector2(cos(PI * 0.9), sin(PI * 0.9)) * 15.0, 1.8, Color(Color("d0662d"), 0.5 + 0.5 * _blink))
+				continue # Site art already includes the broken roof and charred posts.
 			"abandoned_fields":
 				for i in 3:
 					draw_line(p + Vector2(-9, -4 + i * 4), p + Vector2(9, -6 + i * 4), Color(Color("b5a66a"), 0.75 * a), 1.5)
 			"refugees":
-				for i in 4:
-					draw_circle(p + Vector2(-6 + i * 4, (i % 2) * 2), 1.8, Color(Color("d8cfb6"), 0.9))
-			"search_patrol":
 				for i in 3:
-					var ang := _blink * TAU + i * TAU / 3.0
-					draw_circle(p + Vector2(cos(ang), sin(ang)) * 16.0, 2.0, Color(Color("e8a040"), a))
+					var src := Rect2((2*(i%2)+(int(_time*4)+i)%2)*14,0,14,22)
+					var size := Vector2(10,16) if i == 1 else Vector2(13,20)
+					var at := p + Vector2(-16+i*13, i*3) - size * .5
+					draw_texture_rect_region(TRAVELLERS,Rect2(at.round(),size),src)
+			"search_patrol":
+				continue # Latest reported goal already colours the party count.
 			"battle_trace":
-				draw_circle(p, 9.0, Color(0.25, 0.05, 0.04, 0.35 * a))
+				draw_texture_rect(VauArt.tex("rock"),Rect2(p+Vector2(-12,1),Vector2(15,9)),false,Color(.69,.53,.42,a))
 			"missing_travellers":
 				draw_dashed_line(p + Vector2(-12, 0), p + Vector2(12, 0), Color(DIM_INK, 0.5 * a), 1.0, 3.0)
 			"exhausted_company":
-				draw_arc(p + Vector2(0, 2), 12.0, PI * 0.15, PI * 0.85, 8, Color(Color("8f8457"), a), 2.0)
+				_weary = true
 			"guerrilla_camp":
-				draw_circle(p + Vector2(10, 8), 3.0, Color(Color("d0662d"), 0.5 + 0.5 * _blink))
+				draw_texture_rect(VauArt.tex("fire"),Rect2(p+Vector2(10,-2),Vector2(10,10)),false)

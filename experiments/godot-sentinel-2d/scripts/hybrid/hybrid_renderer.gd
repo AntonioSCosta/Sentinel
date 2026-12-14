@@ -7,6 +7,7 @@ extends Node2D
 ##   - Discreet selection foot-ticks shown ONLY in Mode A / Tactical Pause (or briefly on squad select in Mode B).
 ##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
 
+const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
 
 class _Layer extends Node2D:
@@ -164,7 +165,8 @@ func rebuild_world_nodes() -> void:
 		sp.scale = Vector2(base_sc, base_sc)
 		root.add_child(sp)
 		_depth.add_child(root)
-		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc}
+		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
+			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false}
 
 func _clear_depth_nodes() -> void:
 	for k in _nodes:
@@ -261,7 +263,7 @@ func step_visuals(dt: float) -> void:
 		_cart_sp.modulate = sky_tint
 		_ox_sp.modulate = sky_tint
 
-	# 3. Sync all 33 fighters with expressive procedural animations directly on natural terrain
+	# 3. Sync all 33 fighters using authored frames where available
 	for f in sim.fighters:
 		if not _nodes.has(f.id): continue
 		var d: Dictionary = _nodes[f.id]
@@ -275,6 +277,9 @@ func step_visuals(dt: float) -> void:
 		root.visible = true
 		root.position = (f.pos + f.lunge_off + f.knock_off).round()
 		sp.flip_h = f.facing_left
+		if Motion.SHEETS.has(d.role):
+			Motion.sync(d, f, sim.sim_time, sky_tint)
+			continue
 		var face_sgn := -1.0 if f.facing_left else 1.0
 
 		# Physical Death Collapse (0.30s tumble before settling cleanly on the ground)

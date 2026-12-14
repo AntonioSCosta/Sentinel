@@ -1,9 +1,9 @@
 class_name SiteActions
 extends PanelContainer
-## PROVISIONAL contextual action panel (V3 P4): a compact row of icon buttons beside the selected site on the map,
+## Contextual action panel: a compact row of icon buttons beside the selected site on the map,
 ## not a sidebar. The actions and whether they are open come from `Interactions.available` (the rules); this node only
 ## draws them: a small drawn icon and a short English label, the reason on hover, the place's story only when asked
-## ("?"). Astra owns the final look and replaces this node; the `command` signal ("act", [site, action]) stays.
+## ("?"). The `command` signal ("act", [site, action]) stays.
 
 signal command(name: String, args: Array)
 
@@ -20,10 +20,11 @@ var _note: Label
 
 func _ready() -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.06, 0.05, 0.9)
-	sb.border_color = Color("4a4434")
+	sb.bg_color = Color(0.077, 0.072, 0.052, 0.97)
+	sb.border_color = Color("806341")
 	sb.set_border_width_all(1)
-	sb.set_content_margin_all(6)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(5)
 	add_theme_stylebox_override("panel", sb)
 	var box := VBoxContainer.new()
 	add_child(box)
@@ -61,6 +62,16 @@ func show_for(state: Dictionary, ctx: SimContext, strings: Strings, id: String, 
 	position = Vector2(clampf(at.x, limit.position.x, limit.end.x - size.x), clampf(at.y, limit.position.y, limit.end.y - size.y))
 
 
+func _style_button(button: Button) -> void:
+	for key in ["normal","disabled","hover","pressed","hover_pressed"]:
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = Color("28241a") if key == "normal" else (Color("181813") if key == "disabled" else Color("50391e"))
+		panel.set_corner_radius_all(2)
+		panel.set_content_margin_all(6)
+		button.add_theme_stylebox_override(key,panel)
+		button.add_theme_color_override("font_" + key + "_color", Color("918570") if key == "disabled" else Color("f6dd9c"))
+	button.add_theme_color_override("font_color", INK)
+
 func _build(actions: Array, state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 	for ch in _row.get_children():
 		ch.queue_free()
@@ -74,6 +85,7 @@ func _build(actions: Array, state: Dictionary, ctx: SimContext, strings: Strings
 		b.tooltip_text = _tip(a, state, ctx, strings)
 		var act: String = a.id
 		b.pressed.connect(func(): command.emit("act", [site, act]))
+		_style_button(b)
 		_row.add_child(b)
 	var q := Button.new()
 	q.text = "?"
@@ -81,6 +93,7 @@ func _build(actions: Array, state: Dictionary, ctx: SimContext, strings: Strings
 	q.toggle_mode = true
 	q.button_pressed = _info
 	q.pressed.connect(_toggle_info)
+	_style_button(q)
 	_row.add_child(q)
 	_note.visible = _info
 	if _info:

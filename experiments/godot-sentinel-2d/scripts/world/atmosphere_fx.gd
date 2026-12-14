@@ -15,30 +15,29 @@ func _draw() -> void:
 	var sun := Color("fff3cc")
 	var w := float(EaglesRoadMap.W_PX)
 	var h := float(EaglesRoadMap.H_PX)
-	var rows: Array = map_renderer._river
+	var art = map_renderer.landscape
 
 	# river glitter, following the water mask
 	for i in 70:
 		var y := fposmod(float(i) * 113.0 + t * (7.0 + float(i % 4)), h + 40.0) - 20.0
-		var row: Array = rows[clampi(int(y / float(EaglesRoadMap.TILE)), 0, rows.size() - 1)]
-		var x: float = float(row[0]) + sin(float(i) * 29.12) * float(row[1]) * 0.36 + sin(t * 2.0 + float(i)) * 2.0
+		var span:Vector2 = art.channel(y)
+		if span.y-span.x<12 or art.bridge.grow(10).has_point(Vector2(span.x,y)):
+			continue
+		var x = lerpf(span.x+1,span.y-10,.5+.48*sin(float(i)*29.12+t*.3))
 		var alpha := (0.5 + 0.5 * sin(float(i) + t * 2.0)) * 0.8
 		var p := Vector2(x, y).round()
 		draw_rect(Rect2(p, Vector2(3 + i % 6, 1)), Color(0.76, 1, 0.96, alpha))
 		draw_rect(Rect2(p + Vector2(4, 1), Vector2(3, 1)), Color(0.76, 1, 0.96, alpha * 0.5))
 
-	# cascade foam where the stream drops down the north cliff
-	for k in 5:
-		var y := 96.0 + float(k) * 9.0
-		if y >= 0.0 and y < h:
-			var row2: Array = rows[clampi(int(y / float(EaglesRoadMap.TILE)), 0, rows.size() - 1)]
-			for j in 4:
-				var u := fposmod(t * 0.78 + float(j) * 0.25 + float(k) * 0.13, 1.0)
-				var p2 := Vector2(float(row2[0]) + sin(float(k) * 3.0 + u * 5.0) * float(row2[1]) * 0.3, y + u * 8.0)
-				draw_rect(Rect2(p2, Vector2(3 + j, 1)), Color(0.85, 1, 0.95, (1.0 - u) * 0.8))
+	# Small wakes attached to the same stones that split the current
+	for k in range(0,art.bank_rocks.size(),2):
+		var base:Vector2=art.bank_rocks[k]
+		var u = fposmod(t*.92+k*.31,1.0)
+		var p2 = (base+Vector2(-3+sin(t*3+k)*2,2+u*5)).round()
+		draw_rect(Rect2(p2, Vector2(3+k%5,1)), Color(.82,1,.95,(1-u)*.86))
 
 	# hamlet fire and chimney smoke
-	var fire := Vector2(54.5 * EaglesRoadMap.TILE, 5.5 * EaglesRoadMap.TILE - 7.0)
+	var fire := map_renderer.hearth() - Vector2(0,7) if not map_renderer.house_positions().is_empty() else Vector2(-500,-500)
 	for j in 4:
 		var fy := fposmod(t * 14.0 + float(j) * 3.0, 11.0)
 		draw_rect(Rect2(fire + Vector2(sin(float(j) + t * 8.0) * 3.0, -fy), Vector2(2, 4)), Color("ff7c15") if j % 2 else sun)

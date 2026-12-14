@@ -21,12 +21,12 @@ void fragment() {
 	c *= mix(vec3(1.),mix(vec3(.79,1.01,1.06),vec3(1.09,1.03,.96),field),green);
 	c = mix(c,c*vec3(1.13,.91,.73)+vec3(.04,.009,.0),amber);
 	float luma = dot(c,vec3(.29,.55,.16));
-	vec3 moon = mix(c,vec3(luma),.42)*vec3(.32,.54,.79)+vec3(.004,.033,.075);
+	vec3 moon = mix(c,vec3(luma),.42)*vec3(.42,.62,.82)+vec3(.014,.047,.08);
 	c = mix(c,moon,dusk);
 	float hidden = 1.0-smoothstep(.15,.83,texture(knowledge,q/extent).r);
 	float faraway = smoothstep(sight-13.,sight+12.,distance(p,company));
 	if (!atlas) {
-		c *= 1.0-.17*faraway;
+		c *= 1.0-.12*faraway;
 		vec3 fog = mix(c,vec3(dot(c,vec3(.29,.55,.16))),.56)*vec3(.58,.68,.77);
 		fog += vec3(.022,.048,.077)*(1.+wind*.8+sun*.4);
 		c = mix(c,fog,hidden);
