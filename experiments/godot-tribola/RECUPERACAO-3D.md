@@ -33,8 +33,8 @@ git clone https://github.com/AntonioSCosta/sentinel-assets.git experiments/godot
 | Viriato V1 | `viriato_v1/` (P1 em curso: `runtime_p1_wip/viriato_v1.glb`) |
 | Boi | `draft_ox_v1/runtime/draft_ox_v1.glb` |
 
-O resto de `character_integration/local/` (`humanoids/`, `runtime/`, `attachment-profiles.json`) é instalado a partir de
-`sentinel-assets/tribola_local/` (ver `character_integration/install*`).
+O resto de `character_integration/local/` (`humanoids/`, `runtime/`, `attachment-profiles.json`) corresponde a
+`sentinel-assets/tribola_local/`: copiar o conteúdo dessa pasta para `character_integration/local/`.
 
 ## Executar
 
