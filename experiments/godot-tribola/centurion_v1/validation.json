@@ -1,0 +1,143 @@
+{
+  "cycles": 2,
+  "engine": "4.7.2-stable (official)",
+  "failures": [],
+  "fps": 60,
+  "levels": [
+    {
+      "bones": 28,
+      "clips": {
+        "RC_Idle": {
+          "duration_s": 2.5,
+          "max_step_deg": 0.442,
+          "return_deg": 0.39,
+          "return_mm": 0.122,
+          "stationary_frames": 0
+        },
+        "RC_Jog": {
+          "duration_s": 0.9333,
+          "max_step_deg": 19.203,
+          "return_deg": 0.056,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Stand": {
+          "duration_s": 3.0,
+          "max_step_deg": 0.056,
+          "return_deg": 0.04,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Walk": {
+          "duration_s": 1.3333,
+          "max_step_deg": 6.421,
+          "return_deg": 0.0,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        }
+      },
+      "lod": 0,
+      "materials": 6,
+      "sha256": "36d0f63c5734861e790358dd688a2d9b70ad005673f0ef3bcb76cd8a35a57989",
+      "surfaces": 10,
+      "triangles": 19764,
+      "three_r160_parity": [
+        "PASS RC_Idle: 26 poses, worst 0.001 mm (LeftForeArm@0.2), 0.031° (LeftFoot@2.2)",
+        "PASS RC_Walk: 14 poses, worst 0.001 mm (LeftHand@0.7), 0.032° (Head@1.0)",
+        "PASS RC_Jog: 10 poses, worst 0.001 mm (LeftHand@0.0), 0.039° (RightForeArm@0.0)",
+        "PASS RC_Stand: 31 poses, worst 0.000 mm (Head@2.1), 0.029° (LeftFoot@0.0)",
+        "PARITY 972 bone poses compared, 0 clip(s) failing or not assessed (limits 0.01 mm, 0.5°)"
+      ]
+    },
+    {
+      "bones": 28,
+      "clips": {
+        "RC_Idle": {
+          "duration_s": 2.5,
+          "max_step_deg": 0.442,
+          "return_deg": 0.39,
+          "return_mm": 0.122,
+          "stationary_frames": 0
+        },
+        "RC_Jog": {
+          "duration_s": 0.9333,
+          "max_step_deg": 19.203,
+          "return_deg": 0.056,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Stand": {
+          "duration_s": 3.0,
+          "max_step_deg": 0.056,
+          "return_deg": 0.04,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Walk": {
+          "duration_s": 1.3333,
+          "max_step_deg": 6.421,
+          "return_deg": 0.0,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        }
+      },
+      "lod": 1,
+      "materials": 6,
+      "sha256": "cfbcf564d810762e31805edf9588bca3e4ca9d874d9f10a9b86b79d2c493ac09",
+      "surfaces": 10,
+      "triangles": 8504,
+      "three_r160_parity": [
+        "PASS RC_Idle: 26 poses, worst 0.001 mm (LeftForeArm@0.2), 0.031° (LeftFoot@2.2)",
+        "PASS RC_Walk: 14 poses, worst 0.001 mm (LeftHand@0.7), 0.032° (Head@1.0)",
+        "PASS RC_Jog: 10 poses, worst 0.001 mm (LeftHand@0.0), 0.039° (RightForeArm@0.0)",
+        "PASS RC_Stand: 31 poses, worst 0.000 mm (Head@2.1), 0.029° (LeftFoot@0.0)",
+        "PARITY 972 bone poses compared, 0 clip(s) failing or not assessed (limits 0.01 mm, 0.5°)"
+      ]
+    },
+    {
+      "bones": 28,
+      "clips": {
+        "RC_Idle": {
+          "duration_s": 2.5,
+          "max_step_deg": 0.442,
+          "return_deg": 0.39,
+          "return_mm": 0.122,
+          "stationary_frames": 0
+        },
+        "RC_Jog": {
+          "duration_s": 0.9333,
+          "max_step_deg": 19.203,
+          "return_deg": 0.056,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Stand": {
+          "duration_s": 3.0,
+          "max_step_deg": 0.056,
+          "return_deg": 0.04,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        },
+        "RC_Walk": {
+          "duration_s": 1.3333,
+          "max_step_deg": 6.421,
+          "return_deg": 0.0,
+          "return_mm": 0.0,
+          "stationary_frames": 0
+        }
+      },
+      "lod": 2,
+      "materials": 6,
+      "sha256": "37335b879a2acccd0284d4b01e6476468d0ad19ea7d4b9218f8baf2985595bdb",
+      "surfaces": 10,
+      "triangles": 3150,
+      "three_r160_parity": [
+        "PASS RC_Idle: 26 poses, worst 0.001 mm (LeftForeArm@0.2), 0.031° (LeftFoot@2.2)",
+        "PASS RC_Walk: 14 poses, worst 0.001 mm (LeftHand@0.7), 0.032° (Head@1.0)",
+        "PASS RC_Jog: 10 poses, worst 0.001 mm (LeftHand@0.0), 0.039° (RightForeArm@0.0)",
+        "PASS RC_Stand: 31 poses, worst 0.000 mm (Head@2.1), 0.029° (LeftFoot@0.0)",
+        "PARITY 972 bone poses compared, 0 clip(s) failing or not assessed (limits 0.01 mm, 0.5°)"
+      ]
+    }
+  ]
+}
