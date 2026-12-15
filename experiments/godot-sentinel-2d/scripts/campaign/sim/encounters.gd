@@ -65,6 +65,31 @@ static func _type(state: Dictionary, p: Dictionary, initiative: String) -> Strin
 	return "campo-aberto"
 
 
+## The authored map this encounter wants (optional, additive field of request v1; absent means the default map).
+## First match in world_rules.battlefields.list on type, terrain and nearby site (an empty list matches anything).
+## Only a playable map is chosen; a pending one is kept as "wanted" so the gap shows. Pure and draws no random numbers.
+static func battlefield(ctx: SimContext, type: String, terrain: String, site: String) -> Dictionary:
+	var bf: Dictionary = ctx.rules.get("battlefields", {})
+	var chosen := {"id": str(bf.get("default", "o_vau")), "scenario": "", "wanted": ""}
+	for b in bf.get("list", []):
+		if (b.types.is_empty() or b.types.has(type)) and (b.terrain.is_empty() or b.terrain.has(terrain)) \
+				and (b.sites.is_empty() or b.sites.has(site)):
+			if b.status == "playable":
+				chosen.id = str(b.id)
+				chosen.scenario = str(b.scenario)
+				return chosen
+			if chosen.wanted == "":
+				chosen.wanted = str(b.id)
+	return chosen
+
+
+static func _site_near(ctx: SimContext, at: Vector2) -> String:
+	for id in ctx.region.sites:
+		if at.distance_to(ctx.region.site_pos(id)) <= 2.0:
+			return id
+	return ""
+
+
 ## Builds and stores the request. Wounded warriors stay out of the fight (they are not in the request).
 static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative: String) -> Dictionary:
 	var enc: Dictionary = state.encounter
@@ -143,6 +168,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		"conditions": {"withdrawal_allowed": initiative != "roman" or float(cover.cover) >= float(ctx.rules.encounter.withdraw_cover),
 			"withdrawal_costs": initiative == "roman", "max_minutes": 30},
 		"provider_hint": "antigravity.battle_sim_2d",
+		"battlefield": battlefield(ctx, type, ctx.region.kind_at(cell), _site_near(ctx, cp)),
 	}
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request

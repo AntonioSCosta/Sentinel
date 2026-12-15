@@ -276,3 +276,64 @@ func test_place_panel_closes_when_the_company_marches_away_not_before() -> Strin
 	if keep.call(Vector2(14, 10), [[20.0, 10.0]], Vector2(20, 10), "b", "a")[0] != "b":
 		return "a newly selected place closed at once"
 	return ""
+
+
+func test_battlefield_hint_falls_back_to_o_vau_and_records_the_wanted_map() -> String:
+	var plain := Encounters.battlefield(ctx, "campo-aberto", "plain", "")
+	if plain.id != "o_vau" or plain.wanted != "":
+		return "open field on a plain: %s" % [plain]
+	var pass_ := Encounters.battlefield(ctx, "emboscada", "mountain", "")
+	if pass_.id != "o_vau" or pass_.wanted != "mountain_pass":
+		return "ambush in the mountains should want the pass and fight at O Vau while it is pending: %s" % [pass_]
+	var ox := Encounters.battlefield(ctx, "campo-aberto", "hills", "oxthraca")
+	if ox.wanted != "oxthraca_ruins":
+		return "a fight at Oxthraca should want its ruins: %s" % [ox]
+	for b in ctx.rules.battlefields.list:
+		if str(b.scenario) != "" and not FileAccess.file_exists(str(b.scenario)):
+			return "battlefield %s names a missing scenario" % b.id
+	return ""
+
+
+func test_a_frozen_request_carries_its_battlefield_and_still_resolves_once() -> String:
+	var s := WorldGen.new_campaign(42, ctx)
+	for p in s.romans:
+		if p.active:
+			var req := Encounters.freeze(s, ctx, p, "prepared")
+			if not req.has("battlefield") or str(req.battlefield.id) == "":
+				return "request without a battlefield"
+			var out := Commands.fight(s, ctx, TestTacticalAdapter.new(ctx.rules))
+			if not out.ok:
+				return "adapter refused a request with a battlefield: %s" % out.why
+			if Encounters.apply(s, ctx, out.result).ok:
+				return "result applied twice"
+			return ""
+	return "no active Roman party"
+
+
+func test_oxthraca_finds_match_the_scenario_discoveries_and_the_scene_is_pending() -> String:
+	var sp := Locations.spec(ctx, "oxthraca")
+	var scene: Dictionary = sp.get("local_scene", {})
+	if scene.get("id") != "oxthraca_local_scene" or scene.get("status") != "pending":
+		return "local scene not registered as pending: %s" % [scene]
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(str(scene.scenario)))
+	var disc: Array = data.discoveries
+	if sp.finds.size() != disc.size():
+		return "%d finds for %d discoveries" % [sp.finds.size(), disc.size()]
+	for i in disc.size():
+		if int(disc[i].find) != i or str(sp.finds[i].get("discovery", "")) != str(disc[i].id):
+			return "find %d is not discovery %s" % [i, disc[i].id]
+	# finds 0 and 1 keep the V3 rewards, so a save that took them stays right
+	if sp.finds[0].kind != "items" or sp.finds[1].kind != "silver":
+		return "V3 rewards moved"
+	# the abstract resolver still plays the visit and takes every find once
+	var s := WorldGen.new_campaign(42, ctx)
+	Exploration.reveal(s, ctx, "oxthraca", "rumour")
+	var pos := ctx.region.site_pos("oxthraca")
+	s.company.pos = [pos.x, pos.y]
+	var silver := int(s.company.silver)
+	var r := Commands.investigate(s, ctx, "oxthraca", AbstractLocationResolver.new())
+	if not r.ok:
+		return "visit refused: %s" % r.why
+	if int(s.company.silver) != silver + 14 or not Locations.left(s, ctx, "oxthraca").is_empty():
+		return "visit did not take every find once"
+	return ""

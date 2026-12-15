@@ -177,6 +177,8 @@ static func _take(state: Dictionary, ctx: SimContext, id: String, f: Dictionary)
 			Exploration.open_path(state, ctx, f.id, "found:" + id)
 		"site":
 			Exploration.reveal(state, ctx, f.id, "found:" + id)
+		"lore":
+			pass   # a place's story (Oxthraca's discoveries): seen, nothing to carry away
 		"route_intel":
 			for p in state.romans:
 				if p.active and p.kind in ["patrol", "convoy"]:

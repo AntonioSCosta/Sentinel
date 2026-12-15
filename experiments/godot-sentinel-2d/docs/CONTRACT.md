@@ -37,6 +37,9 @@ One additive, optional field was needed and stays version 1 (an absent field mea
 - `result.cargo.share` (0..1): the part of a convoy's cargo the battle actually carried off. A battle that saved 2 of 6
   loads brings home a third of the food, silver and items, not all or nothing. Validated (`cargo_share`).
 - `result.telemetry`, `result.warriors[].kills`, `damage_dealt`: informative, ignored by the world.
+- `request.battlefield` (V0.6): `{id, scenario, wanted}`, the authored map the encounter asks for. Absent (old saves,
+  older requests) means O Vau. Chosen from `world_rules.battlefields`; only a `playable` map is chosen, a matching
+  `pending` one is named in `wanted`. Providers that know only O Vau ignore it. See `docs/BATTLEFIELD-CONTRACT-V06.md`.
 
 If the campaign owner prefers another shape, only `scripts/bridge/` changes: neither simulation knows the other.
 

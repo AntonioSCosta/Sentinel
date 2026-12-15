@@ -196,8 +196,19 @@
  },
  "places": {
   "about": "V3 P5 and V0.6: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there. era is the V3 code; every region site also carries history.category (attested, disputed, legendary, fictional).",
-  "oxthraca":       {"era": "attested_uncertain", "hours": 4, "finds": [{"kind": "items", "items": ["falcata", "caetra", "lanca"]},
-                     {"kind": "silver", "n": 14}]},
+  "oxthraca":       {"era": "attested_uncertain", "hours": 4,
+                     "local_scene": {"id": "oxthraca_local_scene", "status": "pending", "scenario": "res://data/scenarios/oxthraca-ruins.json",
+                                     "about": "Freebuff's direct-control scene. Pending: the abstract resolver plays the visit until it is ready. finds[i] is the scenario's discoveries[i] (same index, same id); finds 0 and 1 keep the V3 rewards so old saves stay right."},
+                     "finds": [{"kind": "items", "items": ["falcata", "caetra", "lanca"], "discovery": "oxthraca-ruins.discovery.cold-hearth"},
+                     {"kind": "silver", "n": 14, "discovery": "oxthraca-ruins.discovery.chief-house"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.old-granary"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.forge"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.lookout"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.gate-stone"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.hidden-cleft"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.cairn"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.overgrown-orchard"},
+                     {"kind": "lore", "discovery": "oxthraca-ruins.discovery.abandoned-cart"}]},
   "anta":           {"era": "attested_type", "hours": 2, "finds": [{"kind": "morale", "n": 6}, {"kind": "path", "id": "smugglers_ford"}]},
   "cabeco":         {"era": "attested_type", "hours": 3, "finds": [{"kind": "morale", "n": 10}, {"kind": "fame", "n": 6}]},
   "berroes":        {"era": "attested_type", "hours": 2, "finds": [{"kind": "food", "n": 10}, {"kind": "path", "id": "herders_track"}]},
@@ -222,6 +233,15 @@
   "about": "V3 P4: paid help at a settlement. treat heals every wounded warrior; ask buys one more rumour.",
   "treat_silver": 6, "treat_heal": 25, "ask_silver": 3, "help_hours": 4, "help_trust": 5, "smith_markup": 1.5,
   "no_service": ["colabora"]
+ },
+ "battlefields": {
+  "about": "V0.6 P5: which authored map an encounter wants. The first playable entry whose types, terrain and sites all match wins; an empty list matches anything. Only playable maps are chosen; a pending match is recorded as 'wanted' and the battle falls back to the default (O Vau). Selecting a map never changes combat rules or balance.",
+  "default": "o_vau",
+  "list": [
+   {"id": "oxthraca_ruins", "status": "pending", "scenario": "res://data/scenarios/oxthraca-ruins.json", "types": [], "terrain": [], "sites": ["oxthraca"]},
+   {"id": "mountain_pass", "status": "pending", "scenario": "res://data/scenarios/mountain-pass-ambush.json", "types": ["emboscada", "assalto-coluna"], "terrain": ["hills", "mountain"], "sites": []},
+   {"id": "o_vau", "status": "playable", "scenario": "", "types": [], "terrain": [], "sites": []}
+  ]
  },
  "atmosphere": {
   "about": "V3 P7: how long the land shows what happened. Cues are computed from state; only refugees are simulated.",
