@@ -134,6 +134,7 @@
    "err.no_cover": "No cover here.",
    "err.no_food": "Not enough food.",
    "err.no_pending": "Nothing to resolve.",
+   "err.needs_scene": "This place is walked on foot, not searched from afar.",
    "err.no_road": "No road close enough.",
    "err.not_here": "You must be at the village.",
    "err.not_spare": "That kit is in use.",

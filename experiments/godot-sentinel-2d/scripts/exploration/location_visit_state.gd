@@ -1,7 +1,9 @@
 class_name LocationVisitState
 extends RefCounted
-## Persistent discovery state for one location, independent of the campaign save. The file holds only stable discovery
-## ids, in the authored order, so a second visit shows what the first visit found. It never holds rewards, inventory,
+## Persistent discovery state for one location. Standalone, it lives in its own file; inside a campaign the path is
+## empty, nothing touches the disk and `remember` seeds what the campaign save says was already read (V0.7).
+## The file holds only stable discovery ids, in the authored order, so a second visit shows what the first visit found.
+## It never holds rewards, inventory,
 ## warrior health or world time: those belong to the campaign and to `sentinel.location.exit`.
 
 const FORMAT := "sentinel.location.scene.state/1"
@@ -27,7 +29,7 @@ func configure(p_location_id: String, discovery_ids: Array, p_path: String) -> v
 func load_state() -> void:
 	discovered.clear()
 	visit_count = 0
-	if not FileAccess.file_exists(path):
+	if path.is_empty() or not FileAccess.file_exists(path):
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if typeof(parsed) != TYPE_DICTIONARY:
@@ -95,7 +97,16 @@ func state_document() -> Dictionary:
 	}
 
 
+## Marks ids as read before this visit (the campaign save is their source). They are never new in this visit.
+func remember(ids: Array) -> void:
+	for id in ids:
+		_add_known(str(id))
+	discovered.sort_custom(_by_authored_order)
+
+
 func save() -> void:
+	if path.is_empty():
+		return
 	var dir := path.get_base_dir()
 	if not dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))

@@ -1,5 +1,10 @@
 # Oxthraca integration notes
 
+> **V0.7 (`integration/sentinel-open-world-v07`):** connected. The place panel's **Enter** opens this scene from the
+> campaign with the real visit id; discoveries persist in the campaign save; a read discovery becomes its find once;
+> the abstract resolver no longer plays Oxthraca. See `contracts/location_scene.v1.md`, "Discovery state", and
+> `docs/OPEN-WORLD-V07.md`. The sections below describe the branch as it was handed over.
+
 This branch publishes a playable location and its data. It does not connect the location to a campaign session. The
 local scene plays the visit and returns the canonical result; a campaign adapter passes the visit id and calls
 `Locations.apply`. Full handoff: `contracts/location_scene.v1.md`.

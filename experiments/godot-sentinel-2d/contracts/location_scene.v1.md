@@ -77,6 +77,16 @@ document from the export for a standalone visit.
 
 ## Discovery state
 
+**In a campaign (V0.7).** `GameRoot` opens the scene in the same process and sets `campaign_entry` (built by
+`LocationSceneAdapter.scene_entry` from the frozen request) and `known_discoveries` (the discovery ids of the finds the
+save records in `state.locations.visited.<id>.taken`). `state_path` and `exit_path` are empty, so the scene reads and
+writes no file. The campaign save is the only discovery record: a new campaign, an older save slot and the standalone
+scene never see each other's discoveries. `LocationSceneAdapter.to_result` sets `taken` to the finds whose discovery
+was read this visit and that the request offered, and `Locations.apply` applies it once. Inside a campaign `Esc` does
+nothing; only an exit closes the visit, and `E` on the end card returns to the map.
+
+**Standalone.**
+
 `LocationVisitState` writes `user://oxthraca/visit_state.json` for the standalone Oxthraca scene. A campaign adapter must
 pass a `state_path` inside the campaign's own save area, keyed by `campaign_id`; otherwise discoveries would leak
 between campaigns:

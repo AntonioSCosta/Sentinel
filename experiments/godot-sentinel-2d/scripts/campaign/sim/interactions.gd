@@ -48,7 +48,8 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 				out.append(_a("shelter", true, ""))
 			if not Locations.spec(ctx, id).is_empty():
 				var why := Locations.why_not(state, ctx, id)
-				out.append(_a("investigate", why == "", why))
+				# a place with a playable scene is entered and walked; the others are searched
+				out.append(_a("enter" if Locations.scene_of(ctx, id) != "" else "investigate", why == "", why))
 	out.append(_a("leave", true, ""))
 	for a in out:   # the panel only acts where the band stands (scouting reaches further), and never mid-encounter
 		if a.id == "leave":
@@ -102,7 +103,7 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 			return Commands.rest(state)
 		"scout":
 			return Commands.scout(state, ctx, id)
-		"investigate", "free":
+		"investigate", "free", "enter":
 			return Commands.investigate(state, ctx, id, resolver if resolver != null else AbstractLocationResolver.new())
 		"leave":
 			return {"ok": true, "why": ""}

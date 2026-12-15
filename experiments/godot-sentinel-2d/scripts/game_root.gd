@@ -21,6 +21,8 @@ var hud: Hud
 var world: Node2D
 var hud_layer: CanvasLayer
 var battle: Node2D = null       # TacticalMain (default engine) or HybridMain (experimental, chosen on the card)
+var place: Node2D = null        # a playable local scene (Oxthraca) while the band walks it; the campaign waits (V0.7)
+var _place_before := {}         # the company before the visit, for the result ribbon
 var use_real_battle := true
 var test_provider: TacticalProvider
 var _acc := 0.0
@@ -83,10 +85,14 @@ func _start(s: Dictionary) -> void:
 		n.strings = strings
 	_acc = 0.0
 	_saved_pending = ""
+	# a visit frozen in a save resumes in its scene: only an exit closes it
+	var pv: Variant = state.locations.pending
+	if pv != null and place == null and use_real_battle and Locations.scene_of(ctx, str(pv.location.id)) != "":
+		_open_place.call_deferred(pv)
 
 
 func _process(delta: float) -> void:
-	if battle != null:
+	if _away():
 		return
 	map.selected = selected
 	hud.selected = selected
@@ -182,7 +188,7 @@ func _clamp_map() -> void:
 
 ## Wheel zooms around the cursor; middle button drags the map.
 func _unhandled_input(event: InputEvent) -> void:
-	if battle != null:
+	if _away():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_zoom_at(event.position, 1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1)
@@ -196,7 +202,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if battle != null or not (event is InputEventKey and event.pressed and not event.echo):
+	if _away() or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
 		KEY_SPACE: hud.paused = not hud.paused
@@ -217,7 +223,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_map_clicked(km: Vector2, button: int) -> void:
-	if battle != null:
+	if _away():
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		_on_command("halt", [])
@@ -238,7 +244,7 @@ func _on_map_clicked(km: Vector2, button: int) -> void:
 
 
 func _on_command(name: String, args: Array) -> void:
-	if battle != null:
+	if _away():
 		return
 	match name:
 		"rest": _report(Commands.rest(state))
@@ -262,6 +268,13 @@ func _on_command(name: String, args: Array) -> void:
 		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
 		"enter": hud.toast(strings.t("ui.id.enter", {"id": strings.name_of(ctx, args[0])}) + " — " + str(args[1]))
 		"act":
+			if args[1] == "enter" and use_real_battle and Locations.scene_of(ctx, args[0]) != "":
+				var v := Commands.visit(state, ctx, args[0])
+				if v.ok:
+					_open_place(v.request)
+				else:
+					_report(v)
+				return
 			var before := ResultStrip.snapshot(state)
 			var r := Interactions.run(state, ctx, args[0], args[1])
 			if args[1] == "leave":
@@ -345,6 +358,68 @@ func _close_battle() -> void:
 	battle = null
 	world.visible = true
 	hud_layer.visible = true
+	if _applied_note != "":
+		hud.toast(_applied_note)
+		_applied_note = ""
+
+
+## The campaign is away from the map: a battle or a local scene owns the screen and the input.
+func _away() -> bool:
+	return battle != null or place != null
+
+
+## Opens the playable scene of the pending visit `req`. The scene gets its entry and the discoveries the save says were
+## read, writes no file, and returns `sentinel.location.exit` v1; nothing else crosses (contracts/location_scene.v1.md).
+func _open_place(req: Dictionary) -> void:
+	var id := str(req.location.id)
+	var packed := load(Locations.scene_of(ctx, id)) as PackedScene
+	var data := ScenarioMapLoader.load_file(str(Locations.spec(ctx, id).local_scene.scenario))
+	if packed == null or data.is_empty():
+		push_error("local scene of %s cannot load" % id)
+		_report(Locations.leave(state, ctx))   # close the frozen visit with nothing taken; the world goes on
+		return
+	var p := packed.instantiate()
+	p.campaign_entry = LocationSceneAdapter.scene_entry(req, data)
+	p.known_discoveries = LocationSceneAdapter.known(state, ctx, id)
+	p.state_path = ""
+	p.exit_path = ""
+	p.max_hours = float(req.limits.max_hours)
+	p.location_title = strings.name_of(ctx, id).to_upper()
+	p.visit_finished.connect(_on_visit_finished)
+	p.returned.connect(_close_place)
+	_place_before = ResultStrip.snapshot(state)
+	world.visible = false
+	hud_layer.visible = false
+	place = p
+	add_child(p)
+
+
+func _on_visit_finished(scene_result: Dictionary) -> void:
+	var req: Variant = state.locations.pending
+	if req == null:
+		return
+	var out := Locations.apply(state, ctx, LocationSceneAdapter.to_result(req, ctx, scene_result))
+	if out.ok:
+		_place_before["visit_id"] = req.visit_id
+		_autosave()
+	else:
+		push_error("visit result refused: %s" % out.why)
+		_place_before = {}
+		if state.locations.pending != null:
+			Locations.leave(state, ctx)   # never leave the world frozen on a refused result
+		_applied_note = strings.t("ui.enc.error", {"why": out.why})
+
+
+func _close_place() -> void:
+	if place == null:
+		return
+	place.queue_free()
+	place = null
+	world.visible = true
+	hud_layer.visible = true
+	if _place_before.has("visit_id"):
+		hud.show_result(_place_before)   # what the place gave, on the same ribbon as a fight's spoils
+	_place_before = {}
 	if _applied_note != "":
 		hud.toast(_applied_note)
 		_applied_note = ""

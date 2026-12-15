@@ -23,6 +23,14 @@ static func spec(ctx: SimContext, id: String) -> Dictionary:
 	return places[id] if places.has(id) and places[id] is Dictionary else {}
 
 
+## The playable local scene of a place (a scene path), or "" while the place has none or it is not ready.
+static func scene_of(ctx: SimContext, id: String) -> String:
+	var ls: Variant = spec(ctx, id).get("local_scene", null)
+	if not (ls is Dictionary) or str(ls.get("status", "")) != "playable":
+		return ""
+	return str(ls.get("scene", ""))
+
+
 ## Finds of a place the band has not taken yet, as indices into its spec's finds.
 static func left(state: Dictionary, ctx: SimContext, id: String) -> Array:
 	var taken: Array = state.locations.visited.get(id, {}).get("taken", [])

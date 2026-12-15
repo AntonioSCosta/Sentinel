@@ -306,15 +306,27 @@ static func help(state: Dictionary, ctx: SimContext, settlement_id: String) -> D
 
 
 ## Visits a place (ruin, sacred place, cave, the camp's prisoner pen) through the location contract and applies the
-## exit result once. `resolver` is anything with resolve(request) -> exit result (AbstractLocationResolver for now).
+## exit result once. `resolver` is anything with info() and resolve(request) -> exit result. A place with a playable
+## local scene (Oxthraca) is walked by the player through `visit`, never searched by an abstract resolver.
 static func investigate(state: Dictionary, ctx: SimContext, site_id: String, resolver: Variant) -> Dictionary:
-	var why := Locations.why_not(state, ctx, site_id)
-	if why != "":
-		return _no(why)
-	var req := Locations.enter(state, ctx, site_id)
+	if Locations.scene_of(ctx, site_id) != "" and bool(resolver.info().get("is_abstract", true)):
+		return _no("needs_scene")
+	var v := visit(state, ctx, site_id)
+	if not v.ok:
+		return v
+	var req: Dictionary = v.request
 	var out := Locations.apply(state, ctx, resolver.resolve(req))
 	out["visit_id"] = req.visit_id
 	return out
+
+
+## Opens a visit: checks the place can be visited now and freezes the request (time stops until the exit result is
+## applied). The player then walks it in the local scene. Returns {ok, why, request}.
+static func visit(state: Dictionary, ctx: SimContext, site_id: String) -> Dictionary:
+	var why := Locations.why_not(state, ctx, site_id)
+	if why != "":
+		return _no(why)
+	return {"ok": true, "why": "", "request": Locations.enter(state, ctx, site_id)}
 
 
 ## Gives an item to a warrior (taking it from whoever carried it) in the item's slot.

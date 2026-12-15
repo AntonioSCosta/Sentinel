@@ -313,11 +313,11 @@ func test_a_frozen_request_carries_its_battlefield_and_still_resolves_once() -> 
 	return "no active Roman party"
 
 
-func test_oxthraca_finds_match_the_scenario_discoveries_and_the_scene_is_pending() -> String:
+func test_oxthraca_finds_match_the_scenario_discoveries_and_the_scene_is_playable() -> String:
 	var sp := Locations.spec(ctx, "oxthraca")
 	var scene: Dictionary = sp.get("local_scene", {})
-	if scene.get("id") != "oxthraca_local_scene" or scene.get("status") != "pending":
-		return "local scene not registered as pending: %s" % [scene]
+	if scene.get("id") != "oxthraca_local_scene" or Locations.scene_of(ctx, "oxthraca") != "res://scenes/oxthraca_exploration.tscn":
+		return "local scene not registered as playable: %s" % [scene]
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(str(scene.scenario)))
 	var disc: Array = data.discoveries
 	if sp.finds.size() != disc.size():
@@ -328,15 +328,11 @@ func test_oxthraca_finds_match_the_scenario_discoveries_and_the_scene_is_pending
 	# finds 0 and 1 keep the V3 rewards, so a save that took them stays right
 	if sp.finds[0].kind != "items" or sp.finds[1].kind != "silver":
 		return "V3 rewards moved"
-	# the abstract resolver still plays the visit and takes every find once
+	# V0.7: the player walks the place; the abstract resolver no longer plays it (oxthraca_visit_test.gd)
 	var s := WorldGen.new_campaign(42, ctx)
 	Exploration.reveal(s, ctx, "oxthraca", "seen")
 	var pos := ctx.region.site_pos("oxthraca")
 	s.company.pos = [pos.x, pos.y]
-	var silver := int(s.company.silver)
-	var r := Commands.investigate(s, ctx, "oxthraca", AbstractLocationResolver.new())
-	if not r.ok:
-		return "visit refused: %s" % r.why
-	if int(s.company.silver) != silver + 14 or not Locations.left(s, ctx, "oxthraca").is_empty():
-		return "visit did not take every find once"
+	if Commands.investigate(s, ctx, "oxthraca", AbstractLocationResolver.new()).why != "needs_scene":
+		return "the abstract resolver still plays Oxthraca"
 	return ""

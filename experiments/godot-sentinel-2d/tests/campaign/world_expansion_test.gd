@@ -180,8 +180,8 @@ func test_actions_depend_on_the_kind_of_place() -> String:
 			return "village lacks " + a
 	if _ids(Interactions.available(s, ctx, "castra_hiberna")).has("recruit"):
 		return "a fort offers recruits"
-	if not _ids(Interactions.available(s, ctx, "oxthraca")).has("investigate"):
-		return "a ruin cannot be searched"
+	if not _ids(Interactions.available(s, ctx, "oxthraca")).has("enter"):
+		return "a ruin with a playable scene cannot be entered"
 	if not _ids(Interactions.available(s, ctx, "cova_loba")).has("shelter"):
 		return "a cave gives no shelter"
 	if not Interactions.available(s, ctx, "erisana").is_empty():
@@ -193,7 +193,7 @@ func test_actions_follow_the_simulation_state() -> String:
 	var s := WorldGen.new_campaign(5, ctx)
 	s.intel.sites["oxthraca"] = "known"
 	_put(s, "vau")
-	var far: Dictionary = Interactions.available(s, ctx, "oxthraca").filter(func(a): return a.id == "investigate")[0]
+	var far: Dictionary = Interactions.available(s, ctx, "oxthraca").filter(func(a): return a.id == "enter")[0]
 	if far.enabled or far.why != "too_far":
 		return "a far ruin can be searched (%s)" % far.why
 	# A village that collaborates with Rome has no healers, smiths or news for the band.
@@ -285,21 +285,21 @@ func test_every_place_with_finds_names_its_era_and_has_a_line_of_text() -> Strin
 
 func test_a_search_takes_each_find_once_and_the_land_remembers() -> String:
 	var s := WorldGen.new_campaign(9, ctx)
-	s.intel.sites["oxthraca"] = "known"
-	_put(s, "oxthraca")
+	s.intel.sites["castra_vetera"] = "known"
+	_put(s, "castra_vetera")
 	var silver: int = s.company.silver
 	var items: int = s.company.items.size()
-	var r := Commands.investigate(s, ctx, "oxthraca", AbstractLocationResolver.new())
+	var r := Commands.investigate(s, ctx, "castra_vetera", AbstractLocationResolver.new())
 	if not r.ok:
 		return "search refused: " + str(r.why)
 	if int(s.company.silver) <= silver or s.company.items.size() <= items:
 		return "the search found nothing"
 	if float(s.company.busy_until) <= float(s.hours):
 		return "the search took no time"
-	if Commands.investigate(s, ctx, "oxthraca", AbstractLocationResolver.new()).why != "searched":
+	if Commands.investigate(s, ctx, "castra_vetera", AbstractLocationResolver.new()).why != "searched":
 		return "searched twice"
 	var b := TestUtil.reloaded(s)
-	if Locations.why_not(b, ctx, "oxthraca") != "searched":
+	if Locations.why_not(b, ctx, "castra_vetera") != "searched":
 		return "a reload forgot the search"
 	return ""
 

@@ -8,6 +8,8 @@ extends Node2D
 ## Campaign handoff: contracts/location_scene.v1.md. The exit result is a valid `sentinel.location.exit` v1 document.
 
 signal visit_finished(result)
+## Campaign only: the player closed the end card and wants the map back.
+signal returned
 
 const INTERACT_RADIUS := 32.0
 
@@ -22,6 +24,10 @@ const INTERACT_RADIUS := 32.0
 @export var location_subtitle := "A ruined Lusitanian settlement"
 @export var location_note := "Abandoned before the campaign. The reconstruction is speculative."
 @export var max_hours := 4.0
+## Set by the campaign before the scene enters the tree (V0.7): the entry document, the discovery ids the campaign save
+## says were already read, and no files. Empty paths keep the scene off the disk, so nothing leaks between campaigns.
+var campaign_entry: Dictionary = {}
+var known_discoveries: Array = []
 
 var data: Dictionary = {}
 var map: EaglesRoadMap
@@ -74,6 +80,12 @@ func _ready() -> void:
 			visit_id = str((entry.get("entry", {}) as Dictionary).get("visit_id", visit_id))
 			spawn_doc = (entry.get("spawn", {}) as Dictionary).get("px", spawn_doc)
 			_read_discoveries(entry.get("persistent_discoveries", []))
+	if not campaign_entry.is_empty():
+		entry = campaign_entry
+		location_id = str((entry.get("location", {}) as Dictionary).get("id", location_id))
+		visit_id = str((entry.get("entry", {}) as Dictionary).get("visit_id", visit_id))
+		spawn_doc = (entry.get("spawn", {}) as Dictionary).get("px", spawn_doc)
+		_read_discoveries(entry.get("persistent_discoveries", []))
 	var spawn := ScenarioMapLoader.vec2(spawn_doc)
 
 	avatar = ExplorationAvatar2D.new()
@@ -92,6 +104,7 @@ func _ready() -> void:
 
 	visit = LocationVisitState.new()
 	visit.configure(location_id, discoveries.map(func(d): return str(d.id)), state_path)
+	visit.remember(known_discoveries)
 	visit.begin_visit()
 
 	hud = LocationHud.new()
@@ -133,6 +146,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
+		if not campaign_entry.is_empty():
+			if ended and key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+				returned.emit()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_ESCAPE:   # in a campaign only an exit closes the visit
+				return
 		if key == KEY_ESCAPE:
 			get_tree().quit()
 			return
@@ -170,12 +190,15 @@ func leave(exit_id: String, hours_override := -1.0) -> Dictionary:
 	var found_ids := visit.discovered_this_visit()
 	var found_finds := visit.find_indexes(discoveries)
 	exit_result = LocationSceneContract.exit_result(entry, exit_id, "done", used, found_ids, found_finds)
-	_write_json(exit_path, exit_result)
+	if not exit_path.is_empty():
+		_write_json(exit_path, exit_result)
 	ended = true
 	_prompt_text = ""
 	hud.set_prompt("")
-	hud.show_end("YOU LEAVE OXTHRACA", "The %s." % _exit_name(exit_id), found_ids.size(),
+	hud.show_end("YOU LEAVE %s" % location_title, "The %s." % _exit_name(exit_id), found_ids.size(),
 		visit.total_found(), discoveries.size())
+	if not campaign_entry.is_empty():
+		hud.end_lines.text += "\n\n[E] Return to the map"
 	visit_finished.emit(exit_result)
 	return exit_result
 
