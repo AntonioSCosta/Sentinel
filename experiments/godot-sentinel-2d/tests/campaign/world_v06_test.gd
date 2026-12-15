@@ -1,0 +1,156 @@
+extends RefCounted
+## Campaign V0.6 (docs/OPEN-WORLD-V06.md): the 160x104 world keeps the V3 world as its north-west quarter, every site
+## is classified (attested, disputed, legendary, fictional), every new place has its data, a V3 save migrates, and a
+## save reloads to exactly the same doubles.
+
+var ctx: SimContext
+const CATEGORIES := ["attested", "disputed", "legendary", "fictional"]
+
+
+func _decline(s: Dictionary) -> void:
+	if not Encounters.withdraw(s, ctx).ok:
+		Commands.fight(s, ctx, TestTacticalAdapter.new(ctx.rules))
+
+
+func test_world_is_160x104_and_keeps_the_v3_world_cell_for_cell() -> String:
+	var r := ctx.region
+	if r.width < 160 or r.height < 104:
+		return "world is %dx%d" % [r.width, r.height]
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/campaign/fixtures/region_v3_rows.json"))
+	for y in old.rows.size():
+		var row: String = old.rows[y]
+		if r.rows[y].substr(0, row.length()) != row:
+			return "V3 row %d changed" % y
+	return ""
+
+
+func test_new_quarters_are_authored_not_stretched() -> String:
+	# Each new quarter holds its own rivers, roads or tracks, relief and places, not copies of the old rows.
+	var r := ctx.region
+	var quarters := {"north_east": Rect2i(80, 0, 80, 52), "south_west": Rect2i(0, 52, 80, 52), "south_east": Rect2i(80, 52, 80, 52)}
+	for q in quarters:
+		var rect: Rect2i = quarters[q]
+		var seen := {}
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				seen[r.rows[y][x]] = true
+		for ch in ["~", ".", "f", "h"]:
+			if not seen.has(ch):
+				return "%s has no '%s'" % [q, ch]
+		if not (seen.has("=") or seen.has(":")):
+			return q + " has no road or track"
+		var places := r.sites.values().filter(func(s): return rect.has_point(Vector2i(s.cell[0], s.cell[1])))
+		if places.size() < 4:
+			return "%s has only %d places" % [q, places.size()]
+	return ""
+
+
+func test_every_site_is_classified_and_uncertainty_is_not_certainty() -> String:
+	var seen := {}
+	for id in ctx.region.sites:
+		var h: Variant = ctx.region.sites[id].get("history")
+		if not (h is Dictionary) or not h.get("category") in CATEGORIES:
+			return id + " has no history category"
+		seen[h.category] = true
+		if h.category in ["attested", "disputed", "legendary"] and str(h.get("basis", "")) == "":
+			return id + " is %s without a basis" % h.category
+	for c in CATEGORIES:
+		if not seen.has(c):
+			return "no site is " + c
+	var ox: Dictionary = ctx.region.sites.oxthraca.history
+	if ox.category != "disputed" or not "speculative" in str(ox.basis):
+		return "Oxthraca is not a disputed, speculative reconstruction"
+	if Locations.spec(ctx, "oxthraca").era != "attested_uncertain":
+		return "Oxthraca's V3 era code changed"
+	return ""
+
+
+func test_every_site_can_be_reached_from_the_start() -> String:
+	var start := ctx.region.company_start
+	for id in ctx.region.sites:
+		var p := ctx.region.path(start, ctx.region.site_pos(id), "lus")
+		if p.is_empty():
+			return "no path to " + id
+	return ""
+
+
+func test_every_new_place_has_its_data_and_words() -> String:
+	var strings := Strings.new()
+	var paths := {}
+	for hp in ctx.region.hidden.values():
+		paths[hp.id] = true
+	for id in ctx.region.sites:
+		var site: Dictionary = ctx.region.sites[id]
+		if site.kind in ["village", "castro"]:
+			if Settlements.identity_of(ctx, id).is_empty() or Settlements.profile(ctx, id).is_empty():
+				return id + " lacks identity or profile"
+			if not strings.has("role." + id):
+				return id + " has no role text"
+			var sec: Dictionary = Settlements.profile(ctx, id).get("secret", {})
+			if sec.get("kind") == "site" and not ctx.region.sites.has(sec.id):
+				return id + " keeps a secret about an unknown site"
+			if sec.get("kind") == "path" and not paths.has(sec.id):
+				return id + " keeps a secret about an unknown path"
+		elif site.kind in ["ruin", "sacred", "abandoned", "cave"] and not ctx.rules.places.has(id):
+			return id + " has no place rules"
+	for id in paths:
+		if not strings.has("path." + id):
+			return "path %s has no name" % id
+	for c in CATEGORIES:
+		if not strings.has("history." + c):
+			return "no text for history." + c
+	return ""
+
+
+func test_a_v3_save_migrates_into_the_v06_world_and_plays_on() -> String:
+	var path := "res://tests/campaign/fixtures/save_v3_world80.json"
+	var r := SaveGame.read(path)
+	if not r.ok:
+		return "V3 save refused: " + str(r.why)
+	if int(r.from_version) != 2:
+		return "fixture is not version 2"
+	var a: Dictionary = r.state
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var was: String = old.state.intel.explored
+	for y in 52:
+		if a.intel.explored.substr(y * ctx.region.width, 80) != was.substr(y * 80, 80):
+			return "explored row %d moved" % y
+	if a.intel.explored.length() != ctx.region.width * ctx.region.height:
+		return "explored mask not widened"
+	for id in ["lancia", "igaedis", "conistorgis", "monsanto"]:
+		if not a.intel.sites.has(id) or Exploration.knows(a, id):
+			return "migrated save handles %s wrongly" % id
+	if Rome.party(a, "patrol_5").is_empty() or not a.forts.any(func(f): return f.id == "castra_ripae"):
+		return "the new Roman camp is missing"
+	if Vision.company_pos(a).distance_to(Vector2(old.state.company.pos[0], old.state.company.pos[1])) > 0.001:
+		return "the company moved"
+	var b := TestUtil.reloaded(a)
+	TestUtil.run(a, ctx, 4 * 24 * 2, _decline)
+	TestUtil.run(b, ctx, 4 * 24 * 2, _decline)
+	if TestUtil.digest(a) != TestUtil.digest(b):
+		return "migrated campaign diverged after reload"
+	return ""
+
+
+func test_a_reloaded_save_keeps_every_double_exactly() -> String:
+	# Find doubles Godot's JSON reader returns one ulp off (literals cannot be used: they go through the same reader).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bad: Array[float] = []
+	while bad.size() < 3:
+		var x := rng.randf_range(0.0, 200.0) * rng.randf_range(0.5, 1.5)
+		if JSON.parse_string(JSON.stringify([x], "", true, true))[0] != x:
+			bad.append(x)
+	var s := WorldGen.new_campaign(31, ctx)
+	s.company.food = bad[0]
+	s.company.pos = [bad[1], bad[2]]
+	var b := TestUtil.reloaded(s)
+	if b.company.food != s.company.food or b.company.pos[0] != s.company.pos[0] or b.company.pos[1] != s.company.pos[1]:
+		return "doubles changed on reload"
+	# A hand-edited JSON copy wins over the binary copy.
+	var data: Dictionary = JSON.parse_string(SaveGame.serialize(s))
+	data.state.company.silver = 999
+	var edited := SaveGame.deserialize(JSON.stringify(data))
+	if not edited.ok or int(edited.state.company.silver) != 999:
+		return "an edited save lost the edit"
+	return ""

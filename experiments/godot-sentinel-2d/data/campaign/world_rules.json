@@ -75,6 +75,7 @@
   "fort_aquae": {"garrison": 40, "food": 40},
   "fort_alta": {"garrison": 30, "food": 30},
   "castra_hiberna": {"garrison": 36, "food": 36},
+  "castra_ripae": {"garrison": 30, "food": 30},
   "food_per_10_men_day": 1.0,
   "convoy_below_days": 6,
   "sight_km": 3.0,
@@ -85,14 +86,16 @@
  "convoys": [
   {"id": "convoy_1", "to": "fort_aquae", "men": 8, "food": 40, "silver": 25, "items": ["gladius", "pilum", "scutum"]},
   {"id": "convoy_2", "to": "fort_alta", "men": 8, "food": 30, "silver": 20, "items": ["pilum", "cota"]},
-  {"id": "convoy_3", "to": "castra_hiberna", "men": 8, "food": 36, "silver": 30, "items": ["gladius", "scutum"]}
+  {"id": "convoy_3", "to": "castra_hiberna", "men": 8, "food": 36, "silver": 30, "items": ["gladius", "scutum"]},
+  {"id": "convoy_4", "to": "castra_ripae", "men": 8, "food": 30, "silver": 25, "items": ["pilum", "scutum"]}
  ],
  "convoy": {"speed_kmh": 2.6, "prepare_hours": 24, "rebuild_days": 8, "escort_bonus": {"vigilancia": 4, "castigo": 6, "pretor": 8}},
  "patrols": [
   {"id": "patrol_1", "home": "fort_aquae", "men": 8, "route": "road_south"},
   {"id": "patrol_2", "home": "fort_alta", "men": 8, "route": "ford_watch"},
   {"id": "patrol_3", "home": "fort_aquae", "men": 6, "route": "hill_sweep"},
-  {"id": "patrol_4", "home": "castra_hiberna", "men": 8, "route": "river_watch"}
+  {"id": "patrol_4", "home": "castra_hiberna", "men": 8, "route": "river_watch"},
+  {"id": "patrol_5", "home": "castra_ripae", "men": 8, "route": "south_bank"}
  ],
  "patrol": {"speed_kmh": 3.6, "sight_km": 3.0, "pursue_ratio": 0.8, "investigate_km": 6.0, "investigate_hours": 10,
             "rest_hours": 10, "wait_hours": 2, "raid_hours": 8, "lose_track_hours": 3},
@@ -116,7 +119,7 @@
              "denounce_chance": 0.5, "messenger_km": 12, "messenger_chance": 0.5,
              "weights": {"threat": 5, "convoy": 4, "site": 3, "route": 2, "fort": 2, "path": 1}},
  "traces": {"days": 3, "rut_hours": 3, "max": 40, "fresh_hours": 12, "read_sight_share": 0.5},
- "tribute": {"first_day": {"fort_aquae": 2, "fort_alta": 6, "castra_hiberna": 4}, "silver_per_10_families": 2, "recovered_trust": 8,
+ "tribute": {"first_day": {"fort_aquae": 2, "fort_alta": 6, "castra_hiberna": 4, "castra_ripae": 8}, "silver_per_10_families": 2, "recovered_trust": 8,
              "range_km": 30},
  "convoy_manifests": [
   {"id": "grain", "weight": 4, "food_mult": 1.5, "silver_mult": 0.5, "items": []},
@@ -148,18 +151,37 @@
               "needs": "silver", "local_scene": ""},
   "erisana": {"price_mult": 1.2, "recruits": ["espadeiro", "lanceiro", "fundeiro"], "recruit_xp": 15, "rumours_bonus": 1,
               "news_km": 2, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "oxthraca", "posture": "amiga"},
-              "needs": "honour", "local_scene": ""}
+              "needs": "honour", "local_scene": ""},
+  "fraguas": {"price_mult": 1.1, "recruits": ["batedor", "fundeiro"], "recruit_xp": 10, "rumours_bonus": 0, "news_km": 0, "haven": true, "tribute_weight": 1, "secret": {"kind": "site", "id": "fonte_moura", "posture": "amiga"}, "needs": "food", "local_scene": ""},
+  "lameiro": {"price_mult": 0.8, "recruits": ["lanceiro", "lanceiro", "fundeiro"], "recruit_xp": 0, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 2, "secret": {"kind": "path", "id": "gardunha_pass", "posture": "amiga"}, "needs": "protection", "local_scene": ""},
+  "lancia": {"price_mult": 1.2, "recruits": ["espadeiro", "lanceiro", "batedor"], "recruit_xp": 15, "rumours_bonus": 1, "news_km": 3, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "penha_alta", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "igaedis": {"price_mult": 1.0, "recruits": ["lanceiro", "espadeiro", "fundeiro"], "recruit_xp": 10, "rumours_bonus": 2, "news_km": 4, "haven": false, "tribute_weight": 2, "secret": {"kind": "site", "id": "monsanto", "posture": "amiga"}, "needs": "silver", "local_scene": ""},
+  "azinhal": {"price_mult": 0.8, "recruits": ["lanceiro", "fundeiro"], "recruit_xp": 0, "rumours_bonus": 0, "news_km": 1, "haven": false, "tribute_weight": 2, "secret": {"kind": "path", "id": "cork_track", "posture": "amiga"}, "needs": "protection", "local_scene": ""},
+  "montado": {"price_mult": 0.9, "recruits": ["fundeiro", "batedor"], "recruit_xp": 0, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 1, "secret": {"kind": "site", "id": "lapa_sul", "posture": "amiga"}, "needs": "food", "local_scene": ""},
+  "castro_velho": {"price_mult": 1.2, "recruits": ["espadeiro", "espadeiro", "lanceiro"], "recruit_xp": 20, "rumours_bonus": 0, "news_km": 1, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "castra_vetera", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "conistorgis": {"price_mult": 1.4, "recruits": ["lanceiro", "fundeiro"], "recruit_xp": 5, "rumours_bonus": 1, "news_km": 3, "haven": false, "tribute_weight": 3, "secret": {"kind": "warband", "n": 3, "posture": "comprometida"}, "needs": "protection", "local_scene": ""},
+  "seixo": {"price_mult": 1.0, "recruits": ["batedor", "lanceiro"], "recruit_xp": 5, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 1, "secret": {"kind": "path", "id": "deep_ford", "posture": "amiga"}, "needs": "silver", "local_scene": ""}
  },
  "settlement_identity": {
-  "about": "V3 settlements the JS campaign does not have, in the same shape as campaign_rules.communities.identity. Text lives in strings.json (role.<id>).",
+  "about": "V3 and V0.6 settlements the JS campaign does not have, in the same shape as campaign_rules.communities.identity. Text lives in strings.json (role.<id>).",
   "covao":   {"kind": "aldeia", "office": "serra", "chief": {"name": "Ambato", "trait": "desconfiado"}, "families": 20, "youthRate": 0.6, "trust": 35, "fear": 15},
   "barca":   {"kind": "aldeia", "office": "barqueiros", "chief": {"name": "Medamo", "trait": "prudente"}, "families": 35, "youthRate": 0.5, "trust": 30, "fear": 45},
-  "erisana": {"kind": "castro", "office": "pastores", "chief": {"name": "Tautalo", "trait": "orgulhoso"}, "families": 55, "youthRate": 0.6, "trust": 35, "fear": 25}
+  "erisana": {"kind": "castro", "office": "pastores", "chief": {"name": "Tautalo", "trait": "orgulhoso"}, "families": 55, "youthRate": 0.6, "trust": 35, "fear": 25},
+  "fraguas": {"kind": "aldeia", "office": "serra", "chief": {"name": "Caturo", "trait": "desconfiado"}, "families": 18, "youthRate": 0.6, "trust": 30, "fear": 15},
+  "lameiro": {"kind": "aldeia", "office": "lavradores", "chief": {"name": "Reburro", "trait": "generoso"}, "families": 50, "youthRate": 0.5, "trust": 35, "fear": 35},
+  "lancia": {"kind": "castro", "office": "pastores", "chief": {"name": "Pintamo", "trait": "orgulhoso"}, "families": 60, "youthRate": 0.6, "trust": 30, "fear": 20},
+  "igaedis": {"kind": "castro", "office": "lavradores", "chief": {"name": "Cilio", "trait": "prudente"}, "families": 70, "youthRate": 0.5, "trust": 30, "fear": 40},
+  "azinhal": {"kind": "aldeia", "office": "lavradores", "chief": {"name": "Malgeino", "trait": "generoso"}, "families": 40, "youthRate": 0.5, "trust": 30, "fear": 45},
+  "montado": {"kind": "aldeia", "office": "pastores", "chief": {"name": "Apilo", "trait": "prudente"}, "families": 30, "youthRate": 0.5, "trust": 30, "fear": 35},
+  "castro_velho": {"kind": "castro", "office": "pastores", "chief": {"name": "Tureo", "trait": "orgulhoso"}, "families": 45, "youthRate": 0.6, "trust": 35, "fear": 25},
+  "conistorgis": {"kind": "castro", "office": "lavradores", "chief": {"name": "Celtio", "trait": "devedor"}, "families": 80, "youthRate": 0.4, "trust": 15, "fear": 60},
+  "seixo": {"kind": "aldeia", "office": "serra", "chief": {"name": "Bouto", "trait": "desconfiado"}, "families": 25, "youthRate": 0.6, "trust": 30, "fear": 25}
  },
  "fort_profiles": {
   "fort_aquae": {"eat_mult": 1.0, "weak_point": "convoys"},
   "fort_alta":  {"eat_mult": 1.3, "weak_point": "hunger"},
-  "castra_hiberna": {"eat_mult": 1.0, "weak_point": "prisoners"}
+  "castra_hiberna": {"eat_mult": 1.0, "weak_point": "prisoners"},
+  "castra_ripae": {"eat_mult": 1.1, "weak_point": "convoys"}
  },
  "travel": {
   "about": "V3 P3: march pace and what slows a column. speed = base x terrain x weather x pace x size x fatigue x load.",
@@ -171,7 +193,7 @@
   "carry_per_man": 6.0, "item_load": 1.0, "load_slow": 0.25, "load_min": 0.75
  },
  "places": {
-  "about": "V3 P5: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there.",
+  "about": "V3 P5 and V0.6: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there. era is the V3 code; every region site also carries history.category (attested, disputed, legendary, fictional).",
   "oxthraca":       {"era": "attested_uncertain", "hours": 4, "finds": [{"kind": "items", "items": ["falcata", "caetra", "lanca"]},
                      {"kind": "silver", "n": 14}]},
   "anta":           {"era": "attested_type", "hours": 2, "finds": [{"kind": "morale", "n": 6}, {"kind": "path", "id": "smugglers_ford"}]},
@@ -183,7 +205,16 @@
                      {"kind": "route_intel", "hours": 72}]},
   "mons_veneris":   {"era": "attested_uncertain", "hours": 2, "finds": [{"kind": "food", "n": 12}]},
   "castra_hiberna": {"era": "fictional", "hours": 2, "needs": "night", "attention": 8,
-                     "finds": [{"kind": "survivors", "n": 3, "archetypes": ["lanceiro", "espadeiro", "fundeiro"]}]}
+                     "finds": [{"kind": "survivors", "n": 3, "archetypes": ["lanceiro", "espadeiro", "fundeiro"]}]},
+  "queimada": {"era": "fictional", "hours": 3, "finds": [{"kind": "survivors", "n": 2, "archetypes": ["lanceiro", "batedor"]}, {"kind": "route_intel", "hours": 72}]},
+  "fonte_moura": {"era": "legendary", "hours": 2, "finds": [{"kind": "morale", "n": 8}, {"kind": "fame", "n": 4}]},
+  "monsanto": {"era": "legendary", "hours": 2, "finds": [{"kind": "food", "n": 8}, {"kind": "morale", "n": 6}]},
+  "penha_alta": {"era": "fictional", "hours": 2, "finds": [{"kind": "path", "id": "gardunha_pass"}]},
+  "castra_vetera": {"era": "attested_type", "hours": 3, "finds": [{"kind": "items", "items": ["pilum", "gladius"]}, {"kind": "silver", "n": 8}]},
+  "lapa_sul": {"era": "fictional", "hours": 2, "finds": [{"kind": "food", "n": 10}]},
+  "cromeleque": {"era": "attested_type", "hours": 3, "finds": [{"kind": "morale", "n": 10}, {"kind": "fame", "n": 6}]},
+  "castro_queimado": {"era": "fictional", "hours": 3, "finds": [{"kind": "survivors", "n": 2, "archetypes": ["espadeiro", "fundeiro"]}, {"kind": "items", "items": ["falcata", "caetra"]}]},
+  "castra_ripae": {"era": "fictional", "hours": 2, "needs": "night", "attention": 8, "finds": [{"kind": "survivors", "n": 2, "archetypes": ["lanceiro", "batedor"]}]}
  },
  "services": {
   "about": "V3 P4: paid help at a settlement. treat heals every wounded warrior; ask buys one more rumour.",

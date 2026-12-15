@@ -1,12 +1,14 @@
 class_name WorldUpgrade
 extends RefCounted
-## Save migration to the V3 world (save version 2). A version 1 save was played on the 40x26 valley, which is the
-## north-west quarter of the 80x52 world cell for cell, so every position stays valid. The migration:
+## Save migration to the current world (save version 3, the V0.6 160x104 world). A version 1 save was played on the
+## 40x26 valley and a version 2 save on the 80x52 V3 world; each older world is the north-west corner of the current
+## one cell for cell, so every position stays valid. The migration:
 ##   - re-lays the explored mask into the wider grid (old cells keep their place; new land is unexplored);
 ##   - adds the settlements, forts and Roman parties the old world lacked, in rules order, without drawing from the RNG
 ##     except to load a new convoy's cargo (same save in, same campaign out);
 ##   - marks the new places unknown (or rumoured, as a new campaign would) so the old campaign has a world to discover;
 ##   - adds the V3 fields: company fatigue and the location visits.
+## The name is historical (it was written for V3); it now upgrades any older world to the current one.
 ## It only fills what is missing, so running it on a version 2 save changes nothing.
 
 
@@ -65,7 +67,13 @@ static func _explored(state: Dictionary, ctx: SimContext) -> void:
 	var h := ctx.region.height
 	if old.length() == w * h:
 		return
-	var ow := 40   # the only older grid: the V2 valley
+	var ow := 0
+	for size in [Vector2i(40, 26), Vector2i(80, 52)]:   # the older grids: the V2 valley, the V3 world
+		if old.length() == size.x * size.y:
+			ow = size.x
+	if ow == 0 or ow > w:
+		push_error("WorldUpgrade: explored mask of %d cells matches no known world" % old.length())
+		return
 	var oh := old.length() / ow
 	var rows := PackedStringArray()
 	for y in h:

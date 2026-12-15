@@ -419,7 +419,8 @@ func test_a_v2_save_migrates_into_the_wider_world_and_plays_on() -> String:
 	for y in 26:
 		if a.intel.explored.substr(y * ctx.region.width, 40) != was.substr(y * 40, 40):
 			return "explored row %d moved" % y
-	if a.settlements.size() != 8 or a.forts.size() != 3 or Rome.party(a, "patrol_4").is_empty():
+	var villages := ctx.region.sites.values().filter(func(x): return x.kind in ["village", "castro"]).size()
+	if a.settlements.size() != villages or a.forts.size() != WorldGen.forts(ctx).size() or Rome.party(a, "patrol_4").is_empty():
 		return "the old world did not grow"
 	if not a.has("locations") or not a.company.has("fatigue"):
 		return "migrated save lacks the V3 company and location state"

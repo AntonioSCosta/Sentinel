@@ -1,8 +1,8 @@
 {
  "name": "Montes Hermínios",
- "about": "V3: 80x52 km. The north-west quarter is the V2 valley unchanged. Built by tools/build_region_v3.py.",
- "width": 80,
- "height": 52,
+ "about": "V0.6: 160x104 km. The north-west quarter is the V3 world unchanged. Built by tools/build_region_v6.py.",
+ "width": 160,
+ "height": 104,
  "km_per_cell": 1,
  "legend": {
   ".": "plain",
@@ -17,58 +17,110 @@
   "r": "refuge"
  },
  "rows": [
-  "...............~..............hhhhhh.hh..hhMMMMMMMMMMMMMffhhhhhMMMMMMMMMMMhhhMMM",
-  "...............~............hhhhhMMhMh...hhMMMMMMMMMMMMMfhhhhhhMMMMMMMMMMMhhhMMM",
-  "...............~...........hhhhMMMMMMhhhhhMMMMMMMMMMMMMMMMMMhhhMMMMMMMMMMMMMMhhM",
-  "....ff........~~..........hhhhMMMMMMrMMhhhMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMfhMMMhhh",
-  "...fffff......~..........hhhhMMMMMMMMMMMMMMMMfMMMMMMMMMMMMMMMMMMMMMMMrMMMMMMMMhh",
-  "..fffffff.....~.........=.hhhhMMMMMMMMMMMMMMMMMhhhhhMMMMMhhhhhMMMMMMMhhMMMMhMMMM",
-  "...ffffff.....~.....:::==.hhhMMMMMMMMMMhhhhhMMhhffhhhMMffh..hhMMMhhhhhfMMMhhhMMM",
-  "..fffrfff....~~....::..=::.hhMMMMMMMMMMMMMMhMMMfffffffffff...MhMMhhffffhhhfffMMM",
-  ".fffffffff...o::::::f.==.::hhhMMMMMMMMMhhhhhMMMfffffffffff..M.hMMMfffffhhhfffMMM",
-  "..fffffff....~...ffff==...:..hhhh:MhMhh....hMMMfffffhffff.:...hhMMMfffffhffffMMM",
-  "..ffffffff...~..fffff=f...:.hh.h::hhh......hhMMffffhh....::...hhMMMhhhffffffffMM",
-  "...ffffff...~~..fffff=f...::..h::.h.....f..hhhhMMMfhh...:..:..hhMMMhhhhfffffffhh",
-  "...fffff....~....fff==....h::h::h......:::::::::::fhh:::....:.hhhh~hhhhfffffffhh",
-  ".....ff.....~.......=.....hh:::ff.......ff.hhhffff:::.......:.hhhh~hhhhfffffffhh",
-  "............~.......=.....hhh:ffff......fffhhhffffhh.....h...::hhhh~hhhhhh.ffhhh",
-  "............~~......=....hhhffffff......ffffffffff.h....hhfffff:hhh~hhhhhh...hhh",
-  ".............~.....==......hhfffff.h....fffffffff.......ffffffff:.h~hhhhhh...hhf",
-  ".............~..====.........hff.hh.:h..fffffffhh........fffffff:...~hhhhh......",
-  "............bb===..............hhhhhh::hffffffhhh.....hh.......ff:..~hhhhh......",
-  "...........=b.................hhhhhhhhh:hhhhhhhh......hh.......ff:..~hhhh..ff...",
-  "......======~........fffff...hhhhhhhhhhh::hhhhh.......hhh......ff.:h~hh....fff..",
-  ".....==..f..~.......fffffhhhhhhhhhhhhhhhhh::hh.........hhh.....ff.:h~......fffh.",
-  "======fffff.~......ffffffhhrhhhhhhhhhhhhhhhh:h......f...h...ffffff:~.......fff..",
-  "...=..ffffff~.......fffffhh:hhhhhhhhhhhhhh...:.....fff.....fffffff.~...fffffff..",
-  "...=..fffff~~.......ffffff.:...hhhhhhhhhh....h::...fff.....ffffffffo...fffffff..",
-  "...=....f..~................:....hhh.hh.........:..fff.....fffffff.~...fff......",
-  "...=.......~f...............:....hhh.hh....hhhhhh:......hhhfffffffhh~hhhffhhhh..",
-  "...=.......~ff.............f:f...hhh....hhhhhhhhh.:......hhfffffhhhh~hhhhhhhhh..",
-  "...=.......f~f............:::f...hhh....hMhhhhhhh..:.......ffffhhhhh~...hhhhhh..",
-  "...=.......f~f...........:.ff:...hhh....MMMMhhhhhh..:......ffffhhhhh~....hhhhh..",
-  "...=........~...f......::..fff:.hhhhh...MMMMMhhhhh.ff:ff...ffffhhhhhh~.fffhhhh..",
-  "ff.=...fff..~..ffff...:....fff:hhhhhh...hMMMMMhhhhfhff:f...fff.hhhhh:o.fffffhh..",
-  "ff.=...fff.~...fffff::.....ff:.hhhhh....hhhMMMMhhfhffff:...fff.hhh::h~.ffffff...",
-  "ff.=....f..~...ffff:.......ff:..hhhh....hhhffMMMMhhfffff::..f...h:hhh~hffffff...",
-  "ff.=......~........ff......f:f...hh.....hhffffMMMMhhhff...:::..::...~h:fff......",
-  "ff.=======bb........ff.....f:f.....fffffffffffMMMMMhhf.......::fff..~h:hhh......",
-  "ff.=......~===......ff.....:ff....ffffffffffffffMMMMh..........fff.h~h:hhh......",
-  "ff.=......~...=....fff.....:fff..ffffffffffffffffMMMMh.........fffhh~h:hhhhh....",
-  "ff.=.......~.......fff....:ffffffffffff.fffffffffffMMMhhhhhhhhhffffhh~h:hhhhh...",
-  "ff..=......~.....fffff....:fffffffffff.....fffffffffMMMhhhhhhhhffffff~fhhhhhhhhh",
-  "ff..=......~.fffffffff...:.fffffffffff......fffffffffMMhhhhhhhhfffffff~hhhhhhhhh",
-  "ff..=......~..ffffffff...:.fffffffffff.....fffffffffffhhhhhhhhhffffffff~fhhhhhhh",
-  "....=.....~................fffffff............ffffffffhhhhhhhhhffffffff~fffhhhhh",
-  "....=..fff~.....~~~~~~~.....ff..........fff~~~~~~~fffhhhhhhhhhhfffffff~~~~~~fhhh",
-  "~~~~b..ff~f.~~~~.......~~~o~~~~~.......~~~~fhfffff~~~~~~~~~hhhhfff~~~~fffffo~~~~",
-  "....=~~~~~~~...............:f...~~~~~~~ffff...fffff....fff.~~~~~~~ffffffffffff..",
-  "....=.....................ff::...............h.fff......ff......................",
-  "ff..=.....hhhh.........fffffff:::..............ff.......f.......................",
-  "ff..=....hhrhhh.......fffffffffff:::::.....::::.f.......f.......................",
-  "ff...=...hhhhhh........fffffffff......:::::.....f.......ff......f...............",
-  ".....=...hhhhh..........fffffff................fff.....fff.....fff..............",
-  ".....=.fffhhh.............ffff................ffff....ffff.....ffff...ffff......"
+  "...............~..............hhhhhh.hh..hhMMMMMMMMMMMMMffhhhhhMMMMMMMMMMMhhhMMMMMfffff.hhhfffffffffff......~..fffhhMMhhhhhMMMMfffhhhhhhhhhhhMhh...fffhh...fffhh",
+  "...............~............hhhhhMMhMh...hhMMMMMMMMMMMMMfhhhhhhMMMMMMMMMMMhhhMMMMMffffhhhhhfffffffffff......~..fffhhhhhhhhhhhMMhfhhhhhhhhhhhhhhh..hfffhh...fff..",
+  "...............~...........hhhhMMMMMMhhhhhMMMMMMMMMMMMMMMMMMhhhMMMMMMMMMMMMMMhhMMMMhhhhhhhhhhhffffffff......~.ffffhhhhh...hhhhhhhhhh..hhhhhhfhhhhhhfffhhhhhfff..",
+  "....ff........~~..........hhhhMMMMMMrMMhhhMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMfhMMMhhhhhhhhhhhhh.hhhhhh.ffff.....f~ffffffhhh.......hhhMMhh..hhh..hfhhhhhMMMfffffh.....",
+  "...fffff......~..........hhhhMMMMMMMMMMMMMMMMfMMMMMMMMMMMMMMMMMMMMMMMrMMMMMMMMhhhhhhhhhhhh.hhhhhh..fff.....f~ffffffh........hhhhMMMh...hh..hffhhhhMMMfffffh.....",
+  "..fffffff.....~.........=.hhhhMMMMMMMMMMMMMMMMMhhhhhMMMMMhhhhhMMMMMMMhhMMMMhMMMMMMMhhhhhhh.hhhh....ff......f~fffff........hhhhhhhMhh.......hfhhhhhMMMfffffh...hh",
+  "...ffffff.....~.....:::==.hhhMMMMMMMMMMhhhhhMMhhffhhhMMffh..hhMMMhhhhhfMMMhhhMMMMMMhhhhhhh..hh..............~.............hhhhhhhhhh.......hfhhhhhMMMhhhhhh...hh",
+  "..fffrfff....~~....::..=::.hhMMMMMMMMMMMMMMhMMMfffffffffff...MhMMhhffffhhhfffMMMMMMMffhhhh..................~.............hhhhhfffhh......hhfh::hhMMhhhhhhhhhhhh",
+  ".fffffffff...o::::::f.==.::hhhMMMMMMMMMhhhhhMMMfffffffffff..M.hMMMfffffhhhfffMMMMMMMMMfhhhhh...........::::o::....hhhhhhhhhhhhffffff....h:::::hhhhMMhh.hhhhhhhhh",
+  "..fffffff....~...ffff==...:..hhhh:MhMhh....hMMMfffffhffff.:...hhMMMfffffhffffMMMMMMMMMMhhhhh.......::::.f..~..:::.hhhhhhhhhhh..ffff...:::hhhfhhhhMMMhh.hhhhhhhhh",
+  "..ffffffff...~..fffff=f...:.hh.h::hhh......hhMMffffhh....::...hhMMMhhhffffffffMMMMMMMMMhhhhh......::...fff.~.....:::::hhhhhhh...f..:::...hhffffhhhMMff.hhhhhhhhh",
+  "...ffffff...~~..fffff=f...::..h::.h.....f..hhhhMMMfhh...:..:..hhMMMhhhhfffffffhhhhhMMMMhhhhhff...:f:ffffff.~.........h::::::h...:::hhh....ffffffffMMffhhhhhhhhhf",
+  "...fffff....~....fff==....h::h::h......:::::::::::fhh:::....:.hhhh~hhhhfffffffhhhhhfMMMhhhhffff..:ff:ffffff~.........hhhhhhh::::...hhh....fffffffffMMfhhh.hhhhhf",
+  ".....ff.....~.......=.....hh:::ff.......ff.hhhffff:::.......:.hhhh~hhhhfffffffhhhhhhMMMhhhhfff..:.ff:ffffff~.......hhhhhhhhhh...:..hhhhhhhhffffffffffMMhhhhhhhhf",
+  "............~.......=.....hhh:ffff......fffhhhffffhh.....h...::hhhh~hhhhhh.ffhhhhhhhMMhhh......:..ff:ffffff~f.....hhhhhhhhhhhh.ff:::hhhhhhhhhffffffffMMMhhh.....",
+  "............~~......=....hhhffffff......ffffffffff.h....hhfffff:hhh~hhhhhh...hhhhhhhhMhhf.....:...ff:ff....~f.....hhhhhfffhhhh.fff.h:hhhhhMhhhfffffffMMMhhh.....",
+  ".............~.....==......hhfffff.h....fffffffff.......ffffffff:.h~hhhhhh...hhf..hhhhhhff...:....fff:f....f~f....hhhhffffhhhh.fff.hh::hhhhhhhhfffffhMMMhh......",
+  ".............~..====.........hff.hh.:h..fffffffhh........fffffff:...~hhhhh..........hhhfff.::......ff:f....f~f....hhhhhfffh....fff....h:hhhhhhhffffhhMMhh...h...",
+  "............bb===..............hhhhhh::hffffffhhh.....hh.......ff:..~hhhhh...........hhfff:..........:.....f~ffff.hhhhhhhh......hh....hh:hhhfMhhhhhhhMMhh...h...",
+  "...........=b.................hhhhhhhhh:hhhhhhhh......hh.......ff:..~hhhh..ff.......fffff:...........:......~ffff:hhhhhhhh.fff...h.....h.:ffffhhhhhhhhhff..hhh..",
+  "......======~........fffff...hhhhhhhhhhh::hhhhh.......hhh......ff.:h~hh....fff.....fff:::f...........:......~fff:ff.hhhhhh.fff...........f:fffhhhhhhhhhfff.hhhhh",
+  ".....==..f..~.......fffffhhhhhhhhhhhhhhhhh::hh.........hhh.....ff.:h~......fffh....:::ffff............:......~f:fff....hhh.fff...........ff:fffhhhhhhhhfff.hhhhh",
+  "======fffff.~......ffffffhhrhhhhhhhhhhhhhhhh:h......f...h...ffffff:~.......fff..:::..hhhhh......f.....:......~.:ff.........fff............ff:ff........fff......",
+  "...=..ffffff~.......fffffhh:hhhhhhhhhhhhhh...:.....fff.....fffffff.~...fffffff..ff..hhhhhhhh...fff....:......~:....fff........ffff.........ff:fffff....fff......",
+  "...=..fffff~~.......ffffff.:...hhhhhhhhhh....h::...fff.....ffffffffo...fffffff..ff..hhhhhhhh...fff....:......:o....fff........ffff.......hhfff:ffff....ffff.....",
+  "...=....f..~................:....hhh.hh.........:..fff.....fffffff.~...fff......ff......hhhh...fff....:.....:.~....fff........ffff....hhhhMMff:fff.....fff......",
+  "...=.......~f...............:....hhh.hh....hhhhhh:......hhhfffffffhh~hhhffhhhh..fff...................:....:..~....fff........ffffhhhhhhMMMMhh:.................",
+  "...=.......~ff.............f:f...hhh....hhhhhhhhh.:......hhfffffhhhh~hhhhhhhhh..fffff......fff........:...:...~....fff........ffffhhMMMMMMMhh.:.................",
+  "...=.......f~f............:::f...hhh....hMhhhhhhh..:.......ffffhhhhh~...hhhhhh..ffffff....ffff.........:.:....~....fff......MffffMMMMMhhhhhh.:.................f",
+  "...=.......f~f...........:.ff:...hhh....MMMMhhhhhh..:......ffffhhhhh~....hhhhh..fffff......fff.........::....~.....ff......hMffMMMMhhhh......:..................",
+  "...=........~...f......::..fff:.hhhhh...MMMMMhhhhh.ff:ff...ffffhhhhhh~.fffhhhh..ff..................f..:.....~......f.hhhhhfMMMfffhh.........:.........ff.......",
+  "ff.=...fff..~..ffff...:....fff:hhhhhh...hMMMMMhhhhfhff:f...fff.hhhhh:o.fffffhh..ff.................fff:.:....~......hhrMMMMMMffffffff........:.....fffffff......",
+  "ff.=...fff.~...fffff::.....ff:.hhhhh....hhhMMMMhhfhffff:...fff.hhh::h~.ffffff...ff.................fff:..:..~.hfffhhhM:MMfffMffffffffhh.....f:....ffffffff......",
+  "ff.=....f..~...ffff:.......ff:..hhhh....hhhffMMMMhhfffff::..f...h:hhh~hffffff...f..................fff:...:.~.hMMMMMMM:hhhffMff...fffrh.....:f....ffffffff......",
+  "ff.=......~........ff......f:f...hh.....hhffffMMMMhhhff...:::..::...~h:fff..........................f:.....:~fhMMMMhh:hhh..fMf.....f:ff.....:.ffffffffffffff....",
+  "ff.=======bb........ff.....f:f.....fffffffffffMMMMMhhf.......::fff..~h:hhh..........................:.....ffofhMMhhh.:.....fff.....:fffffff.:.ffffffffffffffffff",
+  "ff.=......~===......ff.....:ff....ffffffffffffffMMMMh..........fff.h~h:hhh..........................:.....ff~:::hh...:.....fff....:ffffffff::.ffffffffffffffffff",
+  "ff.=......~...=....fff.....:fff..ffffffffffffffffMMMMh.........fffhh~h:hhhhh........................:.....f~ff..:...:......ff....:..ffff:::...ffffffffffffffffff",
+  "ff.=.......~.......fff....:ffffffffffff.fffffffffffMMMhhhhhhhhhffffhh~h:hhhhh......................:.......~fff..::::...........:...::::...fff....ffff....fffff.",
+  "ff..=......~.....fffff....:fffffffffff.....fffffffffMMMhhhhhhhhffffff~fhhhhhhhhhhh.................:.......~ffffffff::........::.:::.......fff......f......fff..",
+  "ff..=......~.fffffffff...:.fffffffffff......fffffffffMMhhhhhhhhfffffff~hhhhhhhhhhh......ffffff....:........f~fffffffff:::::..::::..........fff......f......fff..",
+  "ff..=......~..ffffffff...:.fffffffffff.....fffffffffffhhhhhhhhhffffffff~fhhhhhhhhh................:........f~fffffffff.....:::..............f..............fff..",
+  "....=.....~................fffffff............ffffffffhhhhhhhhhffffffff~fffhhhhhh.................:.........~ffffff..........:..............................f...",
+  "....=..fff~.....~~~~~~~.....ff..........fff~~~~~~~fffhhhhhhhhhhfffffff~~~~~~fhhhh.................:..........~ffff............:ffff.............................",
+  "~~~~b..ff~f.~~~~.......~~~o~~~~~.......~~~~fhfffff~~~~~~~~~hhhhfff~~~~fffffo~~~~~.................:..........~ffff.............::fffff..........f...............",
+  "....=~~~~~~~...............:f...~~~~~~~ffff...fffff....fff.~~~~~~~ffffffffffff..~~~........~~~~~~o...........~.fff.............ff:fff...........f...............",
+  "....=.....................ff::...............h.fff......ff.........................~~~~~~~~......:~~~~........~~~~~~~~~.........ff:.............................",
+  "ff..=.....hhhh.........fffffff:::..............ff.......f.......................ffffff..~..fff...:....~~~~~~~~~hhhhhhhh~~~~~.......:~~~~~~~................ff...",
+  "ff..=....hhrhhh.......fffffffffff:::::.....::::.f.......f.......................fffffff.~.ffff...:....ffff....hhhh.hhhhhh...~~~~~~~ohh...hh~~~~~.........~~~~~~~",
+  "ff...=...hhhhhh........fffffffff......:::::.....f.......ff......f...............fffffff.~.ffff...:....ffff...hhhh............hhhhhh:.....hhh....~~~~~~~~~fffffh.",
+  ".....=...hhhhh..........fffffff................fff.....fff.....fff..............ffffff..~.fffff..:..fffff..hhhhhh...........hhhffff:......hhhhh....hhhhfffffff..",
+  ".....=.fffhhh.............ffff................ffff....ffff.....ffff...ffff......fff....~..fffffff:fffff....hhhhh....f........h.ffff:f......hhhhh...hhhhffMffff..",
+  "ff...=...ffffffffffffff................fffffff:................fffffffff........ff.....~..ffffffff:ffff....hhhh....ff.......h.fffff:f......hhhhhh..hhhhfffffffhh",
+  "ff...=...ffffffffffffff................fffffff:..................ffffffff.......ff.....~...fffffff:fff......h......fff.....hhh.fff:ffhhhh.......h..hhhhffffffhhh",
+  ".....=..fffff.....ffff.........ff......fffffff:ff.................ffffffff......f......~......ffff:fff.............fff.....hh.....:ffhhhh.......h...hhhffff.hhhh",
+  ".....=.fff.........fff........ffff.....fffffff:fff................ffffffff......f.....~........ffff:ff.....ffff...ffffffff.h......:hhhfffffffff....hhhhffff..hhh",
+  ".....=.fff.........fff........ffff.....fffffff:fff................ffffffff......f.....~........fffff:f.....ffff.hhffffffff.......:hhhffffffffff...hhhhhfff....hf",
+  "......=fff.........fff........ffff.....fffffffffff.................f===============.=b===========================hhfffffff......:.hhhhfffffffff....hhhhfff....hh",
+  "......=...........ffff.........fff....fffff...f=====================..fffff..........~..ff.....fff.........hhhhhh===================hh.fffffff......hhhh......hh",
+  "......=....ffff...ffff..............===========fff...:.................fffffff......~..fffffff..........fhhhhhhhhhhh..hhhhhff:.....h============.....hhh.......h",
+  "......=....fffff.fffff..============..ffff.....fff....:.....f..........ffffffff.....~..ffffffff........fffhhhhhhhh..hhhhhhffff:.....hhhfffh.....=========.......",
+  "......=....ff===========..............ffff.....fff~....:...............ffffffff....~...fffffff.........fffhhhhhhhhh...hhhhhfff:......hhhhhh.....h...hhhh.====...",
+  "f.....=======......fff................ffff.....fff~.....:..............fffffff.....~..ffffffff......fffffffhhhhhhhh....hhhhfff:h.........hhhhhhhhhhhhhhh....h===",
+  "fff...f=ff..........f..................fff.....ff~.....ff:.............fffffff....~...ffffffff.....fffffffffffhhhhhh...hhhhhfhh:...ff.....hhhhhhhhhhhhhh....hh..",
+  "fffffff=ff.............................fff.....ff~.....fff:............fffffff....~...ffffffff.....fffffffffffhhhhhhhhhhhhhhhhh:..ffff..hhhhhhhhhhhhhhhh........",
+  "ffffffff=ff............................fff.....ff~.hh..fff.:...........fffffff....~...ffffffff.....ffffffffffffhhh.hhhhhhhhhhhhf:fffffhhhhhhhhhhhhhhhhhh........",
+  "f....ffff=f.........f::........................f~f.hMh......:...ff....fffff........~ff.....ff......ffff...fffffhhh.hhhhhhhhhffff:fffffhhhhhh.....hfffffff.......",
+  "......fff=f.....ffff:fffff.................ffff.~..hhhh......:.fffffffffff.........~ff.............fff.....ffffhhh.hhhhhhhhhfff:f:ffff.hh...ffffffffffffff......",
+  "......ffff=....ff:::ffffff.................ffff~....hhh.......:fffffffffff.........~ff.............fff....hffffhhhhhhhhhhh.fff:fff:fff......ffffffffffffffhhh...",
+  "......fffff=...f:ff...ffff................fffff~.....hhh.......:ffffffffff.........f~f.............fff....hfffhhhhhhhhhhhh..f:fffff:ff......ffffffffffffMMMhhh..",
+  "....fff....=..::.......ffff...............fffff~...fff.hh.......:..................f~f.............fff.....hhhhhhhhhhh..h..h:hhhhhff:f......ffffffffffffhhhhhh..",
+  "...fff......=..........fff.....fff......ffffff~...ffff.hhh......:...................~.............ffff.....hhhhhhhhffff...hh:h.hhhhff:......ffffhffffhhhhhhhhhh.",
+  "...fff.......=.........fff..f..fff.....fffffff~...ffff..hhh......:..........f........~............fffff....hhhhhhhhffff..hh:h...hhhhfh:...hhffffhhhhhhhh...hhhh.",
+  "....ff.......=.........fff.....fff......ffffff~....fff..hhh.......:.........f........~.............fff...........hhffff.hh:hh...hhhhfhh:hhh.fffhhffffhhh...hhhhh",
+  "..............=........fff....f.f..........fff.~.........hhh......:.........f.......f~...............................hhhh:hh.....hhhffhh:h......ffffff....hhhhhh",
+  "ff.....fffff...=.......ff..................fff.~..........hfff....:.........f......fff~.....f..........fffffff.......hhh:hffff...hhhffhhh:......ffffff....hhhhhh",
+  "ff....fffffff...=......ff.......f..........fff.~...........ffff....:........f......fff~....ff..........fffffff.......hh:hhfffff..hhhhffffh:.....ffffff....hhhhhh",
+  "fff....ffffff...=..........................fff.~...........ffff.....:..............fff~f..fff..........fffffff......hh:hhhffff...hh.hhhffhh:......ffff......fhhh",
+  "fff.......ffff...=................f........fff..~............hh.....:..............ff~fffffff...........fffff......h::hhMh......hhh.....hhhh:......fff.hh...f..h",
+  "ffff.......fff....=...............fffff...ffff..~............hhh....:.............fff~ffffff............hhhhhhhhhhh:ffhhhhh....fffh.hhhhhhhh.:.......hhhh.fff...",
+  "fffff......fff.....=..............ffffff..ffff..~.......f.....hh.....:............ff~fffffff............hhhhhhhhhh:ffffhhhhh...ffffhhhhhhhhhhh:....hhhhffffff...",
+  "fffff......ffff.....=.............fffff...ffff...~.............hf.....:...........ff~fffffff............hhhhhhhhh:.fffhhhhhh...ffffhhhMMhhhhhh:...hhhhhh...ff...",
+  "ffffff....fffff......=.............fff:::..ffff..~.............fff....:.........fff~ffffffff............hhhh:::::h....hhhhhh.....hhfffhhhhhffff:..hhhhhh........",
+  "..fffff...ffffffffffff=.........f..:::.....ffffff~ff........fffffMf....:...ffffffff~fffffffff.......f:::::::.hhhhhhh.hhfffhh......hfffffffffffff:f...hhh...hhh..",
+  "..fffff...ffffffffffff=ff.....:::::........ffffff~fff.......ffffffMh...:...ffffffff~fffffffff.:::::::f........hhhhhh.hhfffhh......hffffffffffffff:f...h....hhhh.",
+  "...ffff...fffffffffffff=...:::.fff.........fffffff~fff......fffffffMh...:..fffffff~ffffffff:::..........h.....hhhhh...hfffhh.....hffffffffffffffff:h......hhhhh.",
+  "....ff....fffff...ffff..=::.........f.........ffff~fff......fffffffMMh..:..ffff...~...:::::fff..........h.....hhhhhh..hhfhhh.....hfffffffff....fffh:hh..hhhh..hh",
+  "....................f...=.........ffff.........fff~fff.......fffffffMh...:.fff...o..::.fffffffffff......hh....hhhhhh...hhhhh......ffffffff....hhhhhh:h..hhh...hh",
+  "........f................=........ffff.........fff~ffff......fffffffhhh...:fff...~::...fffffffffff......hhh....hhhh.......h.......ffffffffhhhhhhhhhh:hhhhhh...hh",
+  ".........................=........ffff..........f~ffff.......ffffff..hh...:fff..~:.....fffffffffff......hhhh..hhh.......h.........ffffffffhhhhhhhhhhf:hhhhhhhhhh",
+  ".........................=..f......ff............~..........ffffff....hh.ff:fff:~...........fffffff.....hMhhh.hh........h..........fffffffhhhMhhhfffff:hhhhfffhh",
+  "..........................=fff.............fff...~..........fffff......ffff:f::f~ffff........fffffff..ffffhhhhhh........f............hfffffhhhhfffffffffffffff..",
+  "..........................=fff.............fff...~.........ffff........fffffrffff~ffff........fffffffffffffhhhhh........f..............ffffhhhffffffffffffffff..",
+  "..........................=fff.............fff..~...........fffff......ffffffffff~ffff......fffffffffffffffhhhhhhh....................fffffhhhhfffffffffffffff..",
+  "ff........................f=ff.............fff..~.............ffff....fffffffffff~ffffff.ffffff...ffffffff..hhhhhh.............ffffffffffffhhhhhhhhfffhh..ffff..",
+  "fff...fffffff..............=ff.............fff..~...f.........ffffffffffffffffffff~fffffffffff.....fffffff...hhhffffff.....fffffffffffffffhhh.hhhhhfffhhhh.ffffh",
+  "fff...ffffffff.............f=:............ffff..~..fff........ffffffffffffffffffff~fffffffffff.....fffffff....hhffffff.....fffffffffffffff.h...hhhhhffhhhhhffffh",
+  "fff...fffffff..............f=f:...........ffff.~....f..........fffffffffffffffffff~fffffffffff.....fffffff.....hffffffh....fffffffffffffff.....hhhhhfhhhhhhffffh",
+  "fff...ffff................ff=f.:::.........fff.~........................fffffff...~ffffffff........fffffffh.....ff.hhhhhhhh..hhh...ffff.................hhhfff..",
+  "ff.....ff..........ffffffffff=ffff:........fff.~........f................fffff.....~............f.....ffffh.....f..hhhhffffhhhh....hhhhhh...............hhhhhh..",
+  "ff......f.........ffffffffff.=ffff.........fff.~.......fff...............fffff.....~...........fff....ffffhh....f..hhhhffffhhhh.....h....................hhhh...",
+  "ff......f..........ffffffff..=ffff.........fff~........fff................ffff.....~............ff....ffffhh....f......ffffhhhhh...............hhhhh......hhh...",
+  "f.......ff...........ffffff...=fff..........ff~........fffff..............ffff......~...............fffffffh...........fffffffhhhhhhh..........hhhhhh..ffff.....",
+  ".......ffff...........fffff...=...............~ff.....ffffffff.............fff.....f~f.............ffffffffffff........ffffffffhhhhhhhh........hhhhhhhffffffff.."
  ],
  "sites": [
   {
@@ -77,7 +129,10 @@
    "cell": [
     14,
     19
-   ]
+   ],
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "vau",
@@ -85,7 +140,10 @@
    "cell": [
     12,
     8
-   ]
+   ],
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "souto",
@@ -93,7 +151,10 @@
    "cell": [
     30,
     15
-   ]
+   ],
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "penedo",
@@ -101,7 +162,10 @@
    "cell": [
     33,
     9
-   ]
+   ],
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "fort_aquae",
@@ -110,7 +174,10 @@
     20,
     16
    ],
-   "name": "Castellum Aquae"
+   "name": "Castellum Aquae",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "fort_alta",
@@ -119,7 +186,10 @@
     24,
     4
    ],
-   "name": "Castra Alta"
+   "name": "Castra Alta",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "depot",
@@ -128,7 +198,10 @@
     0,
     22
    ],
-   "name": "Via Romana"
+   "name": "Via Romana",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "lapa",
@@ -137,7 +210,10 @@
     36,
     3
    ],
-   "name": "Lapa dos Mouros"
+   "name": "Lapa dos Mouros",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "mata_escura",
@@ -146,7 +222,10 @@
     5,
     7
    ],
-   "name": "Mata Escura"
+   "name": "Mata Escura",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "penhas",
@@ -155,7 +234,10 @@
     27,
     22
    ],
-   "name": "Penhas Negras"
+   "name": "Penhas Negras",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "covao",
@@ -164,7 +246,10 @@
     58,
     9
    ],
-   "name": "Covão"
+   "name": "Covão",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "cova_loba",
@@ -173,7 +258,10 @@
     69,
     4
    ],
-   "name": "Cova da Loba"
+   "name": "Cova da Loba",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "cabeco",
@@ -182,7 +270,11 @@
     50,
     3
    ],
-   "name": "Cabeço das Ofertas"
+   "name": "Cabeço das Ofertas",
+   "history": {
+    "category": "fictional",
+    "basis": "Hilltop offerings to native gods are attested in Lusitania; this summit is imagined."
+   }
   },
   {
    "id": "berroes",
@@ -191,7 +283,11 @@
     63,
     15
    ],
-   "name": "Berrões"
+   "name": "Berrões",
+   "history": {
+    "category": "fictional",
+    "basis": "Granite boar and bull figures (berrões) are known in these uplands; this one is imagined."
+   }
   },
   {
    "id": "castra_hiberna",
@@ -200,7 +296,10 @@
     14,
     37
    ],
-   "name": "Castra Hiberna"
+   "name": "Castra Hiberna",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "fonte",
@@ -209,7 +308,10 @@
     19,
     33
    ],
-   "name": "Fonte"
+   "name": "Fonte",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "vale_ermo",
@@ -218,7 +320,10 @@
     30,
     31
    ],
-   "name": "Vale Ermo"
+   "name": "Vale Ermo",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "barca",
@@ -227,7 +332,10 @@
     25,
     42
    ],
-   "name": "Barca"
+   "name": "Barca",
+   "history": {
+    "category": "fictional"
+   }
   },
   {
    "id": "mons_veneris",
@@ -236,7 +344,11 @@
     11,
     48
    ],
-   "name": "Mons Veneris"
+   "name": "Mons Veneris",
+   "history": {
+    "category": "disputed",
+    "basis": "Appian, Iberica 64: Viriathus' camp on the Mount of Venus. Identification argued."
+   }
   },
   {
    "id": "erisana",
@@ -245,7 +357,11 @@
     56,
     33
    ],
-   "name": "Erisana"
+   "name": "Erisana",
+   "history": {
+    "category": "disputed",
+    "basis": "Appian, Iberica 69: Erisane, besieged by Servilianus. Site unknown."
+   }
   },
   {
    "id": "oxthraca",
@@ -254,7 +370,11 @@
     71,
     38
    ],
-   "name": "Oxthraca"
+   "name": "Oxthraca",
+   "history": {
+    "category": "disputed",
+    "basis": "Appian, Iberica 58: Oxthracae, the largest Lusitanian city, taken by Atilius (152 BC). Site unknown; this ruin is a speculative reconstruction."
+   }
   },
   {
    "id": "anta",
@@ -263,7 +383,234 @@
     46,
     48
    ],
-   "name": "Anta da Moura"
+   "name": "Anta da Moura",
+   "history": {
+    "category": "fictional",
+    "basis": "Megalithic chambers (antas) are common here and much older; this one is imagined."
+   }
+  },
+  {
+   "id": "fraguas",
+   "kind": "village",
+   "cell": [
+    99,
+    9
+   ],
+   "name": "Fráguas",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "lameiro",
+   "kind": "village",
+   "cell": [
+    103,
+    30
+   ],
+   "name": "Lameiro",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "queimada",
+   "kind": "abandoned",
+   "cell": [
+    113,
+    19
+   ],
+   "name": "Queimada",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "lancia",
+   "kind": "castro",
+   "cell": [
+    126,
+    12
+   ],
+   "name": "Lancia",
+   "history": {
+    "category": "disputed",
+    "basis": "Lancienses Oppidani: a people named on the Alcântara bridge inscription (CIL II 760, AD 104-106). Where their town stood is argued (Belmonte and other places are proposed)."
+   }
+  },
+  {
+   "id": "fonte_moura",
+   "kind": "sacred",
+   "cell": [
+    143,
+    7
+   ],
+   "name": "Fonte da Moura",
+   "history": {
+    "category": "legendary",
+    "basis": "Springs of the enchanted Moura are a later folk motif across Portugal. No ancient source."
+   }
+  },
+  {
+   "id": "penha_alta",
+   "kind": "refuge",
+   "cell": [
+    118,
+    31
+   ],
+   "name": "Penha Alta",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "igaedis",
+   "kind": "castro",
+   "cell": [
+    124,
+    41
+   ],
+   "name": "Igaedis",
+   "history": {
+    "category": "attested",
+    "basis": "Civitas Igaeditanorum, at Idanha-a-Velha: secure, but named only in Roman-era inscriptions. The town of 147 BC is reconstructed."
+   }
+  },
+  {
+   "id": "monsanto",
+   "kind": "refuge",
+   "cell": [
+    133,
+    33
+   ],
+   "name": "Monsanto",
+   "history": {
+    "category": "legendary",
+    "basis": "Local legend (Lenda da Bezerra): after a long siege the defenders fed a calf their last grain and threw it from the walls, and the besiegers gave up. Versions name Romans, Moors or Castilians. The rock is real; the siege has no ancient source."
+   }
+  },
+  {
+   "id": "castra_ripae",
+   "kind": "fort",
+   "cell": [
+    100,
+    57
+   ],
+   "name": "Castra Ripae",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "castra_vetera",
+   "kind": "ruin",
+   "cell": [
+    46,
+    56
+   ],
+   "name": "Castra Vetera",
+   "history": {
+    "category": "fictional",
+    "basis": "Roman marching camps of the earlier campaigns are recorded in general; this one is imagined."
+   }
+  },
+  {
+   "id": "azinhal",
+   "kind": "village",
+   "cell": [
+    22,
+    66
+   ],
+   "name": "Azinhal",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "montado",
+   "kind": "village",
+   "cell": [
+    64,
+    70
+   ],
+   "name": "Montado",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "castro_velho",
+   "kind": "castro",
+   "cell": [
+    40,
+    82
+   ],
+   "name": "Castro Velho",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "conistorgis",
+   "kind": "castro",
+   "cell": [
+    34,
+    99
+   ],
+   "name": "Conistorgis",
+   "history": {
+    "category": "disputed",
+    "basis": "Appian, Iberica 57-58: Conistorgis, town of the Conii, allied to Rome, taken by the Lusitanians under Caucaenus. Site unknown; placed only as 'far to the south'."
+   }
+  },
+  {
+   "id": "lapa_sul",
+   "kind": "refuge",
+   "cell": [
+    76,
+    92
+   ],
+   "name": "Lapa do Sul",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "seixo",
+   "kind": "village",
+   "cell": [
+    128,
+    66
+   ],
+   "name": "Seixo",
+   "history": {
+    "category": "fictional"
+   }
+  },
+  {
+   "id": "cromeleque",
+   "kind": "sacred",
+   "cell": [
+    112,
+    82
+   ],
+   "name": "Cromeleque",
+   "history": {
+    "category": "fictional",
+    "basis": "Stone circles (cromeleques) are known in the south and far older; this one is imagined."
+   }
+  },
+  {
+   "id": "castro_queimado",
+   "kind": "abandoned",
+   "cell": [
+    150,
+    90
+   ],
+   "name": "Castro Queimado",
+   "history": {
+    "category": "fictional"
+   }
   }
  ],
  "routes": {
@@ -361,6 +708,40 @@
    [
     4,
     36
+   ]
+  ],
+  "south_bank": [
+   [
+    100,
+    57
+   ],
+   [
+    84,
+    57
+   ],
+   [
+    70,
+    57
+   ],
+   [
+    84,
+    57
+   ],
+   [
+    100,
+    57
+   ],
+   [
+    97,
+    51
+   ],
+   [
+    100,
+    46
+   ],
+   [
+    97,
+    51
    ]
   ]
  },
@@ -488,6 +869,88 @@
     [
      52,
      44
+    ]
+   ]
+  },
+  {
+   "id": "gardunha_pass",
+   "kind": "pass",
+   "cells": [
+    [
+     124,
+     34
+    ],
+    [
+     124,
+     33
+    ],
+    [
+     124,
+     32
+    ],
+    [
+     124,
+     31
+    ],
+    [
+     124,
+     30
+    ],
+    [
+     124,
+     29
+    ],
+    [
+     124,
+     28
+    ]
+   ]
+  },
+  {
+   "id": "deep_ford",
+   "kind": "shallows",
+   "cells": [
+    [
+     140,
+     48
+    ]
+   ]
+  },
+  {
+   "id": "cork_track",
+   "kind": "track",
+   "cells": [
+    [
+     24,
+     68
+    ],
+    [
+     26,
+     70
+    ],
+    [
+     28,
+     72
+    ],
+    [
+     30,
+     74
+    ],
+    [
+     32,
+     76
+    ],
+    [
+     34,
+     78
+    ],
+    [
+     36,
+     80
+    ],
+    [
+     38,
+     81
     ]
    ]
   }
