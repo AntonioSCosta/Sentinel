@@ -41,14 +41,12 @@ func run(main: Node, dir: String) -> void:
 	await _shot("06_encounter_card")
 	main._on_command("fight", [])
 	await _shot("07_after_the_fight")
-	main.strings.locale = "pt-PT"
-	await _shot("08_pt_pt")
+	# 08 (pt-PT) is gone: V0.6 launches in English only; the pt-PT catalogue stays as data for after launch.
 	main._on_command("save", [])
 	WorldSim.step(s, ctx, 40)
 	main._on_command("load", [])
 	await _shot("09_loaded")
 	# V2: a few days on the road show what the band has heard and read (rumours, traces, known rounds).
-	main.strings.locale = "en"
 	main._on_command("load", [])
 	s = main.state   # loading replaces the state dictionary
 	Commands.move_to(s, ctx, ctx.region.site_pos("ribeira"))

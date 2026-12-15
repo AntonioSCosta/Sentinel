@@ -58,8 +58,6 @@ func _ready() -> void:
 			started = true
 	if not started:
 		_start(WorldGen.new_campaign(int(args.get("seed", int(Time.get_unix_time_from_system()) % 1000000)), ctx))
-	if args.has("lang"):
-		strings.locale = args.lang
 	if args.has("shots"):
 		_tour = ShotTour.new()
 		if args.get("tour", "") == "v3":
@@ -94,6 +92,7 @@ func _process(delta: float) -> void:
 	if not hud.paused and state.encounter.pending == null and state.over == null:
 		var speeds: Array = ctx.rules.speeds_hours_per_second
 		_acc += delta * float(speeds[hud.speed]) / float(ctx.rules.tick_hours)
+		map.step_seconds = clampf(float(ctx.rules.tick_hours) / float(speeds[hud.speed]), 0.05, 0.6)
 		var n := mini(int(_acc), 64)
 		_acc -= n
 		if n > 0:
@@ -111,21 +110,43 @@ func _process(delta: float) -> void:
 
 ## The map's window on screen: everything under the top bar (V0.4).
 const VIEW := Rect2(0, 40, 1600, 860)
-const ZOOM_MIN := 0.45
+const ZOOM_MIN := 0.45   ## the closest "zoomed out" a small world needs; a larger world may zoom out until it fits
 const ZOOM_MAX := 1.2
+const LEAD_KM := 2.5     ## the camera looks this far ahead along the march
 var _drag := false
 var _follow := true   # the map keeps the company in view until the player pans
 
 
-## Arrow keys pan; the camera follows the company until the player pans, C returns to it.
+## Arrow keys pan; the camera follows the company until the player pans, C returns to it. While the company marches
+## the camera leads a little along its path, so the ground ahead is in view.
 func _camera(delta: float) -> void:
 	var pan := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if pan != Vector2.ZERO:
 		map.position -= pan * 700.0 * delta
 		_follow = false
 	if _follow:
-		var want := VIEW.get_center() - map.to_px(Vision.company_pos(state)) * map.scale.x
-		map.position = map.position.lerp(want, minf(1.0, delta * 3.0))
+		var at := Vision.company_pos(state)
+		var path: Array = state.company.path
+		if not path.is_empty():
+			var ahead: Array = path[mini(path.size() - 1, 3)]
+			at += (Vector2(ahead[0], ahead[1]) - at).limit_length(LEAD_KM)
+		var want := VIEW.get_center() - map.to_px(at) * map.scale.x
+		map.position = map.position.lerp(want, minf(1.0, delta * 2.2))
+	_clamp_map()
+
+
+## Zooming out stops where the whole world fits the window (never closer than ZOOM_MIN).
+func _zoom_min() -> float:
+	var world := Vector2(ctx.region.width, ctx.region.height) * MapView.CELL
+	return minf(ZOOM_MIN, minf(VIEW.size.x / world.x, VIEW.size.y / world.y))
+
+
+## Zooms by `factor` around a screen point, within the limits.
+func _zoom_at(screen: Vector2, factor: float) -> void:
+	var before := map.to_local(screen)
+	var z := clampf(map.scale.x * factor, _zoom_min(), ZOOM_MAX)
+	map.scale = Vector2(z, z)
+	map.position = screen - before * z
 	_clamp_map()
 
 
@@ -143,11 +164,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if battle != null:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		var before := map.to_local(event.position)
-		var z := clampf(map.scale.x * (1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1), ZOOM_MIN, ZOOM_MAX)
-		map.scale = Vector2(z, z)
-		map.position = event.position - before * z
-		_clamp_map()
+		_zoom_at(event.position, 1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
 		_drag = event.pressed
@@ -162,7 +179,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	match event.keycode:
 		KEY_SPACE: hud.paused = not hud.paused
-		KEY_1, KEY_2, KEY_3:
+		KEY_1, KEY_2, KEY_3, KEY_4:
 			hud.speed = event.keycode - KEY_0
 			hud.paused = false
 		KEY_R: _on_command("rest", [])
@@ -170,8 +187,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_TAB: hud.toggle_roster()
 		KEY_F5: _on_command("save", [])
 		KEY_F9: _on_command("load", [])
-		KEY_L: strings.next_locale()
 		KEY_C: _follow = true
+		KEY_EQUAL, KEY_KP_ADD: _zoom_at(VIEW.get_center(), 1.25)
+		KEY_MINUS, KEY_KP_SUBTRACT: _zoom_at(VIEW.get_center(), 1.0 / 1.25)
 		KEY_F1: hud.toggle_help()
 		_: return
 	get_viewport().set_input_as_handled()

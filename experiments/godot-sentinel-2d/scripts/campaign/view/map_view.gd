@@ -44,6 +44,7 @@ var _explored := ""
 var _last := {}
 var _motion := {}
 var _from := {}
+var step_seconds := 0.12   ## real seconds between two simulation ticks at the current speed (GameRoot sets it)
 
 
 func _ready() -> void:
@@ -333,10 +334,10 @@ func _draw_company() -> void:
 		draw_texture_rect(VauArt.tex("fire"),Rect2(at+Vector2(17,1),Vector2(15,15)),false)
 
 
-# Ease only between adjacent observations. Never extrapolate, read hidden
-# coordinates, or interpolate across a long jump on load / reacquisition.
+# Ease only between adjacent observations, over the time until the next tick so a column walks instead of hopping.
+# Never extrapolate, read hidden coordinates, or interpolate across a long jump on load / reacquisition.
 func _between(id: String,p: Vector2) -> Vector2:
-	var weight := clampf((_time-float(_motion.get(id,-1)))/0.12,0,1)
+	var weight := clampf((_time-float(_motion.get(id,-1)))/step_seconds,0,1)
 	return Vector2(_from.get(id,p)).lerp(p,weight)
 
 
@@ -346,7 +347,7 @@ func _walking(id: String, p: Vector2) -> bool:
 		_from[id] = prev if p.distance_to(prev)<CELL*1.35 else p
 		_motion[id]=_time
 	_last[id]=p
-	return _time-float(_motion.get(id,-1))<0.18
+	return _time-float(_motion.get(id,-1))<step_seconds*1.5
 
 
 func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false) -> void:

@@ -13,12 +13,6 @@ func _init(path: String = "res://data/campaign/strings.json") -> void:
 	locale = data.default
 
 
-## Switches between the available locales in order.
-func next_locale() -> void:
-	var keys := _all.keys()
-	locale = keys[(keys.find(locale) + 1) % keys.size()]
-
-
 ## A key missing in the current locale falls back to English (new content ships in English first), then to the key.
 func t(key: String, args: Dictionary = {}) -> String:
 	var s: String = _all[locale].get(key, _all.get("en", {}).get(key, key))

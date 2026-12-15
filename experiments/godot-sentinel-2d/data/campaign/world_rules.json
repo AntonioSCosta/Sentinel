@@ -1,7 +1,8 @@
 {
  "about": "Open World tuning (V1, V2 and V3 sections). Values reused from the JS campaign live in campaign_rules.json; see design/quick-specs/open-world-resistance-v1-2026-12-14.md.",
  "tick_hours": 0.25,
- "speeds_hours_per_second": [0.0, 0.5, 1.5, 4.0],
+ "speeds_hours_per_second": [0.0, 0.29, 0.87, 2.3, 6.0],
+ "speeds_about": "V0.6 P2: world hours per real second for pause, slow, normal, fast and travel (key 4). Slow to fast are 58% of V0.4 (0.5, 1.5, 4.0) so the march reads slower on screen; the simulation per world hour is unchanged, so food, fatigue and desertion per day are too.",
  "chronicle_max": 240,
  "terrain": {
   "plain":    {"speed": 1.0,  "cover": 0.0,  "sight": 0.0, "roman_cost": 1.0},
@@ -184,13 +185,14 @@
   "castra_ripae": {"eat_mult": 1.1, "weak_point": "convoys"}
  },
  "travel": {
-  "about": "V3 P3: march pace and what slows a column. speed = base x terrain x weather x pace x size x fatigue x load.",
+  "about": "V3 P3: march pace and what slows a column. speed = base x terrain x weather x pace x size x fatigue x load (x night x hunger, V0.6).",
   "pace": 0.6,
   "size_free": 14, "size_slow": 0.012, "size_min": 0.7,
   "fatigue_per_hour": {"plain": 1.0, "road": 0.8, "track": 0.9, "forest": 1.6, "hills": 1.8, "mountain": 3.0, "ford": 2.0,
                        "bridge": 0.8, "refuge": 1.5, "pass": 2.2, "shallows": 2.2},
   "fatigue_rest_hour": 3.0, "fatigue_haven_hour": 5.0, "fatigue_slow": 0.35, "fatigue_morale_above": 70, "fatigue_morale_day": -3,
-  "carry_per_man": 6.0, "item_load": 1.0, "load_slow": 0.25, "load_min": 0.75
+  "carry_per_man": 6.0, "item_load": 1.0, "load_slow": 0.25, "load_min": 0.75,
+  "night_slow": 0.85, "hungry_slow": 1.0, "conditions_about": "V0.6 P2: marching in the dark (rules.night) is slower. hungry_slow is off (1.0): measured, it slowed starving bands further from food."
  },
  "places": {
   "about": "V3 P5 and V0.6: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there. era is the V3 code; every region site also carries history.category (attested, disputed, legendary, fictional).",

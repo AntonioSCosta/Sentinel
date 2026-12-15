@@ -154,3 +154,50 @@ func test_a_reloaded_save_keeps_every_double_exactly() -> String:
 	if not edited.ok or int(edited.state.company.silver) != 999:
 		return "an edited save lost the edit"
 	return ""
+
+
+# --- P2 movement -------------------------------------------------------------------------------------------------------
+
+func test_visual_pace_is_slower_and_has_a_travel_speed() -> String:
+	var v04 := [0.5, 1.5, 4.0]   # V0.4 world hours per real second: slow, normal, fast
+	var now: Array = ctx.rules.speeds_hours_per_second
+	if now.size() < 5 or float(now[0]) != 0.0:
+		return "no pause and travel tiers: " + str(now)
+	for i in 3:
+		var share: float = float(now[i + 1]) / float(v04[i])
+		if share < 0.5 or share > 0.65:
+			return "tier %d is %.0f%% of V0.4" % [i + 1, share * 100.0]
+	if float(now[4]) <= float(now[3]):
+		return "travel is not faster than fast"
+	return ""
+
+
+func test_time_acceleration_never_changes_the_campaign() -> String:
+	# The game feeds the simulation more ticks per frame at higher speeds: 1, 8 or 64 per call must give one world.
+	var digests := []
+	for batch in [1, 8, 64]:
+		var s := WorldGen.new_campaign(41, ctx)
+		Commands.move_to(s, ctx, ctx.region.site_pos("ribeira"))
+		var done := 0
+		while done < 4 * 24 * 4:
+			done += WorldSim.step(s, ctx, mini(batch, 4 * 24 * 4 - done))
+			if s.encounter.pending != null:
+				_decline(s)
+		digests.append(TestUtil.digest(s))
+	if digests[0] != digests[1] or digests[0] != digests[2]:
+		return "batch size changed the campaign"
+	return ""
+
+
+func test_night_and_an_empty_larder_slow_the_march() -> String:
+	var s := WorldGen.new_campaign(42, ctx)
+	s.hours = 12.0   # noon
+	var day := Company.travel_factor(s, ctx)
+	s.hours = 23.0
+	var night := Company.travel_factor(s, ctx)
+	s.company.food = 0.0
+	var hungry := Company.travel_factor(s, ctx)
+	var tr: Dictionary = ctx.rules.travel
+	if absf(night - day * float(tr.night_slow)) > 1e-9 or absf(hungry - night * float(tr.hungry_slow)) > 1e-9:
+		return "day %.3f night %.3f hungry %.3f" % [day, night, hungry]
+	return ""

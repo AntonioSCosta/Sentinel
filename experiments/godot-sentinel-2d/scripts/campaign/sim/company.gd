@@ -135,7 +135,8 @@ static func speed_kmh(state: Dictionary, ctx: SimContext, terrain_kind: String) 
 	return v * travel_factor(state, ctx)
 
 
-## The V3 travel multiplier alone (1.0 without a `travel` section): pace x size x fatigue x load.
+## The V3 travel multiplier alone (1.0 without a `travel` section): pace x size x fatigue x load, and (V0.6) slower
+## in the dark and with no food left.
 static func travel_factor(state: Dictionary, ctx: SimContext) -> float:
 	var tr: Dictionary = ctx.rules.get("travel", {})
 	if tr.is_empty():
@@ -143,6 +144,10 @@ static func travel_factor(state: Dictionary, ctx: SimContext) -> float:
 	var c: Dictionary = state.company
 	var f := float(tr.pace) * size_factor(ctx, c.warriors.size())
 	f *= 1.0 - float(tr.fatigue_slow) * clampf(float(c.get("fatigue", 0.0)) / 100.0, 0.0, 1.0)
+	if Clock.is_night(ctx, float(state.hours)):
+		f *= float(tr.get("night_slow", 1.0))
+	if float(c.food) <= 0.0:
+		f *= float(tr.get("hungry_slow", 1.0))
 	return f * load_factor(state, ctx)
 
 
