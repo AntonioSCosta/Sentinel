@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform int sky;
+uniform bool ruins = false;
 uniform float time;
 varying vec2 world;
 
@@ -19,8 +20,13 @@ void fragment() {
  if(sky==0) {
   c = mix(c*vec3(1.05,1.045,1.01)+vec3(.0,.015,.02),c*vec3(.70,.81,.9)+vec3(.02,.025,.045),soft*.74+shade*.23);
  } else if(sky==1) {
+  if(ruins) {
+   c = mix(c,vec3(lum),.22)*vec3(.86,.91,.94)+vec3(.004,.03,.067);
+   c *= .86+.16*soft;
+  } else {
   c = mix(c,vec3(lum),.50)*vec3(.61,.77,.87)+vec3(.018,.056,.097);
   c *= .86+.18*soft;
+  }
  } else {
   c = mix(c,vec3(lum),.68)*vec3(.34,.52,.71)+vec3(.006,.036,.074);
   c *= .72+.34*soft;

@@ -9,6 +9,7 @@ const STRIP = 80
 const FLATS = [K.GRASS, K.MEADOW, K.HEATHER, K.HIGH_GRASS, K.FOREST_FLOOR]
 const STREAM = [K.WATER, K.FORD, K.BRIDGE]
 enum Detail { EARTH, SHADE, FLOWER, DRY, WET, STEPS, GRIT, FOAM }
+var ruins := false
 var map: EaglesRoadMap
 var rows: Array
 var channels: Array[Vector2] = []
@@ -39,6 +40,8 @@ func _init(
 	ford = crossing
 	bridge = deck
 	for prop in map.props:
+		if prop.kind == "ruin_hearth":
+			ruins = true
 		if prop.kind == "roundhouse":
 			gardens.append(prop.pos)
 	_group_steps(steps)
@@ -66,7 +69,9 @@ func _trace_paths():
 	road = map.road_waypoints.duplicate()
 	if road.size() > 1:
 		road.insert(0, road[0] + (road[0] - road[1]).normalized() * 220)
-		road.append(road[-1] + (road[-1] - road[-2]).normalized() * 220)
+		# A settlement causeway terminates in the courtyard.
+		if not ruins:
+			road.append(road[-1] + (road[-1] - road[-2]).normalized() * 220)
 	if not map.trail_waypoints.is_empty():
 		for run in map.trail_waypoints:
 			trails.append(run.duplicate())
@@ -278,6 +283,10 @@ func _path(c: CanvasItem, points: PackedVector2Array, major := false):
 			var taper = minf(p.distance_to(path[0]), p.distance_to(path[-1]))
 			width *= lerpf(.48, 1.0, smoothstep(0, 13, taper))
 			width *= .81 + .09 * sin(p.y * .17 + p.x * .027)
+		if ruins:
+			width *= (.73 if major else .81) + .09 * sin(p.x*.061+p.y*.09)
+			if major:
+				width *= lerpf(.34,1.,smoothstep(0,40,p.distance_to(path[-1])))
 		var u: Vector2 = p - normal * width
 		var v: Vector2 = p + normal * width
 		if i > 0:
@@ -293,7 +302,7 @@ func _path(c: CanvasItem, points: PackedVector2Array, major := false):
 			)
 			c.draw_primitive(
 				PackedVector2Array([a, u, v, b]),
-				PackedColorArray([Color(1, 1, 1, alpha)]),
+				PackedColorArray([Color(.93,.88,.82,alpha*.84) if ruins else Color(1,1,1,alpha)]),
 				PackedVector2Array(
 					[Vector2(distance, 0), Vector2(d, 0), Vector2(d, 1), Vector2(distance, 1)]
 				),
@@ -335,6 +344,11 @@ func draw(c: CanvasItem):
 						[p + Vector2(8, 16), centre + Vector2(4, 7), centre + Vector2(19, 5)]
 					)
 				)
+	if ruins:
+		for prop in map.props:
+			if prop.kind in ["ruin_hut","ruin_footing","ruin_hearth","ruin_gate"]:
+				detail(c,Detail.EARTH,prop.pos + Vector2(0,6), Vector2(.99,1.12),.86)
+				detail(c,Detail.GRIT,prop.pos + Vector2(10,11),Vector2(1.11,1.14),.7)
 	for path in trails:
 		_path(c, path)
 	for f in flights:

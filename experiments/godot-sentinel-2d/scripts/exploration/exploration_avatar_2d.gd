@@ -29,6 +29,7 @@ func setup(p_map: EaglesRoadMap, depth_layer: Node2D, ground_layer: Node2D) -> v
 
 	shadow = Sprite2D.new()
 	shadow.name = "ViriatoShadow"
+	shadow.visible = false
 	shadow.texture = VauArt.tex("shadow")
 	shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	shadow.scale = Vector2(0.19, 0.09)
