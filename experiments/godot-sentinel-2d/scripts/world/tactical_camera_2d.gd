@@ -10,6 +10,8 @@ const PAN_SPEED := 340.0
 
 var goal_pos := Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.50)
 var goal_zoom := 2.35
+var min_zoom := MIN_ZOOM
+var max_zoom := MAX_ZOOM
 var _dragging := false
 var _drag_last := Vector2.ZERO
 var _shake := 0.0
@@ -21,10 +23,26 @@ func _ready() -> void:
 	make_current()
 
 func frame(p: Vector2, z := 2.35) -> void:
-	goal_zoom = clampf(z, MIN_ZOOM, MAX_ZOOM)
+	goal_zoom = clampf(z, min_zoom, max_zoom)
 	goal_pos = _clamp_pos(p, goal_zoom)
 	position = goal_pos
 	zoom = Vector2.ONE * goal_zoom
+
+## A local scene follows one figure: set the goal and let `step` smooth the motion.
+func follow(p: Vector2) -> void:
+	goal_pos = _clamp_pos(p, goal_zoom)
+
+## Wheel zoom around the screen centre. A follow camera keeps the figure centred, so it does not pan to the cursor.
+func zoom_by(factor: float) -> void:
+	goal_zoom = clampf(goal_zoom * factor, min_zoom, max_zoom)
+
+func set_zoom_limits(lo: float, hi: float) -> void:
+	min_zoom = maxf(0.5, minf(lo, hi))
+	max_zoom = maxf(min_zoom, hi)
+	goal_zoom = clampf(goal_zoom, min_zoom, max_zoom)
+
+func is_dragging() -> bool:
+	return _dragging
 
 func add_shake(amount: float) -> void:
 	_shake = minf(1.0, _shake + amount)
@@ -52,7 +70,7 @@ func handle_input(ev: InputEvent) -> bool:
 
 func _zoom_at(factor: float, screen_pos: Vector2) -> void:
 	var old_z := goal_zoom
-	var new_z := clampf(old_z * factor, MIN_ZOOM, MAX_ZOOM)
+	var new_z := clampf(old_z * factor, min_zoom, max_zoom)
 	if is_equal_approx(old_z, new_z): return
 	var vp := get_viewport_rect().size
 	var offset := (screen_pos - vp * 0.5)

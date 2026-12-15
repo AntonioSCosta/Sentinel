@@ -1,0 +1,259 @@
+{
+  "contract": "sentinel.location.scene",
+  "contract_version": 1,
+  "entry": {
+    "campaign_id": "campaign-147",
+    "company": null,
+    "from": "campaign",
+    "state": "arrived",
+    "visit_id": "visit-0301",
+    "weather": "rain",
+    "world_time": null
+  },
+  "exits": [
+    {
+      "center": [
+        22.8,
+        384.0
+      ],
+      "id": "west-track",
+      "name": "west track",
+      "rect": [
+        0.0,
+        336.0,
+        112.0,
+        96.0
+      ]
+    },
+    {
+      "center": [
+        1001.2,
+        292.6
+      ],
+      "id": "east-track",
+      "name": "east track",
+      "rect": [
+        912.0,
+        244.6,
+        112.0,
+        96.0
+      ]
+    },
+    {
+      "center": [
+        796.4,
+        45.7
+      ],
+      "id": "hidden-cleft",
+      "name": "hidden cleft",
+      "rect": [
+        740.4,
+        0.0,
+        112.0,
+        96.0
+      ]
+    }
+  ],
+  "location": {
+    "cell": [
+      71.0,
+      38.0
+    ],
+    "era": "attested_uncertain",
+    "id": "oxthraca",
+    "kind": "ruin",
+    "terrain": "hills"
+  },
+  "persistence": {
+    "fields": [
+      "discovered"
+    ],
+    "key": "oxthraca",
+    "scope": "campaign"
+  },
+  "persistent_discoveries": [
+    {
+      "find": 0,
+      "id": "oxthraca-ruins.discovery.cold-hearth",
+      "kind": "hearth",
+      "label": "The cold hearth",
+      "note": "Ash, flat stones, a ring of burnt earth. No one has cooked here for a long time.",
+      "object_id": "oxthraca-ruins.campfire.great-hearth",
+      "px": [
+        504.0,
+        360.0
+      ],
+      "tile": [
+        31.0,
+        22.0
+      ]
+    },
+    {
+      "find": 1,
+      "id": "oxthraca-ruins.discovery.chief-house",
+      "kind": "dwelling",
+      "label": "Chief's house",
+      "note": "A broad stone footing. The roof fell in; the threshold still faces the rising sun.",
+      "object_id": "oxthraca-ruins.roundhouse.chief-house",
+      "px": [
+        376.0,
+        344.0
+      ],
+      "tile": [
+        23.0,
+        21.0
+      ]
+    },
+    {
+      "find": 2,
+      "id": "oxthraca-ruins.discovery.old-granary",
+      "kind": "store",
+      "label": "Empty granary",
+      "note": "A raised store floor, swept clean. A few grains remain in the cracks.",
+      "object_id": "oxthraca-ruins.supply-depot.old-granary",
+      "px": [
+        440.0,
+        328.0
+      ],
+      "tile": [
+        27.0,
+        20.0
+      ]
+    },
+    {
+      "find": 3,
+      "id": "oxthraca-ruins.discovery.forge",
+      "kind": "workshop",
+      "label": "Smith's forge",
+      "note": "Cold slag, a broken hammer, and stone blackened by old heat.",
+      "object_id": "oxthraca-ruins.abandoned-equipment.forge",
+      "px": [
+        312.0,
+        472.0
+      ],
+      "tile": [
+        19.0,
+        29.0
+      ]
+    },
+    {
+      "find": 4,
+      "id": "oxthraca-ruins.discovery.lookout",
+      "kind": "height",
+      "label": "The eastern lookout",
+      "note": "The tower base commands the south road and the cleft behind it.",
+      "object_id": "oxthraca-ruins.watchtower.east-lookout",
+      "px": [
+        872.0,
+        200.0
+      ],
+      "tile": [
+        54.0,
+        12.0
+      ]
+    },
+    {
+      "find": 5,
+      "id": "oxthraca-ruins.discovery.gate-stone",
+      "kind": "threshold",
+      "label": "Gate stone",
+      "note": "The gate hangs open. Its hinge stone is worn smooth by hands and ropes.",
+      "object_id": "oxthraca-ruins.gate.south-gate",
+      "px": [
+        504.0,
+        488.0
+      ],
+      "tile": [
+        31.0,
+        30.0
+      ]
+    },
+    {
+      "find": 6,
+      "id": "oxthraca-ruins.discovery.hidden-cleft",
+      "kind": "passage",
+      "label": "Hidden cleft",
+      "note": "A narrow cut in the north cliff. The wind passes through it; so can a person.",
+      "object_id": "oxthraca-ruins.trap-site.cleft-snare",
+      "px": [
+        776.0,
+        104.0
+      ],
+      "tile": [
+        48.0,
+        6.0
+      ]
+    },
+    {
+      "find": 7,
+      "id": "oxthraca-ruins.discovery.cairn",
+      "kind": "burial",
+      "label": "Cairn of the fallen",
+      "note": "Loose stones piled with care. No name, no mark, no grave goods left.",
+      "object_id": "oxthraca-ruins.rock-formation.cairn",
+      "px": [
+        584.0,
+        232.0
+      ],
+      "tile": [
+        36.0,
+        14.0
+      ]
+    },
+    {
+      "find": 8,
+      "id": "oxthraca-ruins.discovery.overgrown-orchard",
+      "kind": "growth",
+      "label": "Overgrown orchard",
+      "note": "Old fruit trees, unpruned. The ground beneath them is soft with leaves.",
+      "object_id": "oxthraca-ruins.concealment.west-orchard",
+      "px": [
+        264.0,
+        488.0
+      ],
+      "tile": [
+        16.0,
+        30.0
+      ]
+    },
+    {
+      "find": 9,
+      "id": "oxthraca-ruins.discovery.abandoned-cart",
+      "kind": "trace",
+      "label": "Abandoned cart",
+      "note": "One wheel, a cracked axle, and a load that was never taken away.",
+      "object_id": "oxthraca-ruins.abandoned-equipment.cart",
+      "px": [
+        568.0,
+        472.0
+      ],
+      "tile": [
+        35.0,
+        29.0
+      ]
+    }
+  ],
+  "provider": {
+    "id": "oxthraca_local_scene",
+    "is_abstract": false,
+    "version": 1
+  },
+  "return": {
+    "applied_by": "Locations.apply",
+    "contract": "sentinel.location.exit",
+    "contract_version": 1,
+    "discovered_in": "provider.discovered",
+    "taken": "campaign-owned"
+  },
+  "spawn": {
+    "facing": "north",
+    "px": [
+      504.0,
+      600.0
+    ],
+    "tile": [
+      31.0,
+      37.0
+    ]
+  }
+}

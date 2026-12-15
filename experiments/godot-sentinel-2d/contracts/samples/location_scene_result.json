@@ -1,0 +1,29 @@
+{
+	"contract": "sentinel.location.exit",
+	"contract_version": 1,
+	"hours": 0.4,
+	"hurt": [],
+	"outcome": "done",
+	"provider": {
+		"discovered": [
+			"oxthraca-ruins.discovery.gate-stone",
+			"oxthraca-ruins.discovery.cold-hearth",
+			"oxthraca-ruins.discovery.old-granary",
+			"oxthraca-ruins.discovery.chief-house"
+		],
+		"discovered_finds": [
+			0,
+			1,
+			2,
+			5
+		],
+		"exit": "west-track",
+		"id": "oxthraca_local_scene",
+		"is_abstract": false,
+		"location": "oxthraca",
+		"scene_contract": "sentinel.location.scene/1",
+		"version": 1
+	},
+	"taken": [],
+	"visit_id": "visit-0301"
+}
