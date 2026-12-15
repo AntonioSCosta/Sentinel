@@ -86,10 +86,8 @@ func _draw() -> void:
 			var p := (Vector2(c)+Vector2(0.5,0.5))*CELL
 			var kind := region.kind_at(c)
 			rng.seed = _seed(c, 14703)
-			if kind in ["mountain","forest","hills"]:
-				_stamp("shadow", p, 78,Color(1,1,1,0.18 if kind == "hills" else 0.37))
 			if kind not in WAY and kind not in WATER:
-				_scatter(p,kind)
+				_scatter(p,kind,c)
 	placements.sort_custom(func(a,b): return a[1].y < b[1].y)
 	for item in placements:
 		_prop.callv(item)
@@ -134,37 +132,73 @@ func shared() -> Dictionary:
 	return _shared[key]
 
 
-func _scatter(p: Vector2, kind: String) -> void:
-	# Quiet patches separate denser groves. Small details follow shared outcrops.
-	var patch := sin(p.x*0.036 + cos(p.y*0.065)) + cos(0.049*p.y + p.x*0.021)
-	if rng.randf() < 0.37 + 0.24 * patch:
-		var q := p + _jitter(8)
-		for j in rng.randi_range(1,4):
+# A continuous forest edge can cross a chunk seam. Evaluate each cell from
+# its world neighbours, using a local RNG, so the two painters agree.
+func _scatter(p:Vector2, kind:String, c:Vector2i) -> void:
+	var woodland := 0.0
+	var stone := 0.0
+	var coast := Vector2.ZERO
+	for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(-1,-1),Vector2i(1,-1)]:
+		var other := region.kind_at(c+d)
+		var weight := 1.0 if d.x*d.y==0 else .6
+		if other == "forest":
+			woodland += weight
+		if other == "hills" or other == "mountain":
+			stone += weight
+		if other in WATER or other in WAY:
+			coast -= Vector2(d)*weight
+	var edge := woodland / 6.4
+	var upland := stone / 6.4
+	var swell := sin(p.x*.024+sin(p.y*.039)*1.5) + cos(p.y*.03+p.x*.018)
+	var fold := sin(p.y*.019+p.x*.012+sin(p.x*.025)*1.6)
+	var patch := .5 + .27*swell + .18*fold
+	var displacement := Vector2(17*sin(p.y*.034+fold)+7*cos(p.x*.03), 16*cos(p.x*.033-swell*.5))
+	var centre := p+displacement+coast.limit_length(1)*7
+	var wood := kind=="forest"
+	var hill := kind=="hills"
+	var high := kind=="mountain"
+	var density := clampf((.43 if wood else -.04)+edge*.44+(patch-.45)*.55,0,1.15)
+	# Faint outliers break the straight line at the last full stand.
+	if wood or edge>.02 or high or hill:
+		var strength := density*.45 if not (high or hill) else .12+upland*.22
+		_stamp("shadow",centre, rng.randf_range(70,102),Color(1,1,1,strength))
+	if patch > rng.randf()*.95:
+		var q := p+_jitter(11)
+		for j in rng.randi_range(1,3):
 			_stamp(["scrub","heather","rock","scrub"][rng.randi()%4],q+_jitter(8),rng.randf_range(5,15))
-	var flip := rng.randf() < 0.4
-	match kind:
-		"mountain":
-			if rng.randf() < 0.34:
-				var tall := rng.randf() < 0.43
-				placements.append(["peak" if tall else "ridge",p+_jitter(7)-Vector2(0,12),rng.randf_range(58,104),Color("bccae9").lerp(Color.WHITE,rng.randf()),flip])
-		"hills":
-			if rng.randf() < 0.34:
-				placements.append(["hill" if rng.randf()<0.78 else "granite",p+_jitter(6),rng.randf_range(30,61),Color.WHITE,flip])
-			elif rng.randf() < 0.65:
-				placements.append(["pine",p+_jitter(8),rng.randf_range(18,29)])
-		"forest":
-			for j in rng.randi_range(2,4):
-				var t: String = ["oak","holm","copper","oak","holm","oak","holm"][rng.randi()%7]
-				if p.x > region.width*CELL*0.705 or p.y > region.height*CELL*0.8:   # pines south and east
-					t = ["pine","fir","oak","poplar"][rng.randi()%4]
-				var q := p + _jitter(13)
-				placements.append([t,q-Vector2(0,5),rng.randf_range(21,40),Color.WHITE.darkened(rng.randf()*0.22),rng.randf()<0.4])
-		"plain":
-			if rng.randf() < 0.11 + 0.11 * patch:
-				var q := p + _jitter(8)
-				for j in rng.randi_range(1,3):
-					var t: String = ["oak","holm","pine","granite","copper"][rng.randi()%5]
-					placements.append([t,q+_jitter(11),rng.randf_range(14,32),Color.WHITE,flip])
+	if high or hill:
+		# Vary the height along linked spurs and leave lower saddles between.
+		var crest := .5+.5*cos(p.y*.047+p.x*.029+fold*2)
+		if high and rng.randf()<.2+crest*.40:
+			var tall := crest>.64 and upland>.36
+			var w := lerpf(56,102,crest)*(.8+.24*upland)
+			placements.append(["peak" if tall else "ridge",centre+_jitter(5)-Vector2(0,14),w,
+				Color("b0bfd5").lerp(Color("f1e2c6"),crest),fold<0])
+		elif hill and rng.randf()<.24+crest*.39:
+			placements.append(["hill" if upland>.22 else "granite",centre+_jitter(8),
+				lerpf(25,63,crest),Color("cbc6ac").lerp(Color.WHITE,crest),fold<0])
+		elif rng.randf()<.46:
+			placements.append(["pine",p+_jitter(9),rng.randf_range(16,28)])
+		if density<.21:
+			return
+	elif not wood and upland>.17 and rng.randf()<upland*.95:
+		placements.append(["granite" if fold<0 else "hill",centre,rng.randf_range(18,37),Color("d9cea9"),fold<0])
+	var count := int(density * 3.9 + rng.randf())
+	if wood:
+		count = maxi(count,1)
+	elif edge<.02 and not high and not hill:
+		count = rng.randi_range(1,3) if patch>.49 and rng.randf()<.24 else 0
+	var pine := .4*fold+.21*swell + .43*float(p.y/region.height/CELL) + .38*float(p.x/region.width/CELL)
+	for j in count:
+		var q := (p+_jitter(9)) if j==0 and wood else centre+_jitter(19)
+		if region.kind_at(Region.cell_of(q/CELL)) in WATER+WAY:
+			continue
+		var id: String = ["holm","oak","copper","holm","oak","holm"][rng.randi()%6]
+		if pine+rng.randf()*.42>.95:
+			id = ["pine","fir","oak","pine"][rng.randi()%4]
+		var width := rng.randf_range(15,26)+clampf(density,0,1)*14
+		var tint := Color("bdcbd3").lerp(Color("fff0cb"),clampf(.55+.35*fold,0,1))
+		placements.append([id,q-Vector2(0,6),width,tint.darkened(rng.randf()*.12),rng.randf()<.5])
 
 
 func _foothills(cells: Rect2i) -> void:
@@ -239,6 +273,15 @@ func _trace() -> Dictionary:
 				a=b
 				b=next
 			if path.size()>1:
+				# Ease the watercourse only between junctions, within each cell.
+				var knots := path.duplicate()
+				for n in 4:
+					var prev := path.duplicate()
+					for k in range(1,path.size()-1):
+						if region.kind_at(Region.cell_of(knots[k]/CELL)) != "river":
+							continue
+						var bend := prev[k].lerp((prev[k-1]+prev[k+1])*.5,.76)
+						path[k] = knots[k]+(bend-knots[k]).limit_length(10)
 				for pass_index in 2:   # round the cell-to-cell steps
 					var smooth := PackedVector2Array([path[0]])
 					for i in range(1,path.size()):
@@ -254,14 +297,14 @@ func _trace() -> Dictionary:
 			out.pools.append((Vector2(start)+Vector2(0.5,0.5))*CELL)
 	var glints: PackedVector2Array = out.stream
 	rng.seed = 14703
-	for j in int(glints.size()/3):   # reeds, stones and poplars on the banks
+	for j in int(glints.size()*.8):   # reeds, stones and poplars on the banks
 		var c := glints[rng.randi()%glints.size()]
 		var side := Vector2(rng.randf_range(-1,1),rng.randf_range(-1,1)).normalized()
-		var p := c+side*rng.randf_range(15,20)
-		if region.kind_at(Region.cell_of(p/CELL)) in WATER:
+		var p := c+side*rng.randf_range(15,26)
+		if region.kind_at(Region.cell_of(p/CELL)) in WATER+WAY:
 			continue
 		out.banks.append([["reed","rock","rock","scrub","granite","heather"][rng.randi()%6],p,rng.randf_range(5,15)])
-		if j%8==0:
+		if j%6==0:
 			out.banks.append(["poplar",p+side*8-Vector2(0,7),rng.randf_range(12,21)])
 	out.roads = _road_lines()
 	return out
@@ -275,7 +318,12 @@ func _water(path: PackedVector2Array, near: Rect2) -> void:
 	for i in path.size():
 		var p := path[i]
 		var v := (path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]).normalized()
-		var n := v.orthogonal()*(17.0+sin(p.x*0.067+p.y*0.05)*2.4)
+		var n := v.orthogonal()*(16.8+sin(p.x*.042+p.y*.052)*2.6+cos(p.y*.017-p.x*.025)*1.45)
+		if near.has_point(p) and i%2==1:
+			for side in [-1,1]:
+				var verge: Vector2 = p+n*side
+				_stamp("shadow",verge,36,Color(1,1,1,.4))
+				_stamp("scrub",verge+Vector2(1,3),9+4*sin(p.x*.055+p.y*.12),Color("acad79"))
 		if i>0:
 			var v0 := dist/256.0
 			dist += p.distance_to(path[i-1])
@@ -297,7 +345,7 @@ func _pool(c: Vector2) -> void:
 	draw_colored_polygon(pts,Color.WHITE,uvs,_tex("river"))
 
 
-# Follow each edge of the actual four-connected road network exactly once; [smoothed line, is a track].
+# Follow each edge, including adjacent diagonal cells on the same road, exactly once; [smoothed line, is a track].
 func _road_lines() -> Array:
 	var lines := []
 	var graph := {}
@@ -307,7 +355,13 @@ func _road_lines() -> Array:
 			if region.kind_at(c) not in WAY:
 				continue
 			graph[c] = []
-			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1),Vector2i(1,1)]:
+				if d.x*d.y != 0:
+					var adjacent := [region.kind_at(c+Vector2i(d.x,0)),region.kind_at(c+Vector2i(0,d.y))]
+					if adjacent[0] in WAY+WATER or adjacent[1] in WAY+WATER:
+						continue
+					if region.kind_at(c+d) != region.kind_at(c):
+						continue
 				if region.kind_at(c+d) in WAY:
 					graph[c].append(c+d)
 	var used := {}

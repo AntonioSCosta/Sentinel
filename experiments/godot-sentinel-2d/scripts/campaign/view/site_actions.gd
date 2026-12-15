@@ -9,10 +9,12 @@ extends PanelContainer
 signal command(name: String, args: Array)
 
 const INK := Color("ddd3b8")
-const DIM := Color("9a917a")
+const DIM := Color("b8ad96")
 const GOLD := Color("e3c167")
 const RED := Color("c8463a")
-const WIDTH := 340.0
+const WIDTH := 362.0
+const DISPLAY = preload("res://assets/fonts/cinzel-latin-700-normal.woff2")
+var _reveal: Tween
 const GAP := 22.0        ## px between the site and the panel
 const OFFSCREEN := 120.0 ## px a site may be outside the view before its panel hides
 
@@ -25,11 +27,14 @@ var _strings: Strings
 
 func _ready() -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.077, 0.072, 0.052, 0.97)
+	sb.bg_color = Color("161410f8")
 	sb.border_color = Color("806341")
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(7)
+	sb.set_content_margin_all(12)
+	sb.shadow_size = 5
+	sb.shadow_color = Color("08070378")
+	sb.shadow_offset = Vector2(0,3)
 	add_theme_stylebox_override("panel", sb)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 3)
@@ -48,6 +53,12 @@ func show_for(state: Dictionary, ctx: SimContext, strings: Strings, id: String, 
 	if key != _key or id != site:
 		if id != site:
 			_info = false
+			if is_inside_tree():
+				if _reveal != null:
+					_reveal.kill()
+				modulate.a = .35
+				_reveal = create_tween()
+				_reveal.tween_property(self,"modulate:a",1.0,.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		site = id
 		_key = key
 		_strings = strings
@@ -86,10 +97,14 @@ func _build(state: Dictionary, ctx: SimContext) -> void:
 		ch.queue_free()
 	var spec: Dictionary = ctx.region.sites[site]
 	var history: Dictionary = spec.get("history", {})
-	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
+	var title := _text(_strings.name_of(ctx, site), GOLD, 20)
+	title.add_theme_font_override("font",DISPLAY)
+	_text(_strings.t("kind." + str(spec.kind)).to_upper(), INK, 11)
 	if not history.is_empty():
 		_text(_strings.t("history." + str(history.category)), DIM, 11)
+	_rule()
 	_actions(state, ctx)
+	_rule()
 	if not Exploration.knows(state, site):
 		_text(_strings.t("ui.rumoured"), DIM)
 	else:
@@ -101,8 +116,8 @@ func _build(state: Dictionary, ctx: SimContext) -> void:
 				_fort(state, ctx)
 			_:
 				_text(_strings.t("ui.here") if at_it else _strings.t("ui.far"), DIM)
-	_heard(state, ctx)
 	if _info:
+		_heard(state, ctx)
 		_story(ctx, history)
 
 
@@ -147,7 +162,8 @@ func _identity(ctx: SimContext, s: Dictionary) -> void:
 	var prof := Settlements.profile(ctx, s.id)
 	_text("%s · %s" % [_strings.t("office." + str(ident.office)), _strings.t("ui.id.chief",
 		{"name": ident.chief.name, "trait": _strings.t("chief_trait." + str(ident.chief.trait))})], INK, 12)
-	_text(_strings.t("role." + str(s.id)), DIM, 12)
+	if _info:
+		_text(_strings.t("role." + str(s.id)), DIM, 12)
 	var recruits := PackedStringArray()
 	for a in prof.get("recruits", []):
 		if not recruits.has(_strings.t("arch." + str(a))):
@@ -204,6 +220,13 @@ func _toggle_info() -> void:
 	_key = ""
 
 
+func _rule():
+	var line := ColorRect.new()
+	line.color = Color("56452b")
+	line.custom_minimum_size = Vector2(0,1)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.add_child(line)
+
 func _text(text: String, col: Color = INK, size_px: int = 13) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -220,16 +243,19 @@ func _button(parent: Control, text: String, cmd: String, args: Array, enabled: b
 	b.text = text
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_constant_override("h_separation",5)
 	if cmd != "":
 		b.pressed.connect(func(): command.emit(cmd, args))
 	for key in ["normal", "disabled", "hover", "pressed", "hover_pressed"]:
 		var panel := StyleBoxFlat.new()
-		panel.bg_color = Color("28241a") if key == "normal" else (Color("181813") if key == "disabled" else Color("50391e"))
+		panel.bg_color = Color("31281c") if key == "normal" else (Color("201d18") if key == "disabled" else Color("5b4020"))
+		panel.border_color = Color("624928") if key == "normal" else (Color("302a1e") if key == "disabled" else GOLD)
+		panel.set_border_width_all(1)
 		panel.set_corner_radius_all(2)
 		panel.set_content_margin_all(6)
 		b.add_theme_stylebox_override(key, panel)
-		b.add_theme_color_override("font_" + key + "_color", Color("918570") if key == "disabled" else Color("f6dd9c"))
+		b.add_theme_color_override("font_" + key + "_color", Color("a59781") if key == "disabled" else Color("f6dd9c"))
 	b.add_theme_color_override("font_color", INK)
 	parent.add_child(b)
 	return b
