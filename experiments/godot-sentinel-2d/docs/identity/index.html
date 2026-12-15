@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel · World identity</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;width:min(1440px,96%,calc(175vh - 402px));min-width:min(96%,780px);color:#eae0cb;background:#11110e;font:15px system-ui,sans-serif;--gold:#e5bc66}
+header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{margin:18px 0 12px;justify-content:space-between}h1{font:normal 24px Georgia,serif;margin:0;letter-spacing:1px}small,.tag{font:bold 11px system-ui;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold)}nav{border-top:1px solid #49412f;padding-top:9px}
+button,a{color:inherit;cursor:pointer;background:none;font:inherit;border:none;text-decoration:none;padding:7px 10px;border-radius:4px}button:hover,a:hover{color:var(--gold)}button[aria-pressed=true]{color:#ffdc8c;background:#3a2f1e}
+#shots{padding:10px 0;font-size:13px;color:#c6bca9;gap:3px}
+#stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#080807;outline:1px solid #514730;--split:38%}
+img,video,#slider{position:absolute;inset:0;width:100%;height:100%;margin:0}#slider{opacity:0;cursor:ew-resize;z-index:5}
+#stage:focus-within{outline:2px solid var(--gold)}#base{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#rule{position:absolute;top:0;bottom:0;left:var(--split);background:#ffe5a7;width:2px;box-shadow:0 0 4px #000}
+#rule:before{content:'‹ ›';position:absolute;top:50%;left:0;transform:translate(-50%,-50%);white-space:nowrap;color:#ffe5a7;font:20px Georgia;background:#1f1b15;border:1px solid;padding:5px 7px;border-radius:99px}
+.tag{position:absolute;bottom:12%;padding:5px 8px;background:#12100de6;letter-spacing:1px}.lhs{left:10px;color:#efe9dd}.rhs{right:10px}
+footer{padding:10px 0;font-size:14px}#links{margin-left:auto;color:var(--gold)}#time{flex:1;accent-color:var(--gold);min-width:100px}#motion{flex:1;min-width:230px}
+p{margin:4px 0 12px;font-size:14px;line-height:1.45;color:#c9c1b2}#note{border-top:1px solid #483d2c;padding:12px 0;font-size:12px;color:#aba390}#note a{color:var(--gold);padding:0 5px} [hidden]{display:none!important}
+@media(max-width:780px){body{width:96%;font-size:13px}header{margin:12px 0}h1{font-size:19px}small{font-size:9px}button,a{padding:6px}nav,footer{gap:2px}#links{margin-left:0}#shots{font-size:12px}.tag{font-size:8px;bottom:8%}#motion{flex-basis:100%}}
+</style>
+<header><h1>Sentinel <span style="color:#cb9a50">/</span> Eagles’ Road</h1><small>Godot 4.7.2 &nbsp; · &nbsp; Visual 0.6</small></header>
+<nav id="groups" aria-label="Scenes"></nav><div class="row" id="shots"></div>
+<div id="stage"><div id="media"></div><div class="tag lhs">Before</div><div class="tag rhs">After</div><div id="rule"></div><input id="slider" type="range" min="0" max="100" value="38" aria-label="Drag to compare. Left for the new version, right for the original."></div>
+<footer><button id="old">Before</button><button id="split">Compare</button><button id="now">After</button>
+<div class="row" id="motion" hidden><button id="play">Play</button><input id="time" type="range" min="0" max="1" value="0" step=".001" aria-label="Time"><button id="rate">1×</button></div>
+<div id="links"><a id="raw1" target="_blank">Original ↗</a><a id="raw2" target="_blank">New ↗</a></div></footer>
+<p id="description"></p><p id="note">Drag the divider or use the arrow keys. The links open each capture at full resolution. <a id="zip" href="Sentinel-Visual-0.6.zip" hidden download>Download the Godot project ↓</a></p>
+<script>
+const $=s=>document.querySelector(s)
+const sets=[
+['Oxthraca','Freebuff’s standalone visit · ce3c95a on V0.6',[
+ ['court','Courtyard','Follow the worn forks between exposed foundations, sagging thatch and the abandoned hearth.'],
+ ['ruins','Valley','The southern gate, northern cleft and two flanks frame the same routes.'],
+ ['lookout','Lookout','A broken timber crown distinguishes the tower from the surviving roundhouses.'],
+ ['arrival','Gate','Approach from the southern track.'],
+ ['visit','Walkthrough ▷','The same route reaches the gate stone, cold hearth and old granary.']]],
+['Campaign','Integration · c5654c4 · 160 × 104',[
+ ['atlas','Full map','Exploration is revealed on a temporary copy. Labels are hidden to compare silhouettes across all sixteen chunks.'],
+ ['hills','River valley','Follow the confluences and look at the taper of the tree line between the road and the hills.'],
+ ['travel','On the road','The same company marches to Vau at 4× campaign speed.'],
+ ['panel','Vau','The action panel follows the site. Further background is under the question mark.'],
+ ['world','Travel ▷','The march pauses at Vau to show the panel in context.']]],
+['V3 encounter','Antigravity · 87ed448 · seed 147',[
+ ['combat','Skirmish ▷','Matched inputs. The opening runs at quarter speed, then real time. Viriato starts beneath foliage. The next tab isolates the gestures.'],
+ ['anticipate','Wind-up','Concealment is retained. Look at the Roman skirmishers on the road.'],
+ ['release','Release','The projectile is in flight as the throwing arm follows through.'],
+ ['defend','Defence','A crowded exchange in the trees. The company is still holding ground.'],
+ ['withdraw','Withdrawal','The second squad has received an organised retreat order.']]],
+['Pose study','V3 · staged animation test',[
+ ['drill','Demonstration ▷','Two actors placed in a clearing. Timed cues demonstrate the throw, brace, fatigue, loss of morale and shieldless rally at half speed. This sequence is scripted.'],
+ ['coil','Anticipation','Before the release, Viriato shifts his weight and raises his arm.'],
+ ['cast','Release','The arm follows through after the projectile leaves.'],
+ ['brace','Recoil','The defender absorbs the impact and returns to guard.'],
+ ['panic','Panic','Viriato is exhausted. The legionary breaks and loses his shield.'],
+ ['rally','Rally','The legionary turns back without recovering the lost shield.']]]]
+let a,b,raf,group,shot
+function tabs(el,items,sel,action){el.replaceChildren();items.forEach((v,i)=>{const t=document.createElement('button');t.textContent=v;t.setAttribute('aria-pressed',sel===i);t.onclick=()=>action(i);el.append(t)})}
+function position(n){
+ $('#slider').value=n;$('#stage').style.setProperty('--split',n+'%')
+ $('#rule').hidden=n==0||n==100;$('.lhs').hidden=n<18;$('.rhs').hidden=n>82
+ for(let [key,on] of [['old',n==100],['now',n==0],['split',n>0&&n<100]])$('#'+key).setAttribute('aria-pressed',on)
+}
+function select(i,j){
+ group=i;shot=j;cancelAnimationFrame(raf)
+ if(a?.pause){a.pause();b.pause()}
+ const [name,source,items]=sets[i], [id,label,desc]=items[j]
+ tabs($('#groups'),sets.map(s=>s[0]),i,k=>select(k,0))
+ tabs($('#shots'),items.map(s=>s[1]),j,k=>select(i,k))
+ const moving=label.includes('▷'),file=id+(moving?'.mp4':'.webp')
+ $('#description').textContent=source+'  ·  '+desc
+ $('#motion').hidden=!moving
+ function make(side,link){
+ const x=document.createElement(moving?'video':'img');x.src=side+'/'+file
+ if(moving){x.playsInline=true;x.muted=true;x.preload='auto'}else x.alt=side+' — '+name+' / '+label
+ $(link).href=x.src;return x}
+ a=make('before','#raw1');b=make('after','#raw2');a.id='base';$('#media').replaceChildren(b,a)
+ if(moving){
+ $('#time').value=0;$('#rate').textContent='1×';$('#play').textContent='Play'
+ function draw(){
+ if(!b.paused && Math.abs(a.currentTime-b.currentTime)>.064)a.currentTime=b.currentTime
+ if(!b.paused && b.duration)$('#time').value=b.currentTime/b.duration
+ $('#play').textContent=b.paused?'Play':'Pause'
+ raf=requestAnimationFrame(draw)}
+ draw()
+ $('#play').onclick=async()=>{if(b.paused){if(b.ended)a.currentTime=b.currentTime=0;await Promise.all([a.play(),b.play()])}else{a.pause();b.pause()}}
+ $('#rate').onclick=()=>{a.playbackRate=b.playbackRate=b.playbackRate==1?.5:1;$('#rate').textContent=b.playbackRate+'×'}
+ $('#time').oninput=e=>{if(b.duration){a.pause();b.pause();a.currentTime=b.currentTime=b.duration*e.target.value}}
+ }
+ try{history.replaceState(null,'','#'+id)}catch{}
+}
+$('#slider').oninput=e=>position(+e.target.value)
+$('#old').onclick=()=>position(100);$('#now').onclick=()=>position(0);$('#split').onclick=()=>position(50)
+$('#zip').hidden=!location.pathname.startsWith('/v06/')
+let start=[0,0];sets.forEach((s,i)=>s[2].forEach((v,j)=>{if('#'+v[0]==location.hash) start=[i,j]}))
+position(38);select(...start)
+</script></html>
