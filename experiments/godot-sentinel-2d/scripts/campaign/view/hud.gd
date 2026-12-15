@@ -267,6 +267,8 @@ func _refresh_card() -> void:
 	_text(box, strings.t("ui.enc.where", {"terrain": strings.t("terrain." + str(req.site.terrain)),
 		"weather": strings.t("ui.weather." + str(req.weather.id)),
 		"time": strings.t("time.night" if req.world_time.night else "time.day")}), DIM)
+	if real_battle:
+		_text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
 	if them.cargo != null:
 		_text(box, strings.t("ui.enc.cargo", {"food": them.cargo.get("food", 0), "silver": them.cargo.get("silver", 0)}), DIM)
 	if real_battle:
@@ -275,11 +277,20 @@ func _refresh_card() -> void:
 		_text(box, strings.t("ui.enc.adapter"), RED, 12)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	_button(row, strings.t("ui.enc.fight_real" if real_battle else "ui.enc.fight"), "fight")
 	if real_battle:
-		_button(row, strings.t("ui.enc.fight_hybrid"), "fight_hybrid")
+		# V0.7: Hybrid Combat V3 on the chosen ground; the previous engine stays as a labelled regression fallback.
+		_button(row, strings.t("ui.enc.fight_real"), "fight_hybrid", [], HybridCampaignAdapter.ground_of(req) != "")
+		_button(row, strings.t("ui.enc.fight_legacy"), "fight")
+	else:
+		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed
 	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go)
+
+
+## The battlefield the request names (absent in requests frozen before V0.6: O Vau).
+static func _ground(req: Dictionary) -> String:
+	var bf: Variant = req.get("battlefield")
+	return "o_vau" if bf == null else str(bf.id)
 
 
 func _rebuild_roster() -> void:

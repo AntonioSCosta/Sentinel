@@ -278,16 +278,19 @@ func test_place_panel_closes_when_the_company_marches_away_not_before() -> Strin
 	return ""
 
 
-func test_battlefield_hint_falls_back_to_o_vau_and_records_the_wanted_map() -> String:
+func test_battlefield_follows_type_and_terrain_and_records_the_wanted_map() -> String:
 	var plain := Encounters.battlefield(ctx, "campo-aberto", "plain", "")
 	if plain.id != "o_vau" or plain.wanted != "":
 		return "open field on a plain: %s" % [plain]
 	var pass_ := Encounters.battlefield(ctx, "emboscada", "mountain", "")
-	if pass_.id != "o_vau" or pass_.wanted != "mountain_pass":
-		return "ambush in the mountains should want the pass and fight at O Vau while it is pending: %s" % [pass_]
+	if pass_.id != "mountain_pass" or pass_.wanted != "":
+		return "ambush in the mountains should be fought on the pass (V0.7): %s" % [pass_]
+	var column := Encounters.battlefield(ctx, "assalto-coluna", "mountain", "")
+	if column.id != "o_vau":
+		return "a column assault needs the cart's road at O Vau: %s" % [column]
 	var ox := Encounters.battlefield(ctx, "campo-aberto", "hills", "oxthraca")
-	if ox.wanted != "oxthraca_ruins":
-		return "a fight at Oxthraca should want its ruins: %s" % [ox]
+	if ox.wanted != "oxthraca_ruins" or ox.id != "mountain_pass":
+		return "a fight at Oxthraca should want its ruins and be fought on the pass meanwhile: %s" % [ox]
 	for b in ctx.rules.battlefields.list:
 		if str(b.scenario) != "" and not FileAccess.file_exists(str(b.scenario)):
 			return "battlefield %s names a missing scenario" % b.id

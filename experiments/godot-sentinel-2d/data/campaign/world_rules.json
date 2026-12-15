@@ -235,11 +235,11 @@
   "no_service": ["colabora"]
  },
  "battlefields": {
-  "about": "V0.6 P5: which authored map an encounter wants. The first playable entry whose types, terrain and sites all match wins; an empty list matches anything. Only playable maps are chosen; a pending match is recorded as 'wanted' and the battle falls back to the default (O Vau). Selecting a map never changes combat rules or balance.",
+  "about": "V0.6 P5: which authored map an encounter wants. The first playable entry whose types, terrain and sites all match wins; an empty list matches anything. Only playable maps are chosen; a pending match is recorded as 'wanted' and the battle falls back to the default (O Vau). Selecting a map never changes combat rules or balance. V0.7: Hybrid Combat V3 plays o_vau and mountain_pass; the pass has no cart, so column assaults stay at O Vau.",
   "default": "o_vau",
   "list": [
    {"id": "oxthraca_ruins", "status": "pending", "scenario": "res://data/scenarios/oxthraca-ruins.json", "types": [], "terrain": [], "sites": ["oxthraca"]},
-   {"id": "mountain_pass", "status": "pending", "scenario": "res://data/scenarios/mountain-pass-ambush.json", "types": ["emboscada", "assalto-coluna"], "terrain": ["hills", "mountain"], "sites": []},
+   {"id": "mountain_pass", "status": "playable", "scenario": "res://data/scenarios/mountain-pass-ambush.json", "types": ["emboscada", "campo-aberto"], "terrain": ["hills", "mountain"], "sites": []},
    {"id": "o_vau", "status": "playable", "scenario": "", "types": [], "terrain": [], "sites": []}
   ]
  },
