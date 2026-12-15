@@ -158,16 +158,34 @@ func _run_all() -> void:
 	sim.cmd_cancel([stags])
 	_check("Cancel clears active and queued orders", stags.phase == "hold" and stags.order_queue.queue_count() == 0)
 
-	# Test move -> reorganize -> hold cycle on Stags
-	sim.cmd_move([stags], map.tile_to_world(30, 26), -PI * 0.5, false, false)
-	var saw_reorg := false
-	for _k in 240:
-		sim.step(BattleSim2D.FIXED_DT)
-		if stags.phase == "reorg":
-			saw_reorg = true
-		if saw_reorg and stags.phase == "hold":
+	# Test move -> reorganize -> hold cycle on a group that is out of contact and whole. Since Tactical V2 (22c5597)
+	# the Romans reach the Stags in the first 12 s of this battle: they start this step 3/5 alive and all in melee, are
+	# cut down during the reorg, and a wiped group's phase is never resolved (_step_group returns when no one is alive),
+	# so the old fixture tested a dying group, not the reorg (docs/OPEN-WORLD-V07.md). The precondition is now checked.
+	var mover: BattleSim2D.Group2D = null
+	for g in [stags] + sim.lus_groups:
+		var al: Array = g.alive_members()
+		if al.size() == g.members.size() and al.all(func(x): return x.target == null):
+			mover = g
 			break
-	_check("Group moves, reorganizes on arrival, and settles to Hold", saw_reorg and stags.phase == "hold", "phase=%s mode=%s reorg_t=%.2f" % [stags.phase, sim.mode, stags.reorg_t])
+	_check("A whole Lusitanian group out of contact is available for the move check", mover != null)
+	var saw_reorg := false
+	if mover != null:
+		var away := Vector2.ZERO   # step away from the Roman column, so the check is the reorg and not a fight
+		for rg in sim.rom_groups:
+			if rg.alive_count() > 0:
+				away += (mover.leader_pos - rg.centroid()).normalized()
+		var ordered := sim.cmd_move([mover], mover.leader_pos + away.normalized() * 48.0, -PI * 0.5, false, false)
+		_check("The move order is accepted", bool(ordered.get("ok", false)), str(ordered))
+		for _k in 240:
+			sim.step(BattleSim2D.FIXED_DT)
+			if mover.phase == "reorg":
+				saw_reorg = true
+			if saw_reorg and mover.phase == "hold":
+				break
+	_check("Group moves, reorganizes on arrival, and settles to Hold", mover != null and saw_reorg and mover.phase == "hold"
+		and mover.alive_count() == mover.members.size(),
+		"group=%s alive=%d saw_reorg=%s phase=%s mode=%s reorg_t=%.2f" % [mover.name if mover else "-", mover.alive_count() if mover else 0, saw_reorg, mover.phase if mover else "-", sim.mode, mover.reorg_t if mover else 0.0])
 
 	# ── 4. Strategy A (Gorge Hammer) — Full 75-Soldier Ambush, GTX 1060 Perf & Victory ──
 	_main.start_with_seed(147, false)
