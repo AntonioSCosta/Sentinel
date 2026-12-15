@@ -201,3 +201,78 @@ func test_night_and_an_empty_larder_slow_the_march() -> String:
 	if absf(night - day * float(tr.night_slow)) > 1e-9 or absf(hungry - night * float(tr.hungry_slow)) > 1e-9:
 		return "day %.3f night %.3f hungry %.3f" % [day, night, hungry]
 	return ""
+
+
+func _labels(n: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for ch in n.get_children():
+		if ch is Label:
+			out.append((ch as Label).text)
+		out.append_array(_labels(ch))
+	return out
+
+
+func test_place_panel_previews_a_far_place_with_its_sources_and_disabled_actions() -> String:
+	var s := WorldGen.new_campaign(42, ctx)
+	var strings := Strings.new()
+	var far := ""
+	for id in ctx.region.sites:
+		if ctx.region.sites[id].kind == "village" and Vision.company_pos(s).distance_to(ctx.region.site_pos(id)) > 5.0:
+			far = id
+			break
+	Exploration.reveal(s, ctx, far, "rumour")
+	var panel: SiteActions = SiteActions.new()
+	panel._ready()
+	panel.show_for(s, ctx, strings, far, Vector2(800, 400), Rect2(8, 44, 1584, 760))
+	var texts := _labels(panel)
+	var history := strings.t("history." + str(ctx.region.sites[far].history.category))
+	var out := ""
+	if not panel.visible:
+		out = "panel hidden for a far place"
+	elif not texts.has(history):
+		out = "no sources line (%s) in %s" % [history, texts]
+	else:
+		var buttons: Array = panel.find_children("*", "Button", true, false)
+		var open: Array = buttons.filter(func(b): return not b.disabled and b.text != "?" and b.text != strings.t("act.leave"))
+		var preview: Array = buttons.filter(func(b): return b.disabled)
+		if not open.is_empty():
+			out = "actions open far away: %s" % [open.map(func(b): return b.text)]
+		elif preview.is_empty():
+			out = "no previewed actions"
+	panel.free()
+	return out
+
+
+func test_place_panel_stays_on_screen_and_hides_when_panned_away() -> String:
+	var limit := Rect2(8, 44, 1584, 760)
+	var size := Vector2(360, 300)
+	for anchor in [Vector2(1590, 50), Vector2(10, 800), Vector2(800, 420), Vector2(1580, 790)]:
+		var at: Vector2 = SiteActions.place_beside(anchor, size, limit)
+		if not limit.encloses(Rect2(at, size)):
+			return "panel off screen at anchor %s: %s" % [anchor, at]
+	if SiteActions.place_beside(Vector2(1500, 400), size, limit).x + size.x > 1500:
+		return "panel covers its site at the right edge"
+	var s := WorldGen.new_campaign(42, ctx)
+	var panel: SiteActions = SiteActions.new()
+	panel._ready()
+	panel.show_for(s, ctx, Strings.new(), str(ctx.region.sites.keys()[0]), Vector2(-900, 400), limit)
+	var out := "panel shown for a place panned far out of view" if panel.visible else ""
+	panel.free()
+	return out
+
+
+func test_place_panel_closes_when_the_company_marches_away_not_before() -> String:
+	var site := Vector2(10, 10)
+	var keep := GameRoot.keep_selection
+	if keep.call(Vector2(30, 30), [[10.0, 10.0]], site, "a", "")[0] != "a":
+		return "closed while marching towards the place"
+	var at: Array = keep.call(Vector2(10.2, 10), [], site, "a", "")
+	if at != ["a", "a"]:
+		return "not marked as stood at: %s" % [at]
+	if keep.call(Vector2(10.5, 10), [], site, "a", "a")[0] != "a":
+		return "closed while still at the place"
+	if keep.call(Vector2(14, 10), [[20.0, 10.0]], site, "a", "a")[0] != "":
+		return "still open after marching away"
+	if keep.call(Vector2(14, 10), [[20.0, 10.0]], Vector2(20, 10), "b", "a")[0] != "b":
+		return "a newly selected place closed at once"
+	return ""

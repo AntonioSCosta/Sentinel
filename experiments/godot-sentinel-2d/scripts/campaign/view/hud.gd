@@ -1,8 +1,8 @@
 class_name Hud
 extends Control
 ## PROVISIONAL contextual interface. Reads the state, never changes it: every button emits `command` and main.gd runs
-## it through Commands. Panels appear only when they matter: the place you stand at, the encounter waiting for you,
-## the company when you open it.
+## it through Commands. Panels appear only when they matter: the selected place (beside it on the map, SiteActions),
+## the encounter waiting for you, the company when you open it.
 
 signal command(name: String, args: Array)
 
@@ -24,12 +24,10 @@ var _top: Label
 var _help: Label
 var _company: RichTextLabel
 var _chronicle: Label
-var _side_panel: PanelContainer
 var _field_row: HBoxContainer
 var _toast: Label
 var _toast_left := 0.0
-var _side: VBoxContainer
-var _side_key := ""
+var _field_key := ""
 var _roster: CompanyPanel
 var _roster_rev := -1
 var _strip: ResultStrip
@@ -77,9 +75,6 @@ func _ready() -> void:
 	help_panel.visible = false
 	_help.reparent(help_panel)
 	help_panel.resized.connect(func() -> void: help_panel.position.y = 846 - help_panel.size.y)
-	_side_panel = _panel(Rect2(1152, 52, 432, 0))
-	_side = VBoxContainer.new()
-	_side_panel.add_child(_side)
 	var field := _panel(Rect2(1300, 852, 0, 0))
 	field.get_theme_stylebox("panel").set_content_margin_all(4)
 	_field_row = HBoxContainer.new()
@@ -164,8 +159,8 @@ func refresh(delta: float) -> void:
 	_toast.visible = _toast_left > 0.0
 	_draw_top()
 	_draw_chronicle()
-	_refresh_side()
-	_acts.show_for(state, ctx, strings, selected if site_anchor.x >= 0.0 else "", site_anchor, Rect2(8, 44, 1584, 760))
+	_refresh_field()
+	_acts.show_for(state, ctx, strings, selected, site_anchor, Rect2(8, 44, 1584, 760))
 	_refresh_card()
 	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
@@ -228,112 +223,16 @@ func _draw_chronicle() -> void:
 	_chronicle.text = "\n".join(lines)
 
 
-## The side panel shows the place you stand at, else the selected one; with no place, what you can do in the field.
-func _refresh_side() -> void:
-	var here := Company.settlement_here(state, ctx, Vision.company_pos(state))
-	var focus: String = here.get("id", "")
-	if focus == "" and selected != "":
-		focus = selected
-	var key := "%s|%d|%s|%s|%d" % [focus, int(state.revision), state.company.stance, strings.locale,
-		int(state.intel.get("next_rumour", 0))]
-	if focus != "":
-		var s := Settlements.by_id(state, focus)
-		if not s.is_empty():
-			key += "|%d|%d|%s" % [int(s.food), int(s.volunteers), s.raid != null]
-		else:
-			key += "|%s" % str(state.intel.get("forts", {}).get(focus, {}).get("h", -1))
-	if key == _side_key:
+## Field orders, bottom right: rebuilt only when the language changes. The place itself is in SiteActions (V0.6).
+func _refresh_field() -> void:
+	if _field_key == strings.locale:
 		return
-	_side_key = key
-	for ch in _side.get_children():
-		_side.remove_child(ch)
-		ch.queue_free()
+	_field_key = strings.locale
 	for ch in _field_row.get_children():
 		_field_row.remove_child(ch)
 		ch.queue_free()
 	_field_buttons()
 	(_field_row.get_parent() as Control).set_deferred("size", Vector2.ZERO)   # shrink to the new buttons
-	_side_panel.visible = focus != ""
-	_side_panel.set_deferred("size", Vector2(432, 0))
-	if focus == "":
-		return
-	var site: Dictionary = ctx.region.sites[focus]
-	_text(_side, "%s — %s" % [strings.name_of(ctx, focus), strings.t("kind." + str(site.kind))], GOLD, 16)
-	if not Exploration.knows(state, focus):
-		_text(_side, strings.t("ui.rumoured"), DIM)
-		_field_actions()
-		return
-	var at_it: bool = not here.is_empty() and here.id == focus or Vision.company_pos(state).distance_to(ctx.region.site_pos(focus)) <= 1.0
-	match site.kind:
-		"village", "castro":
-			_settlement_panel(Settlements.by_id(state, focus), at_it)
-		"fort":
-			_fort_panel(focus)
-		_:
-			_text(_side, strings.t("ui.here") if at_it else strings.t("ui.far"), DIM)
-	_field_actions()
-
-
-func _settlement_panel(s: Dictionary, at_it: bool) -> void:
-	_identity(s)
-	_text(_side, "%s · %s" % [strings.t("posture." + str(s.posture)), strings.t("ui.situation." + str(s.situation))])
-	_text(_side, strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
-	if int(s.volunteers) > 0:
-		_text(_side, strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
-	if s.raid != null:
-		_text(_side, strings.t("ui.raid", {"kind": strings.t("raid." + str(s.raid.kind))}), RED)
-	if not at_it:
-		_text(_side, strings.t("ui.far"), DIM)
-		return
-	# V3: the actions live in the panel beside the site on the map (SiteActions); the less common trades stay here.
-	var price := Settlements.food_price(ctx, s, state.company)
-	var row := HBoxContainer.new()
-	_side.add_child(row)
-	_button(row, strings.t("ui.sell"), "sell", [s.id], price >= 0.0)
-	_button(row, strings.t("ui.give"), "give", [s.id])
-
-
-## Who these people are (P2): trade, chief, what the place is to the band, what it needs, who it gives.
-func _identity(s: Dictionary) -> void:
-	var ident := Settlements.identity(ctx, s)
-	var prof := Settlements.profile(ctx, s.id)
-	_text(_side, "%s · %s" % [strings.t("office." + str(ident.office)), strings.t("ui.id.chief",
-		{"name": ident.chief.name, "trait": strings.t("chief_trait." + str(ident.chief.trait))})], INK, 12)
-	_text(_side, strings.t("role." + str(s.id)), DIM, 12)
-	var recruits := PackedStringArray()
-	for a in prof.get("recruits", []):
-		if not recruits.has(strings.t("arch." + str(a))):
-			recruits.append(strings.t("arch." + str(a)))
-	var notes := PackedStringArray([strings.t("ui.id.needs", {"need": strings.t("need." + str(prof.get("needs", "")))}),
-		strings.t("ui.id.recruits", {"list": ", ".join(recruits)})])
-	var pm := float(prof.get("price_mult", 1.0))
-	if pm < 1.0:
-		notes.append(strings.t("ui.id.cheap"))
-	elif pm > 1.0:
-		notes.append(strings.t("ui.id.dear"))
-	if prof.get("haven", false):
-		notes.append(strings.t("ui.id.haven"))
-	_text(_side, " · ".join(notes), GOLD, 12)
-
-
-func _fort_panel(id: String) -> void:
-	var known: Dictionary = state.intel.get("forts", {}).get(id, {})
-	if not known.is_empty():
-		_text(_side, strings.t("ui.garrison", {"men": known.garrison, "days": known.food_days,
-			"ago": int(float(state.hours) - float(known.h))}), DIM)
-	var weak := str(ctx.rules.get("fort_profiles", {}).get(id, {}).get("weak_point", ""))
-	if weak != "":
-		_text(_side, strings.t("ui.fort.weak." + weak), GOLD, 12)
-	# Watching the fort (and, at the camp, breaking the prisoners' pen) is in the panel beside the site.
-
-
-## What we have heard, under the place's own panel (V0.4: no permanent panel for it).
-func _field_actions() -> void:
-	var heard: Array = state.intel.get("rumours", [])
-	if not heard.is_empty():
-		_text(_side, strings.t("ui.rumours"), GOLD, 13)
-		for r in heard.slice(maxi(0, heard.size() - 4)):
-			_text(_side, "· " + strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 11)
 
 
 ## Field orders, bottom right: always there, a word each; "?" opens the keys.

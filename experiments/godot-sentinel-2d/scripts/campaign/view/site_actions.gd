@@ -1,21 +1,26 @@
 class_name SiteActions
 extends PanelContainer
-## Contextual action panel: a compact row of icon buttons beside the selected site on the map,
-## not a sidebar. The actions and whether they are open come from `Interactions.available` (the rules); this node only
-## draws them: a small drawn icon and a short English label, the reason on hover, the place's story only when asked
-## ("?"). The `command` signal ("act", [site, action]) stays.
+## Contextual place panel (V0.6): everything about the selected place sits beside it on the map, not in a sidebar.
+## Name, what the sources say of it (attested, disputed, legendary or fictional), the people and their chief, what
+## we have heard about it, and the actions. The actions and whether they are open come from `Interactions.available`
+## (the rules), so before arrival they show as a preview, disabled with the reason on hover. This node only draws; every
+## button emits `command` ("act", [site, action]; "sell"/"give", [site]).
 
 signal command(name: String, args: Array)
 
 const INK := Color("ddd3b8")
 const DIM := Color("9a917a")
 const GOLD := Color("e3c167")
+const RED := Color("c8463a")
+const WIDTH := 340.0
+const GAP := 22.0        ## px between the site and the panel
+const OFFSCREEN := 120.0 ## px a site may be outside the view before its panel hides
 
 var site := ""
 var _key := ""
 var _info := false
-var _row: HBoxContainer
-var _note: Label
+var _box: VBoxContainer
+var _strings: Strings
 
 
 func _ready() -> void:
@@ -24,88 +29,174 @@ func _ready() -> void:
 	sb.border_color = Color("806341")
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(5)
+	sb.set_content_margin_all(7)
 	add_theme_stylebox_override("panel", sb)
-	var box := VBoxContainer.new()
-	add_child(box)
-	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 4)
-	box.add_child(_row)
-	_note = Label.new()
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.x = 300
-	_note.add_theme_font_size_override("font_size", 11)
-	_note.add_theme_color_override("font_color", DIM)
-	box.add_child(_note)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 3)
+	add_child(_box)
 	visible = false
 
 
-## Rebuilds when the site, the state or the language changed; then sits beside `anchor` (screen px), kept on screen.
+## Rebuilds when the place or what is known of it changed; then sits beside `anchor` (screen px), kept inside `limit`.
+## Hidden with no place, or when the place is panned well out of view.
 func show_for(state: Dictionary, ctx: SimContext, strings: Strings, id: String, anchor: Vector2, limit: Rect2) -> void:
-	var actions := Interactions.available(state, ctx, id) if id != "" else []
-	visible = not actions.is_empty()
+	visible = id != "" and ctx.region.sites.has(id) and limit.grow(OFFSCREEN).has_point(anchor)
 	if not visible:
 		site = ""
 		return
-	var key := "%s|%d|%s|%d|%s|%s" % [id, int(state.revision), strings.locale, int(Clock.hour_of(state.hours)), _info,
-		state.encounter.pending != null]
+	var key := _content_key(state, ctx, strings, id)
 	if key != _key or id != site:
 		if id != site:
 			_info = false
 		site = id
 		_key = key
-		_build(actions, state, ctx, strings)
+		_strings = strings
+		_build(state, ctx)
 	reset_size()
-	var at := anchor + Vector2(22, -size.y * 0.5)
-	if at.x + size.x > limit.end.x:
-		at.x = anchor.x - 22 - size.x   # flip to the left of the site near the sidebar
-	position = Vector2(clampf(at.x, limit.position.x, limit.end.x - size.x), clampf(at.y, limit.position.y, limit.end.y - size.y))
+	position = place_beside(anchor, size, limit)
 
 
-func _style_button(button: Button) -> void:
-	for key in ["normal","disabled","hover","pressed","hover_pressed"]:
-		var panel := StyleBoxFlat.new()
-		panel.bg_color = Color("28241a") if key == "normal" else (Color("181813") if key == "disabled" else Color("50391e"))
-		panel.set_corner_radius_all(2)
-		panel.set_content_margin_all(6)
-		button.add_theme_stylebox_override(key,panel)
-		button.add_theme_color_override("font_" + key + "_color", Color("918570") if key == "disabled" else Color("f6dd9c"))
-	button.add_theme_color_override("font_color", INK)
+## Where a panel of `panel_size` goes beside `anchor`: to the right, flipped left at the edge, clamped inside `limit`.
+static func place_beside(anchor: Vector2, panel_size: Vector2, limit: Rect2) -> Vector2:
+	var at := anchor + Vector2(GAP, -panel_size.y * 0.5)
+	if at.x + panel_size.x > limit.end.x:
+		at.x = anchor.x - GAP - panel_size.x
+	return Vector2(clampf(at.x, limit.position.x, maxf(limit.position.x, limit.end.x - panel_size.x)),
+		clampf(at.y, limit.position.y, maxf(limit.position.y, limit.end.y - panel_size.y)))
 
-func _build(actions: Array, state: Dictionary, ctx: SimContext, strings: Strings) -> void:
-	for ch in _row.get_children():
+
+func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
+	var key := "%s|%d|%s|%d|%s|%s|%s|%d" % [id, int(state.revision), strings.locale, int(Clock.hour_of(state.hours)),
+		_info, state.encounter.pending != null, Exploration.knows(state, id), state.intel.get("rumours", []).size()]
+	var s := Settlements.by_id(state, id)
+	if not s.is_empty():
+		key += "|%d|%d|%s" % [int(s.food), int(s.volunteers), s.raid != null]
+	else:
+		key += "|%s" % str(state.intel.get("forts", {}).get(id, {}).get("h", -1))
+	return key + "|%s" % _at(state, ctx, id)
+
+
+func _at(state: Dictionary, ctx: SimContext, id: String) -> bool:
+	return Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= 1.0
+
+
+func _build(state: Dictionary, ctx: SimContext) -> void:
+	for ch in _box.get_children():
+		_box.remove_child(ch)
 		ch.queue_free()
-	for a in actions:
-		var b := Button.new()
-		b.text = strings.t("act." + str(a.id))
+	var spec: Dictionary = ctx.region.sites[site]
+	var history: Dictionary = spec.get("history", {})
+	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
+	if not history.is_empty():
+		_text(_strings.t("history." + str(history.category)), DIM, 11)
+	_actions(state, ctx)
+	if not Exploration.knows(state, site):
+		_text(_strings.t("ui.rumoured"), DIM)
+	else:
+		var at_it := _at(state, ctx, site)
+		match str(spec.kind):
+			"village", "castro":
+				_settlement(state, ctx, Settlements.by_id(state, site), at_it)
+			"fort":
+				_fort(state, ctx)
+			_:
+				_text(_strings.t("ui.here") if at_it else _strings.t("ui.far"), DIM)
+	_heard(state, ctx)
+	if _info:
+		_story(ctx, history)
+
+
+## The place's actions as a wrapping row of icon buttons, then "?" for its story.
+func _actions(state: Dictionary, ctx: SimContext) -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
+	_box.add_child(row)
+	for a in Interactions.available(state, ctx, site):
+		var b := _button(row, _strings.t("act." + str(a.id)), "act", [site, str(a.id)], a.enabled)
 		b.icon = ActionIcons.texture(str(a.icon))
-		b.disabled = not a.enabled
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 12)
-		b.tooltip_text = _tip(a, state, ctx, strings)
-		var act: String = a.id
-		b.pressed.connect(func(): command.emit("act", [site, act]))
-		_style_button(b)
-		_row.add_child(b)
-	var q := Button.new()
-	q.text = "?"
-	q.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = _tip(a, state, ctx)
+	var q := _button(row, "?", "", [], true)
 	q.toggle_mode = true
 	q.button_pressed = _info
 	q.pressed.connect(_toggle_info)
-	_style_button(q)
-	_row.add_child(q)
-	_note.visible = _info
-	if _info:
-		var lines := PackedStringArray()
-		if strings.has("place." + site) and strings.t("place." + site) != "":
-			lines.append(strings.t("place." + site))
-		elif strings.has("role." + site):
-			lines.append(strings.t("role." + site))
-		var era := str(Locations.spec(ctx, site).get("era", ""))
-		if era != "":
-			lines.append(strings.t("era." + era))
-		_note.text = "\n".join(lines)
+
+
+func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool) -> void:
+	if s.is_empty():
+		return
+	_identity(ctx, s)
+	_text("%s · %s" % [_strings.t("posture." + str(s.posture)), _strings.t("ui.situation." + str(s.situation))])
+	_text(_strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
+	if int(s.volunteers) > 0:
+		_text(_strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
+	if s.raid != null:
+		_text(_strings.t("ui.raid", {"kind": _strings.t("raid." + str(s.raid.kind))}), RED)
+	if not at_it:
+		_text(_strings.t("ui.far"), DIM)
+		return
+	var row := HBoxContainer.new()
+	_box.add_child(row)
+	_button(row, _strings.t("ui.sell"), "sell", [s.id], Settlements.food_price(ctx, s, state.company) >= 0.0)
+	_button(row, _strings.t("ui.give"), "give", [s.id], true)
+
+
+## Who these people are: trade, chief, what the place is to the band, what it needs, who it gives.
+func _identity(ctx: SimContext, s: Dictionary) -> void:
+	var ident := Settlements.identity(ctx, s)
+	var prof := Settlements.profile(ctx, s.id)
+	_text("%s · %s" % [_strings.t("office." + str(ident.office)), _strings.t("ui.id.chief",
+		{"name": ident.chief.name, "trait": _strings.t("chief_trait." + str(ident.chief.trait))})], INK, 12)
+	_text(_strings.t("role." + str(s.id)), DIM, 12)
+	var recruits := PackedStringArray()
+	for a in prof.get("recruits", []):
+		if not recruits.has(_strings.t("arch." + str(a))):
+			recruits.append(_strings.t("arch." + str(a)))
+	var notes := PackedStringArray([_strings.t("ui.id.needs", {"need": _strings.t("need." + str(prof.get("needs", "")))}),
+		_strings.t("ui.id.recruits", {"list": ", ".join(recruits)})])
+	var pm := float(prof.get("price_mult", 1.0))
+	if pm < 1.0:
+		notes.append(_strings.t("ui.id.cheap"))
+	elif pm > 1.0:
+		notes.append(_strings.t("ui.id.dear"))
+	if prof.get("haven", false):
+		notes.append(_strings.t("ui.id.haven"))
+	_text(" · ".join(notes), GOLD, 12)
+
+
+func _fort(state: Dictionary, ctx: SimContext) -> void:
+	var known: Dictionary = state.intel.get("forts", {}).get(site, {})
+	if not known.is_empty():
+		_text(_strings.t("ui.garrison", {"men": known.garrison, "days": known.food_days,
+			"ago": int(float(state.hours) - float(known.h))}), DIM)
+	var weak := str(ctx.rules.get("fort_profiles", {}).get(site, {}).get("weak_point", ""))
+	if weak != "":
+		_text(_strings.t("ui.fort.weak." + weak), GOLD, 12)
+
+
+## Rumours heard here or about this place (the rest are in the chronicle as they arrive).
+func _heard(state: Dictionary, ctx: SimContext) -> void:
+	var here: Array = []
+	for r in state.intel.get("rumours", []):
+		if str(r.args.get("from", "")) == site or str(r.args.get("about", "")) == site:
+			here.append(r)
+	if here.is_empty():
+		return
+	_text(_strings.t("ui.rumours"), GOLD, 12)
+	for r in here.slice(maxi(0, here.size() - 3)):
+		_text("· " + _strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 11)
+
+
+## "?": the place's tale, its era and what the sources say, only on request.
+func _story(ctx: SimContext, history: Dictionary) -> void:
+	if _strings.has("place." + site) and _strings.t("place." + site) != "":
+		_text(_strings.t("place." + site), DIM, 11)
+	var era := str(Locations.spec(ctx, site).get("era", ""))
+	if era != "":
+		_text(_strings.t("era." + era), DIM, 11)
+	var basis := str(history.get("basis", ""))
+	if basis != "" and basis != _strings.t("history." + str(history.get("category", ""))):
+		_text(basis, DIM, 11)
 
 
 func _toggle_info() -> void:
@@ -113,7 +204,38 @@ func _toggle_info() -> void:
 	_key = ""
 
 
-func _tip(a: Dictionary, state: Dictionary, ctx: SimContext, strings: Strings) -> String:
+func _text(text: String, col: Color = INK, size_px: int = 13) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = WIDTH
+	l.add_theme_font_size_override("font_size", size_px)
+	l.add_theme_color_override("font_color", col)
+	_box.add_child(l)
+	return l
+
+
+func _button(parent: Control, text: String, cmd: String, args: Array, enabled: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = not enabled
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	if cmd != "":
+		b.pressed.connect(func(): command.emit(cmd, args))
+	for key in ["normal", "disabled", "hover", "pressed", "hover_pressed"]:
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = Color("28241a") if key == "normal" else (Color("181813") if key == "disabled" else Color("50391e"))
+		panel.set_corner_radius_all(2)
+		panel.set_content_margin_all(6)
+		b.add_theme_stylebox_override(key, panel)
+		b.add_theme_color_override("font_" + key + "_color", Color("918570") if key == "disabled" else Color("f6dd9c"))
+	b.add_theme_color_override("font_color", INK)
+	parent.add_child(b)
+	return b
+
+
+func _tip(a: Dictionary, state: Dictionary, ctx: SimContext) -> String:
 	var args := {}
 	match str(a.id):
 		"treat":
@@ -121,7 +243,7 @@ func _tip(a: Dictionary, state: Dictionary, ctx: SimContext, strings: Strings) -
 		"ask":
 			args = {"silver": ctx.rules.services.ask_silver}
 		"smith":
-			args = {"item": strings.t("item." + Interactions.smith_item(state, ctx, site)),
+			args = {"item": _strings.t("item." + Interactions.smith_item(state, ctx, site)),
 				"silver": Interactions.smith_price(state, ctx, site)}
-	var tip := strings.t("act.tip." + str(a.id), args)
-	return tip if a.enabled else "%s — %s" % [tip, strings.t("why." + str(a.why))]
+	var tip := _strings.t("act.tip." + str(a.id), args)
+	return tip if a.enabled else "%s — %s" % [tip, _strings.t("why." + str(a.why))]

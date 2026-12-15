@@ -15,6 +15,7 @@ var ctx: SimContext
 var strings: Strings
 var state: Dictionary
 var selected := ""
+var _stood_at := ""   # the selected place the company has stood at (view only; closes the place panel on leaving)
 var map: MapView
 var hud: Hud
 var world: Node2D
@@ -102,8 +103,28 @@ func _process(delta: float) -> void:
 		_saved_pending = str(state.encounter.pending.encounter_id)
 		SaveGame.write(autosave_path, state)
 	_camera(delta)
+	if selected != "":
+		var kept := keep_selection(Vision.company_pos(state), state.company.path, ctx.region.site_pos(selected), selected,
+			_stood_at)
+		selected = kept[0]
+		_stood_at = kept[1]
 	hud.site_anchor = map.to_global(map.to_px(ctx.region.site_pos(selected))) if selected != "" else Vector2(-1, -1)
 	hud.refresh(delta)
+
+
+## The place panel closes by itself once the company has stood at the selected place and marches away to somewhere
+## else (V0.6). Marching towards it, or being at it, keeps it open; selecting another place replaces it (on click).
+## Pure: returns [selection, place the company last stood at]; the view keeps both, the simulation never sees them.
+static func keep_selection(pos: Vector2, path: Array, site: Vector2, id: String, stood_at: String) -> Array:
+	if id == "":
+		return ["", ""]
+	if pos.distance_to(site) <= 1.0:
+		return [id, id]
+	if stood_at != id:
+		return [id, stood_at]
+	if not path.is_empty() and Vector2(path[-1][0], path[-1][1]).distance_to(site) <= 1.0:
+		return [id, stood_at]
+	return ["", ""]
 
 
 # --- camera (V3: the 80x52 world is larger than the window) -----------------------------------------------------------
