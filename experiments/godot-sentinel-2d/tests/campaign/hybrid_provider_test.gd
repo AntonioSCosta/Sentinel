@@ -1,6 +1,6 @@
 extends RefCounted
-## EXPERIMENTAL Hybrid Combat V2 provider: the campaign's own company fights in HybridSim and the canonical result
-## goes back through Encounters.apply. Never the experiment's fixed 13-vs-20 roster.
+## Hybrid Combat V3 provider: the campaign's own company fights in HybridSim on the ground the request names (O Vau or
+## Mountain Pass) and the canonical result goes back through Encounters.apply. Never the experiment's fixed rosters.
 
 var ctx: SimContext
 
@@ -14,12 +14,27 @@ func _pending(seed: int, party_id: String) -> Dictionary:
 
 func _sim(req: Dictionary) -> HybridSim:
 	var map := EaglesRoadMap.new()
+	var ground := HybridCampaignAdapter.ground_of(req)
+	var base: Dictionary
+	if ground == "mountain-pass":
+		base = HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map).encounter
+	else:
+		base = HybridEncounterAdapter.o_vau_encounter(map)
 	var sim := HybridSim.new(map, Nav2D.new(map))
-	var adapted := HybridCampaignAdapter.to_setup(req, ctx.rules)
-	assert(adapted.ok, str(adapted.errors))
-	sim.campaign_setup = adapted.setup
-	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, int(req.seed))
+	var adapted := HybridCampaignAdapter.to_encounter(req, ctx.rules, base)
+	assert(adapted.ok, str(adapted.get("errors")))
+	var v := sim.start_encounter(adapted.encounter, HybridSim.ControlMode.MODE_A_TACTICAL, int(req.seed))
+	assert(v.ok, str(v.errors))
 	return sim
+
+
+## The same request on another ground (as if the campaign had chosen it).
+func _on(req: Dictionary, ground: String) -> Dictionary:
+	var r := req.duplicate(true)
+	r.battlefield = {"id": ground, "scenario": "", "wanted": ""}
+	if r.sides[1].cargo != null and ground == "mountain_pass":
+		r.sides[1].cargo = null
+	return r
 
 
 ## Everyone charges the nearest Romans, then the sim runs to its end (or 240 s).
@@ -39,9 +54,16 @@ func _counts(sim: HybridSim) -> Dictionary:
 	return {"lus": lus, "rom": sim.fighters.size() - lus}
 
 
-func test_hybrid_roster_is_the_company() -> String:
+func test_hybrid_roster_is_the_company_on_both_grounds() -> String:
 	var s := _pending(11, "patrol_1")
-	var req: Dictionary = s.encounter.pending
+	for ground in ["o_vau", "mountain_pass"]:
+		var why := _roster_is_company(_on(s.encounter.pending, ground))
+		if why != "":
+			return ground + ": " + why
+	return ""
+
+
+func _roster_is_company(req: Dictionary) -> String:
 	var sim := _sim(req)
 	var men := 0
 	for g in req.sides[1].groups:
@@ -145,3 +167,95 @@ func test_hybrid_defeat_kills_the_dead() -> String:
 			return "a warrior survived a total defeat"
 	var out := Encounters.apply(s, ctx, r)
 	return "" if out.ok else "apply refused: " + str(out.why)
+
+
+func test_rank_becomes_experience_and_the_chief_leads() -> String:
+	var s := _pending(11, "patrol_1")
+	var req: Dictionary = s.encounter.pending.duplicate(true)
+	req.sides[0].warriors[1].rank = "veterano"
+	req.sides[0].warriors[2].rank = "recruta"
+	var sim := _sim(req)
+	for f in sim.fighters:
+		if f.warrior_id == str(req.sides[0].warriors[1].id) and f.experience != 2:
+			return "veteran fights at experience %d" % f.experience
+		if f.warrior_id == str(req.sides[0].warriors[2].id) and f.experience != 0:
+			return "recruit fights at experience %d" % f.experience
+	if sim.hero.role != "viriato" or sim.hero.experience != 3:
+		return "hero %s at %d" % [sim.hero.role, sim.hero.experience]
+	return ""
+
+
+func test_both_grounds_resolve_once_and_differ() -> String:
+	var s := _pending(12, "patrol_1")
+	var results := {}
+	for ground in ["o_vau", "mountain_pass"]:
+		var t := WorldGen.new_campaign(12, ctx)
+		TestUtil.place_near(t, Rome.party(t, "patrol_1"))
+		WorldSim.step(t, ctx, 1)
+		t.encounter.pending = _on(t.encounter.pending, ground)
+		var req: Dictionary = t.encounter.pending
+		var sim := _sim(req)
+		_fight(sim)
+		var r := HybridCampaignAdapter.to_result(sim, req, ctx.rules)
+		if r.telemetry.scenario != HybridCampaignAdapter.GROUNDS[ground]:
+			return "%s fought on %s" % [ground, r.telemetry.scenario]
+		if not Encounters.apply(t, ctx, r).ok:
+			return ground + ": apply refused"
+		if Encounters.apply(t, ctx, r).ok:
+			return ground + ": applied twice"
+		results[ground] = sim.encounter_title
+	return "" if results.o_vau != results.mountain_pass else "the two grounds are the same battle"
+
+
+func test_unknown_or_missing_battle_data_is_refused_not_replaced() -> String:
+	var s := _pending(11, "patrol_1")
+	var req: Dictionary = s.encounter.pending.duplicate(true)
+	req.battlefield = {"id": "oxthraca_ruins", "scenario": "", "wanted": ""}
+	if HybridCampaignAdapter.ground_of(req) != "":
+		return "a ground the provider cannot play was mapped"
+	var map := EaglesRoadMap.new()
+	var base := HybridEncounterAdapter.o_vau_encounter(map)
+	if HybridCampaignAdapter.to_encounter(req, ctx.rules, base).ok:
+		return "unknown ground accepted"
+	var bad: Dictionary = s.encounter.pending.duplicate(true)
+	bad.sides[0].warriors = []
+	if HybridCampaignAdapter.to_encounter(bad, ctx.rules, base).ok:
+		return "a request without warriors accepted"
+	var cargo: Dictionary = s.encounter.pending.duplicate(true)
+	cargo.battlefield = {"id": "mountain_pass", "scenario": "", "wanted": ""}
+	cargo.sides[1].cargo = {"food": 10}
+	var pass_map := EaglesRoadMap.new()
+	var pass_base: Dictionary = HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, pass_map).encounter
+	if HybridCampaignAdapter.to_encounter(cargo, ctx.rules, pass_base).ok:
+		return "cargo accepted on a ground without a cart"
+	var old: Dictionary = s.encounter.pending.duplicate(true)
+	old.erase("battlefield")
+	return "" if HybridCampaignAdapter.ground_of(old) == "o-vau" else "a request without battlefield is not O Vau"
+
+
+func test_panic_rout_is_not_a_withdrawal() -> String:
+	# Half the band panics off the field (V3 marks them extracted and counts lus_routed), the rest fall. Nobody was
+	# ordered out: a defeat, and the routed men come home alive.
+	var s := _pending(13, "patrol_1")
+	var req: Dictionary = s.encounter.pending
+	var sim := _sim(req)
+	var routed := []
+	var i := 0
+	for f in sim.fighters:
+		if f.side != "lus":
+			continue
+		if i % 2 == 0:
+			f.extracted = true
+			sim.stats.lus_routed = int(sim.stats.lus_routed) + 1
+			routed.append(f.warrior_id)
+		else:
+			f.alive = false
+		i += 1
+	sim._check_end()
+	var r := HybridCampaignAdapter.to_result(sim, req, ctx.rules)
+	if int(sim.stats.lus_extracted) != 0 or r.outcome != "derrota":
+		return "panic counted as %s (extracted %d)" % [r.outcome, int(sim.stats.lus_extracted)]
+	for w in r.warriors:
+		if routed.has(w.id) and w.status == "dead":
+			return "a routed warrior was killed by the result"
+	return "" if r.telemetry.lus_routed == routed.size() else "routed not reported"

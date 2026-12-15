@@ -1,27 +1,48 @@
 class_name HybridCampaignAdapter
 extends RefCounted
-## EXPERIMENTAL provider: a campaign encounter fought in the Hybrid Combat V2 sim (scripts/hybrid) instead of BattleSim2D.
-## Same border as BattleRequestAdapter / BattleResultAdapter: the canonical `sentinel.encounter.request` v1 in,
-## the canonical `sentinel.encounter.result` v1 out. The company is the campaign's own (one fighter per warrior, same
-## ids, health and kit); the Romans are the request's numbers. Never the experiment's fixed 13-vs-20 roster.
+## Campaign provider for Hybrid Combat V3 (scripts/hybrid): a campaign encounter fought in HybridSim instead of
+## BattleSim2D. Same border as BattleRequestAdapter / BattleResultAdapter: the canonical `sentinel.encounter.request` v1
+## in, the canonical `sentinel.encounter.result` v1 out.
+##
+## The ground is the request's `battlefield` (docs/BATTLEFIELD-CONTRACT-V06.md): O Vau or Mountain Pass, loaded with its
+## own authored positions (HybridEncounterAdapter). Only the people change: the company is the campaign's own (one
+## fighter per warrior, same ids, health, rank and kit), the Romans are the request's numbers on the ground's posts.
+## Combat rules and tuning are V3's, untouched.
 ##
 ## Translations made here and nowhere else:
-## - groups beyond the third are folded into the first three squads (the hybrid HUD has keys 1-3);
+## - campaign groups take the ground's squad posts in order (O Vau has 3, Mountain Pass 5); more groups than posts fold;
 ## - the hero is the chief (Viriato) when he is fit, otherwise the most experienced warrior;
+## - rank -> V3 experience: recruta 0 (levy), guerreiro 1, veterano 2; the chief 3;
 ## - kit power from world_rules.items: weapon -> damage dealt x(1+p), shield -> damage taken x(1-p), armour -> max hp x(1+p);
-## - the battlefield is always O Vau (the only hybrid ground), whatever the encounter type.
+## - Roman velites and legionaries fill the ground's Roman posts of their own kind, in order, up to each post's size;
+##   any surplus joins those posts. A post left empty is dropped;
+## - the ground's cart rolls only when the Romans carry cargo. A request with cargo on a ground without a cart is refused.
 
-const PROVIDER_ID := "hybrid_combat_v2"
+const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
+const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass"}   ## campaign battlefield id -> hybrid scenario id
+const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 
 
 static func provider_info() -> Dictionary:
 	return {"id": PROVIDER_ID, "version": PROVIDER_VERSION, "is_test_adapter": false, "experimental": true}
 
 
-## Returns {ok, errors, setup} where setup is HybridSim.campaign_setup.
-static func to_setup(req: Dictionary, rules: Dictionary) -> Dictionary:
+## The hybrid scenario the request is fought on: "o-vau" or "mountain-pass"; "" when the request names a ground this
+## provider cannot play (refused, never replaced). No battlefield field (requests before V0.6) means O Vau.
+static func ground_of(req: Dictionary) -> String:
+	var bf: Variant = req.get("battlefield")
+	if bf == null:
+		return "o-vau"
+	return str(GROUNDS.get(str((bf as Dictionary).get("id", "")), ""))
+
+
+## Returns {ok, errors, encounter}: `base` (the ground's own encounter from HybridEncounterAdapter) with the campaign's
+## people in it. `base` is not modified.
+static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -> Dictionary:
 	var errors := BattleRequestAdapter.validate(req)
+	if ground_of(req) == "":
+		errors.append("battlefield")
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors}
 	var side: Dictionary = req.sides[0]
@@ -36,6 +57,17 @@ static func to_setup(req: Dictionary, rules: Dictionary) -> Dictionary:
 		for w in side.warriors:
 			if hero_w.is_empty() or int(w.xp) > int(hero_w.xp):
 				hero_w = w
+	var enc := base.duplicate(true)
+	enc["campaign"] = true
+	enc["id"] = str(req.encounter_id)
+	var hero := _member(hero_w, rules)
+	if hero_w.archetype == "chefe":
+		hero.role = "viriato"
+		hero.experience = 3
+	var hd: Dictionary = enc.hero
+	for k in hero:
+		hd[k] = hero[k]
+	var posts: Array = base.squads
 	var squads := []
 	for grp in side.groups:
 		var members := []
@@ -44,47 +76,66 @@ static func to_setup(req: Dictionary, rules: Dictionary) -> Dictionary:
 				members.append(_member(by_id[wid], rules))
 		if members.is_empty():
 			continue
-		if squads.size() < 3:
-			squads.append({"name": "Band %d" % (squads.size() + 1), "members": members})
+		if squads.size() < posts.size():
+			var sq: Dictionary = (posts[squads.size()] as Dictionary).duplicate(true)
+			sq["members"] = members
+			sq["name"] = "Band %d" % (squads.size() + 1)   # the ground's name ("Blades") would not fit any company
+			squads.append(sq)
 		else:
-			(squads[squads.size() % 3].members as Array).append_array(members)
+			(squads[squads.size() % posts.size()].members as Array).append_array(members)
 	for sq in squads:
-		sq["role"] = _dominant(sq.members)
-	var hero := _member(hero_w, rules)
-	if hero_w.archetype == "chefe":
-		hero.role = "viriato"
-	var legio := 0
-	var velites := 0
+		sq.roles = sq.members.map(func(m: Dictionary) -> String: return str(m.role))
+		sq.erase("exp_levels")
+		sq.erase("experience")
+	enc.squads = squads
+	var left := {"legionario": 0, "velite": 0}
 	for g in req.sides[1].groups:
-		if g.role == "legionario":
-			legio += int(g.men)
-		else:
-			velites += int(g.men)
-	return {"ok": true, "errors": [], "setup": {"lus": {"hero": hero, "squads": squads}, "rom": {"legio": legio, "velites": velites}}}
+		left["legionario" if g.role == "legionario" else "velite"] += int(g.men)
+	var romans := []
+	for r in base.romans:
+		var role := str(r.roles[0])
+		var n := mini((r.roles as Array).size(), int(left.get(role, 0)))
+		if n <= 0:
+			continue
+		var rd: Dictionary = (r as Dictionary).duplicate(true)
+		rd.roles = []
+		for i in n:
+			rd.roles.append(role)
+		left[role] = int(left[role]) - n
+		romans.append(rd)
+	for role in left:
+		var same := romans.filter(func(rd: Dictionary) -> bool: return rd.roles[0] == role)
+		if same.is_empty() and int(left[role]) > 0:
+			same = romans if not romans.is_empty() else []
+		for i in int(left[role]):
+			if same.is_empty():
+				errors.append("no_roman_post")
+				break
+			(same[i % same.size()].roles as Array).append(role)
+	enc.romans = romans
+	if req.sides[1].cargo == null:
+		enc.cart = {}
+	elif (base.get("cart", {}) as Dictionary).is_empty():
+		errors.append("no_cart_on_ground")
+	if not errors.is_empty():
+		return {"ok": false, "errors": errors}
+	return {"ok": true, "errors": [], "encounter": enc}
 
 
 static func _member(w: Dictionary, rules: Dictionary) -> Dictionary:
 	var m := {"warrior_id": w.id, "name": w.name, "health": float(w.health),
-		"role": BattleRequestAdapter.ARCHETYPE_ROLE[w.archetype], "weapon": 0.0, "shield": 0.0, "armor": 0.0}
+		"role": BattleRequestAdapter.ARCHETYPE_ROLE[w.archetype], "experience": int(EXPERIENCE.get(str(w.get("rank", "")), 1)),
+		"weapon_power": 0.0, "shield": 0.0, "armor": 0.0}
 	var eq: Dictionary = w.get("equipment", {})
 	for slot in eq:
 		var it: Variant = eq[slot]
 		if it == null or not rules.items.has(it.kind):
 			continue
 		var item: Dictionary = rules.items[it.kind]
-		if m.has(item.slot):
-			m[item.slot] = float(item.power)
+		var key := "weapon_power" if item.slot == "weapon" else str(item.slot)
+		if m.has(key):
+			m[key] = float(item.power)
 	return m
-
-
-static func _dominant(members: Array) -> String:
-	var counts := {}
-	var best := "espadeiro"
-	for m in members:
-		counts[m.role] = int(counts.get(m.role, 0)) + 1
-		if int(counts[m.role]) > int(counts.get(best, 0)):
-			best = m.role
-	return best
 
 
 ## Hybrid verdict -> campaign outcome. A band that got away (some warriors withdrew at the cairn) retreated, it did
@@ -169,5 +220,5 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"scenario": "o_vau_hybrid"},
+			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0))},
 	}

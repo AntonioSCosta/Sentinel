@@ -1,9 +1,10 @@
 class_name HybridHud
 extends CanvasLayer
-## SENTINEL Hybrid Combat V2 — Austere, Minimalist, Icon-First HUD.
-## Zero explanatory sentences on the live battlefield; communicates through iron/bone bars,
-## custom-drawn weapon & javelin glyphs, alive pips, and morale hairlines.
+## SENTINEL Hybrid Combat — Multi-Scenario Austere Icon-First HUD.
+## Supports dynamic squad counts (3 squads on O Vau, 5 squads on Mountain Pass) and a clean
+## scenario selector (O Vau | Mountain Pass) alongside Mode A | Mode B. Low-text, English-first.
 
+signal scenario_chosen(scenario_id: String)
 signal mode_chosen(mode: int)
 signal mode_switched(mode: int)
 signal pause_toggled()
@@ -11,6 +12,7 @@ signal sky_cycled()
 signal squad_clicked(key: int)
 signal quick_order_clicked(kind: String)
 signal replay_requested(mode: int)
+signal scenario_switch_requested()
 signal quit_requested()
 
 const C_BG := Color(0.06, 0.065, 0.07, 0.86)
@@ -30,7 +32,6 @@ class _HeroGlyph extends Control:
 
 	func _draw() -> void:
 		var col := C_BONE
-		# Weapon silhouette (Falcata curve vs Spear shaft)
 		if weapon == HybridSim.WeaponKind.FALCATA:
 			var pts := PackedVector2Array([
 				Vector2(4, 15), Vector2(9, 12), Vector2(16, 8), Vector2(22, 4), Vector2(24, 6), Vector2(17, 11), Vector2(9, 15)
@@ -41,14 +42,12 @@ class _HeroGlyph extends Control:
 			draw_line(Vector2(3, 16), Vector2(20, 5), Color(0.58, 0.44, 0.28), 2.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(18, 4), Vector2(26, 2), Vector2(21, 9)]), col)
 
-		# Javelin tally bars (|||||)
 		var x0 := 34.0
 		for i in 8:
 			var active := i < ammo
 			var tc := C_BONE if active else Color(0.24, 0.24, 0.22, 0.55)
 			draw_line(Vector2(x0 + float(i) * 5.0, 15), Vector2(x0 + float(i) * 5.0 + 2.0, 4), tc, 1.8 if active else 1.1)
 
-		# Subtle Ambush Shadow / High Ground indicator dots (diegetic, no words!)
 		if concealed:
 			draw_circle(Vector2(82, 9.5), 4.0, Color(0.42, 0.62, 0.68, 0.92))
 			draw_arc(Vector2(82, 9.5), 6.2, 0.0, TAU, 12, Color(0.52, 0.72, 0.78, 0.65), 1.1)
@@ -56,6 +55,7 @@ class _HeroGlyph extends Control:
 			draw_colored_polygon(PackedVector2Array([Vector2(82, 4), Vector2(87, 13), Vector2(77, 13)]), C_ACCENT)
 
 var _top_bar: PanelContainer
+var _btn_map: Button
 var _btn_mode_a: Button
 var _btn_mode_b: Button
 var _lbl_lus: Label
@@ -70,15 +70,19 @@ var _bottom_dock: VBoxContainer
 var _hp_fill: ColorRect
 var _sta_fill: ColorRect
 var _hero_glyph: _HeroGlyph
+var _squad_row: HBoxContainer
 var _squad_btns: Dictionary = {}
 var _campaign := false
 var _btn_replay: Button
 var _btn_quit: Button
-var _start_title: Label
-var _start_sub: Label
 var _squad_morale_bars: Dictionary = {}
+var _built_squad_count := -1
 
 var _start_overlay: Control
+var _start_title: Label
+var _start_sub: Label
+var _btn_sc_ovau: Button
+var _btn_sc_pass: Button
 var _help_overlay: Control
 var _end_overlay: Control
 var _end_title: Label
@@ -86,6 +90,7 @@ var _end_body: Label
 var _btn_switch_end: Button
 
 var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
+var _cur_scenario := "o-vau"
 
 func _ready() -> void:
 	layer = 10
@@ -138,6 +143,14 @@ func _build_top_bar() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
 	_top_bar.add_child(hb)
+
+	_btn_map = Button.new()
+	_btn_map.text = "O Vau"
+	_style_btn(_btn_map, false)
+	_btn_map.pressed.connect(func(): scenario_switch_requested.emit())
+	hb.add_child(_btn_map)
+
+	hb.add_child(VSeparator.new())
 
 	_btn_mode_a = Button.new()
 	_btn_mode_a.text = "A · Tactical"
@@ -221,13 +234,13 @@ func _build_bottom_dock() -> void:
 	_bottom_dock.anchor_bottom = 1.0
 	_bottom_dock.offset_left = 12
 	_bottom_dock.offset_top = -104
-	_bottom_dock.offset_right = 470
+	_bottom_dock.offset_right = 700
 	_bottom_dock.offset_bottom = -10
 	_bottom_dock.add_theme_constant_override("separation", 5)
 	add_child(_bottom_dock)
 
-	# Row 1: Austere Viriato bar (HP + Stamina + drawn Weapon silhouette + Javelin tallies)
 	var hero_p := PanelContainer.new()
+	hero_p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero_p.add_theme_stylebox_override("panel", _style_panel(C_BG, C_BORDER, 1, 3))
 	_bottom_dock.add_child(hero_p)
 
@@ -268,39 +281,10 @@ func _build_bottom_dock() -> void:
 	_hero_glyph.custom_minimum_size = Vector2(92, 18)
 	hrow.add_child(_hero_glyph)
 
-	# Row 2: 3 Squad cards + All (with subtle morale hairlines)
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 5)
-	_bottom_dock.add_child(srow)
+	_squad_row = HBoxContainer.new()
+	_squad_row.add_theme_constant_override("separation", 5)
+	_bottom_dock.add_child(_squad_row)
 
-	for k in [1, 2, 3]:
-		var vbox := VBoxContainer.new()
-		vbox.add_theme_constant_override("separation", 1)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(120, 26)
-		_style_btn(b, k == 1)
-		b.pressed.connect(func(): squad_clicked.emit(k))
-		vbox.add_child(b)
-		var mbg := ColorRect.new()
-		mbg.custom_minimum_size = Vector2(120, 2)
-		mbg.color = Color(0.14, 0.14, 0.13, 0.85)
-		vbox.add_child(mbg)
-		var mfill := ColorRect.new()
-		mfill.size = Vector2(120, 2)
-		mfill.color = C_ACCENT
-		mbg.add_child(mfill)
-		srow.add_child(vbox)
-		_squad_btns[k] = b
-		_squad_morale_bars[k] = mfill
-
-	var b_all := Button.new()
-	b_all.text = "4 · All"
-	b_all.custom_minimum_size = Vector2(54, 28)
-	_style_btn(b_all, false)
-	b_all.pressed.connect(func(): squad_clicked.emit(4))
-	srow.add_child(b_all)
-
-	# Row 3: Minimal order buttons (single short words, zero sentences!)
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 4)
 	_bottom_dock.add_child(orow)
@@ -314,10 +298,46 @@ func _build_bottom_dock() -> void:
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
 		orow.add_child(ob)
 
+func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
+	for ch in _squad_row.get_children():
+		ch.queue_free()
+	_squad_btns.clear()
+	_squad_morale_bars.clear()
+	_built_squad_count = squads.size()
+
+	var card_w := 106.0 if squads.size() >= 5 else 120.0
+	for sq in squads:
+		var vbox := VBoxContainer.new()
+		vbox.add_theme_constant_override("separation", 1)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(card_w, 26)
+		_style_btn(b, sq.selected)
+		var k := sq.key
+		b.pressed.connect(func(): squad_clicked.emit(k))
+		vbox.add_child(b)
+		var mbg := ColorRect.new()
+		mbg.custom_minimum_size = Vector2(card_w, 2)
+		mbg.color = Color(0.14, 0.14, 0.13, 0.85)
+		vbox.add_child(mbg)
+		var mfill := ColorRect.new()
+		mfill.size = Vector2(card_w, 2)
+		mfill.color = C_ACCENT
+		mbg.add_child(mfill)
+		_squad_row.add_child(vbox)
+		_squad_btns[k] = b
+		_squad_morale_bars[k] = mfill
+
+	var b_all := Button.new()
+	b_all.text = "All"
+	b_all.custom_minimum_size = Vector2(46, 28)
+	_style_btn(b_all, false)
+	b_all.pressed.connect(func(): squad_clicked.emit(-1))
+	_squad_row.add_child(b_all)
+
 func _build_start_overlay() -> void:
 	_start_overlay = ColorRect.new()
 	_start_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_start_overlay.color = Color(0.03, 0.035, 0.04, 0.66)
+	_start_overlay.color = Color(0.03, 0.035, 0.04, 0.62)
 	add_child(_start_overlay)
 
 	var cc := CenterContainer.new()
@@ -330,24 +350,42 @@ func _build_start_overlay() -> void:
 	cc.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
 
-	var title := Label.new()
-	_start_title = title
-	title.text = "SENTINEL  —  O VAU"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", C_BONE)
-	title.add_theme_font_size_override("font_size", 20)
-	vb.add_child(title)
+	_start_title = Label.new()
+	_start_title.text = "SENTINEL"
+	_start_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_start_title.add_theme_color_override("font_color", C_BONE)
+	_start_title.add_theme_font_size_override("font_size", 20)
+	vb.add_child(_start_title)
 
-	var sub := Label.new()
-	_start_sub = sub
-	sub.text = "13 Lusitanians  ·  20 Romans  ·  [M] Switch Mode"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", C_MUTED)
-	sub.add_theme_font_size_override("font_size", 12)
-	vb.add_child(sub)
+	# Scenario selector (O Vau | Mountain Pass)
+	var sc_row := HBoxContainer.new()
+	sc_row.add_theme_constant_override("separation", 10)
+	sc_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(sc_row)
+
+	_btn_sc_ovau = Button.new()
+	_btn_sc_ovau.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_ovau.text = "O Vau  ·  13 vs 20"
+	_style_btn(_btn_sc_ovau, true)
+	_btn_sc_ovau.pressed.connect(func(): set_selected_scenario("o-vau"); scenario_chosen.emit("o-vau"))
+	sc_row.add_child(_btn_sc_ovau)
+
+	_btn_sc_pass = Button.new()
+	_btn_sc_pass.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_pass.text = "Mountain Pass  ·  24 vs 24"
+	_style_btn(_btn_sc_pass, false)
+	_btn_sc_pass.pressed.connect(func(): set_selected_scenario("mountain-pass"); scenario_chosen.emit("mountain-pass"))
+	sc_row.add_child(_btn_sc_pass)
+
+	_start_sub = Label.new()
+	_start_sub.text = "O Vau Gorge  ·  [M] Switch Mode"
+	_start_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_start_sub.add_theme_color_override("font_color", C_MUTED)
+	_start_sub.add_theme_font_size_override("font_size", 11)
+	vb.add_child(_start_sub)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -355,24 +393,32 @@ func _build_start_overlay() -> void:
 	vb.add_child(row)
 
 	var btn_a := Button.new()
-	btn_a.custom_minimum_size = Vector2(252, 74)
+	btn_a.custom_minimum_size = Vector2(252, 68)
 	btn_a.text = "MODE A\nTactical Command"
 	_style_btn(btn_a, false)
-	btn_a.add_theme_font_size_override("font_size", 14)
+	btn_a.add_theme_font_size_override("font_size", 13)
 	btn_a.pressed.connect(func():
 		_start_overlay.visible = false
 		mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL))
 	row.add_child(btn_a)
 
 	var btn_b := Button.new()
-	btn_b.custom_minimum_size = Vector2(252, 74)
+	btn_b.custom_minimum_size = Vector2(252, 68)
 	btn_b.text = "MODE B\nDirect Control + Tactical"
 	_style_btn(btn_b, true)
-	btn_b.add_theme_font_size_override("font_size", 14)
+	btn_b.add_theme_font_size_override("font_size", 13)
 	btn_b.pressed.connect(func():
 		_start_overlay.visible = false
 		mode_chosen.emit(HybridSim.ControlMode.MODE_B_HYBRID))
 	row.add_child(btn_b)
+
+func set_selected_scenario(sc_id: String) -> void:
+	_cur_scenario = sc_id
+	var is_pass := (sc_id == "mountain-pass")
+	_style_btn(_btn_sc_ovau, not is_pass)
+	_style_btn(_btn_sc_pass, is_pass)
+	_btn_map.text = "Mountain Pass" if is_pass else "O Vau"
+	_start_sub.text = "Mountain Pass Ambush  ·  [M] Switch Mode" if is_pass else "O Vau Gorge  ·  [M] Switch Mode"
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()
@@ -406,13 +452,13 @@ func _build_help_overlay() -> void:
   WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl   Dodge
   LMB                Strike (Falcata 3-hit / Spear thrust)
   RMB                Caetra Block  (timed = Perfect Parry)
-  Q / F / E          Swap Weapon / Javelin / Interact (Traps, Brazier, Cart)
-  1-4                Select Squads (Blades / Spears / Slingers / All)
+  Q / F / E          Swap Weapon / Javelin / Interact (Traps, Exits, Cart)
+  1-5 / ` (All)      Select Squads
   Z / X / C / V      Follow / Hold / Attack / Retreat
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
 
 MODE A — Pure Tactical
-  WASD / MMB / Wheel Camera   |   LMB Drag   Select (0-4)
+  WASD / MMB / Wheel Camera   |   LMB Drag   Select (0-5 / All)
   RMB Click / Drag   Move, Hold & Orient (or Attack enemy)
   E / V / Tab        Squad Trap Interact / Retreat / Formation
 
@@ -440,7 +486,7 @@ func _build_end_overlay() -> void:
 	_end_overlay.add_child(cc)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(460, 0)
+	card.custom_minimum_size = Vector2(480, 0)
 	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.96), C_ACCENT, 1, 4))
 	cc.add_child(card)
 
@@ -481,6 +527,14 @@ func _build_end_overlay() -> void:
 		replay_requested.emit(_cur_mode))
 	brow.add_child(br)
 
+	var bm := Button.new()
+	bm.text = "Scenarios"
+	_style_btn(bm, false)
+	bm.pressed.connect(func():
+		_end_overlay.visible = false
+		scenario_switch_requested.emit())
+	brow.add_child(bm)
+
 	var bq := Button.new()
 	_btn_quit = bq
 	bq.text = "Quit"
@@ -488,11 +542,13 @@ func _build_end_overlay() -> void:
 	bq.pressed.connect(func(): quit_requested.emit())
 	brow.add_child(bq)
 
-## Campaign battle: real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
-func set_campaign(lus_n: int, rom_n: int) -> void:
+## Campaign battle: the chosen ground and real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
+func set_campaign(lus_n: int, rom_n: int, ground: String) -> void:
 	_campaign = true
-	_start_title.text = "O VAU  —  HYBRID (EXPERIMENTAL)"
+	_start_title.text = ground.to_upper()
 	_start_sub.text = "%d Lusitanians  ·  %d Romans  ·  [M] Switch Mode" % [lus_n, rom_n]
+	_btn_sc_ovau.get_parent().visible = false   # the campaign chose the ground; no other map from here
+	_btn_map.visible = false
 	_btn_replay.visible = false
 	_btn_switch_end.visible = false
 	_btn_quit.text = "Return to the map"
@@ -535,7 +591,8 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
-	_end_body.text = "%s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\nViriato %d kills · %d parries · %d javelins · %d ambush strikes" % [
+	_end_body.text = "%s  ·  %s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\nViriato %d kills · %d parries · %d javelins · %d ambush strikes" % [
+		str(res.get("encounter_id", _cur_scenario)),
 		str(res.get("mode", "")),
 		float(res.get("duration_s", 0.0)),
 		int(res.get("lus_alive", 0)),
@@ -551,6 +608,8 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 
 func sync(sim: HybridSim) -> void:
 	if sim == null: return
+	if _built_squad_count != sim.lus_squads.size():
+		_rebuild_squad_row(sim.lus_squads)
 	_cur_mode = sim.control_mode
 	var is_b := (sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID)
 	_style_btn(_btn_mode_a, not is_b)
@@ -583,6 +642,7 @@ func sync(sim: HybridSim) -> void:
 
 	var form_g := ["═", "▸", "∷"]
 	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
+	var card_w := 106.0 if sim.lus_squads.size() >= 5 else 120.0
 	for k in _squad_btns:
 		(_squad_btns[k] as Button).get_parent().visible = sim.lus_squads.any(func(q: HybridSim.Squad) -> bool: return q.key == k)
 	for sq in sim.lus_squads:
@@ -591,9 +651,9 @@ func sync(sim: HybridSim) -> void:
 		var al := sq.alive_count()
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
-		btn.text = "%d %s %d  %s %s" % [sq.key, sq.name, al, fm, od]
+		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, od]
 		_style_btn(btn, sq.selected and al > 0)
 		btn.disabled = (al == 0)
 		var mf: ColorRect = _squad_morale_bars[sq.key]
-		mf.size.x = 120.0 * clampf(sq.morale / 100.0, 0.0, 1.0)
+		mf.size.x = card_w * clampf(sq.morale / 100.0, 0.0, 1.0)
 		mf.color = C_ROM if sq.wavering else C_ACCENT

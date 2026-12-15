@@ -4,6 +4,8 @@ extends RefCounted
 ## Adapted from TacticalNavigation (commit 2337e0d): A* with binary heap, string-pull smoothing,
 ## destination accessibility validation with explicit reasons, and corridor width probing.
 
+const _DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+
 var map: EaglesRoadMap
 
 func _init(p_map: EaglesRoadMap) -> void:
@@ -60,7 +62,7 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		closed[cur] = true
 		var cx := cur % EaglesRoadMap.W_TILES
 		var cy := cur / EaglesRoadMap.W_TILES
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		for d: Vector2i in _DIRS:
 			var nx := cx + d.x; var ny := cy + d.y
 			if not map.in_bounds(nx, ny): continue
 			var ni := map.idx(nx, ny)
