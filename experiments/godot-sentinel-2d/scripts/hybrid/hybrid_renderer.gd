@@ -304,7 +304,7 @@ func step_visuals(dt: float) -> void:
 		var moving := f.vel.length_squared() > 24.0
 		if f.strike_anim_t > 0.0:
 			VauArt.set_frame(sp, VauArt.FRAME_STRIKE)
-		elif f.windup_t > 0.0:
+		elif f.windup_t > 0.0 or f.throw_windup_t > 0.0:
 			VauArt.set_frame(sp, VauArt.FRAME_WIND)
 		elif moving:
 			VauArt.set_frame(sp, int(f.anim_t) % 8)
@@ -332,6 +332,13 @@ func step_visuals(dt: float) -> void:
 			sk = face_sgn * (0.19 if is_sp else 0.23) * su
 			sx *= 1.0 + (0.13 if is_sp else 0.07) * su
 			sy *= 1.0 - 0.06 * su
+		elif f.throw_windup_t > 0.0:
+			# Earlier javelin / sling throw anticipation coil (Astra Visual V0.5 frames 0..3!)
+			var tu := 1.0 - clampf(f.throw_windup_t / maxf(f.throw_windup_max, 0.05), 0.0, 1.0)
+			sk = -face_sgn * (0.20 * tu)
+			sx *= 1.0 + 0.04 * tu
+			sy *= 1.0 - 0.06 * tu
+			oy = -1.2 * tu
 		elif f.windup_t > 0.0:
 			var wu := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
 			sk = -face_sgn * (0.17 * wu)
@@ -353,16 +360,17 @@ func step_visuals(dt: float) -> void:
 			sk = sin(_t * 22.0 + float(f.id)) * 0.13
 			sy *= 0.94
 		elif f.in_combat:
-			var breath := sin(_t * 5.4 + float(f.id) * 1.3)
-			sk = face_sgn * (0.065 + 0.018 * breath)
-			sy *= 0.965 + 0.020 * breath
+			var breath_hz := 3.6 if f.fatigue_tier == 2 else (4.5 if f.fatigue_tier == 1 else 5.4)
+			var breath := sin(_t * breath_hz + float(f.id) * 1.3)
+			sk = face_sgn * ((0.085 if f.fatigue_tier == 2 else 0.065) + 0.018 * breath)
+			sy *= (0.94 if f.fatigue_tier == 2 else 0.965) + 0.020 * breath
 			sx *= 1.018 - 0.010 * breath
 			if f.wavering:
 				ox = sin(_t * 30.0 + float(f.id)) * 0.8
 				sk -= face_sgn * 0.055
-		elif f.wounded:
-			sy *= 0.95
-			sk = face_sgn * 0.05
+		elif f.wounded or f.fatigue_tier == 2:
+			sy *= 0.945
+			sk = face_sgn * 0.06
 
 		if f.parry_flash_t > 0.0:
 			var pu := clampf(f.parry_flash_t / 0.28, 0.0, 1.0)

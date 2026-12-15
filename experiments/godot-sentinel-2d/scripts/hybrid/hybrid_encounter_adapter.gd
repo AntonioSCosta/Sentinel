@@ -52,7 +52,7 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 				form = Formation2D.FormationType.COLUMN
 			elif next_key == 1:
 				form = Formation2D.FormationType.WEDGE
-			squads.append({
+			var sq_dict := {
 				"id": int(s.get("id", next_key)),
 				"key": next_key,
 				"name": _title_case(str(s.get("name", "Squad %d" % next_key))),
@@ -61,7 +61,10 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 				"formation": form,
 				"roles": sq_roles,
 				"order": "defend",
-			})
+			}
+			if s.has("experience"): sq_dict["experience"] = int(s["experience"])
+			if s.has("exp_levels"): sq_dict["exp_levels"] = s["exp_levels"]
+			squads.append(sq_dict)
 			next_key += 1
 
 	# Enemy column groups
@@ -70,7 +73,7 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 		var r_roles: Array[String] = []
 		for rr in r.get("roles", []):
 			r_roles.append(str(rr))
-		romans.append({
+		var rom_dict := {
 			"id": int(r.get("id", 101 + romans.size())),
 			"name": str(r.get("name", "Cohort")),
 			"pos": ScenarioSource2D.vec2(r["px"]),
@@ -80,7 +83,10 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 			"officer": bool(r.get("officer", false)),
 			"scout": bool(r.get("scout", false)),
 			"order": "patrol",
-		})
+		}
+		if r.has("experience"): rom_dict["experience"] = int(r["experience"])
+		if r.has("exp_levels"): rom_dict["exp_levels"] = r["exp_levels"]
+		romans.append(rom_dict)
 
 	# Authored exits (contract from ScenarioMapLoader -> map.exits)
 	var exits: Array[Dictionary] = []

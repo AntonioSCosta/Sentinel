@@ -17,13 +17,31 @@ signal fx_requested(ev: Dictionary)
 signal battle_ended(result: Dictionary)
 signal order_feedback(pos: Vector2, kind: String)
 signal order_issued(ev: Dictionary)
+signal anim_event(ev: Dictionary)
 
 const FIXED_DT := 1.0 / 60.0
 const PERSONAL_R_FRIEND := 23.0
 const PERSONAL_R_ENEMY := 25.0
 const HARD_MIN_DIST := 17.5
-const WINDUP_S := 0.28           # Readable telegraph before AI strikes land (enables timed Perfect Parry!)
+const WINDUP_S := 0.30           # Readable telegraph before AI strikes land (enables timed Perfect Parry!)
 const PARRY_WINDOW_S := 0.26     # Crisp timed RMB block window for Perfect Parry
+const THROW_WINDUP_HERO_S := 0.16 # Earlier throw anticipation window for Astra V0.5 frames 0..3
+const THROW_WINDUP_AI_S := 0.24   # Earlier throw anticipation window for AI velites/slingers
+
+# V3 Directional engagement arcs (dot = defender_fwd.dot(-attack_dir))
+const ARC_FRONT_MIN_DOT := -0.05  # Front shield hemisphere (~+/-93 deg): ordinary strafing is NEVER a flank
+const ARC_FLANK_MIN_DOT := -0.55  # Flank: -0.55 <= dot < -0.05; Rear: dot < -0.55
+
+# V3 Fatigue tier thresholds
+const FATIGUE_WINDED := 60.0
+const FATIGUE_EXHAUSTED := 25.0
+
+# V3 Localized morale radii & anti-cascade cooldowns
+const OFFICER_SHOCK_RADIUS := 132.0
+const CONTAGION_RADIUS := 80.0
+const SQUAD_CONTAGION_RADIUS := 125.0
+const MORALE_CONTAGION_CD_S := 4.5
+const SQUAD_CONTAGION_CD_S := 6.0
 
 enum WeaponKind {
 	FALCATA,
@@ -55,12 +73,19 @@ class Fighter extends RefCounted:
 	var hp := 100.0
 	var max_hp := 100.0
 	var stamina := 100.0
+	var fatigue_tier := 0        # 0 = Fresh (>=60), 1 = Winded (25..60), 2 = Exhausted (<25)
+	var experience := 1          # 0 = Levy, 1 = Regular, 2 = Veteran, 3 = Elite/Hero/Officer
+	var cohesion := 0.0          # 0..1 mutual shield-wall & squadmate support factor
+	var support_allies := 0      # Nearby steady allies (< 44px)
+	var foes_near := 0           # Nearby steady enemies (< 56px)
 	var alive := true
 	var extracted := false
 	var wounded := false
 	var morale := 100.0
+	var morale_cd_t := 0.0       # Anti-cascade contagion cooldown
 	var wavering := false
 	var panicking := false
+	var has_rallied := false     # Prevents infinite flee-rally ping-pong loops
 	var shield_dropped := false
 
 	# Terrain & guerrilla stealth state
@@ -71,7 +96,7 @@ class Fighter extends RefCounted:
 	var on_high_ground := false
 	var in_ford := false
 
-	# Expressive combat animation & recoil state
+	# Expressive combat animation & recoil state (Astra Visual V0.5 contract preserved)
 	var weapon := WeaponKind.FALCATA
 	var combo_step := 0          # 0, 1, 2 for Viriato's 3-hit Falcata cadence
 	var combo_reset_t := 0.0
@@ -81,9 +106,16 @@ class Fighter extends RefCounted:
 	var windup_dir := Vector2.RIGHT
 	var windup_weapon := WeaponKind.FALCATA
 	var windup_heavy := false
+	var throw_windup_t := 0.0    # > 0: earlier javelin/sling anticipation BEFORE ammo decrement (Astra V0.5!)
+	var throw_windup_max := THROW_WINDUP_AI_S
+	var throwing := false
+	var throw_dir := Vector2.RIGHT
+	var throw_target: Fighter = null
 	var strike_anim_t := 0.0     # > 0: blade/spear extended follow-through
 	var strike_dir := Vector2.RIGHT
 	var cooldown_t := 0.0
+	var guard_pause_t := 0.0     # Natural defensive breath/guard exchange window
+	var exchange_count := 0      # Consecutive swings before a natural breath/guard pause
 	var blocking := false
 	var block_hold_t := 0.0
 	var block_recoil_t := 0.0
@@ -135,10 +167,18 @@ class Squad extends RefCounted:
 	var path_i := 0
 	var target_squad: Squad = null
 	var morale := 100.0
+	var morale_cd_t := 0.0
+	var repath_cd := 0.0
+	var cohesion := 0.0
 	var wavering := false
 	var routed := false
 	var alerted := false
 	var order_pulse_t := 0.0
+	var _slot_cache := PackedVector2Array()
+	var _slot_anchor := Vector2.INF
+	var _slot_heading := 999.0
+	var _slot_form := -1
+	var _slot_n := -1
 
 	func alive_members() -> Array[Fighter]:
 		var out: Array[Fighter] = []
@@ -271,6 +311,7 @@ func dispose() -> void:
 		f.group = null
 		f.target = null
 		f.windup_target = null
+		f.throw_target = null
 	for sq in lus_squads:
 		sq.members.clear()
 		sq.target_squad = null
@@ -351,6 +392,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		"lus_alive": lus_tot,
 		"lus_dead": 0,
 		"lus_extracted": 0,
+		"lus_routed": 0,
 		"rom_total": rom_tot,
 		"rom_alive": rom_tot,
 		"rom_dead": 0,
@@ -397,6 +439,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 	hero.max_hp = float(hdata.get("max_hp", 165.0)); hero.hp = hero.max_hp
 	hero.weapon = int(hdata.get("weapon", WeaponKind.FALCATA))
 	hero.ammo = int(hdata.get("ammo", 5))
+	hero.experience = clampi(int(hdata.get("experience", 3)), 0, 3)
 	hero_squad.members.append(hero)
 	fighters.append(hero)
 
@@ -417,9 +460,17 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.order = str(d.get("order", "defend"))
 		sq.selected = (sq.key == 1)
 		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		var exp_arr: Array = d.get("exp_levels", [])
+		var sq_exp := int(d.get("experience", -1))
 		for i in roles.size():
 			var r_role := _norm_role(str(roles[i]))
 			var f := _make_fighter(uid, "lus", r_role, false, false, sq, i, slots[i], sq.heading)
+			if i < exp_arr.size():
+				f.experience = clampi(int(exp_arr[i]), 0, 3)
+			elif sq_exp >= 0:
+				f.experience = clampi(sq_exp, 0, 3)
+			elif i <= 1 and r_role in ["espadeiro", "lanceiro"]:
+				f.experience = 2  # Mountain veteran front-rank fighters
 			sq.members.append(f)
 			fighters.append(f)
 			uid += 1
@@ -449,12 +500,21 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.order = str(rd.get("order", "patrol"))
 		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
 		var has_off := bool(rd.get("officer", false))
+		var exp_arr: Array = rd.get("exp_levels", [])
+		var sq_exp := int(rd.get("experience", -1))
 		for i in roles.size():
 			var is_off := has_off and i == 0
 			var r_role := _norm_role(str(roles[i]))
 			var f := _make_fighter(ruid, "rom", r_role, false, is_off, sq, i, slots[i], sq.heading)
 			if is_off:
 				f.max_hp = 152.0; f.hp = 152.0
+				f.experience = 3
+			elif i < exp_arr.size():
+				f.experience = clampi(int(exp_arr[i]), 0, 3)
+			elif sq_exp >= 0:
+				f.experience = clampi(sq_exp, 0, 3)
+			elif r_role == "legionario":
+				f.experience = 2 if i <= 2 else 1
 			sq.members.append(f)
 			fighters.append(f)
 			ruid += 1
@@ -486,17 +546,19 @@ func _make_fighter(uid: int, side: String, role: String, is_h: bool, is_off: boo
 	f.strafe_sign = 1.0 if (uid % 2 == 0) else -1.0
 	match role:
 		"viriato":
-			f.max_hp = 165.0; f.weapon = WeaponKind.FALCATA; f.ammo = 5
+			f.max_hp = 165.0; f.weapon = WeaponKind.FALCATA; f.ammo = 5; f.experience = 3
 		"espadeiro":
-			f.max_hp = 108.0; f.weapon = WeaponKind.FALCATA
+			f.max_hp = 108.0; f.weapon = WeaponKind.FALCATA; f.experience = 1
 		"lanceiro":
-			f.max_hp = 118.0; f.weapon = WeaponKind.SPEAR
+			f.max_hp = 118.0; f.weapon = WeaponKind.SPEAR; f.experience = 1
 		"fundeiro":
-			f.max_hp = 80.0; f.ammo = 20
+			f.max_hp = 80.0; f.ammo = 20; f.experience = 1
 		"legionario":
-			f.max_hp = 110.0; f.weapon = WeaponKind.FALCATA
+			f.max_hp = 110.0; f.weapon = WeaponKind.FALCATA; f.experience = 1
 		"velite":
-			f.max_hp = 76.0; f.ammo = 4; f.weapon = WeaponKind.SPEAR
+			f.max_hp = 76.0; f.ammo = 4; f.weapon = WeaponKind.SPEAR; f.experience = 1
+	if is_off:
+		f.experience = 3
 	f.hp = f.max_hp
 	f.anim_t = float(uid % 7) * 0.25
 	return f
@@ -730,8 +792,13 @@ func cmd_retreat(squads: Array) -> void:
 		for m in sq.alive_members():
 			m.target = null
 			m.retreating = true
+			m.windup_t = 0.0
+			m.throw_windup_t = 0.0
+			m.throwing = false
+			m.guard_pause_t = 0.0
 			m.flee_path = nav.find_path(m.pos, ex_pt)
 			m.flee_i = 0
+			anim_event.emit({"type": "disengage", "id": m.id, "side": m.side, "pos": m.pos, "dir": (ex_pt - m.pos).normalized()})
 		active.append(sq)
 	if not active.is_empty():
 		var ack := _ack_squads(active)
@@ -865,6 +932,7 @@ func _step_hero_direct(dt: float) -> void:
 	h.dodge_cd = maxf(0.0, h.dodge_cd - dt)
 	h.order_ack_t = maxf(0.0, h.order_ack_t - dt)
 	h.combo_reset_t = maxf(0.0, h.combo_reset_t - dt)
+	h.morale_cd_t = maxf(0.0, h.morale_cd_t - dt)
 	if h.ambush_grace_t > 0.0:
 		h.ambush_grace_t = maxf(0.0, h.ambush_grace_t - dt)
 		if h.ambush_grace_t <= 0.0 and not h.concealed:
@@ -892,12 +960,15 @@ func _step_hero_direct(dt: float) -> void:
 		_buf_dodge_t = 0.0
 		h.dodge_t = 0.21
 		h.dodge_cd = 0.62
-		h.stamina -= 16.0
+		h.throw_windup_t = 0.0
+		h.throwing = false
+		_consume_stamina(h, 16.0)
 		h.dodge_dir = input_move.normalized() if input_move.length_squared() > 0.05 else -h.aim_dir
 		fx_requested.emit({"kind": "dust", "pos": h.pos, "dir": -h.dodge_dir, "scale": 1.25})
 		sfx_requested.emit("disengage", h.pos)
+		anim_event.emit({"type": "disengage", "id": h.id, "side": h.side, "pos": h.pos, "dir": h.dodge_dir})
 
-	var can_block := input_block and h.stagger_t <= 0.0 and h.dodge_t <= 0.0 and h.windup_t <= 0.0 and h.stamina >= 4.0
+	var can_block := input_block and h.stagger_t <= 0.0 and h.dodge_t <= 0.0 and h.windup_t <= 0.0 and h.throw_windup_t <= 0.0 and h.stamina >= 4.0
 	if can_block:
 		if not h.blocking:
 			h.blocking = true
@@ -908,51 +979,52 @@ func _step_hero_direct(dt: float) -> void:
 		h.blocking = false
 		h.block_hold_t = 0.0
 
-	if _buf_attack_t > 0.0 and h.cooldown_t <= 0.0 and h.windup_t <= 0.0 and h.stagger_t <= 0.0 and h.dodge_t <= 0.0:
+	if _buf_attack_t > 0.0 and h.cooldown_t <= 0.0 and h.windup_t <= 0.0 and h.throw_windup_t <= 0.0 and h.stagger_t <= 0.0 and h.dodge_t <= 0.0:
 		_buf_attack_t = 0.0
 		h.blocking = false
 		h.windup_weapon = h.weapon
 		h.windup_dir = h.aim_dir
+		var f_mult := 1.20 if h.fatigue_tier == 2 else (1.08 if h.fatigue_tier == 1 else 1.0)
 		if h.weapon == WeaponKind.FALCATA:
 			h.windup_heavy = (h.combo_step == 2)
-			h.windup_max = 0.13 if h.windup_heavy else 0.08
+			h.windup_max = (0.13 if h.windup_heavy else 0.08) * f_mult
 			h.windup_t = h.windup_max
-			h.stamina = maxf(0.0, h.stamina - (10.0 if h.windup_heavy else 6.0))
+			_consume_stamina(h, 11.0 if h.windup_heavy else 7.0)
 		else:
 			h.windup_heavy = false
-			h.windup_max = 0.11
+			h.windup_max = 0.11 * f_mult
 			h.windup_t = h.windup_max
-			h.stamina = maxf(0.0, h.stamina - 8.0)
+			_consume_stamina(h, 9.0)
+		anim_event.emit({"type": "attack_windup", "id": h.id, "side": h.side, "role": h.role, "weapon": h.windup_weapon, "heavy": h.windup_heavy, "pos": h.pos, "dir": h.windup_dir, "dur": h.windup_max})
 
 	if h.windup_t > 0.0:
-		h.windup_t -= dt
-		if h.windup_t <= 0.0:
-			_execute_hero_melee()
+		if h.stagger_t > 0.0:
+			h.windup_t = 0.0
+		else:
+			h.windup_t -= dt
+			if h.windup_t <= 0.0:
+				_execute_hero_melee()
 
-	if _buf_throw_t > 0.0 and h.ammo > 0 and h.cooldown_t <= 0.0 and h.stagger_t <= 0.0:
+	# Earlier throw anticipation window (Astra V0.5 frames 0..3 before ammo decrement on release!)
+	if _buf_throw_t > 0.0 and h.ammo > 0 and h.cooldown_t <= 0.0 and h.windup_t <= 0.0 and h.throw_windup_t <= 0.0 and h.stagger_t <= 0.0 and h.dodge_t <= 0.0:
 		_buf_throw_t = 0.0
-		h.ammo -= 1
-		h.cooldown_t = 0.42
-		h.strike_anim_t = 0.24
-		h.strike_dir = h.aim_dir
-		h.lunge_off = h.aim_dir * 6.0
-		var is_ambush := h.ambush_ready
-		h.ambush_ready = false
-		var p := Projectile.new()
-		p.from = h.pos
-		p.pos = h.pos + h.aim_dir * 8.0
-		p.vel = h.aim_dir * (470.0 if h.on_high_ground else 425.0)
-		p.side = "lus"
-		p.kind = "javelin"
-		p.dmg = (64.0 if h.on_high_ground else 58.0) * (1.35 if is_ambush else 1.0)
-		p.high_ground = h.on_high_ground
-		p.ambush_shot = is_ambush
-		p.max_t = 0.78 if h.on_high_ground else 0.65
-		p.arc_h = 12.0
-		p.attacker = h
-		projectiles.append(p)
-		sfx_requested.emit("sling", h.pos)
-		fx_requested.emit({"kind": "thrust", "pos": h.pos + h.aim_dir * 12.0, "dir": h.aim_dir, "scale": 1.25})
+		h.blocking = false
+		h.throw_dir = h.aim_dir
+		h.throw_windup_max = THROW_WINDUP_HERO_S
+		h.throw_windup_t = h.throw_windup_max
+		h.throwing = true
+		_consume_stamina(h, 8.0)
+		anim_event.emit({"type": "throw_windup", "id": h.id, "side": h.side, "role": h.role, "kind": "javelin", "pos": h.pos, "dir": h.throw_dir, "dur": h.throw_windup_max, "ammo": h.ammo})
+
+	if h.throw_windup_t > 0.0:
+		if h.stagger_t > 0.0:
+			h.throw_windup_t = 0.0
+			h.throwing = false
+		else:
+			h.throw_dir = h.aim_dir
+			h.throw_windup_t -= dt
+			if h.throw_windup_t <= 0.0:
+				_release_hero_throw()
 
 	var desired_v := Vector2.ZERO
 	if h.dodge_t > 0.0:
@@ -965,21 +1037,23 @@ func _step_hero_direct(dt: float) -> void:
 			var sprinting := input_sprint and not h.blocking and h.stamina > 8.0
 			var sp := 165.0 if sprinting else (64.0 if h.blocking else 114.0)
 			if h.wounded: sp *= 0.88
+			if h.fatigue_tier == 2: sp *= 0.82
+			elif h.fatigue_tier == 1: sp *= 0.93
 			sp *= map.speed_factor_at(h.pos)
 			if h.in_ford: sp *= 0.84
 			desired_v = mv * sp
 			h.running = sprinting
 			if sprinting:
-				h.stamina = maxf(0.0, h.stamina - 16.0 * dt)
+				_consume_stamina(h, 16.0 * dt)
 				h.foot_dust_t += dt
 				if h.foot_dust_t >= 0.15:
 					h.foot_dust_t = 0.0
 					fx_requested.emit({"kind": "splash" if h.in_ford else "dust", "pos": h.pos, "dir": -mv, "scale": 0.72})
 			else:
-				h.stamina = minf(100.0, h.stamina + 14.0 * dt)
+				_recover_stamina(h, 13.0 * dt)
 		else:
 			h.running = false
-			h.stamina = minf(100.0, h.stamina + (10.0 if h.blocking else 24.0) * dt)
+			_recover_stamina(h, (10.0 if h.blocking else 22.0) * dt)
 
 	h.vel = h.vel.lerp(desired_v, 1.0 - exp(-dt * 20.0))
 	var np := _slide_passable(h.pos, h.pos + h.vel * dt)
@@ -990,24 +1064,57 @@ func _step_hero_direct(dt: float) -> void:
 		if h.in_ford and int(h.anim_t * 3.0) % 7 == 0 and h.foot_dust_t <= 0.0:
 			fx_requested.emit({"kind": "splash", "pos": h.pos, "dir": -h.vel.normalized(), "scale": 0.55})
 
+func _release_hero_throw() -> void:
+	var h := hero
+	h.throwing = false
+	if h == null or not h.alive or h.ammo <= 0: return
+	var dir := h.throw_dir
+	h.ammo -= 1
+	h.cooldown_t = 0.44 * (1.22 if h.fatigue_tier == 2 else 1.0)
+	h.strike_anim_t = 0.24
+	h.strike_dir = dir
+	h.lunge_off = dir * 6.0
+	var is_ambush := h.ambush_ready
+	h.ambush_ready = false
+	var p := Projectile.new()
+	p.from = h.pos
+	p.pos = h.pos + dir * 8.0
+	p.vel = dir * (470.0 if h.on_high_ground else 425.0)
+	p.side = "lus"
+	p.kind = "javelin"
+	p.dmg = (62.0 if h.on_high_ground else 54.0) * (1.30 if is_ambush else 1.0)
+	p.high_ground = h.on_high_ground
+	p.ambush_shot = is_ambush
+	p.max_t = 0.78 if h.on_high_ground else 0.65
+	p.arc_h = 12.0
+	p.attacker = h
+	projectiles.append(p)
+	sfx_requested.emit("sling", h.pos)
+	fx_requested.emit({"kind": "thrust", "pos": h.pos + dir * 12.0, "dir": dir, "scale": 1.25})
+	anim_event.emit({"type": "throw_release", "id": h.id, "side": h.side, "role": h.role, "kind": "javelin", "pos": h.pos, "dir": dir, "ammo": h.ammo})
+
 func _execute_hero_melee() -> void:
 	var h := hero
 	var dir := h.windup_dir
 	var is_spear := (h.windup_weapon == WeaponKind.SPEAR)
 	var reach := 58.0 if is_spear else (44.0 if h.windup_heavy else 37.0)
 	var half_cone := 0.50 if is_spear else (1.14 if h.windup_heavy else 0.96)
-	var base_dmg := 42.0 if is_spear else (54.0 if h.windup_heavy else (34.0 if h.combo_step == 1 else 30.0))
+	var base_dmg := 38.0 if is_spear else (48.0 if h.windup_heavy else (31.0 if h.combo_step == 1 else 28.0))
+	if h.fatigue_tier == 2: base_dmg *= 0.80
+	elif h.fatigue_tier == 1: base_dmg *= 0.92
 	if h.on_high_ground: base_dmg *= 1.15
 	var is_ambush := h.ambush_ready
 	if is_ambush:
-		base_dmg *= 1.40
+		base_dmg *= 1.35
 		h.ambush_ready = false
 
 	h.strike_anim_t = 0.26
 	h.strike_dir = dir
-	h.cooldown_t = 0.33 if is_spear else (0.37 if h.windup_heavy else 0.23)
+	var cd_f := 1.28 if h.fatigue_tier == 2 else (1.10 if h.fatigue_tier == 1 else 1.0)
+	h.cooldown_t = (0.34 if is_spear else (0.38 if h.windup_heavy else 0.24)) * cd_f
 	h.lunge_off = dir * (13.0 if is_spear else (15.0 if h.windup_heavy else 9.0))
 	h.pos = _slide_passable(h.pos, h.pos + dir * (8.0 if h.windup_heavy else 5.0))
+	anim_event.emit({"type": "attack_release", "id": h.id, "side": h.side, "role": h.role, "weapon": h.windup_weapon, "heavy": h.windup_heavy, "pos": h.pos, "dir": dir})
 
 	if not is_spear:
 		h.combo_step = (h.combo_step + 1) % 3
@@ -1026,32 +1133,53 @@ func _execute_hero_melee() -> void:
 		if ang > half_cone and d > 16.0: continue
 
 		hit_any = true
-		var f_fwd := Vector2(cos(f.heading), sin(f.heading))
-		var from_front := f_fwd.dot(-to_f.normalized()) > 0.35
-		var blocked := from_front and f.role == "legionario" and f.stagger_t <= 0.0 and not f.panicking and not h.windup_heavy and not is_spear
-		var dmg := base_dmg * (0.36 if blocked else (0.85 if (from_front and is_spear) else 1.25))
+		var atk_dir := to_f / d
+		var arc := _classify_arc(f, atk_dir)
+		var blocked := false
+		if arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not h.windup_heavy and f.stamina >= 6.0:
+			var bch := _compute_block_chance(f, h, arc, is_spear)
+			blocked = rng.randf() < bch * 0.85
+		var dmg := base_dmg
+		if blocked:
+			dmg *= 0.16
+		elif arc == "rear":
+			dmg *= 1.42
+		elif arc == "flank":
+			dmg *= 1.22
+		elif is_spear:
+			dmg *= 0.92
+		if f.cohesion > 0.0 and arc == "front":
+			dmg *= (1.0 - f.cohesion * 0.16)
+		if f.support_allies == 0 and f.foes_near >= 2:
+			dmg *= 1.22
 		if f.stagger_t > 0.0:
-			dmg *= 1.50
+			dmg *= 1.38
 		if f.in_ford:
 			dmg *= 1.12
 
-		var kb := 18.0 if h.windup_heavy else (15.0 if is_spear else 10.0)
+		var kb := 16.0 if h.windup_heavy else (13.0 if is_spear else 9.0)
 		if blocked:
-			f.knock_off += dir * 5.0
+			f.knock_off += dir * 4.5
 			f.block_recoil_t = 0.20
+			_consume_stamina(f, 8.5 * (1.0 - f.cohesion * 0.25))
 			fx_requested.emit({"kind": "shield_block", "pos": (h.pos + f.pos) * 0.5, "dir": dir, "scale": 1.15})
 			sfx_requested.emit("shield_block", f.pos)
+			anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": h.id, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": dmg, "cohesive": f.cohesion >= 0.45})
 		else:
 			f.knock_off += dir * kb
-			f.pos = _slide_passable(f.pos, f.pos + dir * (kb * 0.48))
-			f.stagger_t = maxf(f.stagger_t, 0.52 if h.windup_heavy else 0.28)
+			f.pos = _slide_passable(f.pos, f.pos + dir * (kb * 0.45))
+			var stg := 0.48 if (h.windup_heavy or arc == "rear") else 0.26
+			f.stagger_t = maxf(f.stagger_t, stg)
 			f.windup_t = 0.0
-			var mor_hit := 18.0 if is_ambush else (14.0 if h.windup_heavy or not from_front else 7.0)
+			f.throw_windup_t = 0.0
+			f.throwing = false
+			var mor_hit := 14.0 if is_ambush else (12.0 if (arc == "rear" or h.windup_heavy) else (8.0 if arc == "flank" else 4.5))
 			_shock_morale(f, mor_hit)
 			if is_ambush:
 				stats["ambush_strikes"] += 1
-			fx_requested.emit({"kind": "flank_crit" if (h.windup_heavy or is_ambush or not from_front) else "slash", "pos": (h.pos + f.pos) * 0.5, "dir": dir, "scale": 1.3 if h.windup_heavy else 1.05})
-			sfx_requested.emit("crit_cleave" if (h.windup_heavy or is_ambush) else "clash", f.pos)
+			fx_requested.emit({"kind": "flank_crit" if (h.windup_heavy or is_ambush or arc != "front") else "slash", "pos": (h.pos + f.pos) * 0.5, "dir": dir, "scale": 1.3 if h.windup_heavy else 1.05})
+			sfx_requested.emit("crit_cleave" if (h.windup_heavy or is_ambush or arc == "rear") else "clash", f.pos)
+			anim_event.emit({"type": "stagger", "id": f.id, "pos": f.pos, "dir": dir, "dur": stg})
 		_damage_fighter(f, dmg, h, dir)
 		if is_spear:
 			break
@@ -1106,10 +1234,10 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 84.0:
 				var push := (f.pos - impact_pt).normalized()
 				f.knock_off += push * 18.0
-				f.stagger_t = 1.75
+				f.stagger_t = 1.65
 				f.windup_t = 0.0
-				_shock_morale(f, 26.0)
-				_damage_fighter(f, 40.0, actor, push)
+				_shock_morale(f, 20.0)
+				_damage_fighter(f, 30.0, actor, push)
 	elif obj.kind == "rock_trap":
 		stats["rock_trap_sprung"] = true
 		var impact_pt := obj.impact_pos
@@ -1121,10 +1249,10 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 88.0:
 				var push := (f.pos - impact_pt).normalized()
 				f.knock_off += push * 20.0
-				f.stagger_t = 1.95
+				f.stagger_t = 1.80
 				f.windup_t = 0.0
-				_shock_morale(f, 28.0)
-				_damage_fighter(f, 44.0, actor, push)
+				_shock_morale(f, 22.0)
+				_damage_fighter(f, 34.0, actor, push)
 	elif obj.kind == "brazier":
 		stats["brazier_lit"] = true
 		fx_requested.emit({"kind": "rally_wave", "pos": obj.pos, "dir": Vector2.UP, "scale": 1.65})
@@ -1143,20 +1271,128 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			if not rsq.routed:
 				rsq.morale = maxf(0.0, rsq.morale - 12.0)
 
-# ─────────────────────────── Systemic Morale & Wolf-Guerrilla Breaking ───────────────────────────
+# ─────────────────────────── V3 Stamina, Fatigue, Experience & Cohesion Helpers ───────────────────────────
 
-func _shock_morale(f: Fighter, amount: float) -> void:
+func _exp_block_bonus(exp_lvl: int) -> float:
+	match exp_lvl:
+		0: return -0.06
+		1: return 0.04
+		2: return 0.12
+		_: return 0.20
+
+func _exp_stamina_mult(exp_lvl: int) -> float:
+	match exp_lvl:
+		0: return 1.24
+		1: return 1.00
+		2: return 0.85
+		_: return 0.72
+
+func _exp_morale_mult(exp_lvl: int) -> float:
+	match exp_lvl:
+		0: return 1.28
+		1: return 1.00
+		2: return 0.78
+		_: return 0.62
+
+func _exp_dmg_mult(exp_lvl: int) -> float:
+	match exp_lvl:
+		0: return 0.86
+		1: return 1.00
+		2: return 1.08
+		_: return 1.16
+
+func _consume_stamina(f: Fighter, base_cost: float) -> void:
+	if f == null or not f.alive: return
+	var gear_m := 0.86 if f.side == "lus" else (1.08 if f.role == "legionario" else 0.96)
+	var cost := base_cost * _exp_stamina_mult(f.experience) * gear_m
+	f.stamina = maxf(0.0, f.stamina - cost)
+	_update_fatigue_tier(f)
+
+func _recover_stamina(f: Fighter, amount: float) -> void:
+	if f == null or not f.alive: return
+	f.stamina = minf(100.0, f.stamina + amount)
+	_update_fatigue_tier(f)
+
+func _update_fatigue_tier(f: Fighter) -> void:
+	var nxt := 0
+	if f.stamina < FATIGUE_EXHAUSTED:
+		nxt = 2
+	elif f.stamina < FATIGUE_WINDED:
+		nxt = 1
+	if nxt != f.fatigue_tier:
+		f.fatigue_tier = nxt
+		anim_event.emit({"type": "fatigue_changed", "id": f.id, "tier": nxt, "stamina": snappedf(f.stamina, 0.5)})
+
+func _classify_arc(defender: Fighter, attack_dir: Vector2) -> String:
+	var fwd := Vector2(cos(defender.heading), sin(defender.heading))
+	var dot := fwd.dot(-attack_dir)
+	if dot >= ARC_FRONT_MIN_DOT:
+		return "front"
+	elif dot >= ARC_FLANK_MIN_DOT:
+		return "flank"
+	return "rear"
+
+func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is_spear: bool) -> float:
+	if defender.panicking or defender.stagger_t > 0.0 or defender.shield_dropped or defender.stamina < 5.0:
+		return 0.0
+	if arc == "rear":
+		return 0.0
+	var base := 0.0
+	match defender.role:
+		"legionario": base = 0.48
+		"lanceiro": base = 0.43
+		"espadeiro": base = 0.40
+		"viriato": base = 0.45
+		"velite": base = 0.16
+		_: base = 0.0
+	if base <= 0.0:
+		return 0.0
+	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28
+	if defender.guard_pause_t > 0.0 or defender.blocking:
+		ch += 0.10
+	if defender.block_recoil_t > 0.0 and defender.cohesion >= 0.30 and arc == "front":
+		ch += 0.25  # Locked shield wall deflects crowded simultaneous frontal blows!
+	if defender.fatigue_tier == 1:
+		ch -= 0.10
+	elif defender.fatigue_tier == 2:
+		ch -= 0.26
+	if defender.wavering:
+		ch -= 0.12
+	if defender.support_allies == 0 and defender.foes_near >= 2:
+		ch -= 0.28  # Isolated & surrounded: shield defense collapses fast
+	if arc == "flank":
+		ch -= 0.34
+	if is_spear:
+		ch -= 0.10  # Spears probe shield gaps without invalidating disciplined lines
+	elif attacker != null and attacker.role == "espadeiro":
+		ch -= 0.06  # Curved Falcata hooks around shield rims
+	if attacker != null and attacker.group != null and attacker.group.formation == Formation2D.FormationType.WEDGE:
+		ch -= 0.16  # Wedge formation punches into shield walls
+	return clampf(ch, 0.04, 0.82)
+
+# ─────────────────────────── Systemic Morale, Localized Shocks & Rally Recovery ───────────────────────────
+
+func _shock_morale(f: Fighter, amount: float, respect_cd := false) -> void:
 	if f == null or not f.alive or f.extracted or f.is_hero: return
-	f.morale = clampf(f.morale - amount, 0.0, 100.0)
+	if respect_cd and f.morale_cd_t > 0.0:
+		return
+	var mit := _exp_morale_mult(f.experience) * (1.0 - f.cohesion * 0.35)
+	var eff_amt := amount * mit
+	f.morale = clampf(f.morale - eff_amt, 0.0, 100.0)
 	if f.group != null:
-		f.group.morale = clampf(f.group.morale - amount * 0.48, 0.0, 100.0)
+		f.group.morale = clampf(f.group.morale - eff_amt * 0.34, 0.0, 100.0)
+	if respect_cd:
+		f.morale_cd_t = MORALE_CONTAGION_CD_S
 	_evaluate_fighter_composure(f)
 
 func _evaluate_fighter_composure(f: Fighter) -> void:
 	if f.is_hero or not f.alive or f.extracted or f.panicking: return
-	var eff_m := f.morale * 0.65 + (f.group.morale * 0.35 if f.group != null else f.morale * 0.35)
+	var eff_m := f.morale * 0.68 + (f.group.morale * 0.32 if f.group != null else f.morale * 0.32)
+	var was_wav := f.wavering
 	f.wavering = eff_m < 44.0
-	if eff_m < 17.0:
+	if f.wavering != was_wav:
+		anim_event.emit({"type": "morale_changed", "id": f.id, "side": f.side, "state": "wavering" if f.wavering else "steady", "morale": snappedf(eff_m, 0.5)})
+	if eff_m < 17.5:
 		_trigger_fighter_panic(f)
 
 func _trigger_fighter_panic(f: Fighter) -> void:
@@ -1165,7 +1401,10 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 	f.wavering = true
 	f.target = null
 	f.windup_t = 0.0
+	f.throw_windup_t = 0.0
+	f.throwing = false
 	f.blocking = false
+	f.guard_pause_t = 0.0
 	var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
 	f.flee_path = nav.find_path(f.pos, exit_pt)
 	f.flee_i = 0
@@ -1173,62 +1412,144 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 	if not f.shield_dropped:
 		f.shield_dropped = true
 		fx_requested.emit({"kind": "shield_drop", "pos": f.pos, "dir": flee_dir, "side": f.side})
+		anim_event.emit({"type": "shield_drop", "id": f.id, "side": f.side, "pos": f.pos, "dir": flee_dir})
 	fx_requested.emit({"kind": "morale_break", "pos": f.pos, "dir": flee_dir, "scale": 0.95})
+	anim_event.emit({"type": "morale_changed", "id": f.id, "side": f.side, "state": "panicking", "morale": snappedf(f.morale, 0.5)})
 	if f.side == "rom":
 		stats["rom_panicked"] += 1
-		# Contagion: nearby Romans seeing a comrade break lose nerve!
-		for o in fighters:
-			if o != f and o.side == "rom" and o.alive and not o.panicking and o.pos.distance_squared_to(f.pos) < 88.0 * 88.0:
-				o.morale = maxf(0.0, o.morale - 9.0)
-				o.wavering = o.morale < 44.0
+	# Bounded localized contagion with per-fighter cooldown (prevents instantaneous cascades!)
+	var r2 := CONTAGION_RADIUS * CONTAGION_RADIUS
+	for o in fighters:
+		if o != f and o.side == f.side and o.alive and not o.extracted and not o.panicking and not o.is_hero:
+			if o.morale_cd_t <= 0.0 and o.pos.distance_squared_to(f.pos) < r2:
+				_shock_morale(o, 6.5, true)
 	sfx_requested.emit("rout", f.pos)
 
-# ─────────────────────────── Anti-Blob Squad & Duel AI ───────────────────────────
+func _try_rally_fighter(f: Fighter) -> void:
+	if not f.panicking or f.has_rallied or f.is_hero or not f.alive or f.extracted: return
+	if f.foes_near > 0 or f.morale < 42.0: return
+	# Rally if squad is still fighting or steady allies are nearby
+	var can_rejoin := (f.group != null and not f.group.routed and f.group.alive_count() >= 2) or f.support_allies >= 1
+	if not can_rejoin: return
+	f.panicking = false
+	f.has_rallied = true
+	f.retreating = false
+	f.wavering = true
+	f.flee_path = PackedVector2Array()
+	f.flee_i = 0
+	anim_event.emit({"type": "morale_changed", "id": f.id, "side": f.side, "state": "rallied", "morale": snappedf(f.morale, 0.5)})
+	if f.group != null and f.group.routed and f.group.morale >= 38.0:
+		f.group.routed = false
+		f.group.order = "attack" if f.side == "rom" else "defend"
+		f.group.alerted = true
+
+# ─────────────────────────── Anti-Blob Squad, Cohesion & Duel AI ───────────────────────────
 
 func _ai_tick() -> void:
+	const AI_DT := 0.15
 	for f in fighters:
 		f.attackers_count = 0
+		if f.morale_cd_t > 0.0:
+			f.morale_cd_t = maxf(0.0, f.morale_cd_t - AI_DT)
+	for sq in lus_squads:
+		if sq.morale_cd_t > 0.0: sq.morale_cd_t = maxf(0.0, sq.morale_cd_t - AI_DT)
+		if sq.repath_cd > 0.0: sq.repath_cd = maxf(0.0, sq.repath_cd - AI_DT)
+	for rsq in rom_squads:
+		if rsq.morale_cd_t > 0.0: rsq.morale_cd_t = maxf(0.0, rsq.morale_cd_t - AI_DT)
+		if rsq.repath_cd > 0.0: rsq.repath_cd = maxf(0.0, rsq.repath_cd - AI_DT)
+
 	for f in fighters:
 		if f.alive and not f.extracted and not f.is_hero and f.target != null and f.target.alive and not f.target.extracted:
 			f.target.attackers_count += 1
 
-	# Individual isolation / encirclement morale pressure (wolves isolating stragglers!)
+	# Compute individual cohesion, mutual shield support, isolation pressure & morale recovery/rally
 	for f in fighters:
-		if not f.alive or f.extracted or f.is_hero or f.panicking: continue
+		if not f.alive or f.extracted: continue
 		var foe_side := "rom" if f.side == "lus" else "lus"
-		var allies := _count_side_near(f.pos, 64.0, f.side) - 1
-		var foes := _count_side_near(f.pos, 72.0, foe_side)
-		if foes >= 2 and allies <= 1:
-			f.morale = maxf(0.0, f.morale - (4.6 if f.side == "rom" else 2.2))
-		elif f.wounded and foes >= 1:
-			f.morale = maxf(0.0, f.morale - 1.6)
-		elif foes == 0 and not (f.group != null and f.group.routed):
-			f.morale = minf(100.0, f.morale + 1.4)
+		var allies_close := _count_side_near(f.pos, 44.0, f.side) - (0 if f.panicking else 1)
+		var foes_close := _count_side_near(f.pos, 56.0, foe_side)
+		f.support_allies = maxi(0, allies_close)
+		f.foes_near = foes_close
+
+		# Formation cohesion (0..1): disciplined LINE + mutual support vs isolated/running/wavering
+		if f.panicking or f.wavering or f.support_allies == 0:
+			f.cohesion = 0.0
+		else:
+			var coh := clampf(float(f.support_allies) / 2.5, 0.0, 0.60)
+			if f.group != null:
+				if f.group.formation == Formation2D.FormationType.LINE:
+					coh += 0.30
+				elif f.group.formation == Formation2D.FormationType.WEDGE:
+					coh += 0.10
+				if f.group.order == "defend":
+					coh += 0.15
+			if f.running or f.in_ford:
+				coh -= 0.24
+			if f.fatigue_tier == 2:
+				coh -= 0.18
+			f.cohesion = clampf(coh, 0.0, 1.0)
+
+		if f.is_hero: continue
+
+		# Morale pressure & recovery
+		if f.panicking:
+			if foes_close == 0:
+				var rec := 4.8 * AI_DT
+				if _has_leader_near(f.pos, f.side, 105.0):
+					rec += 3.2 * AI_DT
+				f.morale = minf(100.0, f.morale + rec)
+				_try_rally_fighter(f)
+			continue
+
+		if foes_close >= 2 and f.support_allies == 0:
+			# Truly isolated & surrounded: acute morale pressure
+			f.morale = maxf(0.0, f.morale - (4.2 if f.side == "rom" else 3.2) * _exp_morale_mult(f.experience))
+		elif f.wounded and foes_close >= 1 and f.cohesion < 0.35:
+			f.morale = maxf(0.0, f.morale - 1.1 * _exp_morale_mult(f.experience))
+		elif foes_close == 0:
+			var rec := 4.2 * AI_DT
+			if _has_leader_near(f.pos, f.side, 98.0):
+				rec += 2.6 * AI_DT
+			if f.cohesion >= 0.45:
+				rec += 1.6 * AI_DT
+			f.morale = minf(100.0, f.morale + rec)
+		elif f.cohesion >= 0.45 and _has_leader_near(f.pos, f.side, 105.0):
+			# Disciplined shield wall under leader holds steady under pressure
+			f.morale = minf(100.0, f.morale + 1.8 * AI_DT)
 		_evaluate_fighter_composure(f)
 
-	# Roman squad awareness, morale, wavering & rout
+	# Update squad cohesion & morale recovery
+	for sq in lus_squads:
+		_update_squad_cohesion_and_morale(sq, AI_DT)
+	for rsq in rom_squads:
+		_update_squad_cohesion_and_morale(rsq, AI_DT)
+
+	# Roman squad awareness, morale, wavering & rout (localized, non-cascading)
 	for rsq in rom_squads:
 		var n := rsq.alive_count()
 		if n == 0 or rsq.routed: continue
 		var panicked_in_sq := 0
 		for m in rsq.alive_members():
 			if m.panicking: panicked_in_sq += 1
-		if n <= 2:
-			rsq.morale = maxf(0.0, rsq.morale - 2.6)
-		rsq.wavering = rsq.morale < 45.0
-		if n <= 1 or rsq.morale <= 18.0 or panicked_in_sq * 2 >= n:
+		if n <= 2 and rsq.morale < 52.0:
+			rsq.morale = maxf(0.0, rsq.morale - 0.8)
+		rsq.wavering = rsq.morale < 42.0
+		var majority_panicked := panicked_in_sq * 5 >= n * 3  # >= 60% panicked
+		var broken := (rsq.morale <= 16.0) or majority_panicked or (n == 1 and rsq.morale < 30.0)
+		if broken:
 			rsq.routed = true
 			rsq.wavering = true
 			rsq.order = "retreat"
-			stats["rom_routed"] += n
+			stats["rom_routed"] += (n - panicked_in_sq)
 			var ex := roman_exit
 			rsq.path = nav.find_path(rsq.centroid(), ex)
 			rsq.path_i = 0
 			for m in rsq.alive_members():
 				_trigger_fighter_panic(m)
 			for other in rom_squads:
-				if other != rsq and not other.routed and other.centroid().distance_to(rsq.centroid()) < 150.0:
-					other.morale = maxf(0.0, other.morale - 18.0)
+				if other != rsq and not other.routed and other.morale_cd_t <= 0.0 and other.centroid().distance_to(rsq.centroid()) < SQUAD_CONTAGION_RADIUS:
+					other.morale = maxf(0.0, other.morale - 8.5 * (1.0 - other.cohesion * 0.40))
+					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
 		var rc := rsq.centroid()
@@ -1237,16 +1558,25 @@ func _ai_tick() -> void:
 			rsq.alerted = true
 			rsq.order = "attack"
 			rsq.anchor = near_lus.pos
-			if rsq.path_i >= rsq.path.size() or rsq.path[rsq.path.size() - 1].distance_to(near_lus.pos) > 38.0:
+			# Alert adjacent Roman maniples in the column so cohorts support each other instead of dying piecemeal!
+			for other in rom_squads:
+				if other != rsq and not other.routed and not other.alerted and other.alive_count() > 0:
+					if other.centroid().distance_to(rc) <= 215.0:
+						other.alerted = true
+						other.order = "attack"
+						other.anchor = near_lus.pos
+			if rsq.repath_cd <= 0.0 and (rsq.path_i >= rsq.path.size() or rsq.path[rsq.path.size() - 1].distance_to(near_lus.pos) > 42.0):
 				rsq.path = nav.find_path(rc, near_lus.pos)
 				rsq.path_i = 0
+				rsq.repath_cd = 0.90
 		elif rsq.alerted and rsq.order == "attack":
-			var far_lus := _nearest_visible_lus_fighter(rc, 340.0)
+			var far_lus := _nearest_visible_lus_fighter(rc, 380.0)
 			if far_lus != null:
 				rsq.anchor = far_lus.pos
-				if rsq.path_i >= rsq.path.size() or rsq.path[rsq.path.size() - 1].distance_to(far_lus.pos) > 48.0:
+				if rsq.repath_cd <= 0.0 and (rsq.path_i >= rsq.path.size() or rsq.path[rsq.path.size() - 1].distance_to(far_lus.pos) > 52.0):
 					rsq.path = nav.find_path(rc, far_lus.pos)
 					rsq.path_i = 0
+					rsq.repath_cd = 1.05
 
 	# Lusitanian squad follow-hero updates
 	if hero != null and hero.alive and not hero.extracted:
@@ -1260,10 +1590,10 @@ func _ai_tick() -> void:
 			sq.target_heading = hero.heading
 			f_idx += 1
 
-	# Squad cart capture & automatic withdrawal extraction at cairn
+	# Squad cart capture & automatic withdrawal extraction at authored exits
 	for sq in lus_squads:
 		if sq.alive_count() == 0: continue
-		sq.wavering = sq.morale < 40.0
+		sq.wavering = sq.morale < 42.0
 		var sc := sq.centroid()
 		if cart != null and not cart.captured and not cart.escaped and sc.distance_to(cart.pos) < 42.0:
 			if _count_side_near(cart.pos, 52.0, "rom") < 2:
@@ -1286,6 +1616,28 @@ func _ai_tick() -> void:
 			hero.extracted = true
 			stats["lus_extracted"] += 1
 			sfx_requested.emit("order_done", hero.pos)
+
+func _update_squad_cohesion_and_morale(sq: Squad, ai_dt: float) -> void:
+	var al := sq.alive_members()
+	if al.is_empty():
+		sq.cohesion = 0.0
+		return
+	var sum_c := 0.0
+	var engaged := false
+	for m in al:
+		sum_c += m.cohesion
+		if m.foes_near > 0: engaged = true
+	sq.cohesion = sum_c / float(al.size())
+	if not engaged and not sq.routed:
+		sq.morale = minf(100.0, sq.morale + (3.2 + sq.cohesion * 2.0) * ai_dt)
+
+func _has_leader_near(p: Vector2, side: String, r: float) -> bool:
+	var r2 := r * r
+	for f in fighters:
+		if f.side == side and f.alive and not f.extracted and not f.panicking:
+			if (f.is_hero or f.is_officer) and f.pos.distance_squared_to(p) <= r2:
+				return true
+	return false
 
 func _step_cart(dt: float) -> void:
 	if cart == null or cart.captured or cart.escaped: return
@@ -1332,14 +1684,21 @@ func _step_squad(sq: Squad, dt: float) -> void:
 	elif sq.order == "defend" or sq.order == "follow":
 		sq.heading = lerp_angle(sq.heading, sq.target_heading, 1.0 - exp(-dt * 5.0))
 
-	var slots := _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation)
+	var slots := sq._slot_cache
+	if sq._slot_n != al.size() or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
+		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation)
+		sq._slot_cache = slots
+		sq._slot_anchor = sq.anchor
+		sq._slot_heading = sq.heading
+		sq._slot_form = sq.formation
+		sq._slot_n = al.size()
 	var engage_r := 115.0 if sq.order == "defend" else (140.0 if sq.order == "follow" else (240.0 if sq.order == "attack" else 0.0))
 
 	for k in al.size():
 		var f := al[k]
 		if f.is_hero and control_mode == ControlMode.MODE_B_HYBRID:
 			continue
-		# Panicking individuals break formation & follow navigable mountain path to exit!
+		# Panicking individuals break formation & follow navigable mountain path to exit (NOT intentional extraction!)
 		if f.panicking:
 			f.target = null
 			var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
@@ -1354,7 +1713,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.retreating = true
 			if (f.side == "lus" and _inside_any_exit(f.pos)) or f.pos.distance_to(exit_pt) < 34.0 or f.flee_i >= f.flee_path.size():
 				f.extracted = true
-				if f.side == "lus": stats["lus_extracted"] += 1
+				if f.side == "lus": stats["lus_routed"] = int(stats.get("lus_routed", 0)) + 1
 			continue
 		if sq.order == "retreat":
 			f.target = null
@@ -1371,7 +1730,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			continue
 		f.retreating = false
 
-		var ranged := (f.role == "fundeiro" or (f.role == "velite" and f.ammo > 0))
+		var ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
 		var search_r := (225.0 if f.on_high_ground else 200.0) if ranged else engage_r
 		var foe := f.target
 		var keep := foe != null and foe.alive and not foe.extracted and not foe.panicking and f.pos.distance_to(foe.pos) <= search_r * 1.15
@@ -1397,13 +1756,20 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				var ideal_d := 34.0 if f.weapon == WeaponKind.SPEAR else 23.0
 				var dir_from_foe := (f.pos - foe.pos).normalized() if d > 0.5 else Vector2.RIGHT
 				var lat := Vector2(-dir_from_foe.y, dir_from_foe.x) * f.strafe_sign * 7.5
-				# Wavering fighters hesitate & edge slightly back!
+				# Natural defensive guard/breath spacing & mild wavering caution (never outside melee reach!)
+				if f.guard_pause_t > 0.0:
+					ideal_d += 4.5
 				if f.wavering:
-					ideal_d += 6.0
-				if d > ideal_d + 4.0:
+					ideal_d += 1.5
+				if sq.order == "defend" and sq.formation == Formation2D.FormationType.LINE and d > 76.0:
+					# Disciplined defensive LINE holds its ground until foes close in!
+					f.goal = slots[k]
+					f.has_goal = f.pos.distance_to(f.goal) > 5.0
+					f.running = false
+				elif d > ideal_d + 4.0:
 					f.goal = foe.pos + dir_from_foe * ideal_d + lat
 					f.has_goal = true
-					f.running = (d > 58.0 or sq.order == "attack") and not f.wavering
+					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
 					f.goal = f.pos + dir_from_foe * 12.0 + lat
 					f.has_goal = true; f.running = false
@@ -1413,7 +1779,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.goal = slots[k]
 			var dist_slot := f.pos.distance_to(f.goal)
 			f.has_goal = dist_slot > 5.0
-			f.running = dist_slot > 42.0 or sq.order == "attack"
+			f.running = (dist_slot > 42.0 or sq.order == "attack") and f.fatigue_tier < 2
 
 func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 	var best: Fighter = null
@@ -1447,6 +1813,7 @@ func _step_fighters(dt: float) -> void:
 			continue
 
 		f.cooldown_t = maxf(0.0, f.cooldown_t - dt)
+		f.guard_pause_t = maxf(0.0, f.guard_pause_t - dt)
 		f.strike_anim_t = maxf(0.0, f.strike_anim_t - dt)
 		f.hit_flash_t = maxf(0.0, f.hit_flash_t - dt)
 		f.hit_recoil_t = maxf(0.0, f.hit_recoil_t - dt)
@@ -1469,6 +1836,7 @@ func _step_fighters(dt: float) -> void:
 				f.bleed_t = 0.0
 				fx_requested.emit({"kind": "bleed_drop", "pos": f.pos, "dir": Vector2.ZERO, "scale": 0.6})
 
+		# Active melee windup
 		if f.windup_t > 0.0:
 			if f.stagger_t > 0.0 or f.panicking:
 				f.windup_t = 0.0
@@ -1477,8 +1845,18 @@ func _step_fighters(dt: float) -> void:
 				if f.windup_t <= 0.0:
 					_resolve_ai_strike(f)
 
+		# Earlier ranged throw anticipation (Astra Visual V0.5 frames 0..3 before ammo decrement!)
+		if f.throw_windup_t > 0.0:
+			if f.stagger_t > 0.0 or f.panicking:
+				f.throw_windup_t = 0.0
+				f.throwing = false
+			else:
+				f.throw_windup_t -= dt
+				if f.throw_windup_t <= 0.0:
+					_release_ai_throw(f)
+
 		var seek := Vector2.ZERO
-		if f.has_goal and f.stagger_t <= 0.0 and f.windup_t <= 0.0:
+		if f.has_goal and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0:
 			var to := f.goal - f.pos
 			if to.length_squared() > 16.0:
 				var sp := _fighter_speed(f) * map.speed_factor_at(f.pos)
@@ -1496,8 +1874,37 @@ func _step_fighters(dt: float) -> void:
 		var np := _slide_passable(f.pos, f.pos + f.vel * dt)
 		var moved := f.pos.distance_to(np)
 		f.pos = np
+
+		# Individual AI stamina consumption & recovery
+		var open_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
+		if f.running and moved > 0.10:
+			var run_drain := 8.5 * (0.70 if open_col else 1.0)
+			_consume_stamina(f, run_drain * dt)
+		elif f.in_ford and f.in_combat:
+			_consume_stamina(f, 4.0 * dt)
+		elif not f.in_combat:
+			_recover_stamina(f, (13.5 if moved < 0.12 else 9.0) * dt)
+		elif f.guard_pause_t > 0.0:
+			_recover_stamina(f, 11.5 * dt)
+		elif f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0:
+			_recover_stamina(f, 3.2 * dt)
+
+		# Shielded AI fighters visibly hold guard during LINE/defend/guard-pause (drives Astra's block pose!)
+		var has_shield := (not f.shield_dropped) and (f.role in ["legionario", "lanceiro", "espadeiro", "viriato"])
+		var wants_guard := has_shield and f.in_combat and not f.panicking and not f.retreating and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.stamina >= 6.0 and (f.guard_pause_t > 0.0 or (f.group != null and f.group.formation == Formation2D.FormationType.LINE and (f.group.order == "defend" or f.cooldown_t > 0.25)))
+		if wants_guard:
+			if not f.blocking:
+				f.blocking = true
+				f.block_hold_t = 0.0
+			else:
+				f.block_hold_t += dt
+		else:
+			f.blocking = false
+			f.block_hold_t = 0.0
+
 		if moved > 0.08:
-			var cadence := 11.5 if f.panicking else (8.4 if f.running else 6.0)
+			var fat_cad := 0.78 if f.fatigue_tier == 2 else (0.90 if f.fatigue_tier == 1 else 1.0)
+			var cadence := (11.5 if f.panicking else (8.4 if f.running else 6.0)) * fat_cad
 			f.anim_t += dt * cadence
 			if (f.panicking or f.retreating or f.in_ford):
 				f.foot_dust_t += dt
@@ -1516,7 +1923,7 @@ func _step_fighters(dt: float) -> void:
 			f.heading = lerp_angle(f.heading, f.group.heading, 1.0 - exp(-dt * 6.0))
 		f.facing_left = cos(f.heading) < 0.0
 
-		if f.target != null and f.target.alive and not f.target.extracted and not f.panicking and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.cooldown_t <= 0.0:
+		if f.target != null and f.target.alive and not f.target.extracted and not f.panicking and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.cooldown_t <= 0.0 and f.guard_pause_t <= 0.0:
 			_try_start_ai_attack(f)
 
 	# Hard positional depenetration pass
@@ -1539,51 +1946,103 @@ func _step_fighters(dt: float) -> void:
 func _try_start_ai_attack(f: Fighter) -> void:
 	var t := f.target
 	var d := f.pos.distance_to(t.pos)
-	var is_ranged := (f.role == "fundeiro" or (f.role == "velite" and f.ammo > 0))
+	var is_ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
 	if is_ranged:
 		var max_r := (225.0 if f.on_high_ground else 185.0) if f.role == "fundeiro" else 130.0
 		if d <= max_r and d >= 34.0:
-			f.ammo -= 1
-			f.cooldown_t = (1.60 if f.role == "fundeiro" else 1.95) * (1.28 if f.wavering else 1.0) * rng.randf_range(0.88, 1.15)
-			f.strike_anim_t = 0.24
-			var lead := t.pos + t.vel * 0.18 + Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-8.0, 8.0))
-			var dir := (lead - f.pos).normalized()
-			f.strike_dir = dir
-			var is_amb := f.ambush_ready
-			f.ambush_ready = false
-			var p := Projectile.new()
-			p.from = f.pos
-			p.pos = f.pos + dir * 6.0
-			p.vel = dir * ((285.0 if f.on_high_ground else 255.0) if f.role == "fundeiro" else 290.0)
-			p.side = f.side
-			p.kind = "sling" if f.role == "fundeiro" else "javelin"
-			p.dmg = (26.0 if f.on_high_ground else 22.0) if f.role == "fundeiro" else 24.0
-			if is_amb: p.dmg *= 1.35
-			p.high_ground = f.on_high_ground
-			p.ambush_shot = is_amb
-			p.max_t = clampf(d / p.vel.length() + 0.18, 0.25, 1.05)
-			p.arc_h = 24.0 if f.role == "fundeiro" else 14.0
-			p.attacker = f
-			projectiles.append(p)
-			sfx_requested.emit("sling", f.pos)
+			var dir := (t.pos - f.pos).normalized() if d > 0.5 else Vector2(cos(f.heading), sin(f.heading))
+			var fat_m := 1.24 if f.fatigue_tier == 2 else (1.10 if f.fatigue_tier == 1 else 1.0)
+			f.throw_windup_max = THROW_WINDUP_AI_S * fat_m
+			f.throw_windup_t = f.throw_windup_max
+			f.throwing = true
+			f.throw_dir = dir
+			f.throw_target = t
+			f.heading = atan2(dir.y, dir.x)
+			f.facing_left = dir.x < 0.0
+			_consume_stamina(f, 7.5)
+			var pkind := "sling" if f.role == "fundeiro" else "javelin"
+			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
 
 	var reach := 40.0 if f.weapon == WeaponKind.SPEAR else 29.0
 	if d <= reach:
-		f.windup_max = WINDUP_S * (1.22 if f.wavering else 1.0)
+		# Natural frontage crowding: in tight passes, 3+ frontal attackers jockey for room against a cohesive line
+		# (flankers, rear attackers, and strikes against isolated/broken targets bypass frontage friction completely!)
+		var atk_dir := (t.pos - f.pos).normalized() if d > 0.5 else Vector2(cos(f.heading), sin(f.heading))
+		if t.cohesion >= 0.30 and t.attackers_count >= 2 and _classify_arc(t, atk_dir) == "front" and rng.randf() < 0.70:
+			f.guard_pause_t = rng.randf_range(0.75, 1.25)
+			return
+		# If heavily winded/exhausted, catch breath in guard stance before swinging again
+		if f.stamina < 24.0 and rng.randf() < 0.65:
+			f.guard_pause_t = rng.randf_range(1.25, 1.85)
+			f.exchange_count = 0
+			anim_event.emit({"type": "disengage", "id": f.id, "side": f.side, "pos": f.pos, "dir": -Vector2(cos(f.heading), sin(f.heading))})
+			return
+		var fat_w := 1.28 if f.fatigue_tier == 2 else (1.10 if f.fatigue_tier == 1 else 1.0)
+		f.windup_max = WINDUP_S * (1.20 if f.wavering else 1.0) * fat_w
 		f.windup_t = f.windup_max
 		f.windup_target = t
-		f.windup_dir = (t.pos - f.pos).normalized() if d > 0.5 else Vector2(cos(f.heading), sin(f.heading))
+		f.windup_weapon = f.weapon
+		f.windup_heavy = false
+		f.windup_dir = atk_dir
 		f.heading = atan2(f.windup_dir.y, f.windup_dir.x)
 		f.facing_left = f.windup_dir.x < 0.0
+		_consume_stamina(f, 9.0)
+		anim_event.emit({"type": "attack_windup", "id": f.id, "side": f.side, "role": f.role, "weapon": f.windup_weapon, "heavy": false, "pos": f.pos, "dir": f.windup_dir, "dur": f.windup_max})
+
+func _release_ai_throw(f: Fighter) -> void:
+	f.throwing = false
+	var t := f.throw_target
+	f.throw_target = null
+	if not f.alive or f.extracted or f.ammo <= 0: return
+	f.ammo -= 1
+	var fat_cd := 1.48 if f.fatigue_tier == 2 else (1.20 if f.fatigue_tier == 1 else 1.0)
+	f.cooldown_t = (2.65 if f.role == "fundeiro" else 2.95) * (1.25 if f.wavering else 1.0) * fat_cd * rng.randf_range(0.88, 1.15)
+	f.strike_anim_t = 0.24
+	var aim_pt := (t.pos + t.vel * 0.16) if (t != null and t.alive and not t.extracted) else (f.pos + f.throw_dir * 110.0)
+	var spread := 11.0 if f.fatigue_tier == 2 else 8.0
+	var lead := aim_pt + Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))
+	var dir := (lead - f.pos).normalized()
+	var d := f.pos.distance_to(aim_pt)
+	f.strike_dir = dir
+	var is_amb := f.ambush_ready
+	f.ambush_ready = false
+	var p := Projectile.new()
+	p.from = f.pos
+	p.pos = f.pos + dir * 6.0
+	p.vel = dir * ((285.0 if f.on_high_ground else 255.0) if f.role == "fundeiro" else 290.0)
+	p.side = f.side
+	p.kind = "sling" if f.role == "fundeiro" else "javelin"
+	p.dmg = ((19.5 if f.on_high_ground else 16.0) if f.role == "fundeiro" else 19.0) * _exp_dmg_mult(f.experience)
+	if is_amb: p.dmg *= 1.30
+	p.high_ground = f.on_high_ground
+	p.ambush_shot = is_amb
+	p.max_t = clampf(d / p.vel.length() + 0.18, 0.25, 1.05)
+	p.arc_h = 24.0 if f.role == "fundeiro" else 14.0
+	p.attacker = f
+	projectiles.append(p)
+	sfx_requested.emit("sling", f.pos)
+	anim_event.emit({"type": "throw_release", "id": f.id, "side": f.side, "role": f.role, "kind": p.kind, "pos": f.pos, "dir": dir, "ammo": f.ammo})
 
 func _resolve_ai_strike(f: Fighter) -> void:
 	var t := f.windup_target
 	f.windup_target = null
 	f.strike_anim_t = 0.24
 	f.strike_dir = f.windup_dir
-	f.cooldown_t = (0.92 if f.side == "lus" else 1.12) * (1.25 if f.wavering else 1.0) * rng.randf_range(0.85, 1.15)
+	var fat_cd := 1.60 if f.fatigue_tier == 2 else (1.25 if f.fatigue_tier == 1 else 1.0)
+	f.cooldown_t = (1.82 if f.side == "lus" else 1.88) * (1.22 if f.wavering else 1.0) * fat_cd * rng.randf_range(0.86, 1.16)
 	f.lunge_off = f.windup_dir * (8.5 if f.weapon == WeaponKind.SPEAR else 6.8)
+	anim_event.emit({"type": "attack_release", "id": f.id, "side": f.side, "role": f.role, "weapon": f.windup_weapon, "heavy": false, "pos": f.pos, "dir": f.windup_dir})
+
+	# Natural guard/breath cadence after 2-3 consecutive exchanges
+	f.exchange_count += 1
+	var max_exch := 2 if f.fatigue_tier >= 1 else 3
+	if f.exchange_count >= max_exch:
+		f.exchange_count = 0
+		var p_min := 1.30 if f.fatigue_tier == 0 else (1.60 if f.fatigue_tier == 1 else 2.00)
+		f.guard_pause_t = rng.randf_range(p_min, p_min + 0.70)
+		anim_event.emit({"type": "disengage", "id": f.id, "side": f.side, "pos": f.pos, "dir": -f.windup_dir})
+
 	if t == null or not t.alive or t.extracted: return
 	var reach := 44.0 if f.weapon == WeaponKind.SPEAR else 33.0
 	if f.pos.distance_to(t.pos) > reach: return
@@ -1591,65 +2050,96 @@ func _resolve_ai_strike(f: Fighter) -> void:
 		return
 
 	var dir := (t.pos - f.pos).normalized()
-	var dmg := rng.randf_range(18.0, 26.0) if f.side == "lus" else rng.randf_range(13.0, 20.0)
-	if f.role == "espadeiro": dmg *= 1.12    # Falcata heavy cleave bite
-	if f.role == "lanceiro": dmg *= 1.08     # Spear piercing power
-	if f.is_officer: dmg *= 1.25
-	if f.is_hero: dmg *= 1.45
+	var dmg := rng.randf_range(9.8, 13.4)
+	if f.role == "espadeiro": dmg *= 1.08    # Falcata cleave bite
+	if f.role == "lanceiro": dmg *= 1.05     # Spear reach & thrust
+	if f.role == "legionario": dmg *= 1.02
+	if f.is_officer: dmg *= 1.16
+	if f.is_hero: dmg *= 1.32
+	dmg *= _exp_dmg_mult(f.experience)
+	if f.fatigue_tier == 1: dmg *= 0.90
+	elif f.fatigue_tier == 2: dmg *= 0.76
+	if f.group != null and f.group.formation == Formation2D.FormationType.WEDGE and f.running:
+		dmg *= 1.10
 	if f.on_high_ground and not t.on_high_ground: dmg *= 1.15
 	var is_ambush := f.ambush_ready
 	if is_ambush:
-		dmg *= 1.40
+		dmg *= 1.36
 		f.ambush_ready = false
 		stats["ambush_strikes"] += 1
 
 	# Viriato active directional Caetra block & PERFECT PARRY
 	if t.is_hero and t.blocking:
 		var block_dot := t.aim_dir.dot(-dir)
-		if block_dot > 0.25:
+		if block_dot >= ARC_FRONT_MIN_DOT:
 			if t.block_hold_t <= PARRY_WINDOW_S:
 				stats["hero_parries"] += 1
-				t.stamina = minf(100.0, t.stamina + 20.0)
+				_recover_stamina(t, 20.0)
 				t.parry_flash_t = 0.28
 				f.stagger_t = 1.50
 				f.knock_off -= dir * 18.0
 				f.hit_dir = -dir
 				f.hit_recoil_t = 0.26
 				f.pos = _slide_passable(f.pos, f.pos - dir * 10.0)
-				_shock_morale(f, 16.0)
+				_shock_morale(f, 13.0)
 				fx_requested.emit({"kind": "parry", "pos": (f.pos + t.pos) * 0.5, "dir": t.aim_dir, "scale": 1.55})
 				sfx_requested.emit("rally", t.pos)
+				anim_event.emit({"type": "parry", "id": t.id, "attacker_id": f.id, "pos": t.pos, "dir": t.aim_dir})
 				return
 			else:
-				t.stamina = maxf(0.0, t.stamina - 8.0)
+				_consume_stamina(t, 7.5)
 				t.knock_off += dir * 4.5
 				t.block_recoil_t = 0.20
 				fx_requested.emit({"kind": "shield_block", "pos": (f.pos + t.pos) * 0.5, "dir": dir, "scale": 1.15})
 				sfx_requested.emit("shield_block", t.pos)
-				_damage_fighter(t, dmg * 0.14, f, dir)
+				anim_event.emit({"type": "block_impact", "id": t.id, "attacker_id": f.id, "side": t.side, "pos": t.pos, "dir": dir, "chip_dmg": dmg * 0.12, "cohesive": true})
+				_damage_fighter(t, dmg * 0.12, f, dir)
 				return
 
-	var t_fwd := Vector2(cos(t.heading), sin(t.heading))
-	var dot := t_fwd.dot(-dir)
+	var arc := _classify_arc(t, dir)
 	var mid := (f.pos + t.pos) * 0.5
-	if dot < 0.25 or is_ambush:
-		dmg *= 1.38
-		t.knock_off += dir * 10.0
-		t.stagger_t = maxf(t.stagger_t, 0.28)
-		_shock_morale(t, 18.0 if is_ambush else 12.0)
-		fx_requested.emit({"kind": "flank_crit", "pos": mid, "dir": dir, "scale": 1.08})
-		sfx_requested.emit("crit_cleave", mid)
-	elif dot > 0.45 and t.role in ["legionario", "lanceiro", "espadeiro"] and t.stagger_t <= 0.0 and not t.panicking and f.weapon != WeaponKind.SPEAR and rng.randf() < 0.40:
-		dmg *= 0.40
-		t.knock_off += dir * 3.5
-		t.block_recoil_t = 0.18
-		fx_requested.emit({"kind": "shield_block", "pos": mid, "dir": dir, "scale": 0.92})
+	var is_spear := (f.weapon == WeaponKind.SPEAR)
+	var block_ch := _compute_block_chance(t, f, arc, is_spear)
+	var blocked := (not is_ambush) and (block_ch > 0.0) and (rng.randf() < block_ch)
+
+	if blocked:
+		var chip := 0.11 if t.cohesion >= 0.45 else 0.15
+		dmg *= chip
+		t.knock_off += dir * 3.0
+		t.block_recoil_t = 0.20
+		_consume_stamina(t, 6.5 * (1.0 - t.cohesion * 0.25))
+		fx_requested.emit({"kind": "shield_block", "pos": mid, "dir": dir, "scale": 0.94})
 		sfx_requested.emit("shield_block", mid)
+		anim_event.emit({"type": "block_impact", "id": t.id, "attacker_id": f.id, "side": t.side, "pos": t.pos, "dir": dir, "chip_dmg": dmg, "cohesive": t.cohesion >= 0.45})
+	elif arc == "rear" or is_ambush:
+		dmg *= (1.42 if arc == "rear" else 1.25)
+		if t.support_allies == 0 and t.foes_near >= 2:
+			dmg *= 1.25
+		t.knock_off += dir * 10.5
+		t.stagger_t = maxf(t.stagger_t, 0.35)
+		_shock_morale(t, 14.0 if is_ambush else 12.0)
+		fx_requested.emit({"kind": "flank_crit", "pos": mid, "dir": dir, "scale": 1.12, "arc": arc})
+		sfx_requested.emit("crit_cleave", mid)
+		anim_event.emit({"type": "stagger", "id": t.id, "pos": t.pos, "dir": dir, "dur": 0.35})
+	elif arc == "flank":
+		dmg *= 1.24
+		if t.support_allies == 0 and t.foes_near >= 2:
+			dmg *= 1.24
+		t.knock_off += dir * 8.5
+		t.stagger_t = maxf(t.stagger_t, 0.22)
+		_shock_morale(t, 8.5)
+		fx_requested.emit({"kind": "flank_crit", "pos": mid, "dir": dir, "scale": 1.02, "arc": arc})
+		sfx_requested.emit("crit_cleave", mid)
 	else:
-		t.knock_off += dir * (8.5 if f.weapon == WeaponKind.SPEAR else 6.0)
-		if f.weapon == WeaponKind.SPEAR:
-			t.pos = _slide_passable(t.pos, t.pos + dir * 4.0)
-		fx_requested.emit({"kind": "thrust" if f.weapon == WeaponKind.SPEAR else "slash", "pos": mid, "dir": dir, "scale": 1.0})
+		# Clean frontal unblocked hit (mitigated by disciplined LINE cohesion)
+		if t.cohesion > 0.0:
+			dmg *= (1.0 - t.cohesion * 0.26)
+		if t.support_allies == 0 and t.foes_near >= 2:
+			dmg *= 1.25
+		t.knock_off += dir * (8.0 if is_spear else 5.5)
+		if is_spear:
+			t.pos = _slide_passable(t.pos, t.pos + dir * 3.5)
+		fx_requested.emit({"kind": "thrust" if is_spear else "slash", "pos": mid, "dir": dir, "scale": 1.0})
 		sfx_requested.emit("clash", mid)
 
 	_damage_fighter(t, dmg, f, dir)
@@ -1662,11 +2152,15 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 	t.hit_dir = dir
 	if t.hp < t.max_hp * 0.42:
 		t.wounded = true
-	_shock_morale(t, dmg * 0.18)
+	_shock_morale(t, dmg * 0.032)
 	if t.hp <= 0.0:
 		t.alive = false
 		t.death_t = 0.30
 		t.death_dir = dir
+		t.windup_t = 0.0
+		t.throw_windup_t = 0.0
+		t.throwing = false
+		t.blocking = false
 		t.knock_off = dir * 14.0
 		t.pos = _slide_passable(t.pos, t.pos + dir * 7.0)
 		if attacker != null:
@@ -1674,11 +2168,13 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 			if attacker.is_hero:
 				stats["hero_kills"] += 1
 		if t.group != null:
-			t.group.morale = maxf(0.0, t.group.morale - 15.0)
+			t.group.morale = maxf(0.0, t.group.morale - 3.8 * (1.0 - t.group.cohesion * 0.35))
 			for m in t.group.alive_members():
-				m.morale = maxf(0.0, m.morale - 9.0)
+				if m.morale_cd_t <= 0.0:
+					_shock_morale(m, 2.8, true)
 		fx_requested.emit({"kind": "kill", "pos": t.pos, "dir": dir, "scale": 1.4 if (t.is_officer or t.is_hero) else 1.05})
 		sfx_requested.emit("kill_drop", t.pos)
+		anim_event.emit({"type": "death_start", "id": t.id, "side": t.side, "role": t.role, "pos": t.pos, "dir": dir, "dur": 0.30})
 		if t.side == "lus":
 			stats["lus_dead"] += 1
 			if t.is_hero and control_mode == ControlMode.MODE_B_HYBRID:
@@ -1686,12 +2182,19 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 		else:
 			stats["rom_dead"] += 1
 			if t.is_officer:
+				# Localized, context-sensitive officer death shock (132px radius with distance & cohesion falloff!)
 				for rsq in rom_squads:
-					if not rsq.routed:
-						rsq.morale = maxf(0.0, rsq.morale - 32.0)
-						for m in rsq.alive_members():
-							m.morale = maxf(0.0, m.morale - 22.0)
-							_evaluate_fighter_composure(m)
+					if rsq.routed or rsq.alive_count() == 0: continue
+					var sd := rsq.centroid().distance_to(t.pos)
+					if sd <= OFFICER_SHOCK_RADIUS:
+						var falloff := 1.0 - 0.5 * (sd / OFFICER_SHOCK_RADIUS)
+						rsq.morale = maxf(0.0, rsq.morale - 10.0 * falloff * (1.0 - rsq.cohesion * 0.35))
+				for m in fighters:
+					if m.side == "rom" and m.alive and not m.extracted and not m.panicking:
+						var md := m.pos.distance_to(t.pos)
+						if md <= OFFICER_SHOCK_RADIUS:
+							var falloff := 1.0 - 0.5 * (md / OFFICER_SHOCK_RADIUS)
+							_shock_morale(m, 12.0 * falloff, false)
 				fx_requested.emit({"kind": "morale_break", "pos": t.pos, "dir": Vector2.UP, "scale": 1.55})
 				sfx_requested.emit("rout", t.pos)
 
@@ -1709,21 +2212,37 @@ func _step_projectiles(dt: float) -> void:
 			if f.side == p.side or not f.alive or f.extracted or f.dodge_t > 0.0: continue
 			if p.pos.distance_squared_to(f.pos) <= 18.0 * 18.0:
 				p.done = true
-				if f.is_hero and f.blocking and f.aim_dir.dot(-dir) > 0.2:
-					f.block_recoil_t = 0.18
+				var arc := _classify_arc(f, dir)
+				var is_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
+				if f.is_hero and f.blocking and f.aim_dir.dot(-dir) >= ARC_FRONT_MIN_DOT:
+					f.block_recoil_t = 0.20
+					_consume_stamina(f, 6.0)
 					fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 1.15})
 					sfx_requested.emit("shield_block", p.pos)
+					anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": 0.0, "cohesive": true})
+				elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) - (0.14 if p.kind == "javelin" else 0.0), 0.05, 0.80):
+					# Cohesive frontal shield block against missile fire!
+					f.block_recoil_t = 0.20
+					_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
+					var chip_dmg := p.dmg * 0.14 * (0.65 if is_col else 1.0)
+					fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 0.96})
+					sfx_requested.emit("shield_block", p.pos)
+					anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": chip_dmg, "cohesive": f.cohesion >= 0.45})
+					_damage_fighter(f, chip_dmg, p.attacker, dir)
 				else:
 					if p.attacker != null and p.attacker.is_hero:
 						stats["hero_throws_hit"] += 1
+					var pdmg := p.dmg * (0.65 if is_col else 1.0)
+					if arc == "rear": pdmg *= 1.25
+					elif arc == "flank": pdmg *= 1.12
 					if p.ambush_shot:
 						stats["ambush_strikes"] += 1
-						_shock_morale(f, 16.0)
-					f.knock_off += dir * 11.0
-					f.stagger_t = maxf(f.stagger_t, 0.36)
-					fx_requested.emit({"kind": "flank_crit" if p.kind == "javelin" else "slash", "pos": p.pos, "dir": dir, "scale": 1.12})
+						_shock_morale(f, 12.0)
+					f.knock_off += dir * 9.0
+					f.stagger_t = maxf(f.stagger_t, 0.30)
+					fx_requested.emit({"kind": "flank_crit" if (p.kind == "javelin" or arc != "front") else "slash", "pos": p.pos, "dir": dir, "scale": 1.12, "arc": arc})
 					sfx_requested.emit("crit_cleave" if p.kind == "javelin" else "clash", p.pos)
-					_damage_fighter(f, p.dmg, p.attacker, dir)
+					_damage_fighter(f, pdmg, p.attacker, dir)
 				break
 		if not p.done:
 			keep.append(p)
@@ -1732,7 +2251,7 @@ func _step_projectiles(dt: float) -> void:
 func _check_end() -> void:
 	var lus_n := 0
 	for f in fighters:
-		if f.side == "lus" and f.alive and not f.extracted: lus_n += 1
+		if f.side == "lus" and f.alive and not f.extracted and not f.panicking: lus_n += 1
 	var rom_n := 0
 	for rsq in rom_squads:
 		if not rsq.routed:
@@ -1742,8 +2261,9 @@ func _check_end() -> void:
 	stats["rom_alive"] = rom_n
 
 	var rom_broken := int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0))
-	var extract_win := allow_extract_victory and lus_n == 0 and int(stats.get("lus_extracted", 0)) > 0 and (
-		(cart != null and cart.captured) or (cart == null and rom_broken >= 4)
+	var lus_ext := int(stats.get("lus_extracted", 0))
+	var extract_win := allow_extract_victory and lus_n == 0 and (
+		(cart != null and ((cart.captured and lus_ext >= 1) or (lus_ext >= 5 and rom_broken >= 10))) or (cart == null and lus_ext >= 6 and rom_broken >= 5)
 	)
 	if rom_n == 0 or (cart != null and cart.captured and rom_n <= 4) or extract_win:
 		_finish("VICTORY")
@@ -1778,7 +2298,8 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int) -
 			var c := i % cols
 			var r := i / cols
 			local = Vector2(12.0 - float(r) * 28.0, (float(c) - float(cols - 1) * 0.5) * 28.0)
-		var wp := nav.project_passable(anchor + fwd * local.x + right * local.y, anchor)
+		var cand := anchor + fwd * local.x + right * local.y
+		var wp := cand if map.passable(cand) else nav.project_passable(cand, anchor)
 		out.append(wp)
 	return out
 
@@ -1800,9 +2321,14 @@ func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 func _fighter_speed(f: Fighter) -> float:
 	var base := 58.0 if f.side == "lus" else 44.0
 	if f.role == "velite" or f.role == "fundeiro": base += 10.0
-	if f.panicking: base *= 1.62
-	elif f.retreating: base *= 1.54
-	elif f.running: base *= 1.48
+	if f.group != null and f.group.formation == Formation2D.FormationType.COLUMN:
+		base *= 1.12
+	if f.panicking: base *= 1.56
+	elif f.retreating: base *= 1.48
+	elif f.running: base *= 1.42
+	if f.blocking and not f.panicking: base *= 0.72
+	if f.fatigue_tier == 1: base *= 0.90
+	elif f.fatigue_tier == 2: base *= 0.74
 	if f.wounded: base *= 0.86
 	return base
 

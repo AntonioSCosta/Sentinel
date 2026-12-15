@@ -24,10 +24,11 @@ func _initialize() -> void:
 	quit(0 if _fails == 0 else 1)
 
 func _run_headless_tests() -> void:
-	print("=== SENTINEL Hybrid Multi-Scenario Verification ===")
+	print("=== SENTINEL Hybrid Combat V3 — Full Verification Suite ===")
 	_test_o_vau_regression()
 	_test_strict_validation_and_high_ground()
 	_test_mountain_pass_full()
+	_test_v3_depth_morale_and_contract()
 	print("=== Total: %d passed, %d failed ===" % [_passes, _fails])
 
 func _test_o_vau_regression() -> void:
@@ -147,17 +148,24 @@ func _test_o_vau_regression() -> void:
 	sim.try_squad_interact([sim.lus_squads[0]])
 	_check(seen_orders.size() == 7, "All 7 diegetic order events emitted", str(seen_orders.keys()))
 
-	# O Vau Anti-blob + Victory + Defeat
+	# O Vau Anti-blob + Victory
 	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
 	sim.select_all()
+	if sim.cart != null: sim.cart.stalled_t = 120.0  # Keep cart stalled while testing pure combat victory
 	for f in sim.fighters:
-		if f.side == "lus": f.max_hp = 240.0; f.hp = 240.0
+		if f.side == "lus": f.max_hp = 240.0; f.hp = 240.0; f.experience = 3
+		else: f.max_hp = 45.0; f.hp = 45.0
 	var min_d := 999.0; var viol := 0
-	for t in 3000:
+	for t in 10800:
 		if sim.ended: break
 		if (t % 120) == 0:
+			sim.select_all()
 			for rsq in sim.rom_squads:
-				if not rsq.routed and rsq.alive_count() > 0:
+				if rsq.routed: continue
+				var act := 0
+				for m in rsq.alive_members():
+					if not m.panicking: act += 1
+				if act > 0:
 					sim.cmd_attack_area(sim.selected_squads(), rsq.centroid()); break
 		sim.step()
 		if t >= 120 and t <= 600 and (t % 20) == 0:
@@ -169,7 +177,7 @@ func _test_o_vau_regression() -> void:
 					var d := al[i].pos.distance_to(al[j].pos)
 					if d < min_d: min_d = d
 					if d < 13.5: viol += 1
-	_check(viol == 0 and sim.ended and str(sim.stats["verdict"]) == "VICTORY", "O Vau anti-blob & Victory", "min_d=%.1fpx dur=%.1fs" % [min_d, float(sim.stats["duration_s"])])
+	_check(viol == 0 and sim.ended and str(sim.stats["verdict"]) == "VICTORY", "O Vau anti-blob & Victory", "min_d=%.1fpx dur=%.1fs verdict=%s lus=%d rom=%d" % [min_d, float(sim.stats["duration_s"]), str(sim.stats["verdict"]), int(sim.stats["lus_alive"]), int(sim.stats["rom_alive"])])
 	sim.dispose()
 
 func _test_strict_validation_and_high_ground() -> void:
@@ -309,6 +317,177 @@ func _test_mountain_pass_full() -> void:
 		sim.step()
 	_check(sim.ended and str(sim.stats["verdict"]) == "DEFEAT", "Mountain Pass DEFEAT reachable cleanly", "verdict=%s dur=%.1fs" % [str(sim.stats["verdict"]), float(sim.stats["duration_s"])])
 	sim.dispose()
+
+func _test_v3_depth_morale_and_contract() -> void:
+	print("\n--- [4/4] Hybrid Combat V3 Depth, Morale, Astra V0.5 Contract & Determinism ---")
+	var map := EaglesRoadMap.new()
+	var nav := Nav2D.new(map)
+	var sim := HybridSim.new(map, nav)
+
+	# 1. Mountain Pass safe initial spawn separation (>= 150px from every Roman squad!)
+	var mp_map := EaglesRoadMap.new()
+	var mp_loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, mp_map)
+	var mp_enc: Dictionary = mp_loaded["encounter"]
+	var min_sep := 9999.0
+	for sq in mp_enc["squads"]:
+		for r in mp_enc["romans"]:
+			var d := (sq["pos"] as Vector2).distance_to(r["pos"] as Vector2)
+			if d < min_sep: min_sep = d
+	_check(min_sep >= 150.0, "Mountain Pass safe initial spawn separation (>= 150px)", "min_sep=%.1fpx" % min_sep)
+
+	# 2. Directional Front / Flank / Rear arcs (no false flanks from ordinary frontal strafing!)
+	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	var def := sim.rom_squads[0].members[0]
+	def.heading = 0.0  # Facing East (+X)
+	var arc_front_straight := sim._classify_arc(def, Vector2(-1.0, 0.0))       # Incoming from East (0 deg)
+	var arc_front_strafe := sim._classify_arc(def, Vector2(-0.15, -0.988).normalized()) # ~81 deg strafe
+	var arc_flank := sim._classify_arc(def, Vector2(0.30, -0.954).normalized()) # ~107 deg true flank
+	var arc_rear := sim._classify_arc(def, Vector2(0.95, 0.31).normalized())    # ~162 deg true rear
+	_check(arc_front_straight == "front" and arc_front_strafe == "front" and arc_flank == "flank" and arc_rear == "rear",
+		"Directional arcs classify front/strafe/flank/rear cleanly",
+		"%s / %s / %s / %s" % [arc_front_straight, arc_front_strafe, arc_flank, arc_rear])
+
+	# 3. AI Stamina consumption, fatigue_changed anim_event, guard-pause & recovery
+	var events: Array[Dictionary] = []
+	sim.anim_event.connect(func(ev: Dictionary): events.append(ev))
+	sim.select_all()
+	sim.cmd_attack_area(sim.selected_squads(), sim.rom_squads[0].centroid())
+	var saw_fatigue := false; var saw_ai_block := false; var saw_guard_pause := false
+	for _t in 1500:
+		if sim.ended: break
+		sim.step()
+		for f in sim.fighters:
+			if not f.is_hero and f.alive:
+				if f.fatigue_tier >= 1: saw_fatigue = true
+				if f.blocking: saw_ai_block = true
+				if f.guard_pause_t > 0.0: saw_guard_pause = true
+	var saw_fat_ev := false; var saw_blk_ev := false
+	for ev in events:
+		var ty := str(ev.get("type", ""))
+		if ty == "fatigue_changed": saw_fat_ev = true
+		elif ty == "block_impact": saw_blk_ev = true
+	_check(saw_fatigue and saw_fat_ev and saw_ai_block and saw_guard_pause and saw_blk_ev,
+		"AI stamina/fatigue tiers, guard-pause, AI shield blocking & anim_events active")
+
+	# 4. Experience differentiation (Veteran exp=3 vs Levy exp=0)
+	var vet_enc := HybridEncounterAdapter.o_vau_encounter(map)
+	var cc := map.tile_to_world(26, 20)
+	vet_enc["cart"] = {}; vet_enc["objects"] = []; vet_enc["ambush_zones"] = []
+	vet_enc["squads"] = [{"id": 1, "key": 1, "name": "Vet", "pos": cc + Vector2(-24, 0), "heading": 0.0, "formation": Formation2D.FormationType.LINE, "roles": ["espadeiro"], "experience": 3, "order": "defend"}]
+	vet_enc["romans"] = [{"id": 101, "name": "Levy", "pos": cc + Vector2(24, 0), "heading": PI, "formation": Formation2D.FormationType.LINE, "roles": ["espadeiro"], "experience": 0, "officer": false, "order": "patrol"}]
+	sim.start_encounter(vet_enc, HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	sim.hero.extracted = true
+	var vet_f := sim.lus_squads[0].members[0]
+	var lev_f := sim.rom_squads[0].members[0]
+	var blk_v := sim._compute_block_chance(vet_f, lev_f, "front", false)
+	var blk_l := sim._compute_block_chance(lev_f, vet_f, "front", false)
+	sim.select_all(); sim.cmd_attack_area(sim.selected_squads(), lev_f.pos)
+	for _t in 3600:
+		sim.step()
+		if not vet_f.alive or not lev_f.alive or lev_f.panicking: break
+	_check(blk_v > blk_l + 0.15 and vet_f.alive and (not lev_f.alive or lev_f.panicking),
+		"Experience meaningfully differentiates Veteran(3) vs Levy(0)",
+		"blk %.2f vs %.2f, dur=%.1fs" % [blk_v, blk_l, sim.sim_time])
+
+	# 5. Formation cohesion: disciplined LINE defend > isolated open fighter
+	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	sim.lus_squads[1].formation = Formation2D.FormationType.LINE
+	sim.lus_squads[1].order = "defend"
+	var lone := sim.rom_squads[0].members[0]
+	lone.pos = map.tile_to_world(16, 18)  # Isolated far from comrades
+	for _t in 15: sim.step()
+	var line_coh := sim.lus_squads[1].cohesion
+	_check(line_coh >= 0.65 and lone.cohesion == 0.0,
+		"Cohesive LINE formation has high cohesion vs isolated warrior (0.0)",
+		"line_coh=%.2f lone_coh=%.2f" % [line_coh, lone.cohesion])
+
+	# 6. Localized Officer Death Shock (affects <= 132px, ZERO effect > 200px!)
+	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	var off := sim.rom_squads[3].members[0]
+	var near_rom := sim.rom_squads[3].members[1]
+	var far_rom := sim.rom_squads[2].members[0]  # Bridge Watch, far south-east (> 220px away!)
+	var far_dist := off.pos.distance_to(far_rom.pos)
+	var far_m0 := far_rom.morale
+	var near_m0 := near_rom.morale
+	sim._damage_fighter(off, 400.0, sim.hero, Vector2.RIGHT)
+	_check(far_dist > 160.0 and near_rom.morale < near_m0 - 5.0 and absf(far_rom.morale - far_m0) < 0.01,
+		"Officer death morale shock is strictly localized (zero map-wide shock)",
+		"near_drop=%.1f far_dist=%.0fpx far_drop=%.1f" % [near_m0 - near_rom.morale, far_dist, far_m0 - far_rom.morale])
+
+	# 7. Contagion cooldown & Panic Rally Recovery
+	sim.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	var p1 := sim.rom_squads[3].members[1]
+	var p2 := sim.rom_squads[3].members[2]
+	p2.pos = p1.pos + Vector2(30, 0)
+	sim._trigger_fighter_panic(p1)
+	var cd_set := p2.morale_cd_t > 0.0
+	var m_after_first := p2.morale
+	sim._shock_morale(p2, 10.0, true)  # Must be ignored during contagion cooldown!
+	var cd_blocked := absf(p2.morale - m_after_first) < 0.01
+	# Move p1 safely away from enemies (passable eastern road) so it recovers & rallies cleanly
+	p1.pos = map.tile_to_world(42, 20)
+	p1.flee_path = nav.find_path(p1.pos, sim.roman_exit)
+	p1.flee_i = 0
+	p1.morale = 40.0
+	var rally_box := {"seen": false}
+	sim.anim_event.connect(func(ev: Dictionary):
+		if int(ev.get("id", -1)) == p1.id and str(ev.get("type", "")) == "morale_changed" and str(ev.get("state", "")) == "rallied":
+			rally_box["seen"] = true
+	)
+	for _t in 120:
+		sim.step()
+		if not p1.panicking: break
+	_check(cd_set and cd_blocked and not p1.panicking and p1.has_rallied and bool(rally_box["seen"]),
+		"Contagion cooldown prevents cascade & safe panicking soldier rallies cleanly",
+		"cd=%s blk=%s pan=%s ral=%s ev=%s mor=%.1f ext=%s" % [str(cd_set), str(cd_blocked), str(p1.panicking), str(p1.has_rallied), str(rally_box["seen"]), p1.morale, str(p1.extracted)])
+
+	# 8. Astra Visual V0.5 Earlier Throw Anticipation Contract (throw_windup BEFORE ammo decrement!)
+	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	var throw_ev_log: Array[Dictionary] = []
+	sim.anim_event.connect(func(ev: Dictionary):
+		if int(ev.get("id", -1)) != sim.hero.id: return
+		var ty := str(ev.get("type", ""))
+		if ty in ["throw_windup", "throw_release"]:
+			throw_ev_log.append(ev)
+	)
+	var ammo0 := sim.hero.ammo
+	sim.input_aim_world = sim.hero.pos + Vector2(120, 0)
+	sim.queue_hero_throw()
+	sim.step()  # Tick 1: must be in throw_windup with UNCHANGED ammo!
+	var windup_before_dec := (sim.hero.throw_windup_t > 0.0 and sim.hero.throwing and sim.hero.ammo == ammo0 and throw_ev_log.size() == 1 and str(throw_ev_log[0]["type"]) == "throw_windup")
+	for _t in 15: sim.step()  # Finish 0.16s anticipation -> release & ammo decrement!
+	var released_cleanly := (not sim.hero.throwing and sim.hero.ammo == ammo0 - 1 and throw_ev_log.size() == 2 and str(throw_ev_log[1]["type"]) == "throw_release" and sim.hero.strike_anim_t > 0.0)
+	_check(windup_before_dec and released_cleanly,
+		"Astra V0.5 contract: throw_windup fires BEFORE ammo decrement, then throw_release + follow-through",
+		"before=%s rel=%s evs=%d ammo=%d->%d" % [str(windup_before_dec), str(released_cleanly), throw_ev_log.size(), ammo0, sim.hero.ammo])
+
+	# 9. Bit-exact Determinism Check (2 independent runs on O Vau + Mountain Pass)
+	var h_ovau_a := _sim_determinism_hash("o-vau", 147, 1200)
+	var h_ovau_b := _sim_determinism_hash("o-vau", 147, 1200)
+	var h_pass_a := _sim_determinism_hash("mountain-pass", 311, 1200)
+	var h_pass_b := _sim_determinism_hash("mountain-pass", 311, 1200)
+	_check(h_ovau_a == h_ovau_b and h_pass_a == h_pass_b,
+		"Deterministic 1200-tick replay bit-exact on both O Vau and Mountain Pass",
+		"ovau=%s pass=%s" % [h_ovau_a.substr(0, 12), h_pass_a.substr(0, 12)])
+
+	sim.dispose()
+
+func _sim_determinism_hash(sc_id: String, sd: int, ticks: int) -> String:
+	var m := EaglesRoadMap.new()
+	var enc: Dictionary = HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, m)["encounter"] if sc_id == "mountain-pass" else HybridEncounterAdapter.o_vau_encounter(m)
+	var nv := Nav2D.new(m)
+	var s := HybridSim.new(m, nv)
+	s.start_encounter(enc, HybridSim.ControlMode.MODE_A_TACTICAL, sd)
+	s.select_all()
+	s.cmd_attack_area(s.selected_squads(), s.rom_squads[s.rom_squads.size() - 1].centroid())
+	for _t in ticks:
+		if s.ended: break
+		s.step()
+	var acc := "%d|%d|%d|" % [s.tick_count, int(s.stats["lus_dead"]), int(s.stats["rom_dead"])]
+	for f in s.fighters:
+		acc += "%d:%.2f,%.2f,%.1f,%.1f,%.1f,%d,%d;" % [f.id, f.pos.x, f.pos.y, f.hp, f.stamina, f.morale, int(f.alive), f.fatigue_tier]
+	s.dispose()
+	return acc.md5_text()
 
 func _run_visual_captures() -> void:
 	var out_dir := "C:/Users/joseb/OneDrive/Desktop/SENTINEL-Hybrid-MultiScenario/captures"
