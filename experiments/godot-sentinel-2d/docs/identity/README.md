@@ -61,7 +61,7 @@ ffmpeg -f mjpeg -framerate 15 -i "$out/$mode.mjpeg" -vf scale=1280:720 -c:v libx
 
 * World reveals a temporary copy and hides labels for the atlas. Both marches end at Vau [12.5, 8.5]. The visit uses a fresh save. Both walks read the gate stone, cold hearth and old granary at the same positions.
 * The V3 skirmish uses matched inputs for 546 simulation ticks at 60 Hz. The first 26 frames play at quarter speed. Final stats and event totals matched, including 31 throw starts, 30 releases, 18 block impacts, 109 fatigue changes and 15 disengagements. This short run had no panic. The separate **drill** places actors in a clearing, manually supplies cue timings and triggers V3 panic and rally in memory. It runs at half speed.
-* Verified on Linux with Godot 4.7.2, Compatibility and Mesa llvmpipe. No GPU benchmark or Windows test. Campaign 84/84, transitions 57/57, 2D integration 23/23, scenario 22/22, visit 68/68, base combat 26/26, V3 combat 42/42, 24 landscape seeds and zero presentation test errors. Some suites and both V3 skirmish recordings report retained objects or resources on engine shutdown. The transition suite explicitly tests corrupt-save recovery.
+* Verified on Linux with Godot 4.7.2, Compatibility and Mesa llvmpipe. A fresh ZIP extraction imported and launched main, oxthraca_exploration and hybrid_combat in headless mode. No GPU benchmark or Windows test. Campaign 84/84, transitions 57/57, 2D integration 23/23, scenario 22/22, visit 68/68, base combat 26/26, V3 combat 42/42, 24 landscape seeds and zero presentation test errors. Some suites and both V3 skirmish recordings report retained objects or resources on engine shutdown. The transition suite explicitly tests corrupt-save recovery.
 
 ### Rebuild artwork in the source checkout
 
@@ -74,4 +74,3 @@ godot --headless --import
 godot --headless -s tools/quality/test_motion.gd
 godot --headless -s tools/identity/test_events.gd
 ```
-
