@@ -10,6 +10,7 @@ extends Node2D
 const CELL := 28.0
 const WATER := ["river", "bridge", "ford"]
 const WAY := ["road", "track", "bridge", "ford"]
+const CORRIDORS := ["river", "bridge", "ford", "road", "track"]
 const LANDMARKS := {
 	"ribeira":"farm", "vau":"farm", "souto":"farm", "penedo":"castro",
 	"fort_alta":"marching_camp", "fort_aquae":"garrison", "mata_escura":"shelter",
@@ -191,7 +192,7 @@ func _scatter(p:Vector2, kind:String, c:Vector2i) -> void:
 	var pine := .4*fold+.21*swell + .43*float(p.y/region.height/CELL) + .38*float(p.x/region.width/CELL)
 	for j in count:
 		var q := (p+_jitter(9)) if j==0 and wood else centre+_jitter(19)
-		if region.kind_at(Region.cell_of(q/CELL)) in WATER+WAY:
+		if region.kind_at(Region.cell_of(q/CELL)) in CORRIDORS:
 			continue
 		var id: String = ["holm","oak","copper","holm","oak","holm"][rng.randi()%6]
 		if pine+rng.randf()*.42>.95:
@@ -275,6 +276,12 @@ func _trace() -> Dictionary:
 			if path.size()>1:
 				# Ease the watercourse only between junctions, within each cell.
 				var knots := path.duplicate()
+				# Bow long runs between junctions. Leave crossing anchors fixed.
+				for k in range(1,knots.size()-1):
+					var c := knots[k]
+					if region.kind_at(Region.cell_of(c/CELL)) == "river":
+						var normal := (knots[k+1]-knots[k-1]).normalized().orthogonal()
+						path[k] += normal*(7*sin(c.x*.024+c.y*.032)+3*cos(c.y*.055-c.x*.06))
 				for n in 4:
 					var prev := path.duplicate()
 					for k in range(1,path.size()-1):
@@ -295,13 +302,17 @@ func _trace() -> Dictionary:
 				out.pools.append(path[-1])
 		if lone or graph[start].size() != 1:
 			out.pools.append((Vector2(start)+Vector2(0.5,0.5))*CELL)
+	var unique_pools := {}
+	for p in out.pools:
+		unique_pools[p] = true
+	out.pools = unique_pools.keys()
 	var glints: PackedVector2Array = out.stream
 	rng.seed = 14703
 	for j in int(glints.size()*.8):   # reeds, stones and poplars on the banks
 		var c := glints[rng.randi()%glints.size()]
 		var side := Vector2(rng.randf_range(-1,1),rng.randf_range(-1,1)).normalized()
 		var p := c+side*rng.randf_range(15,26)
-		if region.kind_at(Region.cell_of(p/CELL)) in WATER+WAY:
+		if region.kind_at(Region.cell_of(p/CELL)) in CORRIDORS:
 			continue
 		out.banks.append([["reed","rock","rock","scrub","granite","heather"][rng.randi()%6],p,rng.randf_range(5,15)])
 		if j%6==0:
@@ -339,9 +350,9 @@ func _pool(c: Vector2) -> void:
 	var pts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	for i in 14:
-		var q := c+Vector2.from_angle(TAU*i/14.0)*18.0
+		var q := c+Vector2.from_angle(TAU*i/14.0)*(16.0+1.6*sin(i*1.35+c.x*.2))
 		pts.append(q)
-		uvs.append(Vector2(0.5+0.5*cos(TAU*i/14.0), fposmod(q.y/256.0,1.0)))
+		uvs.append(Vector2(0.5+0.28*cos(TAU*i/14.0), q.y/256.0))
 	draw_colored_polygon(pts,Color.WHITE,uvs,_tex("river"))
 
 
@@ -358,7 +369,7 @@ func _road_lines() -> Array:
 			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1),Vector2i(1,1)]:
 				if d.x*d.y != 0:
 					var adjacent := [region.kind_at(c+Vector2i(d.x,0)),region.kind_at(c+Vector2i(0,d.y))]
-					if adjacent[0] in WAY+WATER or adjacent[1] in WAY+WATER:
+					if adjacent[0] in CORRIDORS or adjacent[1] in CORRIDORS:
 						continue
 					if region.kind_at(c+d) != region.kind_at(c):
 						continue
