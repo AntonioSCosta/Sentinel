@@ -13,8 +13,31 @@ const DATA = {
 	"roles": [
 		"viriato",
 		"lanceiro",
-		"legionario"
+		"legionario",
+		"velite"
 	],
+	"banks": {
+		"cover": [
+			"defence",
+			0,
+			6
+		],
+		"recoil": [
+			"defence",
+			6,
+			6
+		],
+		"breath": [
+			"recovery",
+			0,
+			6
+		],
+		"regroup": [
+			"recovery",
+			6,
+			6
+		]
+	},
 	"looks": 4,
 	"clips": {
 		"ready": {
@@ -128,6 +151,20 @@ const DATA = {
 			"loop": false,
 			"contact": 0,
 			"count": 7
+		},
+		"defence": {
+			"row": 16,
+			"ms": 960,
+			"loop": true,
+			"contact": -1,
+			"count": 12
+		},
+		"recovery": {
+			"row": 17,
+			"ms": 1200,
+			"loop": true,
+			"contact": -1,
+			"count": 12
 		}
 	}
 }

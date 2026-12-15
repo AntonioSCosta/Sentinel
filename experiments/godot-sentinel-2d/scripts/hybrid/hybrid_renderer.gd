@@ -38,8 +38,17 @@ var is_paused_view := false
 var _font: Font = ThemeDB.fallback_font
 var _t := 0.0
 
+func _on_anim_event(ev: Dictionary) -> void:
+	var id = ev.get("id")
+	if _nodes.has(id):
+		Motion.on_event(_nodes[id], ev, sim.sim_time)
+
 func setup(p_sim: HybridSim, p_map_renderer: MapRenderer2D) -> void:
+	if sim != null and sim.has_signal(&"anim_event") and sim.is_connected(&"anim_event", _on_anim_event):
+		sim.disconnect(&"anim_event", _on_anim_event)
 	sim = p_sim
+	if sim.has_signal(&"anim_event"):
+		sim.connect(&"anim_event", _on_anim_event)
 	map_renderer = p_map_renderer
 	_depth = map_renderer.depth
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -165,7 +174,10 @@ func rebuild_world_nodes() -> void:
 		sp.scale = Vector2(base_sc, base_sc)
 		root.add_child(sp)
 		_depth.add_child(root)
-		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
+		var v3 := sim.has_signal(&"anim_event")
+		_nodes[f.id] = {"v3": v3, "fatigue": f.get("fatigue_tier") if v3 else 0,
+			"rallied": f.get("has_rallied") if v3 else false,
+			"root": root, "sp": sp, "base_sc": base_sc,
 			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false}
 
 func _clear_depth_nodes() -> void:
@@ -277,9 +289,10 @@ func step_visuals(dt: float) -> void:
 		root.visible = true
 		root.position = (f.pos + f.lunge_off + f.knock_off).round()
 		sp.flip_h = f.facing_left
-		if Motion.SHEETS.has(d.role):
+		if Motion.SHEETS.has(d.role) and (d.v3 or d.role != "velite"):
 			Motion.sync(d, f, sim.sim_time, sky_tint)
 			continue
+		var coil := Motion.anticipation(d, f)
 		var face_sgn := -1.0 if f.facing_left else 1.0
 
 		# Physical Death Collapse (0.30s tumble before settling cleanly on the ground)
@@ -309,7 +322,7 @@ func step_visuals(dt: float) -> void:
 		var moving := f.vel.length_squared() > 24.0
 		if f.strike_anim_t > 0.0:
 			VauArt.set_frame(sp, VauArt.FRAME_STRIKE)
-		elif f.windup_t > 0.0:
+		elif f.windup_t > 0.0 or coil >= 0.0:
 			VauArt.set_frame(sp, VauArt.FRAME_WIND)
 		elif moving:
 			VauArt.set_frame(sp, int(f.anim_t) % 8)
@@ -337,6 +350,11 @@ func step_visuals(dt: float) -> void:
 			sk = face_sgn * (0.19 if is_sp else 0.23) * su
 			sx *= 1.0 + (0.13 if is_sp else 0.07) * su
 			sy *= 1.0 - 0.06 * su
+		elif coil >= 0.0:
+			sk = -face_sgn * (0.20 * coil)
+			sx *= 1.0 + 0.04 * coil
+			sy *= 1.0 - 0.06 * coil
+			oy = -1.2 * coil
 		elif f.windup_t > 0.0:
 			var wu := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
 			sk = -face_sgn * (0.17 * wu)
@@ -358,16 +376,17 @@ func step_visuals(dt: float) -> void:
 			sk = sin(_t * 22.0 + float(f.id)) * 0.13
 			sy *= 0.94
 		elif f.in_combat:
-			var breath := sin(_t * 5.4 + float(f.id) * 1.3)
-			sk = face_sgn * (0.065 + 0.018 * breath)
-			sy *= 0.965 + 0.020 * breath
+			var breath_hz := 3.6 if d.fatigue == 2 else (4.5 if d.fatigue == 1 else 5.4)
+			var breath := sin(_t * breath_hz + float(f.id) * 1.3)
+			sk = face_sgn * ((0.085 if d.fatigue == 2 else 0.065) + 0.018 * breath)
+			sy *= (0.94 if d.fatigue == 2 else 0.965) + 0.020 * breath
 			sx *= 1.018 - 0.010 * breath
 			if f.wavering:
 				ox = sin(_t * 30.0 + float(f.id)) * 0.8
 				sk -= face_sgn * 0.055
-		elif f.wounded:
-			sy *= 0.95
-			sk = face_sgn * 0.05
+		elif f.wounded or d.fatigue == 2:
+			sy *= 0.945 if d.v3 else 0.95
+			sk = face_sgn * (0.06 if d.v3 else 0.05)
 
 		if f.parry_flash_t > 0.0:
 			var pu := clampf(f.parry_flash_t / 0.28, 0.0, 1.0)

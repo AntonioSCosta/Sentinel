@@ -4,20 +4,23 @@ const {draw}=require('../vau_art/figures'), looks=require('../vau_art/looks.json
 const clips=require('./keys.cjs')
 const out=__dirname+'/../../assets/motion/'
 clips.fallen=clips.death
+const exchanges=require('../identity/exchanges.cjs')
+clips.defence=[960,true,-1,[...exchanges.cover,...exchanges.recoil]]
+clips.recovery=[1200,true,-1,[...exchanges.breath,...exchanges.regroup]]
 const rows=Object.keys(clips)
-const metadata={cell:[72,56],pivot:[36,53],columns:12,roles:['viriato','lanceiro','legionario'],looks:4,clips:{}}
+const metadata={cell:[72,56],pivot:[36,53],columns:12,roles:['viriato','lanceiro','legionario','velite'],banks:{cover:['defence',0,6],recoil:['defence',6,6],breath:['recovery',0,6],regroup:['recovery',6,6]},looks:4,clips:{}}
 for(let row=0; row<rows.length; row++){
  const key=rows[row], [duration,loop,contact,keys]=clips[key]
  metadata.clips[key]={row,ms:duration,loop,contact,count:keys.length}
 }
-function paint(name,i,k,ink,b,variant){
+function paint(name,i,k,ink,b,variant,light){
  const disarmed=name==='fallen'
  if(disarmed)name='death'
  const {p,pat,oval,poly,l,pose}=ink
  const {vi,le,sp,head,body,scutum,caetra}=b
  const color=le?'r':b.mid
- const shield=le?scutum:caetra
- const isPole=sp||name==='thrust'||(vi&&variant===1)
+ const shield=le?scutum:(x,y)=>caetra(x,y,light)
+ const isPole=light||sp||name==='thrust'||(vi&&variant===1)
  // Three grounded, foreshortened collapse drawings. Torso, lower limbs,
  // cloak, profile and equipment settle separately.
  if(!k){
@@ -36,12 +39,12 @@ function paint(name,i,k,ink,b,variant){
    poly(le?'u':color,hx+4,hy+3,-5,21,-1,26,-9,27,hx+4,hy+6)
    l(le?'l':b.hi,hx+5,hy+3,-7,22,-4,23)
    l('O',-6,21,-4,27)
-   pose((x,y)=>[x+hx,y+hy],()=>head(true))
+   pose((x,y)=>light&&y>7?[x+hx+y-7,hy+7]:[x+hx,y+hy],()=>head(true))
    l('d',hx+6,shoulder,hx+11,27,0,28)
    l('s',hx+7,shoulder,hx+10,26,-3,28)
    if(!disarmed){
    oval('i',-10,27,le?10:7,3)
-   oval(le?'r':'g',-10,26,le?9:6,2)
+   oval((le||light)?'r':'g',-10,26,le?9:6,2)
    l('Y',-15,26,-10,24,-5,25)
    pat(-11,24,'FYD ODb')
    }
@@ -52,7 +55,7 @@ function paint(name,i,k,ink,b,variant){
  const [x,y,tilt,rx,ry,fx,fy,ex,ey,hx,hy,tx,ty,sx,sy,tail]=k
  const shoulder=x+tilt
  const lunging=['cut','heavy','thrust','throw'].includes(name)
- const loose=disarmed||name==='flee'||(name==='drop'&&i>=2)
+ const loose=disarmed||(name==='recovery'&&i>=6)||name==='flee'||(name==='drop'&&i>=2)
  if(vi){
    const hem=x-(tail<14?22:17)
    poly('D',shoulder-3,y+8,hem,tail-3,hem+2,tail,hem-1,tail+2,x-6,21+y,x-2,16+y)
@@ -94,9 +97,9 @@ function paint(name,i,k,ink,b,variant){
    l('s',ex,ey,hx,hy)
    pat(hx-1,hy-1,'fns nts .d.')
  }
- const pole=name==='throw'?i<4:isPole
+ const pole=name==='throw'?(i<4||(i===9&&isPole)):isPole
  if(pole){
-   const [a,b]=name==='throw' ? [[19,-7],[21,-4],[20,-2],[21,-3]][i] :
+   const [a,b]=name==='throw'&&i<4 ? [[19,-7],[21,-4],[20,-2],[21,-3]][i] :
      name==='thrust'&&i>0&&i<8?[tx,ty]:
      (name==='flee'||name==='death'?[16,2]:[10+Math.round((hy-10)/2),-19])
    const X=hx+a,Y=hy+b, back=Math.min(1.02,(30-hy)/Math.max(1,-b))
@@ -121,7 +124,7 @@ function paint(name,i,k,ink,b,variant){
    if((name==='drop'&&i>=3)||(name==='death'&&i>=2)){
      const h=Math.max(1,29-sy)
      oval('k',sx,sy,le?9:6,h)
-     oval(le?'r':'g',sx,sy,le?8:5,h-1)
+     oval((le||light)?'r':'g',sx,sy,le?8:5,h-1)
      l('Y',sx-4,sy-1,sx,sy-h,sx+3,sy-1)
      p('F',sx,sy-1)
    }else{
@@ -137,7 +140,7 @@ for(const who of metadata.roles){
    const set=new Set()
    const opts=who==='viriato'?{...looks[0],beard:1,veteran:true}:looks[v]
    clips[key][3].forEach((k,i)=>{
-     const frame=draw(who,32,{...opts,paintPose:(...args)=>paint(key,i,k,...args,v)},8)
+     const frame=draw(who,32,{...opts,paintPose:(...args)=>paint(key,i,k,...args,v,who==='velite')},8)
      const pixels=frame.data
      for(let j=3;j<pixels.length;j+=4){
        if(!pixels[j])continue

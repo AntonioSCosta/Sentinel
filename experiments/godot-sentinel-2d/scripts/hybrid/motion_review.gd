@@ -28,7 +28,7 @@ var font: Font = ThemeDB.fallback_font
 
 func _ready():
 	texture_filter = TEXTURE_FILTER_NEAREST
-	for role in Motion.TABLE.roles:
+	for role in Motion.TABLE.roles.slice(0, 3):
 		var set_ := [Sprite2D.new(), Sprite2D.new(), VauArt.make_person(role, 0, 32)]
 		for sp in set_:
 			add_child(sp)
