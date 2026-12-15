@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure presentation. All clocks come from HybridSim, including pauses.
 const TABLE = preload("res://scripts/hybrid/pose_table.gd").DATA
+const UNSHIELDED = preload("res://assets/motion/unshielded.png")
 const SHEETS = {
 	"velite": preload("res://assets/motion/velite.png"),
 	"viriato": preload("res://assets/motion/viriato.png"),
@@ -8,16 +9,21 @@ const SHEETS = {
 	"legionario": preload("res://assets/motion/legionario.png"),
 }
 
-static func pose(sp: Sprite2D, role: String, look: int, clip: String, col: int) -> void:
+static func pose(sp: Sprite2D, role: String, look: int, clip: String, col: int, bare := false) -> void:
 	var info: Dictionary = TABLE.clips[clip]
-	if sp.texture != SHEETS[role]:
+	var sheet: Texture2D = UNSHIELDED if bare else SHEETS[role]
+	if sp.texture != sheet:
 		sp.frame = 0
-		sp.texture = SHEETS[role]
+		sp.texture = sheet
 		sp.hframes = TABLE.columns
-		sp.vframes = TABLE.clips.size() * TABLE.looks
+		sp.vframes = sheet.get_height() / int(TABLE.cell[1])
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sp.offset = Vector2(0, -25)
-	sp.frame = ((look & 3) * TABLE.clips.size() + info.row) * TABLE.columns + clampi(col, 0, info.count - 1)
+	var row: int = (look & 3) * TABLE.clips.size() + info.row
+	if bare:
+		var variant: int = (TABLE.roles.find(role) - 1) * TABLE.looks + (look & 3)
+		row = variant * TABLE.unshielded.size() + TABLE.unshielded.find(clip)
+	sp.frame = row * TABLE.columns + clampi(col, 0, info.count - 1)
 
 static func phase(clip: String, u: float, start := 0) -> int:
 	return start + int(clampf(u, 0, 0.9999) * (TABLE.clips[clip].count - start))
@@ -68,6 +74,7 @@ static func sync(d: Dictionary, f: HybridSim.Fighter, t: float, tint: Color) -> 
 	var v3: bool = d.get("v3", false)
 	var fatigue: int = d.get("fatigue", 0)
 	var coil := anticipation(d, f)
+	var bare: bool = f.alive and f.shield_dropped and d.get("rallied", false) and not f.panicking and not f.is_hero
 	if f.ammo < d.ammo and not v3:
 		d.throwing = true
 	elif f.strike_anim_t <= 0.0 or f.windup_t > 0.0:
@@ -80,10 +87,7 @@ static func sync(d: Dictionary, f: HybridSim.Fighter, t: float, tint: Color) -> 
 		clip = "fallen" if f.shield_dropped else "death"
 		col = phase(clip, 1.0 - f.death_t / 0.30)
 		tint *= Color(0.82, 0.78, 0.75, 0.90)
-	elif f.shield_dropped and d.get("rallied", false) and not f.panicking:
-		clip = "recovery"
-		col = 6 + (int(f.anim_t) if f.vel.length_squared() > 24 else int(t * 3.0)) % 6
-	elif f.shield_dropped or f.panicking:
+	elif (f.shield_dropped and not bare) or f.panicking:
 		if d.has("drop_at") and t - d.drop_at < 0.31:
 			clip = "drop"
 			col = phase(clip, (t - d.drop_at) / 0.31)
@@ -133,10 +137,17 @@ static func sync(d: Dictionary, f: HybridSim.Fighter, t: float, tint: Color) -> 
 	elif fatigue > 0:
 		clip = "recovery"
 		col = int((t + f.id * 0.17) * (4.0 if fatigue == 2 else 5.5)) % 6
+	if bare:
+		if clip in ["retreat", "run"]:
+			clip = "walk"
+		if not TABLE.unshielded.has(clip):
+			clip = "recovery"
+			col = 6 + int(t * 3.0) % 6
+			bare = false
 	if f.concealed:
 		tint *= Color(0.68, 0.72, 0.74, 0.84)
 	if f.hit_flash_t > 0.0:
 		tint *= Color(1.12, 0.72, 0.63)
 	d.root.z_index = 0 if f.alive else -1
 	d.sp.modulate = tint
-	pose(d.sp, d.role, int(spear) if f.is_hero else d.look, clip, col)
+	pose(d.sp, d.role, int(spear) if f.is_hero else d.look, clip, col, bare)

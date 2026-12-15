@@ -166,5 +166,13 @@ const DATA = {
 			"contact": -1,
 			"count": 12
 		}
-	}
+	},
+	"unshielded": [
+		"walk",
+		"cut",
+		"thrust",
+		"throw",
+		"hit",
+		"stagger"
+	]
 }
