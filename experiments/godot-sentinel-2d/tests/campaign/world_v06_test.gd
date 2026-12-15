@@ -220,7 +220,7 @@ func test_place_panel_previews_a_far_place_with_its_sources_and_disabled_actions
 		if ctx.region.sites[id].kind == "village" and Vision.company_pos(s).distance_to(ctx.region.site_pos(id)) > 5.0:
 			far = id
 			break
-	Exploration.reveal(s, ctx, far, "rumour")
+	Exploration.reveal(s, ctx, far, "seen")
 	var panel: SiteActions = SiteActions.new()
 	panel._ready()
 	panel.show_for(s, ctx, strings, far, Vector2(800, 400), Rect2(8, 44, 1584, 760))
@@ -327,7 +327,7 @@ func test_oxthraca_finds_match_the_scenario_discoveries_and_the_scene_is_pending
 		return "V3 rewards moved"
 	# the abstract resolver still plays the visit and takes every find once
 	var s := WorldGen.new_campaign(42, ctx)
-	Exploration.reveal(s, ctx, "oxthraca", "rumour")
+	Exploration.reveal(s, ctx, "oxthraca", "seen")
 	var pos := ctx.region.site_pos("oxthraca")
 	s.company.pos = [pos.x, pos.y]
 	var silver := int(s.company.silver)

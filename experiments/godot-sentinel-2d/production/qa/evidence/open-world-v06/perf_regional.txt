@@ -1,0 +1,9 @@
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+
+first two frames (scene + relief cache): 1062 ms
+zoom 0.45: mean 24.11 ms · p95 27.09 ms · max 30.16 ms (300 frames, world at speed 3)
+zoom 1.00: mean 21.73 ms · p95 24.47 ms · max 27.77 ms (300 frames, world at speed 3)
+discovery: worst two frames after a place becomes known 44.2 ms
+static process memory: 60 MB

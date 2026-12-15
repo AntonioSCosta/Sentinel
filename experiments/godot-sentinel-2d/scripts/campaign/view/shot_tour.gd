@@ -112,6 +112,23 @@ func run_v3(main: Node, dir: String) -> void:
 	await _shot("18_camp_at_night")
 	main._on_command("act", ["castra_hiberna", "free"])
 	await _shot("19_prisoners_freed")
+	# V0.6: a far place of the new world previewed beside it (actions disabled until we are there, its sources named),
+	# then the march at travel speed (key 4) towards it.
+	main._start(s)
+	Exploration.reveal(s, ctx, "igaedis", "seen")
+	main.selected = "igaedis"
+	main._follow = false
+	main.map.scale = Vector2(0.75, 0.75)
+	main.map.position = main.VIEW.get_center() - main.map.to_px(ctx.region.site_pos("igaedis")) * 0.75 - Vector2(200, 0)
+	await _shot("21_far_place_preview")
+	Commands.move_to(s, ctx, ctx.region.site_pos("igaedis"))
+	main._follow = true
+	hud.paused = false
+	hud.speed = 4
+	for i in 90:
+		await main.get_tree().process_frame
+	await _shot("22_travel_speed")
+	hud.paused = true
 	var grim: Dictionary = s.duplicate(true)
 	var souto := Settlements.by_id(grim, "souto")
 	souto.situation = "punished"
