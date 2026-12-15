@@ -9,9 +9,18 @@ uniform float amber;
 uniform float mist;
 uniform bool atlas;
 
+// Regional light for the campaign atlas (Astra, V0.5; V0.6 chunking). canvas_item, Compatibility and Forward+.
+// Drawn on the terrain chunks and on the landmark layer: `world` is the vertex position in regional pixels (chunk
+// sprites carry their place in `offset`), so every piece samples the same knowledge mask and light.
+varying vec2 world;
+
+void vertex() {
+	world = VERTEX;
+}
+
 // Warped edges are visual only. No campaign or intel data is written.
 void fragment() {
-	vec2 p = UV * extent;
+	vec2 p = world;
 	vec2 q = p + vec2(sin(p.y*0.063) + cos(p.x*0.041),cos(p.x*0.074) + sin(p.y*0.052))*4.0;
 	float sun = sin(q.x*.019+q.y*.028+TIME*.09) * cos(q.y*.021-TIME*.055);
 	float wind = .5+.5*cos(q.x*.013-q.y*.017+TIME*.14+sin(q.y*.033));
@@ -34,5 +43,5 @@ void fragment() {
 	c = mix(c,vec3(.58,.66,.68)*(1.-dusk*.56),mist*(.33+.67*wind));
 	vec2 edge = min(p,extent-p);
 	c *= .80+.20*smoothstep(0.,55.,min(edge.x,edge.y));
-	COLOR = vec4(c,1.);
+	COLOR = vec4(c,COLOR.a);
 }

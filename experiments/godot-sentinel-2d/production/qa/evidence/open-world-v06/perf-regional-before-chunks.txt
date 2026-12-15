@@ -1,0 +1,5 @@
+first two frames (scene + relief cache): 1124 ms
+zoom 0.45: mean 24.72 ms · p95 30.51 ms · max 49.78 ms (300 frames, world at speed 3)
+zoom 1.00: mean 22.25 ms · p95 26.56 ms · max 30.68 ms (300 frames, world at speed 3)
+discovery: worst two frames after a place becomes known 785.4 ms
+static process memory: 62 MB

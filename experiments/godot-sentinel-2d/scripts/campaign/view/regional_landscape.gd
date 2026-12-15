@@ -1,6 +1,12 @@
 extends Node2D
-## Static regional relief. Drawn once per map / change of settlement damage.
-## All positions are in regional pixels. Random offsets are local to the painter.
+## Static regional relief (Astra's regional art), in two layers so a discovery never repaints the terrain:
+##   layer "base":  the terrain of one chunk (`bounds`, regional px): relief, scatter, rivers, roads, crossings.
+##                  Painted once per world into a SubViewport by MapView. Every random draw is seeded by its cell (or
+##                  by its index along a river or road), and cells up to MARGIN around the chunk are painted too, so
+##                  neighbouring chunks agree at the seam.
+##   layer "sites": farmland and landmarks of the places the band knows, over the whole world; cheap, redrawn when
+##                  a place is discovered or a village burns.
+## All positions are in regional pixels.
 const CELL := 28.0
 const WATER := ["river", "bridge", "ford"]
 const WAY := ["road", "track", "bridge", "ford"]
@@ -19,12 +25,16 @@ const OFFSETS := {
 	"ribeira":Vector2(12, 4), "vau":Vector2(-14, -5), "depot":Vector2(18, -6),
 	"souto":Vector2(4, -4), "penedo":Vector2(0, -6), "fort_aquae":Vector2(0, -7)
 }
+const MARGIN := 4   # cells painted around a chunk so props that straddle its edge match the neighbour's
+static var _shared := {}   # Region instance id -> rivers, roads, pools and bank props, traced once per world
+var layer := "base"
+var bounds := Rect2()
 var region: Region
 var damage := {}
 var known := {}   # sites the band knows: only those get a landmark, so the painting never gives away a place
 var rng := RandomNumberGenerator.new()
 var pieces := {}
-var stream := PackedVector2Array()   # points along the rivers' centre lines, for the moving glints
+var stream := PackedVector2Array()   # points along the rivers' centre lines, for the moving glints (MapView sets it)
 var placements := []
 
 
@@ -61,16 +71,21 @@ func _jitter(r: float) -> Vector2:
 func _draw() -> void:
 	if not region:
 		return
-	rng.seed = 14703
+	if layer == "sites":
+		_farmland()
+		_settlements()
+		return
 	placements.clear()
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var size := Vector2(region.width, region.height) * CELL
 	draw_texture_rect(_tex("meadow"), Rect2(Vector2.ZERO, size), true)
-	for y in region.height:
-		for x in region.width:
+	var cells := _cells()
+	for y in range(cells.position.y, cells.end.y):
+		for x in range(cells.position.x, cells.end.x):
 			var c := Vector2i(x,y)
 			var p := (Vector2(c)+Vector2(0.5,0.5))*CELL
 			var kind := region.kind_at(c)
+			rng.seed = _seed(c, 14703)
 			if kind in ["mountain","forest","hills"]:
 				_stamp("shadow", p, 78,Color(1,1,1,0.18 if kind == "hills" else 0.37))
 			if kind not in WAY and kind not in WATER:
@@ -78,12 +93,45 @@ func _draw() -> void:
 	placements.sort_custom(func(a,b): return a[1].y < b[1].y)
 	for item in placements:
 		_prop.callv(item)
-	_foothills()
-	_farmland()
-	_river()
-	_paths()
-	_crossings()
-	_settlements()
+	_foothills(cells)
+	var sh := shared()
+	var near := bounds.grow(MARGIN * CELL)
+	for path in sh.rivers:
+		_water(path, near)
+	for c in sh.pools:
+		if near.has_point(c):
+			_pool(c)
+	for b in sh.banks:
+		if near.has_point(b[1]):
+			if b[0] == "poplar":
+				_prop("poplar", b[1], b[2])
+			else:
+				_stamp(b[0], b[1], b[2])
+	for i in sh.roads.size():
+		_ribbon(sh.roads[i][0], sh.roads[i][1], i, near)
+	_crossings(cells)
+
+
+## Cells this chunk paints: its own and MARGIN around them, clipped to the world.
+func _cells() -> Rect2i:
+	var a := Vector2i((bounds.position / CELL).floor()) - Vector2i(MARGIN, MARGIN)
+	var b := Vector2i((bounds.end / CELL).ceil()) + Vector2i(MARGIN, MARGIN)
+	a = a.clamp(Vector2i.ZERO, Vector2i(region.width, region.height))
+	b = b.clamp(Vector2i.ZERO, Vector2i(region.width, region.height))
+	return Rect2i(a, b - a)
+
+
+static func _seed(c: Vector2i, salt: int) -> int:
+	return (c.x * 73856093) ^ (c.y * 19349663) ^ salt
+
+
+## Rivers, pools, roads and bank props of this painter's world, traced once and shared by every chunk.
+func shared() -> Dictionary:
+	var key := region.get_instance_id()
+	if not _shared.has(key):
+		_shared.clear()   # one world at a time
+		_shared[key] = _trace()
+	return _shared[key]
 
 
 func _scatter(p: Vector2, kind: String) -> void:
@@ -119,14 +167,14 @@ func _scatter(p: Vector2, kind: String) -> void:
 					placements.append([t,q+_jitter(11),rng.randf_range(14,32),Color.WHITE,flip])
 
 
-func _foothills() -> void:
+func _foothills(cells: Rect2i) -> void:
 	var local := RandomNumberGenerator.new()
-	local.seed = 934
-	for y in region.height:
-		for x in region.width:
+	for y in range(cells.position.y, cells.end.y):
+		for x in range(cells.position.x, cells.end.x):
 			var kind := region.kind_at(Vector2i(x,y))
 			if kind not in ["mountain","hills"]:
 				continue
+			local.seed = _seed(Vector2i(x,y), 934)
 			var p := Vector2(x+0.5,y+0.5)*CELL
 			if kind == "mountain" and local.randf() < 0.52:
 				_prop("granite",p+Vector2(3,8),local.randf_range(14,32),Color("cbccd5"))
@@ -166,9 +214,10 @@ func _water_graph() -> Dictionary:
 	return graph
 
 
-# Every river (the valley's, the western one, the great river, the eastern one) as ribbons along the water network.
-func _river() -> void:
-	stream.clear()
+# Every river as a smoothed centre line along the water network, the pools where channels meet or end, the props on
+# the banks, and every road and track as a smoothed line. Traced once per world (no drawing here).
+func _trace() -> Dictionary:
+	var out := {"rivers": [], "pools": [], "banks": [], "roads": [], "stream": PackedVector2Array()}
 	var graph := _water_graph()
 	var used := {}
 	for start in graph:
@@ -190,28 +239,35 @@ func _river() -> void:
 				a=b
 				b=next
 			if path.size()>1:
-				_water(path)
+				for pass_index in 2:   # round the cell-to-cell steps
+					var smooth := PackedVector2Array([path[0]])
+					for i in range(1,path.size()):
+						smooth.append(path[i-1].lerp(path[i],0.25))
+						smooth.append(path[i-1].lerp(path[i],0.75))
+					smooth.append(path[-1])
+					path=smooth
+				out.rivers.append(path)
+				out.stream.append_array(path.slice(1))
+				out.pools.append(path[0])
+				out.pools.append(path[-1])
 		if lone or graph[start].size() != 1:
-			_pool((Vector2(start)+Vector2(0.5,0.5))*CELL)
-	for j in int(stream.size()/3):   # reeds, stones and poplars on the banks
-		var c := stream[rng.randi()%stream.size()]
+			out.pools.append((Vector2(start)+Vector2(0.5,0.5))*CELL)
+	var glints: PackedVector2Array = out.stream
+	rng.seed = 14703
+	for j in int(glints.size()/3):   # reeds, stones and poplars on the banks
+		var c := glints[rng.randi()%glints.size()]
 		var side := Vector2(rng.randf_range(-1,1),rng.randf_range(-1,1)).normalized()
 		var p := c+side*rng.randf_range(15,20)
 		if region.kind_at(Region.cell_of(p/CELL)) in WATER:
 			continue
-		_stamp(["reed","rock","rock","scrub","granite","heather"][rng.randi()%6],p,rng.randf_range(5,15))
+		out.banks.append([["reed","rock","rock","scrub","granite","heather"][rng.randi()%6],p,rng.randf_range(5,15)])
 		if j%8==0:
-			_prop("poplar",p+side*8-Vector2(0,7),rng.randf_range(12,21))
+			out.banks.append(["poplar",p+side*8-Vector2(0,7),rng.randf_range(12,21)])
+	out.roads = _road_lines()
+	return out
 
 
-func _water(path: PackedVector2Array) -> void:
-	for pass_index in 2:   # round the cell-to-cell steps
-		var smooth := PackedVector2Array([path[0]])
-		for i in range(1,path.size()):
-			smooth.append(path[i-1].lerp(path[i],0.25))
-			smooth.append(path[i-1].lerp(path[i],0.75))
-		smooth.append(path[-1])
-		path=smooth
+func _water(path: PackedVector2Array, near: Rect2) -> void:
 	var t := _tex("river")
 	var dist := 0.0
 	var left := Vector2.ZERO
@@ -223,13 +279,11 @@ func _water(path: PackedVector2Array) -> void:
 		if i>0:
 			var v0 := dist/256.0
 			dist += p.distance_to(path[i-1])
-			stream.append(p)
-			draw_primitive(PackedVector2Array([left,p+n,p-n,right]),PackedColorArray([Color.WHITE]),
-				PackedVector2Array([Vector2(0,v0),Vector2(0,dist/256.0),Vector2(1,dist/256.0),Vector2(1,v0)]),t)
+			if near.has_point(p):
+				draw_primitive(PackedVector2Array([left,p+n,p-n,right]),PackedColorArray([Color.WHITE]),
+					PackedVector2Array([Vector2(0,v0),Vector2(0,dist/256.0),Vector2(1,dist/256.0),Vector2(1,v0)]),t)
 		left=p+n
 		right=p-n
-	_pool(path[0])
-	_pool(path[-1])
 
 
 ## A round patch of water where channels meet or end, so ribbons join without seams.
@@ -243,8 +297,9 @@ func _pool(c: Vector2) -> void:
 	draw_colored_polygon(pts,Color.WHITE,uvs,_tex("river"))
 
 
-# Follow each edge of the actual four-connected road network exactly once.
-func _paths() -> void:
+# Follow each edge of the actual four-connected road network exactly once; [smoothed line, is a track].
+func _road_lines() -> Array:
+	var lines := []
 	var graph := {}
 	for y in region.height:
 		for x in region.width:
@@ -273,10 +328,11 @@ func _paths() -> void:
 				a=b
 				b=next
 			if path.size()>1:
-				_ribbon(path,region.kind_at(other)=="track" or region.kind_at(start)=="track")
+				lines.append([_smooth_road(path), region.kind_at(other)=="track" or region.kind_at(start)=="track"])
+	return lines
 
 
-func _ribbon(path: PackedVector2Array, trail: bool) -> void:
+func _smooth_road(path: PackedVector2Array) -> PackedVector2Array:
 	# Relax bends within the original cells, then round the spline.
 	var anchors := path.duplicate()
 	for j in 4:
@@ -295,6 +351,10 @@ func _ribbon(path: PackedVector2Array, trail: bool) -> void:
 		var dir := (path[i+1]-path[i-1]).normalized()
 		var wave := sin(i*0.17)*2.1 + sin(i*0.37)*0.95
 		path[i] += dir.orthogonal()*wave
+	return path
+
+
+func _ribbon(path: PackedVector2Array, trail: bool, index: int, near: Rect2) -> void:
 	var t := _tex("trail" if trail else "road")
 	var dist := 0.0
 	var left := Vector2.ZERO
@@ -303,23 +363,26 @@ func _ribbon(path: PackedVector2Array, trail: bool) -> void:
 		var p := path[i]
 		var v := (path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]).normalized()
 		var n := v.orthogonal() * ((4.8 if trail else 9.0)+sin(0.08*dist)*1.02)
-		if i%2==1 and region.kind_at(Region.cell_of(p/CELL)) not in WATER:
+		var inside := near.has_point(p)
+		if inside and i%2==1 and region.kind_at(Region.cell_of(p/CELL)) not in WATER:
+			rng.seed = _seed(Vector2i(index, i), 5711)
 			var sign_x := -1 if rng.randf()<0.5 else 1
 			var edge := p+n*sign_x*rng.randf_range(1.14,1.9)
 			_stamp("scrub" if rng.randf()<0.62 else "rock",edge,rng.randf_range(3,7))
 		if i>0:
 			var u := dist/84.0
 			dist += p.distance_to(path[i-1])
-			var uv := PackedVector2Array([Vector2(u,0),Vector2(dist/84.0,0),Vector2(dist/84.0,1),Vector2(u,1)])
-			draw_primitive(PackedVector2Array([left,p+n,p-n,right]),PackedColorArray([Color("ddc7a6") if trail else Color("f6e1bf")]),uv,t)
+			if inside:
+				var uv := PackedVector2Array([Vector2(u,0),Vector2(dist/84.0,0),Vector2(dist/84.0,1),Vector2(u,1)])
+				draw_primitive(PackedVector2Array([left,p+n,p-n,right]),PackedColorArray([Color("ddc7a6") if trail else Color("f6e1bf")]),uv,t)
 		left=p+n
 		right=p-n
 
 
-func _crossings() -> void:
+func _crossings(cells: Rect2i) -> void:
 	var bridges := PackedVector2Array()
-	for y in region.height:
-		for x in region.width:
+	for y in range(cells.position.y, cells.end.y):
+		for x in range(cells.position.x, cells.end.x):
 			var kind := region.kind_at(Vector2i(x,y))
 			var p := Vector2(x+0.5,y+0.5)*CELL
 			if kind=="ford":

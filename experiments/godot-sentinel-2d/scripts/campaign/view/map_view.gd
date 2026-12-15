@@ -1,8 +1,9 @@
 class_name MapView
 extends Node2D
-## Atlas of the Montes Hermínios (Astra's regional art). View-only layer over the simulation: the static relief is
-## cached and repainted only when the region, a burnt village or the set of known places changes; everything on top
-## (sites, Romans at their last report, traces, cues, the company) is drawn each frame from the state.
+## Atlas of the Montes Hermínios (Astra's regional art). View-only layer over the simulation. The terrain is painted
+## once per world into CHUNK-sized SubViewports (off-screen chunks are not drawn); the landmarks of known places are a
+## separate light layer redrawn only when a place is discovered or a village burns; everything on top (sites, Romans
+## at their last report, traces, cues, the company) is drawn each frame from the state.
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const TRAVELLERS = preload("res://assets/region/travellers.png")
 var _weary := false
@@ -11,6 +12,7 @@ const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
 
 const CELL := 28.0
+const CHUNK := Vector2i(40, 26)   ## cells per terrain chunk (1120x728 px): the V2 valley's size
 const POSTURE := {
 	"colabora": Color("8c3b30"), "receosa": Color("a2703a"), "neutra": Color("a89f86"), "amiga": Color("7fa35a"),
 	"comprometida": Color("d6b85a"),
@@ -32,8 +34,10 @@ var names_visible := true
 var preview := 0
 var _time := 0.0
 var _night := 0.0
-var _relief := Relief.new()
-var _cache := SubViewport.new()
+var _relief := Relief.new()   # the "sites" layer: landmarks of known places
+var _chunks: Array[SubViewport] = []
+var _region: Region = null
+var _extent := Vector2.ZERO
 var _grade := ShaderMaterial.new()
 var _fog: ImageTexture
 var _explored := ""
@@ -45,17 +49,49 @@ var _from := {}
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	atlas = "--atlas" in OS.get_cmdline_user_args()
-	_cache.disable_3d = true
-	_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
-	add_child(_cache)
-	_cache.add_child(_relief)
 	_grade.shader = LIGHT
-	var paper := Sprite2D.new()
-	paper.texture = _cache.get_texture()
-	paper.centered = false
-	paper.material = _grade
-	paper.z_index = -1
-	add_child(paper)
+	_relief.layer = "sites"
+	_relief.material = _grade
+	_relief.z_index = -1
+	add_child(_relief)
+
+
+## Paints the terrain of a world into chunks, once. Each chunk is a SubViewport rendered a single time and shown by a
+## Sprite2D whose offset places it in regional pixels (the light shader reads that position as the world position).
+func _build_chunks(r: Region) -> void:
+	for v in _chunks:
+		v.queue_free()
+	for c in get_children():
+		if c is Sprite2D and c.has_meta("chunk"):
+			c.queue_free()
+	_chunks.clear()
+	_region = r
+	_extent = Vector2(r.width, r.height) * CELL
+	_grade.set_shader_parameter("extent", _extent)
+	for cy in ceili(float(r.height) / CHUNK.y):
+		for cx in ceili(float(r.width) / CHUNK.x):
+			var cells := Rect2i(Vector2i(cx, cy) * CHUNK, CHUNK)
+			cells.size = cells.size.min(Vector2i(r.width, r.height) - cells.position)
+			var rect := Rect2(Vector2(cells.position) * CELL, Vector2(cells.size) * CELL)
+			var view := SubViewport.new()
+			view.disable_3d = true
+			view.size = Vector2i(rect.size)
+			view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			var paint := Relief.new()
+			paint.region = r
+			paint.bounds = rect
+			paint.position = -rect.position
+			view.add_child(paint)
+			add_child(view)
+			_chunks.append(view)
+			var sprite := Sprite2D.new()
+			sprite.texture = view.get_texture()
+			sprite.centered = false
+			sprite.offset = rect.position
+			sprite.material = _grade
+			sprite.z_index = -2
+			sprite.set_meta("chunk", true)
+			add_child(sprite)
 
 
 func _process(delta: float) -> void:
@@ -71,14 +107,14 @@ func _process(delta: float) -> void:
 	for id in ctx.region.sites:
 		if Exploration.knows(state, id):
 			known[id] = true
+	if _region != ctx.region:
+		_build_chunks(ctx.region)
 	if _relief.region != ctx.region or _relief.damage != damage or _relief.known != known:
 		_relief.region = ctx.region
 		_relief.damage = damage
 		_relief.known = known
-		_cache.size = Vector2i(ctx.region.width,ctx.region.height)*int(CELL)
-		_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_relief.stream = _relief.shared().stream
 		_relief.queue_redraw()
-		_grade.set_shader_parameter("extent",Vector2(_cache.size))
 	if _explored != state.intel.explored:
 		_explored = state.intel.explored
 		var bytes := _explored.to_ascii_buffer()
@@ -138,9 +174,9 @@ func _draw() -> void:
 	_draw_company()
 	if state.weather.id=="rain":
 		for i in 235:
-			var p := Vector2(fposmod(i*373-_time*74,_cache.size.x),fposmod(i*71+_time*285,_cache.size.y))
+			var p := Vector2(fposmod(i*373-_time*74,_extent.x),fposmod(i*71+_time*285,_extent.y))
 			draw_line(p,p+Vector2(-2,8),Color(0.8,0.87,1,0.26))
-	draw_rect(Rect2(Vector2.ZERO, Vector2(_cache.size)), Color("897249"), false, 2.0)
+	draw_rect(Rect2(Vector2.ZERO, _extent), Color("897249"), false, 2.0)
 
 
 func _draw_water() -> void:
@@ -175,8 +211,8 @@ func _draw_marks() -> void:
 func _tag(p: Vector2, label: String, tint: Color, dot := Color.TRANSPARENT) -> void:
 	var w := ceilf(_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x)
 	var pad := 12 if dot.a else 0
-	var x := clampf(roundf(p.x-w*0.5+pad*0.5),6+pad,_cache.size.x-w-6)
-	var y := clampf(roundf(p.y),15,_cache.size.y-6)
+	var x := clampf(roundf(p.x-w*0.5+pad*0.5),6+pad,_extent.x-w-6)
+	var y := clampf(roundf(p.y),15,_extent.y-6)
 	draw_rect(Rect2(x-5-pad,y-14,w+10+pad,18),Color(0.06,0.055,0.044,0.8*tint.a))
 	if pad:
 		draw_circle(Vector2(x-6,y-5),4,dot)

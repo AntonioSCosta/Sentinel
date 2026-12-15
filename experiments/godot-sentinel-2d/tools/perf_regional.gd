@@ -1,5 +1,5 @@
 extends SceneTree
-## Frame cost of the regional map (Astra relief on the 80x52 world) through the real game scene: the first frame
+## Frame cost of the regional map (Astra relief on the campaign world) through the real game scene: the first frame
 ## (relief cache painted), then 300 frames zoomed out and 300 zoomed in while the camera pans and the world runs.
 ##   godot --path . -s res://tools/perf_regional.gd
 ## Software rendering (CI / xvfb) measures the CPU side only; read GPU numbers on the target PC.
@@ -39,5 +39,14 @@ func _run(t0: int) -> void:
 			sum += t
 		print("zoom %.2f: mean %.2f ms · p95 %.2f ms · max %.2f ms (300 frames, world at speed 3)" %
 			[zoom, sum / times.size(), times[int(times.size() * 0.95)], times[-1]])
+	# A discovery: the frame on which a new place becomes known (V0.4 repainted the whole relief here).
+	var worst := 0.0
+	for id in ["lameiro", "igaedis", "montado"]:
+		game.state.intel.sites[id] = "known"
+		var t := Time.get_ticks_usec()
+		await process_frame
+		await process_frame
+		worst = maxf(worst, (Time.get_ticks_usec() - t) / 1000.0)
+	print("discovery: worst two frames after a place becomes known %.1f ms" % worst)
 	print("static process memory: %.0f MB" % (OS.get_static_memory_usage() / 1048576.0))
 	quit(0)

@@ -1,0 +1,6 @@
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+first two frames (scene + relief cache): 1636 ms
+zoom 0.45: mean 27.56 ms · p95 31.55 ms · max 37.95 ms (300 frames, world at speed 3)
+zoom 1.00: mean 26.45 ms · p95 30.60 ms · max 38.86 ms (300 frames, world at speed 3)
+discovery: worst two frames after a place becomes known 46.6 ms
+static process memory: 60 MB
