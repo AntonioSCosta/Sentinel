@@ -69,16 +69,21 @@ godot --path experiments/godot-sentinel-2d --resolution 1600x900 `
   res://scenes/mountain_pass_playtest.tscn -- --scenario=res://data/scenarios/mountain-pass-ambush.json
 
 godot --path experiments/godot-sentinel-2d --resolution 1280x720 `
+  res://scenes/oxthraca_exploration.tscn
+
+godot --path experiments/godot-sentinel-2d --resolution 1280x720 `
   res://scenes/oxthraca_preview.tscn
 ```
 
-The Oxthraca preview is camera-only. It proves the exported place is navigable and readable; it is not an exploration
-engine. Headless checks:
+The Oxthraca playable scene is a local location visit over the same export: direct control of Viriato, persistent
+discoveries, three exits and a canonical campaign result. The preview remains camera-only for a clean overview. The
+toolkit still exports data and art ids; it does not own a controller. Headless checks:
 
 ```powershell
 godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_scenario_import.gd
 godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_playtest_flow.gd
 godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_oxthraca_scenario.gd
+godot --headless --path experiments/godot-sentinel-2d --script res://tools/test_oxthraca_exploration.gd
 node --test tests/tactical-toolkit.test.mjs
 ```
 
@@ -110,5 +115,6 @@ Authored distances, radii and timings in metres do not carry over unchanged. Ret
 3. For an exploration place, add `discoveries` and `exploration`; give each discovery a stable id and a `find` index.
 4. Validate and export.
 5. Point a playtest scene copy (or `--scenario=`) at the new JSON and check reachability and anchors. For an
-   exploration place, use a camera preview and a reachability test; do not add a controller to the toolkit.
+   exploration place, use `LocationScene2D` with a new scene, title and persistence paths; keep movement, camera and
+   discovery logic out of the exporter and the toolkit.
 6. Commit the spec (if authored as JSON) and the export together. Keep `art/troops/` and other unrelated files out.

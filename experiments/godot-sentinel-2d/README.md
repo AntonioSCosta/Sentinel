@@ -25,18 +25,23 @@ controls.
 
 Playtest notes, controls, screenshots, the recording and known limits: `docs/PLAYTEST.md`.
 
-## Oxthraca exploration preview
+## Oxthraca playable exploration
 
-`scenes/oxthraca_preview.tscn` loads the authored Ruins of Oxthraca scenario into the existing map and renderer. It is
-a camera-only visual preview: no character controller, no combat and no discovery runtime.
+`scenes/oxthraca_exploration.tscn` makes the Ruins of Oxthraca playable with the existing map, renderer, Vau figures and
+camera. Viriato walks the settlement, reads ten persistent discoveries and leaves by one of three exits with a valid
+`sentinel.location.exit` v1 result. There is no combat, loot or battle timer.
 
 ```powershell
-godot --path experiments/godot-sentinel-2d --resolution 1280x720 res://scenes/oxthraca_preview.tscn
+# or run Play-Oxthraca.bat
+godot --path experiments/godot-sentinel-2d --resolution 1280x720 res://scenes/oxthraca_exploration.tscn
 ```
 
-WASD or arrows pan, the wheel zooms, Shift pans faster, Esc closes. The scenario has four entrances, three exits, ten
-persistent discovery ids and no Roman column. Location notes, screenshots, validation results and art requirements:
-`docs/OXTHRACA.md`. Contract mapping and the future direct-control handoff: `docs/OXTHRACA-INTEGRATION.md`.
+WASD or arrows walk, the wheel zooms the follow camera, `E` or `Space` reads a discovery or leaves, Esc closes.
+Discoveries persist in `user://oxthraca/visit_state.json`; the last exit result is `user://oxthraca/exit_result.json`.
+
+`scenes/oxthraca_preview.tscn` remains as a camera-only visual preview of the same place. Scenario, screenshots and
+art handoff: `docs/OXTHRACA.md`. Playable details: `docs/OXTHRACA-PLAYABLE.md`. Campaign handoff:
+`docs/OXTHRACA-INTEGRATION.md` and `contracts/location_scene.v1.md`.
 
 ## Imported scenarios from the tactical toolkit
 The repository's offline toolkit authors maps in metres, then exports them as
