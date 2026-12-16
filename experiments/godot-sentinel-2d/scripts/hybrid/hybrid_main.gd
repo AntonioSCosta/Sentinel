@@ -24,6 +24,17 @@ const SFX_FILES := {
 	"trap_snap": "res://assets/audio/trap_snap.wav",
 }
 
+## Campaign integration border (V0.6/V0.7 contract): set `campaign_request` and `campaign_rules` before adding
+## HybridMain to the scene tree. `encounter_finished` carries canonical `sentinel.encounter.result` v1 once.
+signal encounter_finished(result: Dictionary)
+signal encounter_failed(reasons: Array)
+signal returned()
+
+var campaign_request: Dictionary = {}
+var campaign_rules: Dictionary = {}
+var _campaign_seed := 0
+var _campaign_finished_sent := false
+
 var map: EaglesRoadMap
 var nav: Nav2D
 var sim: HybridSim
@@ -76,23 +87,89 @@ func _ready() -> void:
 	hud.quick_order_clicked.connect(_on_quick_order)
 	hud.replay_requested.connect(_start_battle)
 	hud.scenario_switch_requested.connect(_open_scenario_picker)
-	hud.quit_requested.connect(func(): get_tree().quit())
+	hud.quit_requested.connect(func():
+		if campaign_request.is_empty():
+			get_tree().quit()
+		else:
+			if not _campaign_finished_sent and sim != null:
+				_campaign_finished_sent = true
+				encounter_finished.emit(HybridEncounterAdapter.to_campaign_result(sim, campaign_request, campaign_rules))
+			returned.emit())
 
 	_init_audio()
 
-	# Check optional CLI scenario override (`--scenario=mountain-pass` or `--scenario=o-vau`)
+	if not campaign_request.is_empty():
+		_load_campaign_encounter()
+		return
+
+	# Check optional CLI scenario & mode overrides (`--scenario=duel|skirmish|o-vau|mountain-pass`, `--mode=a|b`)
 	var cli_sc := "o-vau"
+	var cli_mode := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--scenario="):
 			cli_sc = arg.substr("--scenario=".length()).strip_edges()
+		elif arg.begins_with("--mode="):
+			cli_mode = arg.substr("--mode=".length()).strip_edges().to_lower()
 
 	load_scenario(cli_sc)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
+	if cli_mode == "a":
+		_start_battle(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	elif cli_mode == "b":
+		_start_battle(HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	else:
+		hud.show_start_picker()
+
+func _load_campaign_encounter() -> void:
+	_teardown_world()
+	_campaign_finished_sent = false
+	map = EaglesRoadMap.new()
+	var adapted := HybridEncounterAdapter.from_campaign_request(campaign_request, campaign_rules, map)
+	if not bool(adapted.get("ok", false)):
+		push_error("HybridMain refused campaign request: %s" % str(adapted.get("errors", [])))
+		encounter_failed.emit.call_deferred(adapted.get("errors", ["invalid_request"]))
+		return
+	current_encounter = adapted["encounter"]
+	current_scenario_id = str(adapted.get("battlefield_id", "o_vau"))
+	_campaign_seed = int(campaign_request.get("seed", 147))
+	var sky_v := int(adapted.get("sky", VauArt.SKY_DAY))
+	_sky_idx = 2 if sky_v == VauArt.SKY_NIGHT else (1 if sky_v == VauArt.SKY_RAIN else 0)
+	_atmo_mat.set_shader_parameter("mood", _sky_idx)
+	hud.set_sky_name(MOOD_NAMES[_sky_idx])
+
+	nav = Nav2D.new(map)
+	sim = HybridSim.new(map, nav)
+	sim.sfx_requested.connect(_on_sfx)
+	sim.fx_requested.connect(_on_fx)
+	sim.order_issued.connect(_on_order_issued)
+	sim.battle_ended.connect(_on_battle_ended)
+
+	map_renderer = MapRenderer2D.new()
+	map_renderer.name = "MapRenderer2D"
+	add_child(map_renderer)
+	move_child(map_renderer, 0)
+	map_renderer.setup(map)
+	map_renderer.set_sky(_sky_idx)
+
+	battle_renderer = HybridRenderer.new()
+	battle_renderer.name = "HybridRenderer"
+	add_child(battle_renderer)
+	move_child(battle_renderer, 1)
+
+	var vres := sim.start_encounter(current_encounter, HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed)
+	if not bool(vres.get("ok", false)):
+		push_error("HybridMain encounter validation failed: %s" % str(vres.get("errors", [])))
+		encounter_failed.emit.call_deferred(vres.get("errors", ["validation_failed"]))
+		return
+	battle_renderer.setup(sim, map_renderer)
+	var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
+	cam.frame(focus, float(current_encounter.get("camera_zoom", 2.05)))
+	hud.sync(sim)
 	hud.show_start_picker()
 
-## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
+## Loads `"duel"`, `"skirmish"`, `"o-vau"`, or `"mountain-pass"` and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["duel", "skirmish", "o-vau", "mountain-pass"] else "o-vau"
 	_teardown_world()
 
 	map = EaglesRoadMap.new()
@@ -102,6 +179,10 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 			push_error("Failed to load Mountain Pass: %s" % str(loaded.get("errors", [])))
 			return false
 		current_encounter = loaded["encounter"]
+	elif current_scenario_id == "duel":
+		current_encounter = HybridEncounterAdapter.duel_encounter(map)
+	elif current_scenario_id == "skirmish":
+		current_encounter = HybridEncounterAdapter.small_skirmish_encounter(map)
 	else:
 		current_encounter = HybridEncounterAdapter.o_vau_encounter(map)
 
@@ -196,6 +277,8 @@ func start_skirmish_mode(p_mode: int, p_seed := 147, scenario_id := "") -> void:
 	_start_battle(p_mode, p_seed)
 
 func _start_battle(p_mode: int, p_seed := 147) -> void:
+	if _campaign_seed > 0:
+		p_seed = _campaign_seed
 	_started = true
 	_paused = false
 	_acc = 0.0
@@ -528,6 +611,9 @@ func _on_order_issued(ev: Dictionary) -> void:
 	battle_renderer.add_order_event(ev)
 
 func _on_battle_ended(res: Dictionary) -> void:
+	if not campaign_request.is_empty() and not _campaign_finished_sent:
+		_campaign_finished_sent = true
+		encounter_finished.emit(HybridEncounterAdapter.to_campaign_result(sim, campaign_request, campaign_rules))
 	hud.show_end_screen(res, sim.control_mode)
 
 func _on_sfx(kind: String, _pos: Vector2) -> void:

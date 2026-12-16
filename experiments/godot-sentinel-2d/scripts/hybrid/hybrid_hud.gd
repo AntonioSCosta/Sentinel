@@ -78,19 +78,35 @@ var _built_squad_count := -1
 var _start_overlay: Control
 var _start_title: Label
 var _start_sub: Label
+var _btn_sc_duel: Button
+var _btn_sc_skirmish: Button
 var _btn_sc_ovau: Button
 var _btn_sc_pass: Button
+var _order_row: HBoxContainer
 var _help_overlay: Control
 var _end_overlay: Control
 var _end_title: Label
 var _end_body: Label
 var _btn_switch_end: Button
 
+# Cached button StyleBoxes & state tracking (fixes 8ms/frame GUI theme re-allocation defect!)
+var _sb_normal: StyleBoxFlat
+var _sb_active: StyleBoxFlat
+var _sb_hover: StyleBoxFlat
+var _sb_pressed: StyleBoxFlat
+var _sb_empty: StyleBoxEmpty
+var _btn_active_state := {}
+
 var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
 var _cur_scenario := "o-vau"
 
 func _ready() -> void:
 	layer = 10
+	_sb_normal = _style_panel(Color(0.08, 0.085, 0.09, 0.88), C_BORDER, 1, 3)
+	_sb_active = _style_panel(C_BG_SEL, C_ACCENT, 1, 3)
+	_sb_hover = _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
+	_sb_pressed = _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
+	_sb_empty = StyleBoxEmpty.new()
 	_build_top_bar()
 	_build_pause_badge()
 	_build_bottom_dock()
@@ -112,18 +128,21 @@ func _style_panel(bg := C_BG, border := C_BORDER, bw := 1, rad := 3) -> StyleBox
 	return sb
 
 func _style_btn(btn: Button, active := false) -> void:
-	var n := _style_panel(C_BG_SEL if active else Color(0.08, 0.085, 0.09, 0.88), C_ACCENT if active else C_BORDER, 1, 3)
-	var h := _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
-	var p := _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
-	btn.add_theme_stylebox_override("normal", n)
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var bid := btn.get_instance_id()
+	if _btn_active_state.has(bid) and bool(_btn_active_state[bid]) == active:
+		return
+	var first := not _btn_active_state.has(bid)
+	_btn_active_state[bid] = active
+	btn.add_theme_stylebox_override("normal", _sb_active if active else _sb_normal)
 	btn.add_theme_color_override("font_color", C_ACCENT if active else C_BONE)
-	btn.add_theme_color_override("font_hover_color", C_BONE)
-	btn.add_theme_color_override("font_pressed_color", C_ACCENT)
-	btn.add_theme_font_size_override("font_size", 11)
-	btn.focus_mode = Control.FOCUS_NONE
+	if first:
+		btn.add_theme_stylebox_override("hover", _sb_hover)
+		btn.add_theme_stylebox_override("pressed", _sb_pressed)
+		btn.add_theme_stylebox_override("focus", _sb_empty)
+		btn.add_theme_color_override("font_hover_color", C_BONE)
+		btn.add_theme_color_override("font_pressed_color", C_ACCENT)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.focus_mode = Control.FOCUS_NONE
 
 func _build_top_bar() -> void:
 	var wrap := CenterContainer.new()
@@ -199,7 +218,8 @@ func _build_top_bar() -> void:
 	hb.add_child(_btn_sky)
 
 	_btn_help = Button.new()
-	_btn_help.text = "?"
+	_btn_help.text = "F1 ?"
+	_btn_help.tooltip_text = "Controls & Keybindings [F1]"
 	_style_btn(_btn_help)
 	_btn_help.pressed.connect(func(): toggle_help())
 	hb.add_child(_btn_help)
@@ -282,9 +302,9 @@ func _build_bottom_dock() -> void:
 	_squad_row.add_theme_constant_override("separation", 5)
 	_bottom_dock.add_child(_squad_row)
 
-	var orow := HBoxContainer.new()
-	orow.add_theme_constant_override("separation", 4)
-	_bottom_dock.add_child(orow)
+	_order_row = HBoxContainer.new()
+	_order_row.add_theme_constant_override("separation", 4)
+	_bottom_dock.add_child(_order_row)
 
 	for pair in [["Z Follow", "follow"], ["X Hold", "defend"], ["C Attack", "attack"], ["V Retreat", "retreat"], ["Tab Form", "form"]]:
 		var ob := Button.new()
@@ -293,7 +313,7 @@ func _build_bottom_dock() -> void:
 		ob.add_theme_font_size_override("font_size", 10)
 		var kind_s: String = pair[1]
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
-		orow.add_child(ob)
+		_order_row.add_child(ob)
 
 func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	for ch in _squad_row.get_children():
@@ -301,6 +321,12 @@ func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	_squad_btns.clear()
 	_squad_morale_bars.clear()
 	_built_squad_count = squads.size()
+	var has_sq := not squads.is_empty()
+	_squad_row.visible = has_sq
+	if _order_row != null:
+		_order_row.visible = has_sq
+	if not has_sq:
+		return
 
 	var card_w := 106.0 if squads.size() >= 5 else 120.0
 	for sq in squads:
@@ -357,25 +383,41 @@ func _build_start_overlay() -> void:
 	_start_title.add_theme_font_size_override("font_size", 20)
 	vb.add_child(_start_title)
 
-	# Scenario selector (O Vau | Mountain Pass)
-	var sc_row := HBoxContainer.new()
-	sc_row.add_theme_constant_override("separation", 10)
-	sc_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_child(sc_row)
+	# Scenario selector (2x2 clean grid: Balanced Duel, Small Skirmish, O Vau, Mountain Pass)
+	var sc_grid := GridContainer.new()
+	sc_grid.columns = 2
+	sc_grid.add_theme_constant_override("h_separation", 10)
+	sc_grid.add_theme_constant_override("v_separation", 8)
+	sc_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(sc_grid)
+
+	_btn_sc_duel = Button.new()
+	_btn_sc_duel.custom_minimum_size = Vector2(252, 38)
+	_btn_sc_duel.text = "Balanced Duel  ·  1 vs 1"
+	_style_btn(_btn_sc_duel, false)
+	_btn_sc_duel.pressed.connect(func(): set_selected_scenario("duel"); scenario_chosen.emit("duel"))
+	sc_grid.add_child(_btn_sc_duel)
+
+	_btn_sc_skirmish = Button.new()
+	_btn_sc_skirmish.custom_minimum_size = Vector2(252, 38)
+	_btn_sc_skirmish.text = "Small Skirmish  ·  6 vs 8"
+	_style_btn(_btn_sc_skirmish, false)
+	_btn_sc_skirmish.pressed.connect(func(): set_selected_scenario("skirmish"); scenario_chosen.emit("skirmish"))
+	sc_grid.add_child(_btn_sc_skirmish)
 
 	_btn_sc_ovau = Button.new()
-	_btn_sc_ovau.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_ovau.custom_minimum_size = Vector2(252, 38)
 	_btn_sc_ovau.text = "O Vau  ·  13 vs 20"
 	_style_btn(_btn_sc_ovau, true)
 	_btn_sc_ovau.pressed.connect(func(): set_selected_scenario("o-vau"); scenario_chosen.emit("o-vau"))
-	sc_row.add_child(_btn_sc_ovau)
+	sc_grid.add_child(_btn_sc_ovau)
 
 	_btn_sc_pass = Button.new()
-	_btn_sc_pass.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_pass.custom_minimum_size = Vector2(252, 38)
 	_btn_sc_pass.text = "Mountain Pass  ·  24 vs 24"
 	_style_btn(_btn_sc_pass, false)
 	_btn_sc_pass.pressed.connect(func(): set_selected_scenario("mountain-pass"); scenario_chosen.emit("mountain-pass"))
-	sc_row.add_child(_btn_sc_pass)
+	sc_grid.add_child(_btn_sc_pass)
 
 	_start_sub = Label.new()
 	_start_sub.text = "O Vau Gorge  ·  [M] Switch Mode"
@@ -390,7 +432,7 @@ func _build_start_overlay() -> void:
 	vb.add_child(row)
 
 	var btn_a := Button.new()
-	btn_a.custom_minimum_size = Vector2(252, 68)
+	btn_a.custom_minimum_size = Vector2(252, 64)
 	btn_a.text = "MODE A\nTactical Command"
 	_style_btn(btn_a, false)
 	btn_a.add_theme_font_size_override("font_size", 13)
@@ -400,7 +442,7 @@ func _build_start_overlay() -> void:
 	row.add_child(btn_a)
 
 	var btn_b := Button.new()
-	btn_b.custom_minimum_size = Vector2(252, 68)
+	btn_b.custom_minimum_size = Vector2(252, 64)
 	btn_b.text = "MODE B\nDirect Control + Tactical"
 	_style_btn(btn_b, true)
 	btn_b.add_theme_font_size_override("font_size", 13)
@@ -409,13 +451,33 @@ func _build_start_overlay() -> void:
 		mode_chosen.emit(HybridSim.ControlMode.MODE_B_HYBRID))
 	row.add_child(btn_b)
 
+	# Discreet discoverable controls strip (no intrusive tutorial popups!)
+	var hint := Label.new()
+	hint.text = "WASD Move · LMB Strike · RMB Block/Parry · Q Weapon · F Javelin · E Trap · 1-5 Squads · Space Pause · F1 Controls"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_color_override("font_color", C_MUTED)
+	hint.add_theme_font_size_override("font_size", 10)
+	vb.add_child(hint)
+
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
-	var is_pass := (sc_id == "mountain-pass")
-	_style_btn(_btn_sc_ovau, not is_pass)
-	_style_btn(_btn_sc_pass, is_pass)
-	_btn_map.text = "Mountain Pass" if is_pass else "O Vau"
-	_start_sub.text = "Mountain Pass Ambush  ·  [M] Switch Mode" if is_pass else "O Vau Gorge  ·  [M] Switch Mode"
+	_style_btn(_btn_sc_duel, sc_id == "duel")
+	_style_btn(_btn_sc_skirmish, sc_id == "skirmish")
+	_style_btn(_btn_sc_ovau, sc_id == "o-vau")
+	_style_btn(_btn_sc_pass, sc_id == "mountain-pass")
+	match sc_id:
+		"duel":
+			_btn_map.text = "Balanced Duel"
+			_start_sub.text = "1 vs 1 Duel  ·  Test stamina, blocking & Perfect Parry  ·  [M] Switch Mode"
+		"skirmish":
+			_btn_map.text = "Small Skirmish"
+			_start_sub.text = "6 vs 8 Ford Skirmish  ·  Formations, flanks & trap  ·  [M] Switch Mode"
+		"mountain-pass":
+			_btn_map.text = "Mountain Pass"
+			_start_sub.text = "24 vs 24 Mountain Pass Ambush  ·  [M] Switch Mode"
+		_:
+			_btn_map.text = "O Vau"
+			_start_sub.text = "13 vs 20 O Vau Gorge Convoy  ·  [M] Switch Mode"
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()

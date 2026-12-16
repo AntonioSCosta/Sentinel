@@ -24,11 +24,12 @@ func _initialize() -> void:
 	quit(0 if _fails == 0 else 1)
 
 func _run_headless_tests() -> void:
-	print("=== SENTINEL Hybrid Combat V3 — Full Verification Suite ===")
+	print("=== SENTINEL Hybrid Combat V3.1 — Full Verification & Campaign QA Suite ===")
 	_test_o_vau_regression()
 	_test_strict_validation_and_high_ground()
 	_test_mountain_pass_full()
 	_test_v3_depth_morale_and_contract()
+	_test_v31_campaign_integration_and_review_scenarios()
 	print("=== Total: %d passed, %d failed ===" % [_passes, _fails])
 
 func _test_o_vau_regression() -> void:
@@ -488,6 +489,162 @@ func _sim_determinism_hash(sc_id: String, sd: int, ticks: int) -> String:
 		acc += "%d:%.2f,%.2f,%.1f,%.1f,%.1f,%d,%d;" % [f.id, f.pos.x, f.pos.y, f.hp, f.stamina, f.morale, int(f.alive), f.fatigue_tier]
 	s.dispose()
 	return acc.md5_text()
+
+func _test_v31_campaign_integration_and_review_scenarios() -> void:
+	print("\n--- [5/5] Hybrid V3.1 Campaign Integration (P1), Defect Fixes (P2) & Review Scenarios (P4) ---")
+	var rules := {
+		"items": {
+			"falcata": {"slot": "weapon", "power": 0.15},
+			"lanca":   {"slot": "weapon", "power": 0.10},
+			"gladius": {"slot": "weapon", "power": 0.20},
+			"caetra":  {"slot": "shield", "power": 0.10},
+			"scutum":  {"slot": "shield", "power": 0.15},
+			"pele":    {"slot": "armor",  "power": 0.05},
+			"cota":    {"slot": "armor",  "power": 0.20},
+		},
+		"xp": {"fight": 8, "victory": 6, "survive_wounded": 2},
+		"health": {"wounded_below": 50.0},
+	}
+
+	# 1. Arbitrary 11-warrior real campaign roster (NO chefe -> highest XP warrior becomes hero; mixed health/XP/equipment/batedor) on Mountain Pass!
+	var mp_req := {
+		"contract": "sentinel.encounter.request", "contract_version": 1,
+		"campaign_id": "camp_v31_qa", "encounter_id": "enc_mp_01", "snapshot_revision": 7, "seed": 311,
+		"encounter_type": "emboscada", "initiative": "prepared",
+		"world_time": {"night": false}, "weather": {"id": "clear"},
+		"battlefield": {"id": "mountain_pass", "scenario": HybridEncounterAdapter.MOUNTAIN_PASS_PATH, "wanted": ""},
+		"objectives": [{"code": "break-column", "kind": "primary", "label": "Break the Roman column"}],
+		"sides": [
+			{
+				"warriors": [
+					{"id": "w_vet", "name": "Breno", "archetype": "espadeiro", "health": 80.0, "xp": 75, "equipment": {"weapon": {"kind": "gladius"}, "shield": {"kind": "scutum"}, "armor": {"kind": "cota"}}},
+					{"id": "w_02", "name": "Tautalo", "archetype": "lanceiro", "health": 45.0, "xp": 25, "equipment": {"weapon": {"kind": "lanca"}, "shield": {"kind": "caetra"}}},
+					{"id": "w_03", "name": "Curius", "archetype": "espadeiro", "health": 100.0, "xp": 5, "equipment": {"weapon": {"kind": "falcata"}}},
+					{"id": "w_04", "name": "Durius", "archetype": "batedor", "health": 70.0, "xp": 30, "equipment": {}},
+					{"id": "w_05", "name": "Viro", "archetype": "fundeiro", "health": 90.0, "xp": 65, "equipment": {}},
+					{"id": "w_06", "name": "Aunia", "archetype": "fundeiro", "health": 60.0, "xp": 10, "equipment": {}},
+					{"id": "w_07", "name": "Camalo", "archetype": "espadeiro", "health": 100.0, "xp": 22, "equipment": {"armor": {"kind": "pele"}}},
+					{"id": "w_08", "name": "Tongo", "archetype": "lanceiro", "health": 55.0, "xp": 15, "equipment": {}},
+					{"id": "w_09", "name": "Boudica", "archetype": "espadeiro", "health": 95.0, "xp": 40, "equipment": {}},
+					{"id": "w_10", "name": "Aranto", "archetype": "lanceiro", "health": 85.0, "xp": 0, "equipment": {}},
+					{"id": "w_11", "name": "Luba", "archetype": "espadeiro", "health": 100.0, "xp": 60, "equipment": {}},
+				],
+				"groups": [
+					{"id": "g1", "name": "Wolves", "warrior_ids": ["w_vet", "w_02", "w_03", "w_04"]},
+					{"id": "g2", "name": "Slingers", "warrior_ids": ["w_05", "w_06"]},
+					{"id": "g3", "name": "Vanguard", "warrior_ids": ["w_07", "w_08", "w_09"]},
+					{"id": "g4", "name": "Reserve", "warrior_ids": ["w_10", "w_11"]},
+				],
+			},
+			{
+				"groups": [
+					{"id": "r1", "role": "legionario", "men": 10},
+					{"id": "r2", "role": "velite", "men": 5},
+				],
+				"cargo": null,
+			},
+		],
+	}
+	var map_mp := EaglesRoadMap.new()
+	var ad_mp := HybridEncounterAdapter.from_campaign_request(mp_req, rules, map_mp)
+	_check(bool(ad_mp["ok"]), "Campaign request adapts cleanly onto Mountain Pass battlefield", str(ad_mp.get("errors", [])))
+	var nav_mp := Nav2D.new(map_mp)
+	var sim_mp := HybridSim.new(map_mp, nav_mp)
+	var v_mp := sim_mp.start_encounter(ad_mp["encounter"], HybridSim.ControlMode.MODE_A_TACTICAL, int(mp_req["seed"]))
+	_check(bool(v_mp["ok"]) and int(sim_mp.stats["lus_total"]) == 11 and int(sim_mp.stats["rom_total"]) == 15,
+		"Campaign roster spawns exact headcounts (11 Lus vs 15 Rom, zero fixed roster leakage)")
+	# Verify non-chefe highest-XP hero promotion, armor max_hp scaling, wounded health%, weapon/shield kit & XP->experience
+	var h_ok := sim_mp.hero.warrior_id == "w_vet" and sim_mp.hero.role == "espadeiro" and sim_mp.hero.experience == 2 and absf(sim_mp.hero.max_hp - 108.0 * 1.20) < 0.2 and absf(sim_mp.hero.hp - (108.0 * 1.20 * 0.80)) < 0.5 and absf(sim_mp.hero.dmg_mult - 1.20) < 0.01 and absf(sim_mp.hero.guard_mult - 0.85) < 0.01
+	var w2_f: HybridSim.Fighter = null
+	for f in sim_mp.fighters:
+		if f.warrior_id == "w_02": w2_f = f; break
+	var w2_ok := w2_f != null and w2_f.role == "lanceiro" and w2_f.experience == 1 and absf(w2_f.hp - 118.0 * 0.45) < 0.5 and absf(w2_f.dmg_mult - 1.10) < 0.01
+	_check(h_ok and w2_ok, "Campaign warrior identities, health%, XP->experience & equipment (weapon/shield/armor) preserved")
+
+	# Run 900 ticks of active combat, then build canonical sentinel.encounter.result v1 and check identity & headcount conservation
+	sim_mp.select_all()
+	sim_mp.cmd_attack_area(sim_mp.selected_squads(), sim_mp.rom_squads[0].centroid())
+	for _t in 900:
+		if sim_mp.ended: break
+		sim_mp.step()
+	var res_mp := HybridEncounterAdapter.to_campaign_result(sim_mp, mp_req, rules)
+	var w_res: Array = res_mp["warriors"]
+	var id_exact := w_res.size() == 11
+	var any_missing := false
+	for i in 11:
+		if str((w_res[i] as Dictionary)["id"]) != str((mp_req["sides"][0]["warriors"][i] as Dictionary)["id"]):
+			id_exact = false
+		if bool((w_res[i] as Dictionary).get("missing", false)):
+			any_missing = true
+	var rg_ok := true
+	for i in 2:
+		var req_g: Dictionary = mp_req["sides"][1]["groups"][i]
+		var res_g: Dictionary = res_mp["roman_groups"][i]
+		if str(res_g["id"]) != str(req_g["id"]) or (int(res_g["dead"]) + int(res_g["fled"]) + int(res_g["alive_on_field"])) != int(req_g["men"]):
+			rg_ok = false
+	_check(id_exact and not any_missing and rg_ok and str(res_mp["contract"]) == "sentinel.encounter.result" and int(res_mp["snapshot_revision"]) == 7,
+		"Canonical sentinel.encounter.result v1 preserves all 11 warrior IDs (0 missing) & exact Roman headcounts",
+		"outcome=%s rom_dead=%d" % [str(res_mp["outcome"]), int(res_mp["telemetry"]["rom_dead"])])
+	sim_mp.dispose()
+
+	# 2. Hero-only 1-warrior campaign company + O Vau convoy assault (cargo + capture-cargo objective)
+	var ov_req := {
+		"contract": "sentinel.encounter.request", "contract_version": 1,
+		"campaign_id": "camp_v31_qa", "encounter_id": "enc_ov_solo", "snapshot_revision": 8, "seed": 203,
+		"encounter_type": "assalto-coluna", "initiative": "player",
+		"world_time": {"night": true}, "weather": {"id": "clear"},
+		"battlefield": {"id": "o_vau", "scenario": "", "wanted": ""},
+		"objectives": [{"code": "capture-cargo", "kind": "primary", "label": "Seize the Roman cargo"}],
+		"sides": [
+			{
+				"warriors": [{"id": "w_viriato", "name": "Viriato", "archetype": "chefe", "health": 100.0, "xp": 100, "equipment": {"weapon": {"kind": "falcata"}, "shield": {"kind": "caetra"}, "armor": {"kind": "pele"}}}],
+				"groups": [{"id": "g1", "name": "Chief", "warrior_ids": ["w_viriato"]}],
+			},
+			{
+				"groups": [{"id": "r1", "role": "legionario", "men": 6}],
+				"cargo": {"food": 40, "silver": 20},
+			},
+		],
+	}
+	var map_ov := EaglesRoadMap.new()
+	var ad_ov := HybridEncounterAdapter.from_campaign_request(ov_req, rules, map_ov)
+	var sim_ov := HybridSim.new(map_ov, Nav2D.new(map_ov))
+	var v_ov := sim_ov.start_encounter(ad_ov["encounter"], HybridSim.ControlMode.MODE_B_HYBRID, int(ov_req["seed"]))
+	_check(bool(ad_ov["ok"]) and bool(v_ov["ok"]) and sim_ov.lus_squads.is_empty() and sim_ov.cart != null and sim_ov.allow_anytime_withdraw and int(ad_ov["sky"]) == VauArt.SKY_NIGHT,
+		"1-warrior solo hero campaign company + O Vau cargo/night sky validates & spawns cleanly")
+	sim_ov.dispose()
+
+	# 3. Missing/invalid battlefield scenario MUST fail loudly (never silently fall back to O Vau!)
+	var bad_bf := mp_req.duplicate(true)
+	bad_bf["battlefield"] = {"id": "broken_map", "scenario": "res://data/scenarios/does-not-exist.json", "wanted": ""}
+	var bad_ad := HybridEncounterAdapter.from_campaign_request(bad_bf, rules, EaglesRoadMap.new())
+	_check(not bool(bad_ad["ok"]) and not (bad_ad["errors"] as Array).is_empty(),
+		"Invalid battlefield scenario path refuses loudly (zero silent fallback)")
+
+	# 4. P4 Review Scenarios (Balanced Duel 1v1 & Small Skirmish 6v8) validate cleanly
+	var m_rev := EaglesRoadMap.new()
+	var n_rev := Nav2D.new(m_rev)
+	var s_rev := HybridSim.new(m_rev, n_rev)
+	var d_res := s_rev.start_encounter(HybridEncounterAdapter.duel_encounter(m_rev), HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	var duel_ok := bool(d_res["ok"]) and int(s_rev.stats["lus_total"]) == 1 and int(s_rev.stats["rom_total"]) == 1
+	var sk_res := s_rev.start_encounter(HybridEncounterAdapter.small_skirmish_encounter(m_rev), HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	var sk_ok := bool(sk_res["ok"]) and int(s_rev.stats["lus_total"]) == 6 and int(s_rev.stats["rom_total"]) == 8
+	_check(duel_ok and sk_ok, "P4 Review Scenarios (Balanced Duel 1v1 & Small Skirmish 6v8) pass strict validation")
+
+	# 5. Confirmed P2 Defect Fix Regression: routed Roman squad updates goal_anchor to roman_exit & blocks stuck rally
+	s_rev.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	var rsq0 := s_rev.rom_squads[0]
+	rsq0.morale = 5.0
+	for _t in 15: s_rev.step()
+	var routed_goal_ok := rsq0.routed and rsq0.goal_anchor.distance_to(s_rev.roman_exit) < 1.0
+	var m0 := rsq0.members[0]
+	m0.morale = 50.0
+	m0.foes_near = 0
+	s_rev._try_rally_fighter(m0)
+	var no_stuck_rally := m0.panicking  # Must stay fleeing because rsq0 is permanently routed (morale < 38)!
+	_check(routed_goal_ok and no_stuck_rally,
+		"P2 Defect Fix: routed Roman squad routes to roman_exit & prevents stuck rallied soldiers")
+	s_rev.dispose()
 
 func _run_visual_captures() -> void:
 	var out_dir := "C:/Users/joseb/OneDrive/Desktop/SENTINEL-Hybrid-MultiScenario/captures"

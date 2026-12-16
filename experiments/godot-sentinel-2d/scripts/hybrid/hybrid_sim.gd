@@ -140,6 +140,14 @@ class Fighter extends RefCounted:
 	var kills := 0
 	var foot_dust_t := 0.0
 
+	# P1 Campaign persistent identity, kit multipliers & combat ledger (1.0 / "" in standalone skirmishes)
+	var warrior_id := ""
+	var warrior_name := ""
+	var roman_group_id := ""
+	var dmg_mult := 1.0
+	var guard_mult := 1.0
+	var damage_dealt := 0.0
+
 	# 1-on-1 duel bookkeeping (anti-dogpile!)
 	var target: Fighter = null
 	var attackers_count := 0
@@ -151,7 +159,8 @@ class Fighter extends RefCounted:
 
 class Squad extends RefCounted:
 	var id := 0
-	var key := 0                 # 1..3 for Lusitanian squads (0 for Viriato solo in Mode A)
+	var key := 0                 # 1..5 for Lusitanian squads (0 for Viriato solo in Mode A)
+	var group_id := ""           # Optional external campaign group id (e.g. "g1", "r1")
 	var name := ""
 	var side := "lus"
 	var role := "espadeiro"
@@ -260,6 +269,7 @@ var withdrawal_pos := Vector2.ZERO
 var roman_exit := Vector2.ZERO
 var objectives: Array[Dictionary] = []
 var allow_extract_victory := true
+var allow_anytime_withdraw := false
 var time_limit_s := 240.0
 var encounter_id := ""
 var encounter_title := ""
@@ -366,6 +376,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	encounter_id = str(data.get("id", "encounter"))
 	encounter_title = str(data.get("title", "Skirmish"))
 	allow_extract_victory = bool(data.get("allow_extract_victory", true))
+	allow_anytime_withdraw = bool(data.get("allow_anytime_withdraw", false))
 	time_limit_s = float(data.get("time_limit_s", 240.0))
 
 	exits.clear()
@@ -428,49 +439,64 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 	var hdata: Dictionary = data["hero"]
 	var hpos: Vector2 = hdata["pos"]
 	var hhead := float(hdata.get("heading", 0.0))
+	var hrole := _norm_role(str(hdata.get("role", "viriato")))
 
 	hero_squad = Squad.new()
-	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = "Viriato"; hero_squad.side = "lus"; hero_squad.role = "viriato"
+	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = str(hdata.get("name", "Viriato")); hero_squad.side = "lus"; hero_squad.role = hrole
+	hero_squad.group_id = str(hdata.get("group_id", ""))
 	hero_squad.anchor = hpos
 	hero_squad.goal_anchor = hpos
 	hero_squad.heading = hhead; hero_squad.target_heading = hhead
 
-	hero = _make_fighter(1, "lus", "viriato", true, false, hero_squad, 0, hpos, hhead)
-	hero.max_hp = float(hdata.get("max_hp", 165.0)); hero.hp = hero.max_hp
-	hero.weapon = int(hdata.get("weapon", WeaponKind.FALCATA))
-	hero.ammo = int(hdata.get("ammo", 5))
-	hero.experience = clampi(int(hdata.get("experience", 3)), 0, 3)
+	hero = _make_fighter(1, "lus", hrole, true, false, hero_squad, 0, hpos, hhead)
+	if hdata.has("max_hp"):
+		hero.max_hp = float(hdata["max_hp"])
+		hero.hp = hero.max_hp
+	if hdata.has("weapon_kind"):
+		hero.weapon = int(hdata["weapon_kind"])
+	elif hdata.has("weapon") and (hdata["weapon"] is int):
+		hero.weapon = int(hdata["weapon"])
+	if hdata.has("ammo"):
+		hero.ammo = int(hdata["ammo"])
+	_apply_member_descriptor(hero, hdata, true)
 	hero_squad.members.append(hero)
 	fighters.append(hero)
 
 	var uid := 2
 	for d: Dictionary in data.get("squads", []):
+		var members_desc: Array = d.get("members", [])
 		var roles: Array = d.get("roles", [])
-		if roles.is_empty(): continue
+		var count := members_desc.size() if not members_desc.is_empty() else roles.size()
+		if count <= 0: continue
 		var sq := Squad.new()
 		sq.id = int(d.get("id", lus_squads.size() + 1))
 		sq.key = int(d.get("key", lus_squads.size() + 1))
+		sq.group_id = str(d.get("group_id", ""))
 		sq.name = str(d.get("name", "Squad %d" % sq.key))
 		sq.side = "lus"
-		sq.role = _norm_role(str(roles[0]))
+		var first_role := str((members_desc[0] as Dictionary).get("role", "espadeiro")) if not members_desc.is_empty() else str(roles[0])
+		sq.role = _norm_role(first_role)
 		sq.anchor = d["pos"]
 		sq.goal_anchor = sq.anchor
 		sq.heading = float(d.get("heading", 0.0)); sq.target_heading = sq.heading
 		sq.formation = int(d.get("formation", Formation2D.FormationType.LINE))
 		sq.order = str(d.get("order", "defend"))
 		sq.selected = (sq.key == 1)
-		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		var slots := _compute_spaced_slots(count, sq.anchor, sq.heading, sq.formation)
 		var exp_arr: Array = d.get("exp_levels", [])
 		var sq_exp := int(d.get("experience", -1))
-		for i in roles.size():
-			var r_role := _norm_role(str(roles[i]))
+		for i in count:
+			var md: Dictionary = members_desc[i] if i < members_desc.size() else {}
+			var r_role := _norm_role(str(md.get("role", roles[i] if i < roles.size() else sq.role)))
 			var f := _make_fighter(uid, "lus", r_role, false, false, sq, i, slots[i], sq.heading)
 			if i < exp_arr.size():
 				f.experience = clampi(int(exp_arr[i]), 0, 3)
 			elif sq_exp >= 0:
 				f.experience = clampi(sq_exp, 0, 3)
-			elif i <= 1 and r_role in ["espadeiro", "lanceiro"]:
-				f.experience = 2  # Mountain veteran front-rank fighters
+			elif i <= 1 and r_role in ["espadeiro", "lanceiro"] and md.is_empty():
+				f.experience = 2  # Mountain veteran front-rank fighters in standalone scenarios
+			if not md.is_empty():
+				_apply_member_descriptor(f, md, false)
 			sq.members.append(f)
 			fighters.append(f)
 			uid += 1
@@ -490,6 +516,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		if roles.is_empty(): continue
 		var sq := Squad.new()
 		sq.id = int(rd.get("id", 101 + rom_squads.size()))
+		sq.group_id = str(rd.get("group_id", ""))
 		sq.name = str(rd.get("name", "Cohort"))
 		sq.side = "rom"
 		sq.role = _norm_role(str(roles[0]))
@@ -506,6 +533,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 			var is_off := has_off and i == 0
 			var r_role := _norm_role(str(roles[i]))
 			var f := _make_fighter(ruid, "rom", r_role, false, is_off, sq, i, slots[i], sq.heading)
+			f.roman_group_id = sq.group_id
 			if is_off:
 				f.max_hp = 152.0; f.hp = 152.0
 				f.experience = 3
@@ -533,6 +561,104 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		o.radius = float(od.get("radius", 44.0))
 		o.effect = (od.get("effect", {}) as Dictionary).duplicate(true)
 		objects.append(o)
+
+static func xp_to_experience(xp_val: int, is_chief := false) -> int:
+	if is_chief:
+		return 3
+	if xp_val >= 60:
+		return 2  # Veteran (matches world_rules.xp.ranks: veterano >= 60)
+	if xp_val >= 20:
+		return 1  # Regular (guerreiro >= 20)
+	return 0      # Levy (recruta < 20)
+
+func _apply_member_descriptor(f: Fighter, desc: Dictionary, is_hero_desc: bool) -> void:
+	if desc.has("warrior_id"):
+		f.warrior_id = str(desc["warrior_id"])
+	if desc.has("name"):
+		f.warrior_name = str(desc["name"])
+	if desc.has("experience"):
+		f.experience = clampi(int(desc["experience"]), 0, 3)
+	elif desc.has("xp"):
+		f.experience = xp_to_experience(int(desc["xp"]), is_hero_desc and f.role == "viriato")
+	var armor_p := float(desc.get("armor", 0.0))
+	if armor_p > 0.0:
+		f.max_hp *= (1.0 + armor_p)
+		f.hp = f.max_hp
+	if desc.has("health"):
+		var h_pct := clampf(float(desc["health"]) / 100.0, 0.0, 1.0)
+		f.hp = maxf(1.0, f.max_hp * h_pct)
+		f.wounded = f.hp < f.max_hp * 0.42
+	# Campaign kit power: float weapon_power (or float weapon in campaign member dict, distinct from WeaponKind int enum!)
+	var wp := float(desc.get("weapon_power", 0.0))
+	if wp <= 0.0 and desc.has("weapon") and (desc["weapon"] is float):
+		wp = float(desc["weapon"])
+	if wp > 0.0:
+		f.dmg_mult = 1.0 + wp
+	var sp := float(desc.get("shield", 0.0))
+	if sp > 0.0:
+		f.guard_mult = clampf(1.0 - sp, 0.40, 1.0)
+
+## Structured battle summary preserving every campaign warrior identity, Roman group headcount, and objective state.
+func build_encounter_summary() -> Dictionary:
+	var warriors_out: Array[Dictionary] = []
+	for f in fighters:
+		if f.side != "lus": continue
+		var h_pct := 0.0
+		if f.alive:
+			h_pct = clampf(snappedf(f.hp / maxf(f.max_hp, 1.0) * 100.0, 0.1), 1.0, 100.0)
+		warriors_out.append({
+			"warrior_id": f.warrior_id,
+			"name": f.warrior_name,
+			"role": f.role,
+			"is_hero": f.is_hero,
+			"alive": f.alive,
+			"extracted": f.extracted,
+			"panicking": f.panicking,
+			"wounded": f.wounded,
+			"hp": snappedf(maxf(f.hp, 0.0), 0.1),
+			"max_hp": snappedf(f.max_hp, 0.1),
+			"health_pct": h_pct,
+			"stamina": snappedf(f.stamina, 0.1),
+			"fatigue_tier": f.fatigue_tier,
+			"morale": snappedf(f.morale, 0.1),
+			"experience": f.experience,
+			"kills": f.kills,
+			"damage_dealt": int(round(f.damage_dealt)),
+		})
+	var rom_groups := {}
+	for f in fighters:
+		if f.side != "rom": continue
+		var key := f.roman_group_id if not f.roman_group_id.is_empty() else (f.role + "_pool")
+		if not rom_groups.has(key):
+			rom_groups[key] = {"group_id": key, "role": f.role, "total": 0, "dead": 0, "fled": 0, "alive_on_field": 0}
+		var row: Dictionary = rom_groups[key]
+		row["total"] = int(row["total"]) + 1
+		if not f.alive:
+			row["dead"] = int(row["dead"]) + 1
+		elif f.panicking or f.extracted or (f.group != null and f.group.routed):
+			row["fled"] = int(row["fled"]) + 1
+		else:
+			row["alive_on_field"] = int(row["alive_on_field"]) + 1
+	var traps_total := 0
+	var traps_used := 0
+	for o in objects:
+		if o.kind in ["log_trap", "rock_trap"]:
+			traps_total += 1
+			if o.used: traps_used += 1
+	return {
+		"encounter_id": encounter_id,
+		"verdict": str(stats.get("verdict", "")),
+		"ended": ended,
+		"duration_s": snappedf(sim_time, 0.1),
+		"cart_captured": cart != null and cart.captured,
+		"cart_escaped": cart != null and cart.escaped,
+		"traps_used": traps_used,
+		"traps_total": traps_total,
+		"warriors": warriors_out,
+		"roman_groups": rom_groups,
+		"objectives": objectives.duplicate(true),
+		"stats": stats.duplicate(true),
+	}
 
 func _norm_role(r: String) -> String:
 	if r == "fundibulario": return "fundeiro"
@@ -588,7 +714,7 @@ func nearest_interactable_for_hero() -> Dictionary:
 	if hero == null or not hero.alive or hero.extracted: return {}
 	for o in objects:
 		if o.kind == "withdrawal":
-			var can_extract := bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
+			var can_extract := allow_anytime_withdraw or bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
 			if hero.pos.distance_to(o.pos) <= o.radius and can_extract:
 				return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
 			continue
@@ -1428,6 +1554,8 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 func _try_rally_fighter(f: Fighter) -> void:
 	if not f.panicking or f.has_rallied or f.is_hero or not f.alive or f.extracted: return
 	if f.foes_near > 0 or f.morale < 42.0: return
+	# Defect fix: do not un-panic a fighter whose squad is permanently routed (prevents retreating back to spawn & freezing!)
+	if f.group != null and f.group.routed and f.group.morale < 38.0: return
 	# Rally if squad is still fighting or steady allies are nearby
 	var can_rejoin := (f.group != null and not f.group.routed and f.group.alive_count() >= 2) or f.support_allies >= 1
 	if not can_rejoin: return
@@ -1542,6 +1670,7 @@ func _ai_tick() -> void:
 			rsq.order = "retreat"
 			stats["rom_routed"] += (n - panicked_in_sq)
 			var ex := roman_exit
+			rsq.goal_anchor = ex
 			rsq.path = nav.find_path(rsq.centroid(), ex)
 			rsq.path_i = 0
 			for m in rsq.alive_members():
@@ -1717,7 +1846,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			continue
 		if sq.order == "retreat":
 			f.target = null
-			var ex_pt := sq.goal_anchor
+			var ex_pt := roman_exit if sq.side == "rom" else sq.goal_anchor
 			if f.flee_path.is_empty():
 				f.flee_path = nav.find_path(f.pos, ex_pt)
 				f.flee_i = 0
@@ -1727,6 +1856,8 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
+			if sq.side == "rom" and (f.pos.distance_to(ex_pt) < 38.0 or f.flee_i >= f.flee_path.size()):
+				f.extracted = true
 			continue
 		f.retreating = false
 
@@ -1767,7 +1898,21 @@ func _step_squad(sq: Squad, dt: float) -> void:
 					f.has_goal = f.pos.distance_to(f.goal) > 5.0
 					f.running = false
 				elif d > ideal_d + 4.0:
-					f.goal = foe.pos + dir_from_foe * ideal_d + lat
+					# Defect fix: if a river or cliff separates fighter and target, route around via Nav2D instead of walking into walls!
+					if f.detour_cd <= 0.0:
+						if not nav.clear_line(f.pos, foe.pos):
+							var dp := nav.find_path(f.pos, foe.pos)
+							var chosen := foe.pos
+							for wp in dp:
+								chosen = wp
+								if f.pos.distance_to(wp) >= 18.0:
+									break
+							f.detour_pt = chosen
+							f.detour_cd = 0.90
+						else:
+							f.detour_pt = Vector2.INF
+							f.detour_cd = 0.45
+					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else (foe.pos + dir_from_foe * ideal_d + lat)
 					f.has_goal = true
 					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
@@ -1796,6 +1941,11 @@ func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 		if load >= 2: score += 120.0
 		if pref_sq != null and o.group == pref_sq: score -= 24.0
 		if o == f.target: score -= 10.0
+		if score >= best_score:
+			continue
+		# Defect fix: prefer enemies on our navigable side of a river/cliff before pursuing across obstacles
+		if d > 26.0 and not nav.clear_line(f.pos, o.pos):
+			score += 140.0
 		if score < best_score:
 			best_score = score; best = o
 	return best
@@ -2146,6 +2296,12 @@ func _resolve_ai_strike(f: Fighter) -> void:
 
 func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) -> void:
 	if not t.alive or t.extracted: return
+	if attacker != null:
+		dmg *= attacker.dmg_mult
+	dmg *= t.guard_mult
+	var dealt := minf(dmg, maxf(t.hp, 0.0))
+	if attacker != null:
+		attacker.damage_dealt += dealt
 	t.hp -= dmg
 	t.hit_flash_t = 0.14
 	t.hit_recoil_t = 0.20
