@@ -67,6 +67,16 @@ function pointAlong(pts, t) {
  * `spec` is a `sentinel.scenario/1` object. Returns plain JSON: grid, props, road, exits, preparation anchors,
  * objectives, spawns, Roman column and battle settings.
  */
+// Start points moved by the Godot side after playtests (Hybrid Combat V3, HYBRID_V3_HANDOFF.md): a band that started
+// beside a Roman maniple died in the first tenth of a second. Pixel positions in the Godot export; the authored
+// scenario keeps its own, and the export records where each point came from (snapped_from).
+const GODOT2D_START_FIXES = {
+  'mountain-pass-ambush': {
+    spawns: { boars: [552, 400], bears: [558.5, 248], slingers: [472, 376] },
+    anchors: { 'mountain-pass-ambush.barricade.west-verge': [465.5, 304] },
+  },
+};
+
 export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
   const compiled = compileScenario(spec);
   const { map } = compiled;
@@ -327,6 +337,11 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     } else if (!['rock-formation'].includes(object.kind)) unsupported.push(object.kind);
     if (anchor) anchors.push({ id: object.id, name: object.label, pos, ...anchor });
   }
+  const fixes = GODOT2D_START_FIXES[compiled.spec.id] ?? {};
+  for (const anchor of anchors) {
+    const at = fixes.anchors?.[anchor.id];
+    if (at) Object.assign(anchor, { pos: at, snapped_from: anchor.pos });
+  }
   const byKind = kind => anchors.filter(a => a.kind === kind).map(a => a.id);
   const presets = [
     { name: 'Road Block', ids: [...byKind('obstruction').slice(0, 2)] },
@@ -339,6 +354,10 @@ export function exportGodot2D(spec, { tilePx = GODOT2D.tilePx } = {}) {
     for (let i = 0; i < spawn.men; i++) roles.push(spawn.role === 'fundeiro' ? 'fundeiro' : index === 0 && i === 0 ? 'viriato' : 'espadeiro');
     return { id: index + 1, name: spawn.id, role_label: spawn.role === 'fundeiro' ? 'Slingers' : index === 0 ? 'Viriato & Blades' : 'Spearmen', roles, px: px(spawn.at.x, spawn.at.y, mw, mh, tilePx), heading: 0.0 };
   }).slice(0, 5);
+  for (const spawn of spawns) {
+    const at = fixes.spawns?.[spawn.name];
+    if (at) Object.assign(spawn, { px: at, snapped_from: spawn.px });
+  }
   const fractions = [0.95, 0.86, 0.78, 0.70];
   const romanColumn = fractions.map((fraction, index) => {
     const point = roadMetres.length ? pointAlong(roadMetres, fraction) : { x: mw * 0.9, y: mh * 0.5 };
