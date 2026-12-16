@@ -92,8 +92,21 @@ var _btn_switch_end: Button
 var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
 var _cur_scenario := "o-vau"
 
+# V3.1: button styles made once. sync() restyles buttons every frame, and new StyleBoxes each time cost ~8 ms/frame.
+var _sb_normal: StyleBoxFlat
+var _sb_active: StyleBoxFlat
+var _sb_hover: StyleBoxFlat
+var _sb_pressed: StyleBoxFlat
+var _sb_empty := StyleBoxEmpty.new()
+var _btn_active_state := {}
+var _order_row: HBoxContainer
+
 func _ready() -> void:
 	layer = 10
+	_sb_normal = _style_panel(Color(0.08, 0.085, 0.09, 0.88), C_BORDER, 1, 3)
+	_sb_active = _style_panel(C_BG_SEL, C_ACCENT, 1, 3)
+	_sb_hover = _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
+	_sb_pressed = _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
 	_build_top_bar()
 	_build_pause_badge()
 	_build_bottom_dock()
@@ -115,18 +128,21 @@ func _style_panel(bg := C_BG, border := C_BORDER, bw := 1, rad := 3) -> StyleBox
 	return sb
 
 func _style_btn(btn: Button, active := false) -> void:
-	var n := _style_panel(C_BG_SEL if active else Color(0.08, 0.085, 0.09, 0.88), C_ACCENT if active else C_BORDER, 1, 3)
-	var h := _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
-	var p := _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
-	btn.add_theme_stylebox_override("normal", n)
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var bid := btn.get_instance_id()
+	if _btn_active_state.has(bid) and bool(_btn_active_state[bid]) == active:
+		return   # unchanged: no override, so no theme invalidation
+	var first := not _btn_active_state.has(bid)
+	_btn_active_state[bid] = active
+	btn.add_theme_stylebox_override("normal", _sb_active if active else _sb_normal)
 	btn.add_theme_color_override("font_color", C_ACCENT if active else C_BONE)
-	btn.add_theme_color_override("font_hover_color", C_BONE)
-	btn.add_theme_color_override("font_pressed_color", C_ACCENT)
-	btn.add_theme_font_size_override("font_size", 11)
-	btn.focus_mode = Control.FOCUS_NONE
+	if first:
+		btn.add_theme_stylebox_override("hover", _sb_hover)
+		btn.add_theme_stylebox_override("pressed", _sb_pressed)
+		btn.add_theme_stylebox_override("focus", _sb_empty)
+		btn.add_theme_color_override("font_hover_color", C_BONE)
+		btn.add_theme_color_override("font_pressed_color", C_ACCENT)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.focus_mode = Control.FOCUS_NONE
 
 func _build_top_bar() -> void:
 	var wrap := CenterContainer.new()
@@ -286,6 +302,7 @@ func _build_bottom_dock() -> void:
 	_bottom_dock.add_child(_squad_row)
 
 	var orow := HBoxContainer.new()
+	_order_row = orow
 	orow.add_theme_constant_override("separation", 4)
 	_bottom_dock.add_child(orow)
 
@@ -304,6 +321,8 @@ func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	_squad_btns.clear()
 	_squad_morale_bars.clear()
 	_built_squad_count = squads.size()
+	_squad_row.visible = not squads.is_empty()   # V3.1: a company of one (the hero alone) has no squads to order
+	_order_row.visible = not squads.is_empty()
 
 	var card_w := 106.0 if squads.size() >= 5 else 120.0
 	for sq in squads:

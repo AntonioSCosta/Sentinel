@@ -29,6 +29,7 @@ func _run_headless_tests() -> void:
 	_test_strict_validation_and_high_ground()
 	_test_mountain_pass_full()
 	_test_v3_depth_morale_and_contract()
+	_test_v31_defect_fixes()
 	print("=== Total: %d passed, %d failed ===" % [_passes, _fails])
 
 func _test_o_vau_regression() -> void:
@@ -471,6 +472,72 @@ func _test_v3_depth_morale_and_contract() -> void:
 		"ovau=%s pass=%s" % [h_ovau_a.substr(0, 12), h_pass_a.substr(0, 12)])
 
 	sim.dispose()
+
+## V3.1 (Antigravity, e305f9d): the three 240 s timeouts its P2 forensics traced to defects, replayed with the same
+## orders (tools/qa_p2_investigate.gd), and the routed-squad rally deadlock. Combat values are not touched.
+func _test_v31_defect_fixes() -> void:
+	print("\n--- V3.1 defect fixes: obstacle pursuit, routed squads ---")
+	for c in [["o-vau", "frontal", 527], ["mountain-pass", "defensive_line", 419], ["mountain-pass", "defensive_line", 1019]]:
+		var dur := _run_tactic(c[0], c[1], c[2])
+		_check(dur < 240.0, "%s / %s seed %d ends before the 240 s limit" % c, "%.1f s" % dur)
+	var m := EaglesRoadMap.new()
+	var s := HybridSim.new(m, Nav2D.new(m))
+	s.start_skirmish(HybridSim.ControlMode.MODE_A_TACTICAL, 147)
+	var rsq := s.rom_squads[0]
+	rsq.morale = 5.0
+	for _t in 15:
+		s.step()
+	var f := rsq.members[0]
+	f.morale = 50.0
+	f.foes_near = 0
+	s._try_rally_fighter(f)
+	_check(rsq.routed and rsq.goal_anchor.distance_to(s.roman_exit) < 1.0 and f.panicking,
+		"A routed Roman squad heads for the Roman exit and its men do not rally in place")
+	s.dispose()
+
+
+## One battle with qa_p2_investigate's orders; returns its length in seconds (240 or more: it timed out).
+func _run_tactic(sc_id: String, tactic: String, sd: int) -> float:
+	var map := EaglesRoadMap.new()
+	var enc: Dictionary = HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map)["encounter"] if sc_id == "mountain-pass" else HybridEncounterAdapter.o_vau_encounter(map)
+	var nav := Nav2D.new(map)
+	var sim := HybridSim.new(map, nav)
+	sim.start_encounter(enc, HybridSim.ControlMode.MODE_A_TACTICAL, sd)
+	var focus: Vector2 = enc["camera_focus"]
+	sim.select_all()
+	if tactic == "frontal":
+		for sq in sim.lus_squads:
+			sq.formation = Formation2D.FormationType.COLUMN
+		sim.cmd_attack_area(sim.selected_squads(), sim.rom_squads[sim.rom_squads.size() - 1].centroid())
+	else:
+		var melee: Array[HybridSim.Squad] = []
+		var ranged: Array[HybridSim.Squad] = []
+		if sim.hero_squad != null:
+			sim.hero_squad.formation = Formation2D.FormationType.LINE
+			melee.append(sim.hero_squad)
+		for sq in sim.lus_squads:
+			sq.formation = Formation2D.FormationType.COLUMN if sq.role == "fundeiro" else Formation2D.FormationType.LINE
+			(ranged if sq.role == "fundeiro" else melee).append(sq)
+		sim.cmd_move_or_defend(melee, focus + Vector2(-36, 0), 0.0, true)
+		if not ranged.is_empty():
+			sim.cmd_move_or_defend(ranged, nav.project_passable(focus + Vector2(-104, 24), focus), 0.0, true)
+		for rsq in sim.rom_squads:
+			rsq.alerted = true; rsq.order = "attack"; rsq.anchor = focus
+			rsq.path = nav.find_path(rsq.centroid(), focus); rsq.path_i = 0
+	for t in 240 * 60:
+		if sim.ended:
+			break
+		if tactic == "frontal" and t % 180 == 0:
+			sim.select_all()
+			for rsq in sim.rom_squads:
+				if not rsq.routed and rsq.alive_count() > 0:
+					sim.cmd_attack_area(sim.selected_squads(), rsq.centroid())
+					break
+		sim.step()
+	var dur := sim.sim_time if sim.ended else 240.0
+	sim.dispose()
+	return dur
+
 
 func _sim_determinism_hash(sc_id: String, sd: int, ticks: int) -> String:
 	var m := EaglesRoadMap.new()

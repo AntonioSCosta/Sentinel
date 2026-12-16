@@ -140,6 +140,7 @@ class Fighter extends RefCounted:
 	var kills := 0
 	var foot_dust_t := 0.0
 	var warrior_id := ""         # campaign warrior this fighter stands for ("" in the free skirmish)
+	var roman_group_id := ""     # campaign Roman group this legionary or velite belongs to ("" in the free skirmish)
 	var dmg_mult := 1.0          # campaign weapon power (1.0 in the free skirmish)
 	var guard_mult := 1.0        # campaign shield power: incoming damage multiplier
 
@@ -513,10 +514,13 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		var has_off := bool(rd.get("officer", false))
 		var exp_arr: Array = rd.get("exp_levels", [])
 		var sq_exp := int(rd.get("experience", -1))
+		var member_groups: Array = rd.get("member_groups", [])   # campaign: the request group of each man, in order
 		for i in roles.size():
 			var is_off := has_off and i == 0
 			var r_role := _norm_role(str(roles[i]))
 			var f := _make_fighter(ruid, "rom", r_role, false, is_off, sq, i, slots[i], sq.heading)
+			if i < member_groups.size():
+				f.roman_group_id = str(member_groups[i])
 			if is_off:
 				f.max_hp = 152.0; f.hp = 152.0
 				f.experience = 3
@@ -1454,6 +1458,8 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 func _try_rally_fighter(f: Fighter) -> void:
 	if not f.panicking or f.has_rallied or f.is_hero or not f.alive or f.extracted: return
 	if f.foes_near > 0 or f.morale < 42.0: return
+	# V3.1: a man of a squad routed for good does not rally (he froze near the edge, neither leaving nor fighting)
+	if f.group != null and f.group.routed and f.group.morale < 38.0: return
 	# Rally if squad is still fighting or steady allies are nearby
 	var can_rejoin := (f.group != null and not f.group.routed and f.group.alive_count() >= 2) or f.support_allies >= 1
 	if not can_rejoin: return
@@ -1568,6 +1574,7 @@ func _ai_tick() -> void:
 			rsq.order = "retreat"
 			stats["rom_routed"] += (n - panicked_in_sq)
 			var ex := roman_exit
+			rsq.goal_anchor = ex   # V3.1: a routed squad's goal is the exit, not where it stood
 			rsq.path = nav.find_path(rsq.centroid(), ex)
 			rsq.path_i = 0
 			for m in rsq.alive_members():
@@ -1743,7 +1750,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			continue
 		if sq.order == "retreat":
 			f.target = null
-			var ex_pt := sq.goal_anchor
+			var ex_pt := roman_exit if sq.side == "rom" else sq.goal_anchor
 			if f.flee_path.is_empty():
 				f.flee_path = nav.find_path(f.pos, ex_pt)
 				f.flee_i = 0
@@ -1753,6 +1760,8 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
+			if sq.side == "rom" and (f.pos.distance_to(ex_pt) < 38.0 or f.flee_i >= f.flee_path.size()):
+				f.extracted = true   # V3.1: a fleeing Roman who reached the exit has left the field
 			continue
 		f.retreating = false
 
@@ -1793,7 +1802,20 @@ func _step_squad(sq: Squad, dt: float) -> void:
 					f.has_goal = f.pos.distance_to(f.goal) > 5.0
 					f.running = false
 				elif d > ideal_d + 4.0:
-					f.goal = foe.pos + dir_from_foe * ideal_d + lat
+					# V3.1: across a river or cliff, follow Nav2D's path round it instead of walking into the obstacle
+					if f.detour_cd <= 0.0:
+						if not nav.clear_line(f.pos, foe.pos):
+							var chosen := foe.pos
+							for wp in nav.find_path(f.pos, foe.pos):
+								chosen = wp
+								if f.pos.distance_to(wp) >= 18.0:
+									break
+							f.detour_pt = chosen
+							f.detour_cd = 0.90
+						else:
+							f.detour_pt = Vector2.INF
+							f.detour_cd = 0.45
+					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else (foe.pos + dir_from_foe * ideal_d + lat)
 					f.has_goal = true
 					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
@@ -1822,6 +1844,11 @@ func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 		if load >= 2: score += 120.0
 		if pref_sq != null and o.group == pref_sq: score -= 24.0
 		if o == f.target: score -= 10.0
+		if score >= best_score:
+			continue
+		# V3.1: prefer a foe on our side of a river or cliff before one across it
+		if d > 26.0 and not nav.clear_line(f.pos, o.pos):
+			score += 140.0
 		if score < best_score:
 			best_score = score; best = o
 	return best
