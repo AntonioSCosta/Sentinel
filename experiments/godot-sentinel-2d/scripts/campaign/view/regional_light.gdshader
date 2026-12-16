@@ -36,8 +36,8 @@ void fragment() {
 	float faraway = smoothstep(sight-13.,sight+12.,distance(p,company));
 	if (!atlas) {
 		c *= 1.0-.12*faraway;
-		vec3 fog = mix(c,vec3(dot(c,vec3(.29,.55,.16))),.56)*vec3(.58,.68,.77);
-		fog += vec3(.022,.048,.077)*(1.+wind*.8+sun*.4);
+		vec3 fog = mix(c,vec3(dot(c,vec3(.29,.55,.16))),.38)*vec3(.82,.84,.86);
+		fog += vec3(.05,.048,.04)*(1.+wind*.8+sun*.4);
 		c = mix(c,fog,hidden);
 	}
 	c = mix(c,vec3(.58,.66,.68)*(1.-dusk*.56),mist*(.33+.67*wind));

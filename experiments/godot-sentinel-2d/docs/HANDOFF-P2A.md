@@ -19,21 +19,21 @@ Branch `feature/sentinel-hostile-highlands-p2a`, from `art/sentinel-hostile-high
 - Verified: the campaign boots, HUD and log run, company at Penedo
   (`production/qa/evidence/hostile-highlands-p2a/01-campaign-start-normal-zoom.jpg`, Linux, lavapipe).
 
-## Tests
-- `test_sentinel_2d`, `test_sentinel_v2`: pass.
-- `test_open_world_v03`: **fails** — its fixtures freeze encounters at fixed hours/places of the V0.6 map
-  (script error at line 127: the frozen encounter at hour 21 with `patrol_1` no longer happens). Needs re-authored
-  fixtures for R2-H, not weaker checks. Other suites (`test_oxthraca_*`, `test_integration_2d`, `test_hybrid_combat`,
-  `test_landscape`) were **not run** this session.
+## Tests (Linux, headless)
+- `test_open_world_v03` 57/57, `test_oxthraca_campaign` 23/23, `test_oxthraca_exploration` 68/68,
+  `test_hybrid_combat` 46/46, `test_sentinel_2d`, `test_sentinel_v2` pass. `test_integration_2d` printed no failure
+  (not counted). `test_landscape`, `test_scenario_import`, `test_oxthraca_scenario` not run.
+- Root cause of the earlier `test_open_world_v03` failure: the 8 new places had no world_rules entries
+  (`families`, `posture`); it was not an obsolete geography fixture. With the 8 left out, the suite passes unchanged.
 - No save-migration work yet: a V0.7.1 save holds positions on the old 160 x 104 grid and its `intel.explored`
   string has the old length. Do not load old saves on this branch until migration exists.
 
 ## Not done / known issues
 1. The 8 approved new places are in `tools/r2h/layout.json` and `NEW_SITES` but skipped: they need world_rules
-   entries (`families`, posture, communities) or the sim errors on them.
+   entries (`families`, posture, communities) or the sim errors on them (this is what broke `test_open_world_v03`).
 2. Save migration v4 (`WorldUpgrade`): map old cells to the nearest new place/route; resize `intel.explored`.
-3. Re-author geography-dependent test fixtures (`test_open_world_v03`, journey seed 49).
-4. Visual: the fog over unexplored land is cold and dark on the new ground; settlement fields and icons still
+3. Re-run the journey seed 49 test on the new map (not run).
+4. Visual: fog is now warmer and lighter (`regional_light.gdshader`, evidence 02); settlement fields and icons still
    float; rivers in the texture are drawn from 0.25 km drainage and the `~` cells from 1 km — check alignment at
    crossings. The 125 m/px texture is soft at gameplay zoom (3.5x).
 5. No Windows export or launcher, no performance measurement on this branch.
@@ -46,4 +46,4 @@ Rebuild the region: `python3 experiments/godot-sentinel-2d/tools/build_region_r2
 
 ## Next concrete step
 Add world_rules data for the 8 new places, then write the save v4 migration with a test that loads a V0.7.1 save,
-then re-author `test_open_world_v03` fixtures and run the full suite list in `docs/OPEN-WORLD-V071.md`.
+then run the full suite list in `docs/OPEN-WORLD-V071.md`.
