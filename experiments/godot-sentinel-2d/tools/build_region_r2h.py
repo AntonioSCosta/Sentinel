@@ -152,6 +152,76 @@ def route_near(rows, home, want, radius, n=4):
     return pts
 
 
+SPEED = {".": 1.0, "=": 1.25, ":": 1.1, "f": 0.65, "h": 0.6, "M": 0.35, "o": 0.5, "b": 1.2, "r": 0.6}
+SHALLOWS_SPEED = 0.45   # world_rules terrain "shallows"
+
+
+def travel_from(rows, src):
+    """Hours-per-km cost of walking from a cell to every cell (8-way, the company's speeds; rivers block)."""
+    import heapq
+    dist = np.full((H, W), np.inf)
+    dist[src[1], src[0]] = 0.0
+    q = [(0.0, src[0], src[1])]
+    while q:
+        d, x, y = heapq.heappop(q)
+        if d > dist[y, x]:
+            continue
+        for dx, dy in N8:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < W and 0 <= ny < H and rows[ny, nx] in SPEED:
+                nd = d + (1.414 if dx and dy else 1.0) / SPEED[rows[ny, nx]]
+                if nd < dist[ny, nx]:
+                    dist[ny, nx] = nd
+                    heapq.heappush(q, (nd, nx, ny))
+    return dist
+
+
+def pick_crossings(rows, A, sites, avoid, n=2, min_sep=45, min_open=25, max_ratio=0.6, edge=14):
+    """Hidden shallows on the two large rivers: the river cells (modest flow, a riffle rather than a gorge) with land on both
+    banks that most shorten the walk between pairs of native places. Returns [(cell, best pair, closed h, open h, pairs won)]."""
+    native = [s for s in sites if s["kind"] not in ("fort", "depot", "camp")]
+    dist = {s["id"]: travel_from(rows, s["cell"]) for s in native}
+    open_x = [(x, y) for y in range(H) for x in range(W) if rows[y, x] in "ob"]
+    w = 1.0 / SHALLOWS_SPEED
+    cands = []
+    for y in range(1, H - 1):
+        for x in range(1, W - 1):
+            if rows[y, x] != "~" or A[y, x] < BIG_RIVER_KM2:
+                continue
+            if min(x, y, W - 1 - x, H - 1 - y) < edge:   # a headwater at the map edge is not a place anyone knows
+                continue
+            if any((x - ox) ** 2 + (y - oy) ** 2 < min_open ** 2 for ox, oy in open_x) or any((x - ax) ** 2 + (y - ay) ** 2 < 15 ** 2 for ax, ay in avoid):
+                continue
+            for a, b in (((x, y - 1), (x, y + 1)), ((x - 1, y), (x + 1, y))):
+                if rows[a[1], a[0]] in SPEED and rows[b[1], b[0]] in SPEED:
+                    cands.append(((x, y), a, b))
+                    break
+    best = []
+    for c, a, b in cands:
+        won, top = 0, None
+        for s in native:
+            for t in native:
+                if s["id"] >= t["id"]:
+                    continue
+                ds, dt = dist[s["id"]], dist[t["id"]]
+                closed = ds[t["cell"][1], t["cell"][0]]
+                via = min(ds[a[1], a[0]] + w + dt[b[1], b[0]], ds[b[1], b[0]] + w + dt[a[1], a[0]])
+                if np.isfinite(closed) and via <= max_ratio * closed and closed - via > 8:
+                    won += 1
+                    if top is None or closed - via > top[2]:
+                        top = (s["id"] + " -> " + t["id"], closed, closed - via, via)
+        if top:
+            best.append((won * top[2], c, top, won))
+    best.sort(reverse=True)
+    out = []
+    for half in (lambda y: y < H // 2, lambda y: y >= H // 2):   # one on each large river
+        for _, c, top, won in best:
+            if half(c[1]):
+                out.append((list(c), top[0], round(top[1], 1), round(top[3], 1), won))
+                break
+    return out
+
+
 def build():
     E, A, wood, L = load()
     rows, E = terrain(E, A, wood)
@@ -186,20 +256,26 @@ def build():
         "south_bank": route_near(rows, at["castra_ripae"], "=.", 14, n=5),
     }
     # hidden paths keep their ids and kinds: shallows are river cells that open once found; passes cross high ground
-    shallows = [c for c in L["crossings"] if c["kind"] == "shallows"]
     river_cells = [(x, y) for y in range(H) for x in range(W) if rows[y, x] == "~"]
+
     def river_near(x, y):
         return list(min(river_cells, key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2))
-    sx, sy = shallows[0]["cell_km"] if shallows else (60, 210)
+
+    deep = river_near(at["cova_loba"][0], at["cova_loba"][1] - 6)
+    found = pick_crossings(rows, A, sites, [tuple(deep)])
+    assert len(found) == 2, "no strategic shallows found"
+    for c, pair, closed, via, won in found:
+        print(f"shallows at {c}: {pair} {closed} h -> {via} h, shortens {won} pairs")
+    # the first is the shallows (rumoured upstream), the second the smugglers' ford
     def pass_from(site, dx, dy, k):
         x, y = at[site]
         return [nearest_land(rows, x + dx * i, y + dy * i) for i in range(1, k + 1)]
     hidden = [
-        {"id": "shallows", "kind": "shallows", "cells": [river_near(sx, sy)]},
+        {"id": "shallows", "kind": "shallows", "cells": [found[0][0]]},
         {"id": "goat_pass", "kind": "pass", "cells": pass_from("lapa", 1, 1, 5)},
         {"id": "tribola", "kind": "track", "cells": pass_from("erisana", 1, -1, 7)},
         {"id": "herders_track", "kind": "pass", "cells": pass_from("penhas", -1, 1, 9)},
-        {"id": "smugglers_ford", "kind": "shallows", "cells": [river_near(at["barca"][0] + 25, at["barca"][1])]},
+        {"id": "smugglers_ford", "kind": "shallows", "cells": [found[1][0]]},
         {"id": "gardunha_pass", "kind": "pass", "cells": pass_from("penha_alta", 1, 0, 7)},
         {"id": "deep_ford", "kind": "shallows", "cells": [river_near(at["cova_loba"][0], at["cova_loba"][1] - 6)]},
         {"id": "cork_track", "kind": "track", "cells": pass_from("azinhal", 1, 0, 8)},

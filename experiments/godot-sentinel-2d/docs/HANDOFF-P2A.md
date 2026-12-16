@@ -41,8 +41,19 @@ failure is "A Roman force meets the company on the way" (patrol beats are now fa
   two choices diverge, quiet band hears rumours, and the hidden paths `shallows` / `smugglers_ford` (placed on
   arbitrary river cells, so they shorten nothing: fix placement in `build_region_r2h.py`).
 
+## Update (strategic crossings)
+- `pick_crossings` in `build_region_r2h.py` now places the hidden shallows by measurement: river cells with land on both
+  banks, >= 25 km from open crossings, >= 14 km from the map edge, scored by the walking hours saved between pairs of
+  native places (company speeds, Dijkstra). One per large river:
+  - `shallows` (174, 31), north river: Cova da Loba -> Fonte da Moura 270 h -> 152 h (-44 %); secret now held by Fraguas (42 km).
+  - `smugglers_ford` (46, 232), south river: Castro Velho -> Lapa do Sul 132 h -> 79 h (-40 %); secret held by Interannia (45 km).
+  Rome's grid never holds them. `tools/test_hidden_crossings.gd` (12 checks) verifies banks, saving and Rome.
+- `world_experience_test` (shallows at V0.6 cell 12,14) and `world_expansion_test` (anta -> erisana) encode V0.6
+  coordinates; they stay failing, superseded by `test_hidden_crossings`. Not edited.
+- `deep_ford` (156, 38) keeps its simple placement; it is not yet measured.
+
 ## Known issues / next
-1. Fix hidden-path placement (shallows, smugglers' ford) and patrol beats so a patrol crosses the start area.
+1. Patrol beats so a patrol crosses the start area; measure `deep_ford` the same way.
 2. Decide the 11 legacy tests with the owner.
 3. Terrain sharpness: ground is 125 m/px stretched 3.5x; render 4480x4096 or add a detail layer.
 4. No browser/Windows build, no performance measurement.
