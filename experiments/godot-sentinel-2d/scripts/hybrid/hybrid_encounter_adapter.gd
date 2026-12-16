@@ -240,9 +240,7 @@ static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) 
 	else:
 		_check_point(errors, "hero", hero["pos"], map)
 
-	var squads: Array = enc.get("squads", [])
-	if squads.is_empty():
-		errors.append("Encounter has no Lusitanian squads")
+	var squads: Array = enc.get("squads", [])   # may be empty (V3.1): a company of one is the hero alone
 	for sq: Dictionary in squads:
 		_check_point(errors, "squad:%s" % str(sq.get("name", "?")), sq["pos"], map)
 

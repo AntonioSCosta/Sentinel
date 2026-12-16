@@ -259,3 +259,55 @@ func test_panic_rout_is_not_a_withdrawal() -> String:
 		if routed.has(w.id) and w.status == "dead":
 			return "a routed warrior was killed by the result"
 	return "" if r.telemetry.lus_routed == routed.size() else "routed not reported"
+
+
+func test_roman_groups_of_one_role_keep_their_own_men() -> String:
+	# Two request groups of legionaries share the ground's legionary posts. Each Roman must count for his own group:
+	# when all fall, every group reports all its men dead (none comes back "alive on the field" to the campaign).
+	var s := _pending(14, "patrol_1")
+	var req: Dictionary = s.encounter.pending
+	req.sides[1].groups = [{"id": "r1", "role": "legionario", "men": 4}, {"id": "r2", "role": "legionario", "men": 3}]
+	var sim := _sim(req)
+	for f in sim.fighters:
+		if f.side == "rom":
+			f.alive = false
+	var r := HybridCampaignAdapter.to_result(sim, req, ctx.rules)
+	for g in r.roman_groups:
+		var men := 4 if g.id == "r1" else 3
+		if int(g.dead) != men or int(g.fled) + int(g.alive_on_field) != 0:
+			return "%s: %d dead, %d fled, %d on the field of %d" % [g.id, g.dead, g.fled, g.alive_on_field, men]
+	# Only r2's men fall: r1 keeps all four on the field.
+	sim = _sim(req)
+	for f in sim.fighters:
+		if f.side == "rom" and f.roman_group_id == "r2":
+			f.alive = false
+	r = HybridCampaignAdapter.to_result(sim, req, ctx.rules)
+	var by := {}
+	for g in r.roman_groups:
+		by[g.id] = g
+	if int(by.r1.dead) != 0 or int(by.r1.alive_on_field) != 4 or int(by.r2.dead) != 3:
+		return "r1 %s, r2 %s" % [by.r1, by.r2]
+	return ""
+
+
+func test_a_company_of_one_fights_alone() -> String:
+	# The chief alone (everyone else fallen or left behind): no squads, he still fights and comes back in the result.
+	var s := _pending(15, "patrol_1")
+	var req: Dictionary = s.encounter.pending
+	var chief: Dictionary = req.sides[0].warriors.filter(func(w): return w.archetype == "chefe")[0]
+	req.sides[0].warriors = [chief]
+	req.sides[0].groups = [{"id": "g1", "warrior_ids": [chief.id]}]
+	var map := EaglesRoadMap.new()
+	var adapted := HybridCampaignAdapter.to_encounter(req, ctx.rules, HybridEncounterAdapter.o_vau_encounter(map))
+	if not adapted.ok:
+		return "refused: " + str(adapted.errors)
+	var sim := HybridSim.new(map, Nav2D.new(map))
+	var v := sim.start_encounter(adapted.encounter, HybridSim.ControlMode.MODE_B_HYBRID, int(req.seed))
+	if not v.ok:
+		return "sim refused: " + str(v.errors)
+	if not sim.lus_squads.is_empty() or sim.hero.warrior_id != chief.id:
+		return "not the chief alone"
+	for _t in 600:
+		sim.step()
+	var r := HybridCampaignAdapter.to_result(sim, req, ctx.rules)
+	return "" if r.warriors.size() == 1 and r.warriors[0].id == chief.id else "result %s" % [r.warriors]

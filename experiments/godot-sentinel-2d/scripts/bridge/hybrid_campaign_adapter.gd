@@ -15,7 +15,8 @@ extends RefCounted
 ## - rank -> V3 experience: recruta 0 (levy), guerreiro 1, veterano 2; the chief 3;
 ## - kit power from world_rules.items: weapon -> damage dealt x(1+p), shield -> damage taken x(1-p), armour -> max hp x(1+p);
 ## - Roman velites and legionaries fill the ground's Roman posts of their own kind, in order, up to each post's size;
-##   any surplus joins those posts. A post left empty is dropped;
+##   any surplus joins those posts. A post left empty is dropped. Each man keeps his request group id
+##   (`member_groups`), so the result counts every group's own dead, fled and standing (V3.1);
 ## - the ground's cart rolls only when the Romans carry cargo. A request with cargo on a ground without a cart is refused.
 
 const PROVIDER_ID := "hybrid_combat_v3"
@@ -88,30 +89,36 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		sq.erase("exp_levels")
 		sq.erase("experience")
 	enc.squads = squads
-	var left := {"legionario": 0, "velite": 0}
+	var left := {"legionario": [], "velite": []}   # role -> the request group id of each man still to place
 	for g in req.sides[1].groups:
-		left["legionario" if g.role == "legionario" else "velite"] += int(g.men)
+		for i in int(g.men):
+			left["legionario" if g.role == "legionario" else "velite"].append(str(g.id))
 	var romans := []
 	for r in base.romans:
 		var role := str(r.roles[0])
-		var n := mini((r.roles as Array).size(), int(left.get(role, 0)))
+		var queue: Array = left.get(role, [])
+		var n := mini((r.roles as Array).size(), queue.size())
 		if n <= 0:
 			continue
 		var rd: Dictionary = (r as Dictionary).duplicate(true)
 		rd.roles = []
+		rd.member_groups = []
 		for i in n:
 			rd.roles.append(role)
-		left[role] = int(left[role]) - n
+			rd.member_groups.append(queue.pop_front())
 		romans.append(rd)
 	for role in left:
 		var same := romans.filter(func(rd: Dictionary) -> bool: return rd.roles[0] == role)
-		if same.is_empty() and int(left[role]) > 0:
+		if same.is_empty() and not left[role].is_empty():
 			same = romans if not romans.is_empty() else []
-		for i in int(left[role]):
+		var i := 0
+		for gid in left[role]:
 			if same.is_empty():
 				errors.append("no_roman_post")
 				break
 			(same[i % same.size()].roles as Array).append(role)
+			(same[i % same.size()].member_groups as Array).append(gid)
+			i += 1
 	enc.romans = romans
 	if req.sides[1].cargo == null:
 		enc.cart = {}
@@ -180,26 +187,19 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 	for g in req.sides[1].groups:
 		groups[g.id] = {"id": g.id, "dead": 0, "fled": 0, "alive_on_field": 0, "men": int(g.men), "role": g.role}
 	for f in sim.fighters:
-		if f.side != "rom":
+		if f.side != "rom" or not groups.has(f.roman_group_id):
 			continue
-		for gid in groups:
-			if groups[gid].role != f.role:
-				continue
-			if not f.alive:
-				groups[gid].dead += 1
-			elif f.panicking or f.group.routed:
-				groups[gid].fled += 1
-			else:
-				groups[gid].alive_on_field += 1
-			break
+		var row: Dictionary = groups[f.roman_group_id]
+		if not f.alive:
+			row.dead += 1
+		elif f.panicking or f.extracted or f.group.routed:
+			row.fled += 1
+		else:
+			row.alive_on_field += 1
 	var roman_groups := []
 	for g in req.sides[1].groups:
 		var row: Dictionary = groups[g.id]
-		var tot: int = int(row.dead) + int(row.fled) + int(row.alive_on_field)
-		if tot != row.men:     # two request groups of the same role share one pool: never invent or lose a man
-			row.alive_on_field = maxi(0, int(row.alive_on_field) + int(row.men) - tot)
-			row.dead = mini(int(row.dead), int(row.men) - int(row.alive_on_field))
-			row.fled = mini(int(row.fled), int(row.men) - int(row.alive_on_field) - int(row.dead))
+		assert(int(row.dead) + int(row.fled) + int(row.alive_on_field) == int(row.men), "Roman headcount not conserved")
 		roman_groups.append({"id": row.id, "dead": row.dead, "fled": row.fled, "alive_on_field": row.alive_on_field})
 	var cargo := {"disposition": "none"}
 	if req.sides[1].cargo != null:
