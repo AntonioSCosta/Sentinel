@@ -208,7 +208,11 @@ func _run() -> void:
 		"%d fallen" % fallen.size())
 	_key(KEY_TAB)
 	await _frames(120)
-	_key(KEY_TAB)
+	if s.encounter.pending != null:
+		_check("A new encounter closes the company panel: one panel at a time",
+			not gr.hud._roster.visible and gr.hud._card.visible)
+	if gr.hud._roster.visible:
+		_key(KEY_TAB)
 
 	# ── 11. save, reload, continue ────────────────────────────────────────────────────────────
 	_chapter("11. Save (F5), march on, load (F9), continue")
@@ -221,8 +225,9 @@ func _run() -> void:
 		gr._on_map_clicked(ctx.region.site_pos("vau"), MOUSE_BUTTON_LEFT)
 	await _frames(60)
 	_key(KEY_F9)
-	await _frames(10)
+	# compared in the frame of the load: F9 does not pause, so a moving world ticks on afterwards
 	_check("F9 brings back exactly the saved world", TestUtil.digest(gr.state) == digest)
+	await _frames(10)
 	s = gr.state
 	_check("The reloaded save keeps Oxthraca's discoveries", LocationSceneAdapter.known(s, ctx, "oxthraca").size() == 3)
 	_check("The reloaded save keeps the battle receipt", s.encounter.receipts.has(eid))

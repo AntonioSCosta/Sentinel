@@ -1,0 +1,50 @@
+@000020   0.7s  1. Start: Viriato and the company (seed 49)
+[PASS] The company starts with Viriato and its warriors — 13 warriors
+@000065   2.2s  2. Travel to the Vau
+[PASS] The company walks to the Vau
+@000106   3.5s  3. Recruit and buy food at the Vau
+[PASS] Volunteers join the company — 13 -> 15
+[PASS] Food is bought with silver — food 60 -> 62
+@000186   6.2s  4. Ask the Vau for news: a rumour of Oxthraca
+[PASS] Asking the Vau brings a rumour of Oxthraca — rumoured
+@000246   8.2s  5. March to Oxthraca
+[PASS] The company reaches Oxthraca with no fight on the way
+[PASS] Oxthraca is known on arrival and offers Enter
+@000470  15.7s  5b. Enter Oxthraca
+[PASS] Enter opens the ruins with the campaign's visit
+@000515  17.2s  5c. Walk to Gate stone
+[PASS] Read Gate stone — { "kind": "discovery", "id": "oxthraca-ruins.discovery.gate-stone", "new": true }
+@000626  20.9s  5c. Walk to The cold hearth
+[PASS] Read The cold hearth — { "kind": "discovery", "id": "oxthraca-ruins.discovery.cold-hearth", "new": true }
+@000780  26.0s  5c. Walk to Chief's house
+[PASS] Read Chief's house — { "kind": "discovery", "id": "oxthraca-ruins.discovery.chief-house", "new": true }
+@000916  30.5s  5d. Leave by the west track
+[PASS] Leaving by the west track closes the visit
+[PASS] The visit is applied once with the read finds — taken [0, 1, 5] items +3 silver +14
+@001189  39.6s  6. Back on the map
+[PASS] E returns to the map with the spoils ribbon
+@001279  42.6s  7. Head home towards the Vau
+[PASS] A Roman force meets the company on the way
+@001418  47.3s  7b. Encounter: campo-aberto, ground o-vau
+[PASS] The encounter names its battlefield and it is playable — { "id": "o_vau", "scenario": "", "wanted": "" }
+@001538  51.3s  8. Fight on o-vau
+[PASS] Fight opens the V3 battle with the company
+@002147  71.6s  9. Battle over: VICTORY
+[PASS] The battle ends by itself — VICTORY after 18 s
+[PASS] The result is applied once under its receipt
+@002387  79.6s  10. Consequences: vitoria
+[PASS] Back on the map, the battle closed
+[PASS] The survivors are the same warriors (no new identities) — 15 -> 15 warriors
+[PASS] The fallen leave the roster and the chronicle names them — 0 fallen
+[PASS] A new encounter closes the company panel: one panel at a time
+@002507  83.6s  11. Save (F5), march on, load (F9), continue
+[PASS] F5 writes the save
+[PASS] F9 brings back exactly the saved world
+[PASS] The reloaded save keeps Oxthraca's discoveries
+[PASS] The reloaded save keeps the battle receipt
+@002607  86.9s  11b. Another Roman force (campo-aberto): withdraw
+[PASS] Withdrawing closes the second encounter once, as a withdrawal — withdrawn
+[PASS] The first battle is still applied once
+@002742  91.4s  11c. March on
+[PASS] The game continues after loading — 17.8 h later
+=== JOURNEY V0.7: 30 passed, 0 failed (frames 2846) ===

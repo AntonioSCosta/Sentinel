@@ -249,11 +249,14 @@ func _field_buttons() -> void:
 
 func _refresh_card() -> void:
 	var req: Variant = state.encounter.pending
-	_card.visible = req != null
 	if req == null:
+		_card.visible = false
 		_card_id = ""
 		return
 	var key: String = req.encounter_id + strings.locale
+	if key != _card_id and _roster.visible:
+		toggle_roster()   # a new encounter interrupts: it closes the company panel once
+	_card.visible = not _roster.visible   # reopened, the company panel covers the card instead of sharing the screen
 	if key == _card_id:
 		return
 	_card_id = key
