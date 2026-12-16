@@ -18,7 +18,7 @@ func _hours(ctx: SimContext, path: Array, open: Dictionary) -> float:
 func _initialize() -> void:
 	var ctx := SimContext.load_from()
 	var r := ctx.region
-	var cases := {"shallows": ["cova_loba", "fonte_moura"], "smugglers_ford": ["castro_velho", "lapa_sul"]}
+	var cases := {"shallows": ["cova_loba", "fonte_moura"], "smugglers_ford": ["castra_vetera", "lapa_sul"], "deep_ford": ["cromeleque", "montado"]}
 	for id in cases:
 		var cell: Vector2i = Vector2i.ZERO
 		for c in r.hidden:
@@ -35,7 +35,7 @@ func _initialize() -> void:
 		_check("%s: both places are reachable closed and open" % id, not closed.is_empty() and not open.is_empty())
 		var hc := _hours(ctx, closed, {})
 		var ho := _hours(ctx, open, {id: true})
-		_check("%s saves at least 35 %% (%.0f h -> %.0f h)" % [id, hc, ho], ho <= hc * 0.65)
+		_check("%s saves at least 35 %% (20 %% for deep_ford) (%.0f h -> %.0f h)" % [id, hc, ho], ho <= hc * (0.8 if id == "deep_ford" else 0.65))
 		_check("%s is used by the opened route" % id, _crosses(open, cell))
 		_check("Rome never uses %s" % id, not _crosses(r.path(a, b, "rom", {id: true}), cell))
 	print("=== HIDDEN CROSSINGS: %s ===" % ("OK" if fails == 0 else "%d FAILED" % fails))

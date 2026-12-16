@@ -39,240 +39,240 @@
   "ffhhhhff.hfhffffffhhhhhfhhhhhhhhhffhfhhfhMhfffhhMMhhhhhhhMMhhhhhhMMhfhhMhhMhfffffhhhhhhhhhhfffhhhfffffffhfffff.hhfhhffhhh.hhMMhhhhhhhhhhffffhhhfhhhhhhhhhhhhhfhh.ffhhhhffffffffff.ffffff~~~hfffffffffffffffffffff..........fffffffff.......................f....................~~ff~~..",
   "fhhfffffhhfhhhhffhhhhhhhhhhhfhhfhffh.MMhhMhfffhhMMMMhhhhhMMhhhhhhMhhfhhhhhMhfhhhhffhhhhhhhhffffffffhffhfhfffffhhhfhhhhhhhhhhMMMhhhhhhhhhffffhhhhhhhhhhhhhhhffhhhfff.fffffffffffffffffff~~~hffffffffffffffff.f..............ffff..fffff....................ff.....................~f~~...",
   "fffffffffffhhhhfhhhhhhhffhhhfffhhffhhMMhhhhhffhhMhhhhhhhMhhhhhhhhMhffhhhhhMhfhhhhhfhhhhhfffffffffffhffhhhfffffhhhfhhhhhfhhhhMMMhhhhhhhhhfffffhhhhhhhhhffhhhffhhhhhfffffffffffffffffhhhf~~~hfffffffffffffff.fff..............f.........f..........................................~f~f...",
-  "ffffffffffffhhhfhhhhhhffhhhhfffhfffhhMhhhhhh.hhhhhhhhMMhhhhhhhhhMMhhhhhhhhhhfhhhhhhhhhhhffffffhhff.h.fhhhfffffhhhfhhhhhhfhhMMhMhh..hhhfffffffhhhMMhfhhffhfffff.hhhfffffffffffffffhhh~.ff.~ffffff.fffffffff..ffff.................................................................~~~f...",
-  "ffffffffffffffffhhhhfhhhhhhhffhffffhhhhhhhfffhhhhMMhhMhhhhhhhhhMMMMhhhhhhhhffhhhhfffhhhhfhhffhhh..ffhhhhhffffhhhhhhhhhhf.hhhhMMhh...hhfffffffhhMMhhh::hfhffffffhffffffffffffffff.h~~~~~~~~hfffff.ffffffffffffffff.......................................................................",
-  "ffffffffffffffffhhhhhhhhhf.hhfhffffffhhhhhhhfhhhhMhhhMhMMhhhhhhMMMhhhhh.fhhffhfffhhfhhhhhhhhhhhhhh.hhhhhffffhMMMMhMhhhhhhhhhhhMh....hhf.ffffhhhhMhf::::ffffffffffffffffffffff....h~hh~~hhhff..f....f.ffffff.fffff..................................................................f....",
-  "ffffffffffffffhhhfhhhhhfhffhhhhhhhhhhhhhhhhhhhhhhMMhMMMMMhhhhhrMMMhhhhf..fhhffffffhhhfhhhhhhh..h.hhhhffffffhhMMhhhhhhhhhhhhhhhhhhh.hhh.fffffhhhMh::ffff::fffffff.fffffffffff..f..h~~hfhhff.f.........fffff.fffffff......................................................................",
-  "ffffhf.fhhhffhhhhhhhhhhffffhhfhfhhhhhhhhhhhhhhhhhhhhMMMMMhhhhhMMMhfhhfff..hhffffffhhhfhhhh.hhhfhhhh..hh.fhhhhMhhMhhhhhhhhhhffhhhhh.hhhf..f.fhhh::hff.fffffffffffffffffffffffffhhhhh~~ffff.fff......fffffffffffffff.................................................................f....",
-  "fffhhhhhhhhhhhhhhhhhhhhfffffhfhhhhhhhhhhMhhhhhhhhhhhMMMMMhhhMMMMMhhhhhfff.hhh.h.fhhhfffhhhhhhhf.hhhhhhf...hhhhhhhhhhhhhhhhfffhhhhh..hhffffffhh::h.fffffffffffff.fffffffffff..hhh~~~~hfff.ff.f....fffffffffffffffff...............................................................fff....",
-  "fffhMhhhhhhhhhhhhhhhhhhfffffffhhhhfhhhhhhhhhhhMMMMMMMMMMhhhhMMMMMhfhhhfhffhhhhhhhh.....hhhhhhhhhhhhhhh.hhhhfh...hhhhhhfhhhfffhhfhf.:::fhhff::::Mhffffffffffffffffffffffffffff.h~~hhhhfffffff...f..fffffffffffffff................................................................f.fff..",
-  "fffhhhfhhhhhh..fhhhhhhhffffffffhhhfhhhhhhhhhhhMMMMMMMMMMhMMMMMMMhffhhffhffhhhhhhhhh.hfffhhhhhhhhhhhhhhhhhhhhhh.fhhhhhhhhhf...hhh.::.h::::::fhhhhfh.fff.ffffffffffffffffffff.ffh~~hhfffffffff..ffffffffff.ffffffff..................................................................f....",
-  "fffhhffffhhh.f..hhhhhhhffffhhfffhhfhfhhhhhhhMMMMMMMMhhMMhMMMMMhhhffhffhhfffhhhhhhhhhhhfffhhhhhhhhhhMhhhhhhhhhh.ff.hhhhhhh..hhhhf:...hh.hhfhhhhhhhfffhf.fffffffffffffffffffhhhh~~~hhfffffffff..f...fffffff.fffffffff.....................................................................",
-  "fhfhhhffhhhffffhhhhhhhhffhhhhfffhhfhfhfhhhhhMMMMMMMMhhhMhhMMMhhfffhhhhhffffhhhhffhhhhhff.fhhfhMhhhhMhhhhMhfhhhfffhhhhhh...hhhhh:f...hhhhhhhhhMMhhhffhh.fff.fffffffffffhhhfhhhh~hhhh..fffffff......fffffffffffffffff.....................................................................",
-  "fffhhh.hhhfffffhhhhhhffffhhhfffhhfffhh.hhhhhMhhMMMhhhhhhhhMMhhfffffhhf.fffffhhhhfhhhhhhhhhhhhhMhhhhM::hhMhhhhhhffffhhhhffhhhhf:f.h.ffhhhhhhhhhMhh.ffhhfff.ffffffffffhhhhhhM~~~~hf.f..hffffff.ffffffffffffffffffffff.....................................................................",
-  "ffffhh.hhffffffhhhf.hffffhhhh.fhhhffhhhhMhhhMhhMMhhhhhhhhhMMhffffffhhf.ffh.fhhhhfhhhhhhhhhhhMhMhhhhhh::hMhhhhhhfhhhfhhhffhhf.:fffhhffhhhhhhhhhhh.ffffffhhfffffffffffhhhhhh~~.~hhhhhhhhfffffffffffffffffffffffffffff.....................................................................",
-  "ffffhhhhffffff.hhffffffffhhhhhhhhhfffhhhhhhhMMMMMhhhhhffhhhhhhhhhhfhff..ffhfhhhMhhhhh.hhfhhhMMhhhhhh.f:::hhhhfffhhhhhhhhhh:::fff.hhhhhhhhhhhhhhhfff.ffffffffffffffffhhhhhh~~~~~~~h~~~~.hffff....ffffffffffffff.fff......................................................................",
-  "fffhhhfhfffffffhfffffffff.fhfhh.hhhffhhhhhhhMMhMMhhMMMhhhhhhhhhhhhffff.hhhhhhhhMhhhhhhhhhhhhMMhhffhhh.fh:::hh...hhhhhhh::::hhf.hhhhhhhhhhhMhhhffffffffhhhffffffffffffhh~~.~~hhh~~~~hh~~~~ff..fffffffffffffffffffff....................................f.................................",
-  "fffhhhffffffffhhffffffffffffhhhhhhhf.hhhhhfhMMMMMMhMMMhhMMMhhhhhhhfffffffhfhhhhMhhMhhhhfhhhhMMMMhhhhhhfhhh:::::::::::::hhMhhfhhhh.hhhffffhMhhfffffffhhhhhf.fffffhhhfhh~~~~~hhhhhhhhh.hhh~~~..f.ffffffffffffffffffff................ffffffff......f...fff................................",
-  "fffhhfffffffffhhffffffff.fffhh.hhhhhhhhhhhhhMMMMMMhMMMMMhMMMhhhhhhhfffffffffffhhhMMhffffhhhMMhMMMMhhh.ff..fffhhMhhhhff:hMhffhhhhhhhhhhfhfhhhhhffffhffhfhfffhhhhhh~hhh~~hhMMhhf.....f......~ff~~fffffffffffffffffff...............ffffffffffff...ffffffff...................f............",
-  "fffhhffffffffhhhffffhhhhhhffhhhhhhhhfhhhhhhh:hhMMMhMMMMMhhhMMMhhhhhfhhhfffffhhhhhhMhfffffhMMMhMMMhhhh.f..f..hhhhhhhhh:fhMhffhhhhMMMhhhhhhfhhhhhhhfhhff.ffffh~~~~~~~h~~hhhhhff....f.f......~~~~~~ffffffffffff..ff.................ffffffffffff.fffffffff....................f............",
-  "ffffhhhfffffhhhfffffhhhh..ffhhhMMhhffhMMMhhM:MhMMhhhhMMMhMhMMhhhhhhhhhfhfhfhhhhhhhMhffffhhMhMhhMMhffff..f.f.hhhhhhMM:ffhMhffhhhhhhhhhhMMMhhhhhhfffhhhfffffhh~h~hh~~~~hh.fffff....fffff.....f..f~~fffffffffff....................ffff.ffffffffffff.ffff..ff...f..........................",
-  "ffffhhffhhffhffffffhh..hhffffhhhhhhhhhMMMMM::hhMMhhMMMMhhhhMMhfhhhhhhhhhhhfhhhhhMhhh.hfhMhMhMhhMhff.f..ffhhhhhhhhhM:hhfhMhhhhhhhhhhMMMMMhMhhhhhhhhhhfffffhh~~hhhhhhhhhfffff.fff...ffff..........~~.fffffff...................h.ff.....ffffffffff..f.....f...............................",
-  "fffffffhhhfhhfffffhhhffhhfffhhhhhhhhMMMMMMM:hhhMMMMMMMMhhhhMMhhhhhhhhhhMhMhMhMhMMhhhhhhMMMMMMhMhhff......hhhhhhhhh:MhhfhMMMhhhhhhMhhhhh.hhhfhhhhhhhhhfffhh~~hhfffhhhhffff.ffffff.f..ff.....ff...f...ffffff.....................ff.....f.fffffff.........ff..............................",
-  "fffffffhhhhhhfffffhhhhfhhhf.fffffhhhMMMMhh::hhhhMMMMMMMhhhhhhhhMhhhhhhhMhMMMhMMMMhhhMMMM~~~~hMMhh.hhh.hhhMhhhh...:MMhffhhhhhhhhhhMhhhfffhhhhhhffhhhhhff.M~~hhfffffhhhffff.ffffffff.ff..........ffff....ffff..........................f..f.ffff..........ff..............................",
-  "ffffffhhh.hhffffffhfhhhhhhfhffffhhhMMMMhh::hhhhMMMMMMMMhhhMhhfhMhhhhhfhMhMMMhMMMhhhh~~~~~hh~~~MMhhhhh.hhhMMMh.:::hMMhffhffhhhhhfhhhhhfhfhhhhhhffhhf..ffMM~Mhffffffhffffffffffffffff.f......ff..ffffff...fff.............................................................................",
-  "ffffffhhhhhhhffffhhfhh.hhhhhffffhhhMMMhh::hhhhhhMMMMMMMhhhMhhhhhhhhfhhhMhMMhMMMMhhh~~~~hhMMMh~~MMMhhhhhhhMMMh:hfhhMMhffhhhhhhhfhhhhhh..fffffffffhhfffffM~~Mh.fffffhfffffffffffffff.f...........ffffffff..fff................................................f...........................",
-  "hhffffhhhfhfhffffhhhhhhhhhhhhhhfhhhMMh::MMhhhhhhhMMMMMMhMMMhhhhfhhhhhhhMhMMhMMMM~~~~MMMMMhhMhh~MMMhhhh..hhM::hh.hhhMh.hhffhhhhhhhhhhhfffffffffffffffffhM~MMhf.ff.ffffffffffffffffffff............fffffff..f................................................ff...........................",
-  "hhfffffhhfhhfffffhhhhhhhhhhfhfffhhhMMh:MMhhhhhhhhhMMMMMhMMMMhhhhhhfhMMMMhMMMMMM~~h~hMhhMMMhhhM~~MhhhhhhhhM:MhhhhhhhM~~hhhhMMMMhhhhhhh.fffhhhhhhhffh.fhM~~hhhf.ff...ffffffffffffffffff........fff...ffffff..................................:...............f.f..........................",
-  "hhhhfffhhhhfffhfffhhhhhhhhffhfhhhhMMM:hMhhhhhMhhhhMMMMMhMhM~~hhhhhhhMMM~hMMMMM~~hhhfhMhhMMMhhMM~MMhMhhhhM::MhhMhhMM~~~hhhMMMMhhhhhhhhhhfhfffhhhhffhhhh~~MMffffff.....ffffffff:fffffff..f....ffff...ffffffff................................:..............ff.ff.........................",
-  "fhhffffhhhhfhhhhhfhhhMhhhhhhhhhhhhhM::hhhhhhhMhhMMMM~~~~~h~~~~~hMMMMM~~~~~~~~~~hhhhhhMMhhhhhhhMoohhMMMMMM:MMMMMhMM~~~~hhhhhhhhhhhhhhhhhhhh.hhhhhhMhhh~~MMhff.ff....ffffffffff:fffffffffff...ff.....ff......................................:............................................",
-  "fhhhhfffffhhhhhhhfhh.hhfhhhhhhhhhhh::hhhhhhhMMMhhhhh~hMM~~~hhh~~~~~M~~hMMhMMMMMhhMMMMMMMMhhffhMMoo~~~hMM~~~MMMMMM~~h~~hhhMMMMhhhhhhhhhhhhhhhhhhhMMMM~~hhfff..ff......fffffff::ffffffff.fff.ffffff.....ffff.................................:..................f.........................",
-  "fhhhhfffffhhhhfhhhhf.hhfhMMhhhhhhh::hhhhhhhhhMMhhhh~~MMMMMMhhhhhhM~~~MMhhhMhhMMhhMhMMhhhMhhf.hhMMh~h~~~~~M~~~~MMM~hh~~~hhMMMMMhhhhfhhhhhfhhhhhhhMM~~~hhfffffffff..ff.ffffff::ffffff.ffffffffffff.f...fff...................................:............................................",
-  "fhhhh.ffffhhhffhhfffhhhfhhhhhhhMMh:h.ffhhMMMhMMhhhh~MMMMMMMhhhhMMMMMhhhMMhMhhhMhhMMhMhhhMhhhhhhMMhMMMM:~hMMMh~~~~~fh~~~~~hhhhMhhhhhhffhffhfffhhhMM~hhhff.fffffff.f...ffffff:ffffffff.fffff.ffffff...ffff...................................:............................................",
-  "fhfhhhhhffffhhfhhffhhhhhhhhhhhhhM:hhhhhMMMMMMM~~~~~~MMMMMMMhhhMMhhhMMMMMMMMMMMMMMMMhhMMMMhhhhhhMhhhhh:hhhhhMhhhhhhhhhhh~~hhhhhhMhhhhhhhhhh.hfffhhM~~hhfffff..fffff..f.fffff:fffffff.fffff..fff....fffff...................................:.............................................",
-  "fhf.fhhhhfhfhhfhhffhhhhhhhhhhhhh:hhMhhhhMM~~~~~MMhhMMMMMMMhhhhMhhhhMhMMhMMMMMMMMMMhhhhhMhhhhhhhMhhMM:hhhhhhMhhhhhhhhhh~~hhhhhfhhhhhhhhhhhhhf.f.hhhh~hMh.fff..ff..ffffffffff::ff.fff.fff.f......fffff.fff.................................:..............................................",
-  "fffhhhhhhfhhhhfhhhhhfhhhhMMhMMh:Mh~hhMMM~~~MMMMMMMMMMMMMMMhhhhMhh.hhhhhhMMMMhhhMMMMhhhhhhhhhhhhhhhM:MhhhhhhMhMhhhhhhhh~hh.hhhhfffh.hhhMhhhffffhhhhh~hMhhff...fffffffffffffff::ffff...ff.f...ffffff..fff.................................::..............................................",
-  "fffhhfh.hhhhfhhhhhhhfhhh~~~~hM::~~~~~~~~~MMMMMMMMMMMMhMMMMhhhhhMhhhhffhhMMhMhh.hMMMMhhhhhhhf.hhhhh::hhhhhhhhMMhhhhhhhh~hhhhfff.fhhfh.hMhhhhh.fhhhh~~MMhhff..fffffffffffffffff::fffffffff...fff.......fff................................:...............................................",
-  "fffhhhhhhhhhhhhhMhhhfhh~~hh~ooo~~hhhh~~MMMMMMMMMhMMMMhMMMhhhhhhMhhhhhfhhhMhMMh..hMMMMMhhhh..h..hhh:.h..hhhhhhhhhhhhh.h~hhhhhf.hhh..f.hhhhhhhhf.hhh~MMhhh....fffffffffffffffffff:fffffff...f..fffff...ffff...............................:...............................................",
-  ".~~fhhhhhhhhhhhMh~~hh~~~MMMM:::MMMMMhMMMMMhMMMMMhMMMMhhhhhhhhhhMMhhhhfhhhMhhMhh..hMMhMMhhhh.hhhhhh:hh.ff.fhhhhhhhhf..h~~~hhhhhhhh.hhhhhhhhhhf..hh~~Mhh...ff.fffffffffffffffffff:ffffff...fff.f..ff....fff...............................:.............f.................................",
-  "~~~~fff~~hhhhhMM~~~~~~hMMhM:MMMMMMMMMMMMMMhMhhMMMMMMMhhhhhhhhhfhhMhhhhhfhhhhMMh..hMMhhhhhMMhhhh.hh:hhfffffhhhhhhh.f.hhhh~~~MMhhhhfhhhhhhhhhhhhhhh~hMh.........fffffffffffffffff:fffff....ffff...f.....f.ff..............................:......ff.......................................",
-  "fff~~f.~~fhhMM~~~fhhhhhhhh::hMMMMMMMMMMMMMhMhhMMMMMMhhhhhhhhhhffhhhhhhh.:hhhMMhh.hMhhhhffhhhhhhhhh:hhfffff..f.hhhff.hhhhhh~MMMhhhhhhhhhhhh...hMM~~MMh..ff.....fffffffffffffffff:ffff...f.ff....ff......ff...............................:......f...f....................................",
-  "ffff~~~~~~~~h~~hhffhhhhhMh:hMMMMMMMMMMMMhMMMhhhhMMhhhhhhhhhhhhfhhhhhhhh.h::hhhhhhhhhhhhhhhhhhhhh..:hhfffff..f.hhh...hhhhhh~~hMMMMMMMMMhMhh...hM~~MMhh...hh...ff.fffffffffffffff::ff...ffff....f.f......fff...............................:...fff..ff....................................",
-  "fffff~~.hhh~~~hhhffhhhhhMM:hMMMhhhhMMMMMhMMMMMhhhhhfhhhhhhhhhf.hhhhhh.f.h:::hMhhhhhhfhhhhhhhhhhhhh:.h.ffff....hhhhhhhhhhfhh~~~~~M~~MM~~~MMMMMM~~MMhhhhhhhhh...ffffffffffffffffff::....ff.f...............................................:....ff.fff......f.............................",
-  "ffffff.hhfhhhhMhhffhfhhh:::hMMhhhhhMMMhMMhhhMhhhhhhfffhhhhhhhffhhhfhhh.h:hh::Mhhhh::::::h..hhhhhhh:hhhff.f..hhMhhfhhhhhMhhhhhhh~~~~~~~h~~~~~~~~hMMMMhhhhhhhhf.fffffffffffffffffff::..fff.f...............................................:fff..f.ff........fff..........................",
-  "fffffffhhhhhhhhhhhhhhh:::MhMMMMMhhhhMMhMMMhhhhhhhhhhfhMhMMMMhhfhhhffhff::h.h::::::hhhhhh::.hhhhhhh:hhhffff..hhhhhfhfhhhMhhhhhhhh~fhhfhhhhhh~hhhhMhhhhhhhhhhh.fff.fffffffffffffff..::fffffff.................ff.==........................:.fff.f.ff........ff...........................",
-  "fffffffhhhhhhhhhhhhhhh:hhMMMMMMMMhhhMMhhMMhhhhhhhhhfhhhhhhMMMMhhhhffhff:hffhhMhhhhhhhhhhhh::hf.fhh:.hhhhf..hhhhhf.hhhhfhhhhhhhfhhhfhhhhffhhhhhhhhhhhhhh..hhh..ffffffffffffffffff..ff:.ff..ff....ff.........fff..=........................:.fff...fff......ffffff........................",
-  "fffffffhhhhhfhhh..hhhh:hMMhhhhMMMhhhMhMMMMMhhhhhhhhhhhhhhfhMMMhhhhhhffh:fffhhhhhhfhhhhhf.hh:::::::::hh.hh..hhhhhhhhhhhhhhhhhhhfhhhhhhhhhhfhhhhhhhh..fhf..........ffffffffff.ffff..fff:::ffff................f...=.......................f:.fff...ffff....ffffff.........................",
-  "fffffffhhhhhfhhhhhhhhh:hhhhhhhMMMMhhhMMMMMMhhhhhhhhhhhhhhfhhMMhhhhhffhh:fff.fhhfhfhhhhhh.hh..f...h::hh.h.hhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhhhfhhh..h.ffff.fff...fff.ffffffffff.ffff.ffffff::::::....................=.....................f:f..ff.....ff....fffff..........................",
-  "ffffffffhhhhhfhhhhfhhh:MhhhhhhhMhMhhhMhMMMMhhhhhhhhhfhhhhhhhhhhhhhhf.hh:ffffhfffffhhhfhhhfff.f....f:hhfh.hhhhhfhhf.hhhhhhhffhhhhhfhhhhMMhhh...ff.fffff.fff..ff.fffffffffff...fff.ffffffffff..:ff..................=....................f:ff.f.............ff............................",
-  "fffffffhhhhhhffffhhhhhh:hhhhhhhMhMMMMMMMMMhhhhhhhhhhhhhhhhhhhhffhhfffhh:hhhhh.....hhh...ffffff.....:hh.f.hhhhhfhhf.hhhhhhff...hhhfhffhMMhhh..ffffffffffffff....fffffffffff...f.....ffffffff..f::..f.ff...........=..................ffff:ff.f...........................................",
-  "ffhhhffhhh.hhffhhhhhhhh::hhhhhhhhMMMMMMhhhhhhMMhhhhfffhhhh.ffhfffffffhh:hhhhhhffffhhh.ff.fff.h.h..h:hhhf.hhhhh.hhf..hhhhhfff...hfhhfffhMMhhhhh.f.ffffffffff.f.ffffffffffff.........ffffffffffff::::.f...........=...................f...:ff..f..........................................",
-  "ffffhffhhhhfhfhhhh.hhh.h:hhhhhhhhMMMMMMMhMMMMMMhhhhfffffhh....h.ffffhhh:hhhhhhffffhh.hhf.fhfhhhh.fh:fhhf.h.hhhhhfffhhhhhffffffhhhhhffffhMhhhhhfffffffffffffffffffffffffff.........ffffffffff:::::f:.f..........=......................f:ffff............................................",
-  "fff..fhhhhhhhfhhhh.hhhhh::hhhhhMMMhhMMMMMMMMMMMhhhfffffffhhhh.hh.....hh:.hhhhhffffhhhhhhhhhfhhhh..h:fhh..hhhhhhhfffhhhhhhffffff..fffffffhhhhhhfffffffffffffffffffff..fff..........ffffffff::fffffff:.f........==......................:ffffff...........................................",
-  ".ff.fhhhhhhhhfhhhhhhhhhhh::hhhhMMhhMMMMMMMMMMMMhhhhhhfffhhhhh.hhhhhhhhh:f...hhfffffffhfffffffh..f.hh:hh..hhh.hhhfffhhh.hhf.fff...ffffffffhhhhfffffffffffffffffffffff.fff.f........fffffff::ffffffff.:........==......................:...fffff..........................................",
-  "fffffh.hhhhhhhhhhhhhhhhhhh::hhhhhhhhhMMMMMMMMMMhhhhhhff..hh....ffffhhh:hffffhhfffffffffffffhhh.f..hh:hh..hhh.ffffffff..fhffff...ffffffffffhhhhffffffffffffffffffffff.f.ffff........ffff:::fffffffff.:........=......................:.......f...........................................",
-  "ffff.f.hhfhMhhhfhhhfhhhhhhh:hhhhhhMhhhhhMMMMhhhhhhhhhhhhfh......ffffhh:ffff.hhff.fffffhhfhfhh..f.hhh:h...hhhfffff...ffffhfffff.fffffffffffhhhhf.f:::fffffffffffffffffff.f..........:::::ffffffffffff:..ff...==..fffff..............:...........f....f...................................",
-  "fffffffhh.hMhhhhhhhhMMhhhhh:hhMMMhhhMMhhhhhhhhhhhhhhhhhhhhf....ffffff:hffff.hh...hhhhhhhhf.......hh.:hhhhhhh.fff....fhfhffffffffffffffffffhhh:::::ff::fffffffffffffffffff.........:ffff.ffffffffffff.:fffff==.ff.fffff............:............ffff.f...................................",
-  "fffffffhhfhhhhhhhhMMMMMhhhh:MMMMMMhhMMMMhhhMhhhhhhfhhhhhhhfh....ffff:fffff...h..ffhhhhhhff..f....hff:.hhhhh..ffff..ffhhhffffffffffffffffffhhhhhf.ffff::ffffffffffffffffffff......:.....ff.fffffffff..:..ff==.f.f....fff...........:..............ff.....................................",
-  "fffff.fhh..hhMMMMMMMMMMMMMh:MMhhMMhhhMMMMhhMMhhhhfhhhhhhhff.fff.ffff:fffff...h.f..hhhhhff..ff.f.hhfh:hhh.h....fff.ff.hfhffffffffffffffffffhhhhhhfffffff:ffffffff.fffffffff......:f.....fffffffffffff.:...f=.ffff..................:.....................................................",
-  "ffffff.hhhhhhMMMMMMMMMMMMMh:MMMhhMMMMMhMhfhhhhhhhffffhhhfffffff.ffff:fffffff.hhhh.hhhhhhf..f..ffhh.h.:hh...f...f..ffhhhhfffffffhhhffffffffhhhhhhhfffff.f:ffffffffffffffff...f..:ffff..f.ffffffffffff.:...=..ffff.................:......................................................",
-  "fffffhhhhhhhhMhhhMMhhhhhMMM::MMhhMMMMMMMhhhhhhffh.ffhfhhhfhffff.ffff:fffffff.hhhhhhhhh.fhhhf....hh...::hh..ff....fffhfhhhffhhhhhhh.ffffffffhhhhhhhf....ff:ffffffffff:::::::::::fffffffffff.ffffffffff::..=...ffff...............:.......................................................",
-  "fffffhhhhhhhhhhhhhhhhhhhMMMM:hhhhhhhhMMMhhhhffffffffffhhhfhffff.ffff:ffffff.....hhh.hhhhhhh.hhh.hh....::...fff...fffhhhhf.hhhhh.h...fffffffffhhhhhh.....f:ffffffff::f..fffff..f.ffffffff.f.f.fffffffff:..=..ffff...f...........:........................................................",
-  "fff..hhhffhhhhhhMMhhhhhhhMMM:hhhMhMMMMMhhhhhffhhfh.fhhhhhhhfhf..ffff:fffff......hh.fhhhhhhhhhhhhhhf....:.f.ffff...fhhhhf.ffhhhhhh..fffffffffffhhhhh..h..f:fffffff::...ffffff.ff.ffffffff.f.fff.ffff...::=..f.ff....fff........:.........................................................",
-  "fff.fhhhffhhhhhhhMhhhhhhhMMM:MMMMhMMMMMhhhhhhfhhfhffhhhfhhhhf.hfffff:fffff..hf..hhh.ffhhhhhhhhhhhhf..hh:...fff....ffhhhhhhhhhhMhhhffffffffffffhfffhhhh.ff:ffffff::...fffffff.f..ffffffffffffffffff...f.=............f.........:.........................................................",
-  "ff..fhhhffhhhMhhhMhMMMhhhMhMM:MMMhMMhhhfhh.fhfhffhfhhhhhhhfff..fffff::fffhhhh...hh.ffff.fhhhhh.hhhh.hhh:..fffffff.ff.hhhhhhhhhhhfff.ffffffffffhhhhhhhhf...:.fff::...ffffffff.f..fff.fffffffffffff..f...=.............f.......:.........................h................................",
-  "fffhfhhhfhhhMMhhhMMMMMMhhMhh:hhhhhMMhhhhhhffhfhffffhhhhhhhhfff.fffff.:f..hhhh....hffhhf..f..hh...f.hhhh:.ffffffff...hhfhhhhhhffff.f.ffffffffffhhhhhhhh.....:fff:...fffffffff....f...fffffffffffff..f...=........f...f.......:........................hh.................................",
-  "ffhhfffhhMMMMhhhhhhMMMMhMhhh:hhMMMMMhhhhhhffffffhhhhhhhhhh.fff.ffff.::...hhh.......f.hhff...hh.....hhh.::ffffff...ff.hhhhhffffhhfffffffffffffffffffhhhh....:fff:..ffffffffff..f.....fffffffffffff.f....=............f......:...............h.......hhhh.................................",
-  "fhhh.hhMMMMMMhhhhhhhMMMMMhhh:hhMMMMhMhhhhhffffffhhhhhhhh.h..ff.ffff::fff.hhh..f...fff.hff..fh.....hhh.ff:ffffffff...fhhhhhhhhfhhffffffffffffffffffffhfhh...f:.::.fffffffffff..f......fffffffffff.f.....=..................:..............h..h.....hhhhhh................................",
-  "fhhfhhhMMhMhhhhhhhhhhhMMMhhh:hMMMhhhhhhhhhf.hhhhhhfhhhhhhhffff..ff::ffff..ff....fffff..hhf.fh.f.f.hhhff.::..fffff........hhhhhhh...ffff.fffffffff.ffhhh.....f::.ffffffffffff.....f......ffffffff.f.....=.................:...............hhhh..hhhhhhhhh................................",
-  ".hffhhhhhhhh.hhhhhhMhhMMhhM::MMMMhfhhhhhfffhhffhhhhhhhhhhhffhhh.f::hfff...fff..ff.fff.f.hffff..ff.fhhf.f.::fffffff......f...hhhh....ffffffffffffffffhhh.h...f::ffffffffffff....f.f..ff.....fffffff.....==....f..........:...............hhhhhhhhhhhhh...................................",
-  "ffffhhhhhhhh.hhhhhhhhhMMMMh:MhhMhffhhhhf.fhhhffhhhhhhhhhhh.hhhh::hhffffff.ff..fhffffffffhhhhf.ff..fhhfhhff:fffffff...........hhhhh...f.fffffffffffffffhfhh.f::fffffffffffff..........ffff...fff.........=...............:f............hhhhhhhhhhhhhhh...................................",
-  "fhffffhhhhMMhhMMhhhhhhhhMM:Mhhhhfffhhhhhf.hhfffhhhf.fhhff..fff::hhhfffffffffhhffffffff.f.hhhhfff.fhfhfhhff:ffffff...........hhh.f..f..........ffffffffhhh..::ffffffffffffff.....fffffffffff.fff..f......==..ffffff..::::::::::f........hhhhhhhhhhhhh....................................",
-  "fhffffhhhhMMMMMMhhhhhhMMMh:Mhffffffhhhhhhhhhfffhhffhhhfffffff:ff..ffffffffffhhffffffff.ffhhhhfff..hfff.ffff:fffff..........ffhhff.h...fffffff..........hhh:::ffffffffffffff.......ffffffff..fff..........=:::::::::::....f...:::..hh..h.hhhhhhhhhhhh....................................",
-  "fh.ff.hhhhMhMMhhMMhhhhhhM:hhhfffffhhhhhhhhhhhhhhffffffffff:::ffff.fffffffffhfhhffffffffffhhhhfff.fhff.ffhff:ff.............fffffffhhhff..ffffff.....f....:.f:fffffffffffffff.......fffff................==.....ffffffhh....f...::ffh.hhhhhhhhhh.hh.....................................h",
-  "ff.hhhhhhhhhhMhhhhhhhhhhhh:hhhhhhhhhhfhhhhhhhhhhfffffffff::ffffff.fffffffffffhhfhhhffffffhhhhhffhhhhhh.h::::...f.....f.....ff.ffh...hfff.ffff.f...f.ff..:..f:ffffffffffffffff.....fffffff..............==f.....f.....hhh...fffff::fh:hhhhhhhhhhffhf..................................hhh",
-  "fff.ffhhfhhhMhhhhhhhhhhhh:hhhhhhhhhffhfhhfhfffhhhhhfffff:ffffffff.f..fffhhhhhhhhhhhfffffffhhhhf.::::hh:::f::.fff.........f.fffffffffhffffff.......f.ff.::..:h.ffffffffffffffff....ffffffff.....f.......=......ff.fff..hh.ffffffff:::::::::hhhhhfffff...............................hh.hh",
-  "fffffhhhhhhhhhhhhhhhhhhM:hhhhhhhhhhhhhhhhfhfffffffffffh:::::fff........hhhfhhhhhffhffffffhhhhhh::hhh::::h.:.ffff..ff...fffffffffff..hh.ff.f.f.f.......::...:h...f..fffffffffff.f.fffffffff..fff........=..ff..ff.fff.f.hh.hhhhhhhhhhhhhh..:..hhffffff.............................hhhhhh",
-  "fffffhhhhhhhhhMMMMhhhhh:hhhhhhhhhhhhhhhfhhhffffffffff::fff.:hf..h...h...fffhhhhhffhf.fffh::::::hhhhfh::hh.:fffffffffffffffffffff.ff.hh..f.fffff.....f::....:.......fffffffff.f.ffffffffff..f..f........=..ff....fffff..hhhhhhhhhhhhhhhhhhh.:....fffff............................hhhhhhh",
-  "fffffhhhhhhhhhMMMMMMhh.::fffffhMMMhhhhfffffffff:::::::ffffhh:f..hhhhh...ffffhhhffhfff:::::hhhhhhhhfff:hh..:fffffffffffffffffffff.ff.fhfffffffffffff.::fffff:...................fffffff.f..........f....=fff.ff........h.hhhhhhhhhhhhhhhhhhhh:...ffffff......................h..hh.hhhhhh",
-  "fffffhhhhhhhhhMhhhhhhfff:ffff.hhhhhhhfffffff:::ffffffff...hhh::::.......ffffffffhfff::fhhhhhhhhhhffff:..ff:ffffffffffffffffffffffffhhhhffffffffffff:fffffff::fffff.....fffff.....ffff.fff.f............=ffff..ff........hhhhhhhhhhhhhhhhhhhh.::...f.ff..................h..hhh.hhhhhhhhh",
-  "ffffffff..hhhhhhhhhhhffff:fff.hMhMhhhffffff:fffffffff....fhfff...:.......fhffffhhff::..hhfhhhhhhffff:hhhff:fffffffffffffffffffffffffffhh.fffffffff:ffffffff::ffff..ff.f.fffff...fffffffff...........f..=..ff..fffff......hhhhhhhhhhhhhhhhhhhh..:::::::::...............hhh..hhhhhhhhhhhh",
-  "fffffffffffhhhhhhhhhhfffff:f.hhhhhhMhfff.::fffffffff...fhfhfff....:....f.hh....h..::...hhffhhhhhff.::hhfff:fffffhfffffffffffffffffffhfhhffffff::::fff..f..f:f:ffffhhhf...fffff..ffffffffffff..f..f..f..=..ff..f...........hhhhhhhhhhhhhhhh..............::.............hhhhhhhhhhhhhhhhh",
-  "ffffffff..hhhhhhhhhhhffffh:hhhhhhhhMhfff::fhfhhhfff...ffhhhhfff...::...hhhhhh...ff:fffhhhf..fff...::hhhhff::ffffhfffffffffffffffffffhhfh.ffff::ff.fff......:f:ffffhh.....ffffff..ffffffffffffff.f......=......f.f.........hhhhhhhhhhhhhhhh...............::.............hhhhhhhhhhhhhhhh",
-  "ffffffffffhhhhhhhhhh.hhhhh:hhhhh..hMhff::fffffffff...fffhhffffff..ff::::fhhhhhh..::fhhhhhhhhff...f:fhhhhhff::ffffffffffffffffffffffffhffhfff::ffff.ff......:.f:fffhhh....ff..ff...ffffffffffffff.......=...................hhhhhhh.hhhhhhhh..............:........hhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffhh.hhhMhhhfhhhhh:hhhhhfhhMhf::hffffffff...fffhhhfffffhf..hhhh::hhhff.f::.hhhhhhhhhhf..ff:fhhhhhfff::hffffffffffffffffffffff:::h:::fffff.fff......:.ff:ffffhhh..ff.ffff...ffffffffffffff.....=...................hhhhh....hhhhhhhhh............h:hhh.h....hhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffhhhhhhhhhh..hhhhhh:hhhhhMMMh:fffff.ffff...ffffhhffffhhhffhhhhhhh::::ff:fffhhhhhhhhhf..ff:ffhffhhfffh::fffffffffffffffffff::::ff::ffffff..fff......:...f:ffffff.fff.fffff....ffff.fffffff....=....hhhh............hhhhh.f.....hhhhh..............:hhhh.....hhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffhhhhhhhhhhhhhhhhhh:hhhhhMM::ffffffffff...fffffhffff.hhhhfhh...fff:hf::fffhhhfhhhhhff..f:ffffffhhhhhhh::fffffffffffffffff:::fhfhfffffffff.ff.....f.:...ff:ffffhh..ffffffff.....f...fffffff.f=.....hhhh........fff.hhhh.f.........h..............h:hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffhhhhhhhhhhhhhhhh:hhhhM::h.ffffffff....fffff.fffffhhhhffffffffff::fffffhhhhfff....f..:......fhhhhhhhff:fffffffffffffff::fffhfhfffffffff.f.f....f..:f.fff:::ffhhh.fff...ff..........fff.fff=....hhhhhh....f..ff.fhhhhff.........................:.hhh.hhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffhhhhhhhhhhhhhhh:hhh:::Mh.ffffffff..ffffffhhhfhfffhfhhhffffffffff:hhhhhhhffffff...h:hhffff.hhhhhhhfff::ffffffffffff:::fffffffffffffff.............:fff.ff::fff...ff.fffff.....f...ffffff.=....hhhhhhhhhhhh.fhhhhhhh.....................h.....:......hhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffhhMhhhhhhhhhhhhh:hh:MMhhf.fffffff..fffffhhhhfhhhfffff.hffffffffffh:fhhhhfffffffffhh:hhfhhhhhMhhhhfffff:::::::::::::ffffffffffhffffff..f.f....ff.ff:ffffff.::f.fff.fffff.......f....fff...=...hhhhhhhhhhhhhhhhhhhh......f...f.............h....:.....hhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffhhhhhhhhhhhh.hfh:h:MMMhhf.fffffff..ffffhhhfhhhhhfffff.fhhhhhhhfffhf:hhhffffffffhhh:hhhfhhMhhMhhhhffffffffffffffffffffffffhffhfffffff.ff.f....ff.ff::f.ffff:::::::ffffff...........fff....=....hhhhhhhMMhhhhhhhhh.........................hh...:h..hhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffff.hhhhhhhhhhh.hhfh::MMMhhff.ffffff..ffffhhhhhhhffffffffffhfffhhhhfhhhf:ffffffffffhhM:hhhhhhhfhMh.hffffffffffffffffffffffffhhhffffffff....ff.....fffff::fff.ff:.f.ff:fffff...........fffhhh.=....hhhhhhhhhhhhhhhhh.......f................hh....::.hhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffff.fhhhhhhhhMhhhhMhh::MMhhfff.ffff.f.ffffhhffhfffffffffffffhhhhhhhhhhhhff:fffffffffhM:hhhhhhhhhMMh.hffffffffffffffffffffffffhhfffffffff..fffff.....fffff:ffffff:ffffff:ffhf...........fhhhhhh=h.h..hhhhhhhhhhhhhhhhhh..........hh.........hhh...::...hhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffff..hhhh.hhhMh.hhhhhh::Mhffff.ffff...ffffhhhfhffffffffffffffhhhhhhhhhhffff:fffhffhhhM:hhhMMMMhhMMhh..fffffffffffffffffffffffhffffffffffffffff......fffff:fffffff:ffff.f:fhfff..h......hhhhhh==hhhhhhhhhhhhMMMMMhhhhhh........hhhhhh....hhhh....::...hhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffff.ff..fhhhhhMhhhhh.hMM:Mhf..f.ffff...ffffhfhfffffffffffffffffffhhffffffffff::::::hhhh:hhhhhMMhMMMh.f..ffffffffffffffffffffffhfffffffffffffffffff.f..ffff:ffffffff:ffffff::::f..hhhh..hhhhhhh=hhhhhhhhhhhhhhMMMMMMhhhh.........hhhhh..hhhhh....::..hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffffhhhhhhhhhhh.hMM:hf...f.fff...fffffffhfffffffffffffffffhffffffffffffffffffh:MMM:hhhhMMMhMMh.fff.ffffffffffffffffffffffhffffffffffffffff.f.fff..fff:fffffffff:ffffffhh::h..hhhhhhhhhhh=hhhhhhhhhhhhhhhMMMMMMMhhh...........hhhhhhhhhh...::..hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffhhhhMhhhhhMhhhhMM::f...f......ff..fffhfffffffffffffffhhhffffffffffffffffffhhM:MM:MhhhMMhMMMhffff.fffffffffffffffffffffffffffffffffffffff.f.ff...fff:ffffffffff:f.ffffhh:hhhhhhhhhhhhhh=MMhhhhhhhhhhhhhhhMMhMMMhh...........hhhhhhhhhhh.::.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhh",
-  "ffffffffffffhhhhMhhhhMMMhMMMMM:....f.f...fffffffffffffffffffffffhhhffffffffffffffffhhhhhMM::hhhhhMMhMhh.hhff.ffffffffffffffffffffffffffffffffff..ff........ffff:fffffffffff:fffffhh:hhhhhhhhhhhMMM=MMMhhhhhhhhhhhhhhMMhhhhhhh........hhhhhhhhhhhh.::.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffhhhhhMMhhMMMMMMMMhf:..........ffffffffffffffhffffhhhhhhffffffffffffffffhhhhMMMM:hhhhhMhhhhfhhhff.fffffffffffffffffffffffffffffffff...f..f....ffffff::ffffffffff::.f.ffh:hhhhhhhhhhMMMM=hMMhhhhhhhhhhhhhMMMhhhhh.hh........hhhhhhhhhh.::..hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffhhhhhMhhhhMMMMMMhff:..........fhhfffffffffffhhhhhhh.ffhhfffffffffffhhhhhMMMMMMh:hhhhMMhhhhhhhh.f.ffffffffffffffffffffffffffffffffff..........fffffff:fffffffffff:::::::...hhhhhhhhMhMM=MMMMhhhhhhMhhhhhhhhhhhhhhhhh.........hhhhhhh.::.....hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "ffffffffffffhhhhhMMMMMhhMMMhfff:.........f.hffffffffffffhhhhhhfffffffffffffffhhMMMMMMMMMMhh:hhhhhMhhhhhhhf.f.f.ffffffffffffffffffffhfffffffff....ff....fffffffff:ffffffffff::f::ff....fhhhhhMMMMMM=MMMMhhhhhhhhhhhhhhhhhhhhhhhh......h..hhhhhh.::hhh......hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffffhhhhhhhhhhhMhhffff:........ffffffffffffffhhhhfhhhhhffffffffffffhhhMMMMMMMhhhhh:Mhhhhhhhhhhh.f.f.ffffffffffffffffffffffhffffffff...ffffffffffffff.ff:fffhffffff::::f.......hhhhMMMMMMM=MMMMhhhhhhhhhMMhhhhhhhhhhhhhh........hhhh.:::hhhhhh...h.hhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffhhhhhhhhhhhhhhhfffff:.......fffffffff.ffffhhhfffhhhhf.ffffffffffhhMMMMMMMMMhhhhh:hhhhhhhhhhhh.hhh.ffffffffffffffffffffffhhffffff...fff.fffffffffff.ff:fffffffff::fffffhhh.hhhhhh.hhhhh=hMhhhhhhhhhhhhhhhhh..hhh...hhh.......hhhh.::hhhhhhh..hhhh..hhhhhhhhhhhhhhhhhhhhhhhhhhh",
-  "fffffffffffhhhhhhhMhhhhhhhffff:ff....f.fffffffffffffhhfhhhhfffffffffffffffhhMMMMMMMMhhhhhh:hfhhhhhhhhhhhhhhh..ffffffffffffffffffffffhfffffffffff.fffffffffff.fff:fffffff::fffff.f.hhhh.h..hhhhhh==MMMMMMhhhhhhhhhh......hhhhhhh......h.....::hhhhhhhh..hhhhh..hhhhhhhhhhhhhhhhhhhhhMMMMh",
-  "fffffffffffhhhhhhhhhhhhhfffff:ffh..ffffffffffffffffhhhhhhffffffffffffffffhhhMMMMMMMhhhhhh:hhhhhhhhhhMMhhhhhh....f.ffffffffffffffffffhffffffffffffffffffffffhff.f:ffff::::ffffffffff.......h.hhMM=MMMMMMMMhhhhhhhhhhh.hhhhhhhhhh...........::hhhhhhhh..hhhhhh..hhhhhhhhhhhhhhhhhhhhMMMMMM",
-  "fffffffffffhhffffhhhhhhfffhhf:ffh..fffffffffffffffhhfhhffffffffffffffffffhhhhMMMMhMMhhhh::MMhhhhhhhMhMhhhhhh...fffffffffff.ffffffffffffffffffffffffff.ffffhhffff:fff::ffffffff.........hhhhhhhMM=MMMMMMMMMMhMMMhhhhh.hhhhhhhhh...........::hhhhhhh...hhhhhhhh.hhhhhhhhhhhhhhhhhhMMMMMMMM",
-  "fffffffffffhhfffhfhhhhffffhh::hf...ffffffffffffffhhhhhfffffffffffffffffhhhhMMMMMMMMMhhhh:hhhhhhhhhhMhhhhhhh.....fffff..ffff.fffffffffffffffffffffffffffffhhffff::ff::ffffff..f.....f.hhhhhhhhhhh=hMMMMMMMMMhMMMh.hhhhhhhhhhh............:.hhMhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhMMMMMMMMM",
-  "ffffffffffhhhffhhffffhhhhffh::h...fffffffffffffff..hhfffffffffffffffffhhhhhMMMMMhMMMhhh::hhhhhMMMhMMMhhhhhh..fffffffffffffffffffffffffffffffffffffffffffhhhffff:f.::fffffffff.....fhhhhhhhhMMhhh=hhMMMMhMMMMMMM.hhhhhhhMhhhh....hh......:.hhMhhhhhhhhhhhhhhhhhhhhhhhhhMMMhhhhhMMMMMMMMMM",
-  "ffffffffffhhffhhhffffhhhhhfhf:h..ffffffffffffffffhhhffff.ffffffffffffhhMMMMMMMMhhMhhhhh:hhhhhMMMMMMMhhhhhMh...ff.ffffffffffffffffffffffffffffffffffffffhhfffff:ff::ff.f.ffff...f..hhMMMMhhMMMMMM=MMMMMMhMMMMMMMhhhh.hhhhhhhh..hhhh.....::hhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhhhhhhMMMMMMMMMMM",
-  "ffffffffffhfffhhhfffffffhhfhf:..ff.ffffffffffffffhhfffffffffffffffffhhMMMMMMMhhhhhhhhMM:MMMhMMMMhMMhhh.hhMh.f.ffffffffffffffffffffffffffffffffffffffffhhhffff:::::ff.ff..fff..f...hMMMMMMMMMMMMM=hMMhhhMMMMMMhhhhh..hhhh.hhh.........hh:MMMMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMM",
-  "fffffffffffhhhhhhfffffffhhfhf:.ff...fffffffffffffhfffffffffffffffffhMMMMMMMMMhhhhhhhhMM:MMMMMMhMMMMffhhhhhhh.fffffffffffffffffffffffffffffffffffffffffhhfffff:::f.ff.....fff....hhhMMMMMMMMMhhMh=MMMhhhMMMMMhhhhhh.hhhhh.............h:MMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMM",
-  "fffffffffffffffffffffffffhfhf:fffffffffffffffffffffff.ffffffffffffhMMMMMMhhhhhhMMMMMMMM::MMMMhMMMMhfhhhhhhhhh.ffffffffffffffffffffffffffffffff.fffffffhhfffff:f:f.ffff...ffff.hhhhhMMhMMMhMMMhhh=hhMhhhhh.hhhhhh.hhhhhhh......hhh...h:hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMM",
-  "ffffffffffhffffffffffffffhff.:fffffffffffffffffffffffffffffffffffhMMMMhhMhhhhhhMMMMMMMhh::hhhhhhhhffhhfhhhhhh.ffffffffffffffffffffffffffffffff.hhhhhhhhfffff:ff:ff.fff.f..f...hMMMMMMhMMMMMMMhhh=hhMhhhhhMMMhhhhhhhfhhhh...hh.......:hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMMM",
-  "ffffffffffhffffffffhffffffff.:ffffffffffffffffffffffffffff..ffffffhMMMhhhhMhhhhMMMMMhhhhM::hhhhhhfffhffhhhhhhh.ffffffffffffffffffffffffffffffff.fffffffffff:fff::ffff.....f...hMhhMMMMMMhMMMMhMMM=hMMMhhhhhMhhhhhhh.hhh...hhh....hh:..hhhhhhhMMMMMhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMMM",
-  "ffffffffffhhffffffffffffffff.:fffffffffffffffffffffffffffff.ff.hhhMMMMMMMMMhhhhMMMMMhMMMMh:MMMhhffffffhhhffhhh..fffffffffffffffffffffffffffff...ffffffffff:fffff::f.ffff...fhhhhMMMMMMMMhMMMMMMMM=hMMMhhhhhhhhhhhhhhhhhh........hhh:..h..hhhMMMMMMhMhMMMMMhhhhhhhhhhhhMMMMMMMMMMMMhMMMMM",
-  "ffffffffffhhhhfffffffffffffff:ffffff.ffffffffffffffffffhhhhffhhhhhMMMMhMMMhMMMMMMMMMhMMhhh:MhMhhfffffff.fhhhhhhhhffffffff.ffffffffffffffffffffffffffffffff:fff.ff:..fff.ffhhhMMMMMMhMMMMMMMMMMMM=MMM..hhhhhhh.hhhhhhhhhh.......hhhh:MMMhhhhMMMMMMMMMMMMMMMhhhhhhhhhhhMMMMMMMMMMMMhhMMMMM",
-  "ffffffffffhhhhfffffffffffffff.:fffffffffffffffffffffffffhhhhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMM:hhMhhfffffff..hhhhhhhhfffffffffffffffffff.fffffffffffffffffffff:ffff...:ff..fhhhhhhhMMMhhhhMMMMhMMhMM=MMMhhhhhhhhh.hhhhhhhhhhh......hhhM:MMMMhhMMMMMMMMMMMMhhhhhhhhhhhhhhhMMMMMMMMMMMMhhMMMMM",
-  "ffffffffffhhhhhffffffffffffff.::fffffffffffffffffffffffff.hhhhhhhhMMMMMMMMMMMMMMMMhMMMMMMM:hMMhfffffffff.ffhhhhhhfffffffffffffffffffffffffffffffffffffffff:fff.....:f..hhhhhhhMMMMMhhhhMMMMMMMM=MMMhhhhh...fhhMMhhhhhhhhhhhhhhhhhhM:MMMhhhMMMMMMMMMMMMhMhhhhhhhhhMMMhhhhMMMMMMMMMhMMMMMM",
-  "ffffffffffhhhhhfffffffff.ffff.f::fffffffffffffffffffffff.hhhhhMhhMMMMMMMMMMMMMMMhhhMMMMMhh:hMMhffffffff..ffhhhhhhffffffffffffffffffffffffffff.ffffffffffff:ffff.....:.fhhhhhhhMhMMMhhhhMMMMMMhM=hhhhhhhhhhfhhMMMhhhhhhhhhhhf.hhhhMM:MhMhMMMMMMMMMMMMMMMMhhhhhhhhhMMMhhhMMMMMMMMhhhhhhhhh",
-  "ffffffffffhhhhhhffffffhf.ffff.fff.fffffffffffffffffffffhhhhMMMMMMMMMMMMMMMMMMMMMMhhMMhhMMh:MMhfhhhfffff..hffhhhh.ffffffffffffffff.ff.fffffffffffffffffffff:ffff......:.hh.hhhMMMMMMMMMhMMMMMMhh=.hhhhhhhhhhhhhMhhhhhMhhhhhhhhMMhMhMM:hMhMMMMMMMMMMMMMMMhhhhhhhhhhMMMMMhhhMMMhhMhhhhhhhhh",
-  "fffffffffhhfhhhhhfffffhfffff..ffff.ffffffffffffffffff.hhhhMMMhhhMMMMMMMMMMMMMMMMMhMMMMMMhh:MMhfhhhffff..fhfhhhhhhhfffffffff.f.f....ffhhhh.ffffffffffffffff:fffff.hh...:.fhhhMMMMMMMMMMMhhhhhhhh=hhhh..hhhhhhhhMhhhhhMh..hhhMMMMhhhMh:hhMMMMMMMMMMMMMMMhhhhhhhhhhhMMMMMhhhhhhhMMMMMMMMhhh",
-  "fffffffffhfffhhhhfffffffffff.fff.ffffffffffffffffff.hhhhhhMMMhhMMMMMMMMMMMMMMMhMMhhMMMMMhh:hhffhhhffff.fffffhhfffffff.fffff.f......hhhhhhhhhffffffffffffff:ff...fhhhh.:.hMMMMhMMMMMMMMMhhhhhhhh=hhhhhhhhfhh.hhMMhMMMMhhhhhhhhMMMMMhh:MhMMMMMMMMMMMMMMMhhhMMMhhhhhhhhhhhhhhhMMMMMMhMMMhMM",
-  "fffffffffffffhhhhhhfffffffff.fff.ffffffffffffffhfffhhhhhhhhMhhhMMMMMMMMMMMMMMMMMMMMMMMMMhh:hfffffffff..fffhfhhhhhhhfhhhfffffff...f..hhhhhhhhffffffffffffff:ff.f..hhhhh:hhMhhMhhMMMMMMMMhhh.hhhh=h..MMMMhh.hhhhhhhMMhhhMhMMMhhMMMMMhh:MMMMMMMMMMMMMMMMhhhhhhhhhhhhhhhhhhMMMMMMMMMMhMMMhhM",
-  "ffffffffffffffhhhhhffffffff..ffffffffffffffffhhhhhhhhhfhhhhhhMhhMMMMhMMMMMMMMhMhhMMMMMMMhff:ffffffff..ffffhfhhhfhhhfhhhffffffffff.fhhhhhhhhhhhfffffffff:f::......hhhhh:rMMhhMhMhMMMhhhh....hhhh=hhhMhhhhh.h...f.hMMMMMMMhMMhMMMMMMMM:MMMMMMMMMMMMhhhhhhhhhhhhhhMMMMMhhhMMMMMMMMMMMMMMMhh",
-  "ffffffffffffffff.hhhffffff..ffffffffffffffffffhhhhhhhhhhhhhhhhhhMMMMMMMMMMMrMMMMhMMMMMhhfff:ffffffff.ffhhhffhhhfhhhhhhhffffhhhhh..f.hhhhhhhhhhfffhhff:::::..hhhhhh.hhh:MMMhMMhMhhMhhh..hhhhhhhh=hhhhhhMhh.f.....hhMhhhhhhhMMMhhMMhhM:MMMMMMMMMMMMhhhhhhMhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhfffhhhhffffff.fffffffffffffffffffffhfhMMhhMMMMMhhhhhhMhhMMMMMMMMMMMMMMMMMhffff:ffffffff.fhhhhfhhhhhhfhfh.hfffffhhh.hh.f..hhhhhhhfffhh..f:....ffhhhhhhhhMM:MMhhMMMMh.....hhhMMMhMMM===hhhhh......h..hhhhhh.hMMMhhhhMMMMM:MMMMMMMMMMMMhhhhMMhhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhfffhhhhhhff..ffffffffffffffffffhhhhhhhhhMMMMMMMMMhhhhMMMMMMMMMMMMMMMMMhhfffff:fffffff.hhhhfhhhhhhfffhhhhhhfffhhhhhhhh.....hhhhhhhfffff::.fffffhhhhhhhMMM:MhhMMhhhhhh.hhhhhhhhhhhhh.h=hhh.............hhh.hhhhhh.hhhMMM:MMMMMMMMMMMMhhhMMMhhhhMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhfhhhhhhh..fffffffffffffffffffhhfhhhhhMMMMMMMMMMhhhMMMMMMMMMMMMMMMMMMhhfffff:ffffff..hhh.hhhhhhhhhfhhhhhhhhhhhhhhhhhhh.fhhhhhhhhhhfff:.f.ffffhhhhhhhMMM:hhMMMhhhhMhhhhhhhhhhhhhhhhh.=.............hhhhh.h..h...hhhMMM:MMMMMMMMMMMMhhMMMhhhMMMMhhMMMMMMMhMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhhhhhhhfhh.fffffffffffffffffffhhhhhMMhMMMMMMMMhMMMMMMMMMMMMMMMMMMMhMMhhfffff:fffff...ffhhhhf.fffhhhhhfhhhhhhh.hhhhhhhh.hhhhhhhhhhhhh:hhhhh.hhMhMMMMhMMM:hhMMhMMhhMhhhhhh.hhhhhhhh....====...................hhhhMMMMM:MMMMMMMMMMMMMMMMMMMMMMMMhhMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhhhfffffhhhffffffffffffffffffhhhhMhhMMMhMMMMMMMMMhhMMMMMMMMhhhhhMMMMMhffffff:fffff..fffhfhf..ffffffhhhhhhhhhhhhhhhhhMhhMMMMMMMhhhhh::Mhhhh.hhMMMMMMMMMM:.hMMhMMhhh.hhhh...hhhhhh.........==...............hhMMMMMMMM:MMMMMMMMMMhMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "ffffffffffhhhhMhhhfffffhhhfffffffffffffffhhhhhhhMhhMMMhMhMMMMMMMMMMhhhMMMhhhhhhhhMMMhffffff:fhhf..ffffffffffffffffhhhhhhhhhhhhhhhhhMMMMMMMMMMMMhh::MMMMhhhMMhhhhMMMMMMh:hMMMMMh..hh........h..............=====.........hMMMMMMMMMM:MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhfhhhMhhhhfffhhhhhhfffffffffffffhhMMMhhMhhMMMMMhMMMMMMMhhMhfhhhhfff.hhhhhMhfffffhhh:hh..ff.fffffffffffffffhhhhhhhhhhhhhhhMMhhhhhhhMMMMM::MhMMMMMhMhhhhhMMhMMM.h:hMMhhh..hh.........................====.......hMMMMMMMMMMM:MMMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhffhhhhhhhffffhhhhhhhhhff.fffffffhMMMMhhhMMMMMMMMMMMMMhhhMMhhhhfffhhhhhhhhhfffhhhhhh:..fhffffffffffffffffhhhhhMhhhhhhhhhhMh..hhhhhMMMMM:MMMMMMhMMMhhhfhhhhMMh.ff:ff.....hh......................====..==========MMMMMMhMMM:MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhfhhhhhhhhffffhhrhhhhhhhffffffhhhhMMhMMMMMMMhMMMMMhhMMhhhhMhhfhffhhhhhhhhhfffhhhhhh.:hffhffffffhhhhffhhhfhhhhhhhhhh.hhhhhhhhhhhfffhhMMM:MMMMMhhhhhhhhhhhhhhhf.fff:.............................==......=.....hM======MMMMM:MMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhhhhffffhhfffhhhhhhff..hhMMMhMhMMMMMhhhhhMhhhMMMhhhhhhhffffhhhhhhhhh.f.hfhhhh::f.hhffffffhhhhhhh..hhfhhhhhhhhhhhh.hhh..fffffhhhh:MMhhhhhhfhhhhhhhhhhhf..ffff:......hhh..................==.......=....hhMMMMMM==MMMM:MMhhhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhhhfffffhfhfhhhh.hhfhhfhMMMMMMhhhhhhhhhMMMMMhMMMhhhhhfff.hhhhhhhfff...hhhhh.::h:fffffffffhhhhhhh....fffffhhhhhhhh..............h:MMhhhMhhfffhffhfffhhf..hfff.:...hhhhhh.................=........=...hhhMMMMMMM==MMM:MMMMMMMMMMMMMMMMMMMMMMMMMM=MMMMMMMMMMhMMMMMMMMMMMMMM",
-  "fffffffffhfhhhhhhffffffffffhhhhhhhffhhhhMMMMhhhhhhhhMhhhhMMMMhhh.ffhffhhhfhhhffffff...f...:....:.........hhhhhhhhhf.hhhffhhhhhhhfff...ffffffhh::hMMhMMhhhffffffffhhhf.hhhfff:..hhhhhhh................=.........=...hMMMMMMMMMM==MM:hMMMMMMMMMMMMMMMMMMMMMMMM==MMMMMMMMMMhMMMMMMMMMMMMMM",
-  "fffffffffhhhhhhhhfffffffffhhhhhhhhfhMMMMMMhhhhhhhMMhhhhhMMMMMhhhfffhfffffffhffffffff.....::....f:f........hhh.ffffffhhhfhhhhhhhh.f...fffffhhhh:hhhhMhMMhhffffffffffffhhhhfff.:..hhhhhh................=.........=..hMMMMMMMhMMMM==:MMMMMMMMMMMhMMMMMMMMMMMMM==MMMMMMMMMMMhMMMMMMMMMMMMMM",
-  "ffffffhhfhhhhhhffffffffffhfhhhhhhhhMMMMMMMhhhhhhMhMMMhhhMMMMMhhhMhhhffffffffhhhhfff.....::..fffff:f....f.ff......ffhhhhhhhhhh.ff.....fffffh.hh:hhhhMMMMhh.ffffffffffhhhfffff..:.hhh..................=..........=..hMMMMMMMMMMMMM=:MMMMMMMMMMMMMMMMMMMMMMMM==MMMMMMMMMMMMhhMMMMhMMMMMMMM",
-  "fffffffhffhhhhhffffffffffffhMhhhhhMMhhhhMMMMhhhhhhhhhhhhMMMMMMMhMhhhffffffhhhhhhfff....::.....fff:fff...fffff....fffhhhff...ff....fffffffff.hh:hhhhhhhh.....fffffffff..ffffff..:.....................=..........=.hhMMMhMMMMMMMMM==MMMMMMMMMMMMMMMMMMMMMMM==MMMMMMhMhhhhhhhhhhhhhMMMMMMh",
-  "fffffffhhfhhhhhf.ffffffffffhhhhhhMMhhMMMhhhhhhhhhhMMMMMhhhhhhhMhMhhfffffffhhhhhhfff...::......fff:ffff...fff...........ff..f.........ffffff.f.:.f.hhhhh......ffffffff..ffffffff.:...................=...........==hMMMMhMMMMMMMhMM==MhMMMMMMMMMMMMMMMMMMM==MMMMMMMMMh...hh...hhhhhhhhhhh",
-  "fffffffffffhhhhf.ffffffffffhhhhhhMMhhhhhhhhhhhhhhhMMhhhhhhh.hhMhhhhfffffffhhhhhfff...::....hhhffh:hhfff...fffffffffff.........ff.fff..ffffffff:f.hhhhhhh.h....ffffffff..f.ffff..::.....f...........=.............=MMMMMMMMMMMhhMMM:====MMMMMMMMMhMMMMMMM==MMMMMMMMMMMhhhhh..............",
-  "fffffffffffhhhffff.fffffhhhMMhhhhhhhhMMMMMMhhhhhhhMMhhhhhh.fhhMhhhffhhfffffhhhhffhhh:h...hhhhhffh:hhffff...ff.ffffff..fffffffff..ffff...ffffff:hhhhMMMhhh......f.ff..ff...fffff..:..ffff..........=..............=MMMMMMMMMMhhMMMM:hMM==MMMMMhhhhMMMMMM==MMMMMMMMhhhh...................",
-  "ffffffffffffhh.ff.fffffhMMMMMMhMhhhhMMMMMMMMMMMhhhMMhhhh..fhMMMMhhfhhhhhhhhhffffhhM:hhhhhhhhhhhhh:hhfffff..fffffffff.ff.ffffff..ffffff...ffffff:hhhhhhhhh.......f....ff..f..ffff.:...ffff........=..............h==MMMMMMMhhMMMMMM:hMMM==hMMhhhhhMMMMM=MMMMMMMMMMMhh....................",
-  "ffffffffffffhh....fffhhMMMMMMhhhMMMMMMhhhhMMMMMhhhhhhhhh..hhMMMhhhhhhhhhhhhhfff.hh:MMMMhhhhhhhhhf:hfffffff..fffffffff..ff.fff..ffffffff...ffhh.:hhhhfff.ff................f..ff..:...fffff......=..............hhh=MMMMMMhhhMMMMMh:hMMMM=MMMhh.h.hhh==hhMMMhhhhhhh......................",
-  "ffffffffffffhh...fffhhMMMMMMMhMMMhhhMMhhhhhhMMMhhhhMhhhhhhhhhhhhhhhhhhhMhhhfhhhhh:MhMMMMhhhhhhhhf:ffffffff...fff....f.ffffff..ffffffff.f.......:...fffffffff.................fff.:...ffffff....=..............hhMM=MMMMMhMMMMMhhhh:hMMhMM=Mhhhhh.hh==.h..hhhh...........................",
-  "ffffffffffffhhhfffhhMMMMMMMMMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhhhhhhhhhhhh::MhhhMMMhhffffff:fffffffff...ff..ff..hhhhh..ffff...ff..f......::..fffffff:::::................f.:..fffffff====...............hMMM=hhhhMMMMMMhhMMh:hMMhhhh=.hhhhh.==......hhhh..h.......................",
-  "ffffffffffffhhhffhhMMMMMMMMhhhhhhhfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh::MMMMMMMhffffffff:ffffffffff......fffffhhhhhhhhh......f.......:::::..:::::fffff:...............::::..ffff==..................hMMMM=h.hhMMMMMhhhMMh:MMMhhhhh=.....==..........hhhh.......................",
-  "ffhfffffffff.hhfhMhMMMMMMMMhhhhMMhhhhhhhhhhhhhhhhfhhhhhhMhffhhhhhhhhhhhhhhhhhhh:MMhMMhMhfffffffff:fffffffffff.f...f..ffhhhhhhhhh.............f::h.:::...ffff.fff:::::::::::::::.....f.f==f..................hhhMMM=hhMMMMMMMMhhMM:hMMMhh....=....=......h....hhhh.......................",
-  "fhhhffffffff.hhhhMMMMhhMMMhhMhhMMhhhhhhhhhhhhhhhhhhhhhhhMhfffhhffffhhhhhhhhhhhh:hMhMMhhffffffffff:fffffffffff.ff.....ffhhhh...hhh...........:::f...........f..ff......................=....................hhhhhhh=hMMhhhMhhhhMM:MMhhMhhh....=...=.....hh...............................",
-  "fhhhffffffff.hfMMMMMMhhhMMhMMMMMMhhhhhhhhhhhhhhhhhhhhhhhhhffhhhfhhfhhhhhhhhhhhh:MhMMMhhffffffffff:fffffffffff.fff...f.fffhhh...hhh........::..f...............ff.....................=.....................hhhhhh==hMMhhhh..hhMM:MMMMhh.h....=..==..h...................................",
-  "ffhhfffffffffhhMMMMhhhhhhMMMMMMhMhhhhhhfhfhhhhhhhhhhhhhhhhhfh.ffhhhhhhhhhhhhhh:hhhMMMMhffffffffff:fffffffffff.ffff...fhf..hhh..hhhhhh....::....................f....................=......................hhhh..=hhhhh......hhh:hhhhhhhh....=..=.hhh...................................",
-  "ffhhfffffffffhMMMMhhhhhhhMhMMMhhhhhhhhhhhfhhhhhhhhhhhhhhhhhfffffhMhhhhhh..ffh:hhhhhhhhhhfffffffff:fffffffffff..ffff.hhh...hhhhhhhhhhhh...:..fff....................................=.......................hhh..h=hhhhh........:hhhhhhhhh....=.=..hhh...................................",
-  "ffhhfffffffffhMMhhhhhhhhhMhhhhhhhhfhhhhhhhfhhMMMhhhhhhhhhhhhhhhhhMMhMMMhhhfh:hhhh:::::fffffffffff::ffffffffff...ffffhrh..fffh.hhhhhh:::::ffffff....................................=............................h=h.hh.........:..hhhh.......==hhhhh....................................",
-  "..hhffhfhhffhhMhh.hhhhhhMMhhhhhhhhhhfhhhhhfhhMhhhhhhhh..ffhhhhhhMMMhMMhffff:f::::hhfff::::ffffffff::ffffffffff...fffhhhf.fff...hhhh::h.ffff..fff..................................=...................hhh....hhh.=............:....hh........==..h.~~~..................................",
-  "fhhhffhf.hffhhhhhhhhhhhMMhhhhhhhhhffffhhhhhhhhMMMhhhfff..hhhfhhhhhhhMMhf:::::f....hf.fffff:::::::::::ffffffffff..fffff...ff....hhh:hhhhhhhffffff..................................=..................hhhh...hhhhh=...........:...............==..~~~.~~.................................",
-  "fffhfffhhhhfhhhhhhMhhhhhh.hhhhhhhfffhhhhhhhhhMMhhhhhhhf...hhhhh.hhhhhMM:ff:ff...ffffffffffffffffff::::ffffffffff..f.ff..ff.......:hhhhhhfhffffff..................................=.................hhhhh...hhh..=..........:................=..~~....~~~...............................",
-  "fffffffhhhhfhMMhhhMhhhhhhhhhhhhhhfffhhhhhhhhhhhhhhhhhhhhhfhhhhhh:::::::hffff.......ffff.ffffffff.fffff:fffffffff.............f:::..hhhhhhhffffff..................................=.................hhhhh...hh..h=.........::...............=.~~~.......~~..............................",
-  "fffffffhhhhhhhMhhhhhhhhhhfhh.hhhffffhhhhhhhhhhhhhhhhhhhhhhhhhh.:hhhhhhhffff.......ffffffffffffffffff.ff:fffffffff............::..f..ffffffff.fff..................................=.................hhhh.......hh=.........:...........oo.~~~~~..........~~.............................",
-  "fffffff.ffffhhhhhMhhhhhhffhhhhhhffffhhhhhfhfhhhhhhhhhhhhhhhMhh:hhhhhhhhfff...ff.ffffffffffffffffffffffff:ffffffff...........::....f.ffffffffhfhf..................................=..............................=...h....:hh....~~~~~ooo~~~..............~~~~..........................",
-  "fffff.f.ffffhhMhhhhfhhhhfhfffhhhfffhhhhhhhhhhhhhhhhhhf.hhhhhh:hhhhfhhhhfff...ffffffffffffffffffffffffffff:fffffff........f.::hh....f.fffffffhhhh..................................=..............................=...h....:.~..~~~...........................~~.........................",
-  "ff..f.ffffffhhhhhhffhfhhfhhfffhhff.fffffhhhhhhhhhhhhhfffhhhh:hhhhhffhhhfff.fffffffffffffffffffffffffffffff:fffff.::::::..f::.hh.......ffffffhh.hf.................................=..............................=........:~~~~~..............................~~........................",
-  "fffff.ffffffhhhhhhhhhffhfhhhfffhffffhhhhhhhhhhhhhhhhhfhhhhh:hhhhhhffhhffff.ffffffffffffffffffffffffffffffff:ffff:.....::::fhhhh.......fffffffhhh...h..............................=..............................=........:~...................................~~.......................",
-  "fff.ffffffffhhhhhfhh..hhfffffffffffhhhhhhhhhMhhhhhh.hfhhhf:fhhhhh.ffhhffff.fffffffffffffffffffffffffffffffff::f:ff.......ffhhhf........ffffffffhf..hh.............................=..............................=........:~~...................................~~......................",
-  "ffffffffffffhhfhhhhhfhhffhfffffffhhhhhhhhhMhhhhhhhhhhfhhh:fhhhhhhhhhhhfff..fffffffffffffffffffffffffffffffffh::ffff.ff..ffffff........fffffffffff..hhh...........................=..............................=........:~~.....................................~......................",
-  "ffffffffffffhhhhhhffffffffffffffhhhhhhhMhMhhhhhhhhhhfffh:hhhhhhhhh.fhhfff.ff.fffffffffffffffffffffffffffffhhhf:fffffffffffffff........ffffffffff...hh..........................==...............................=.......:.~......................................~~.....................",
-  "fffffffffffffhfhh.fffffffffffffffhfhhhhMhhhhhhhhhfffffh:hhhhhhhhhhhfhhff..ffffffffffffffffffffffffffffffhhhhhf:fffffffffffff..........ffffffff......h.........................==...............................==.......:~~.......................................~~~~~.................",
-  "ffffffhffffffhfhhffffffffffffffhhhhhhhhMhhhhhhhhhhfhhh:hhhhhfhfhMMhhhhf..fffffffffffffffffff.ffffffffffhhhhhff:ffffffffffff..............fffff...hh..........................==...............................==........:~~...........................................~~................",
-  "ffffffhhfhfffhhhhffffffffffffffhfhhhhhhhhhhhhhhhhhhhh:hhf.hhhhhhhh.fhh..fffffffffffffffffffffffffffffffhhffffff:fffffff...................f.ff....hhh.hhh..................==.................................=.........:~.............................................~................",
-  "ffffffhhhhffff.hhhhfffffffffffhhfhh.hhhhhhMhhhhhhhhhh:hhhhhhhhhhhf...f.fffffffffff.fffffffffffffffffffffffffff.f:fffff.............................hhhhh.................===..................................=........:.~.............................................~~~..............",
-  "ffffffhhhhfffffffhhffffffffffhhhfhhhhhhhhhhhffhhhhMMM:hhhhhhhhhhhh...f.fffffff.....fffffffffffffffffffff...ffffff::::::.............................hhh..................=.............hhhh...................=........~~~..............................................~~..............",
-  "ffffffhhhhfffffffhhfffhffffffhhhhhhhfhhhhhhhhhhhhhhh:hhhhhhhhhhhfff......fffff........ffffffffffffff.ffff..ffffffffff..:.................................................=............hhh........h.hh.........=........~..............................................~~~...............",
-  "ffffffhhhhffffffffffhhhhhffffhhffhhhfhhhhhhhhhhhMhhh:hhhhhhhhhhhhff......ffffff..f....ffffffffffffffffff......fffffff...:................................................=...........hh........hhh.hh.......hh=h.......~..............................................~~................",
-  "ffffffhf.hffffhhhhf.hhhhfffffffffhhhhh.hhhhhMhMMMMhh:hhhhhh.hhhhh........ff.f.........fffffffffffffffff.......fffff.f.f..:...............................................=...............hhh....h.............=......~.~...............................................~~...............",
-  "fffffhhhfffffhhhhhhfhhhhhfhffffffhhhff...fhhhhhhhhh::hhhhhhhMhhhf........ff.ffff...ff.ffffffffffff.ffff........ffff......:...............................................=.............hhhhh........h...hh...h=...~~~~~~................................................~...............",
-  "fffffhMhhhfffhhfhhhfhhhhhfffffffff.ffhh.ffhhhhhMMMh:hhhhhhhhhhhff.........ffff..ff.ff.fffffffhffhhfffff..................::.....f........................................=...........hhhhhhhh....hhhhhhhhhhh.h=~.~~~~..:..............................................~~~...............",
-  "fffffhMhhhfffhhfhhhfhhhfffffffffffffffffhhhhhhhMMh:hhhhhhhhhhfhhff........ffff.ffff....ffffffhffffffff.................ff.::.f...........................................=....hhhhh..hhhhhhhhh.hhhhhhhhhhhhhhh~~~~hhhh..:.............................................~~................",
-  "fffffhMhhhfffffhhhhfhhhfffffffffffffffhhhhhhhhhhh:hhhhhhfhhhffhfff..........ff..fffff.fffffhhhffffffff...........fff.f....f..............................................=....hhhhhh.hhhhhhhhhhhhh..........h~~..h..hhhhh:.............................................~~...............",
-  "fffffhhhhfffffffhffffhhffffffffffffffhhhf.hhhhhh:hhhhhhh.hhffhhffffff...fff......ffffffffffhffffffffff.........ffff.f....................................................=....hhhhhhhhhhh...................~~=..hh..hhhh:h......h.hhh..................................~~..............",
-  "ffffffhfffffffffh.fffhhffffffffffffffhh.ffhhhhhf:hhhhMhhhhfffhhffffffff.f...f.....fff..fhfhhfffffffff........fffff......f................................................=...hhhhhhhh....................~~~~.=......hh..h:h....hh...h...........hhh.....................~~............~",
-  "ffffffffffffffffhhf.fhhhffhffffffhhhff..ffhhhhhh:hhhhhhhhffffhhffffffffff.fff...........h..ff...............ffffff....f.fff.........................hh...................=.....hMMMhh..................~~~~~.==..........h:hhhh.hhhh..h..........h........................~~..........~~",
-  "fffffffffffffffffhhhhhhhhhfffffffffffff.ffhhhhhh:hhhhhhhfffffhhfffffffffffffffff....ff.fhh..........ff.....fffffff................................hh.........~.~.........=.........................h.~~~....==.............:hhhhhhhhhhh..........hhh....h.hh...............~~~~......~~.",
-  "fffffffffffffffffhhhhffhhhfffffff.fffff..hhfffhh:hhhhhhhffffhhhffffffffff..fh......f.fffff...ffffffffffffffffffffff.f............................~~~........~~~~~........==........................~~~......=..............:...hhhhhhhhh............hhhh...h..........hhh....~~.....~~..",
-  "ffffffffffffhfffffhhhhffffffhhffffffff.h.hhhhhhf:hhhhhhfffffhhhhfffffff.ffff....ffffffffff..fffffhfffffffffffffffffff.............h............~~~.~~bbb~~~~~...~~........==....................~~~~........=..............::...hhhhhhhh............hhhhh..h..........hh.....~~~~..~~...",
-  "ffffffffffffhffffffhhhffffffffhhfffff.hhhhhhhff::fffffffffffhhhhhfffff.ffff..ffffffffffffff.fffffffffffffffff.f.f.f.........................~~~~....~.bb.........~~~.......=..................~~~...........=...............::...hhhhhhh............hh................h.......~~~~~~....",
-  "fffffffffffffffffffhhhffffffffffffffhhhfhhh.hhhh:ff.fffffffffhhhhfffff.f.f..ffffh.fffffffff.ffffffffffffffffff....f.....................h~~~~.............hhh...h..~~......=.........~~~~~~~~~~.............=................::...hhhhhhh............h...........hhhh.............~~....",
-  "ffffffffffffhfffffffhhhffhhffffffffffffhhhh.ffhh:ffffffffffffhhhhfff.ff....ffffhhhfffffffff.fffffffffffhfffff..f.......................hh~~~........................~~~~...=.......~~~...~..................=.................::...hhhhhhh..hhhh.....hhhh..hh....hhhh.h.................",
-  "ffffffffffffffffffffhhhhhhhffffffffffffh....fhff:fffffffffffffhhhhfff.....ffffhhhffffffffff.fffffffffffhffffff..........................~~.............................~~~~~......~~........................=..................:...hhhhMMMh.hhhhh.hhhh.hhh.hhh.hhh.hhhh.................",
-  "ffffff.fffffffffffffhhhhhhhffffffffff.......ffff:fffffffffffffhhhhhff...ffffhhhhf.fffffffff.fffffffffhffffff....f.....................~~~..................................~~~~~~~~.........................=..................::...hhhhhhhhhhhhhhhhhhhh.hhhhh.hh.hhhhhhhhhh............",
-  "ffffffffffffffffffffhhhhhh.ffffhhhffff.....fffff:fffffffffffffhhhhhh...ffffhhhhffffffffffff.ffffffffffffff.ff.f.f....................~~.....................................=.~............................==...................::...hhhhhhhhhhhhhhhhhhhh.hhhhhh...hhhhhhhhhhhh.........",
-  "fffffffffffffhhhfffffhhhhhhhhhhhhhffffffff...hff:fffffffffffffhhhhhh..fhhfhhffffffff.ffffff.ffffffffffff..f...fff..fff...............~......................................==.............................=.....................::..h..hhhhhhhhhhhhhhhhhh....hhh..hhhhhh.hhhhhh........",
-  "fffffffffffffhhffffffhhfhhhhhhhhhhfffffffffhhhff:ffffffffffffffhhhhhhfffhfhffffffffffffffff.fffffffffffff.......f..f...............~~~.......................................=.............................=......................:..h....h..hhhhhhhhhhhhh....hhhhhh.hhhhhhhhhhhh.......",
-  "fffffffffffffhfffffffhhfhhhhhhffhhfffffffffffff:ffffffffffffffffhhhhhhhhhfffffffffffffh...f.ffff.fffffffff......ff...............~~~.........................................=.............................=......................:..........hhhh.hhhhh.hhhh...hhhhhhhhhhhhhhhhMhhh.....",
-  "fffffffffffffffffffhffhhhhfhhhfffffffffffffffff:fffffffffffff.f..hhhhhhffffffffffffffff.......ffffffff.ffff...f.f.f..........~~~~~...........:.............................................................=......................:..........hh....hh...hhhhh.hhhhhhhh..hhhMhhhhhhh.....",
-  "ffffffffffffffffffffffhhhfffhhffffffffffffffhff::ffff..fffffff...fhhhhhfffffffff.~~~~~~~oo.h..fffff.fhh~~~~~~~~..f..~~~~~.~~~~.hhh........:::.............................................................=.......................:..........hhhh..hhh....hhhhhhhhhhhhh.h..hhMhhhMhh....",
-  "fffffff.fffffffffffffhhfhfffhhhhffffffffffffhffh:fffff.ff.fff.f..hhhhhhffffff~~~~~fff....oo~....h.hhh~~~.f..~~~~~~~~~...~~~..............:...............................................................=........................:hhhh......hhh..........hhhh..hhhhhhhhh...hhhhhhhhh...",
-  "fffffffffffffff.ffffff.ffhfffhhfffffffffffffhfff:ffff.fff..ffh..fhfh~~~fffff~~ffff.fff.....~~~~~~~~~~~...f...............hh..............:..............................................................=.........................:......h......hhh.......hhhhhhhhhhhhhhh......hhhhhh...",
-  "fffffffffffffffffffffhhhffffffffffffffffffhhhfff:fhhhfff.....h.ffhf~~h~~fff~~.fffffff.......h.....~~ff.......................h..........::.........................h..................................==..........................:.......h..........hhh....hhhhhhhhhhhMMh......hhhhhh..",
-  "ffffffffffffffffffffffhhhfffffffffffffhhhhhhhfff:..hhhf....f.h...h~~fhf~~~~~ffffffff................ff.......................h.........::..........................h...........h....................===...........................:...................hh....hhhhhh..hhhhMMhhh....hhhhhh.",
-  "fffffffffffffffffhfffhhffhhfffffffff.fhhhhhhhhf.:...hh.......f...h~ffhhh~~.fffffffff.................f.....................h..........::...........................h...........h...................=...............................:.....................h...hhhhhh.hMMhMMMhh....hhhhMMh",
-  "fffffffffffffffffhff.hhfffffffff.fhhhhhhhhhhhhh.:....h...f.f.....h~.fhhhhfffffffffff..................ff...hhhh.......................:........................................h..................=.................................:..................hhhh..hhhhhhhhMMhhMMMhh....hhhhMM",
-  "fffffffffffffffffhhhffhffffffffffhhhfffhhhhhhhh.:.....hhff...f.hhf~fffhhhhfffffffff...f...............ffff.hhhhhh.....................:..........................................................=...................................:.................hhhhhhhhhMhhhhMMMhMMMMhhh...hhhMM",
-  "fffffffffffffhffffhhffhffffffffffffffffhhhff.hh.:......hhffff..~~~~fffhfhhffffffff...fff..............f.f.hhhhhhh....................::..........................................................=....................................:................hhhhhhhhhMMMhhhMMMMhMMhh.....hhMM",
-  "fffffffffffffhffffhffffffffffffffffff.ffffff....:...f..hhf.ff.~~hhhhfffhhhhfffff.....ffff.....ff...........hh..hh....................:...........................................................=.....................................:...............hhhhhhhhMhMMhhhMMMMhMMMMh...hhhMM",
-  "fffffffffffffhfffffffffffffffffffffff.ffffff..fh:.....ffhhffff~.hfffffffhhhffff...f.ff.f......ff...........hh..hhh..................:............................................................=......................................:................hhhhhhMMMMhhhMMMhhhMMMhhhhhhhMh",
-  "fffffffffffffffffff.fffffffffffffffffffffff.fffh:.ffffffhhfff~~f.f.fffffhhhfff...f....f.......ff.f.........hhh..hhhh..............::............................................................=........................................:...............hhhhhhMMMMMhhhMMMhMMMMMMhhh.hhh",
-  "fffffffffffffffffffffff.fffffffffffffffffffffff.f:ffffffhhff~~....fffffffffff...f..............ff...........h....h...............::............................................................=..........................................::................h.hhMMMMhMMhhhhhMMMMMMhh.hhh",
-  "fffffffffffffffffffffffffffffffffffffffffff.ffffff:fffffhf.~~f..f...fffffff....f...............fff..............:::::::::::.....::............................................................=.............................................:...............h.hhMMMMhMMMhhhhMMMMMMMhhhhh",
-  "fffffffffffffffffffffffffffffffffffffff.fffffffffff:fffhh~~~fhff..f..ffff...fff...........ffff.ff...::::::::::::..........::...::............................................................=...............................................:...........h..hhhhhMMMhhMMhhh.hMMMMMMMhhh.",
-  "fffffffffffff.ffffffffffffffffffffffff..ff.fffffffff:ffh~~ffffff......ff...ffff............fff.f.:::........h..............::.::............................................................=................................................:...........h...hhhhhMhhhhMh..h.hhMMMMMMMMh",
-  "ffffff.fffffffffffffffffffffffffffffff.fh...fffffffff:h.~hhhhffffff..ff...ffff.............ff:::::.:::......................:::............................................................=.................................................:...........h...hhhhhhMhhhhMh.hhhhhMMMMMMMM",
-  "fffffff.ff.fffffffffffffffffffff.fffffff....ffffffff.h~~~hffffffffffff...fffff..........:::::f.f......::....................::............................................................=..................................................:.......h...h...hhhhhhMhhhhMhhhhhhhhMMMMMMM",
-  "ffffff.f..ff..ff.fffffffffffffff.fffff.ff...fffffffhh~~:hhfffffffffff...ffff...........:.....f.f.......::...................:............................................................==................................................h.:......hh....h...hhhhhhMMMhMhh.hhhhhhhhhhhh",
-  "fffffff.ffffff.ffffffffffffffffffffff..ff..h~~~~fff~~~..::...ffff......fff.....::::::::.....ff.ff.......::..................:.............................................................................................................hhh.:....hhh....hh..hhhhhhMhhMhMhhhhhhhhh..hhh",
-  "fffffffffffff.fffffffffffffff.~~~~f..ffff..~~~.~~.~~...ff::f.......fffffff...::..............hhh.........::...h.............:...........................................................................................................h..h..:...hhh.....hhh..hhhhhMMhhhMhhhhhhhhh.....",
-  "fffffffffffff~~~.ff~~~ffffff~~~..~~f.~.~~~~~fhhh~~~...ffff::f..fffffffffff..::............................:...hhh..........:............................................................................................................h.....:.....hhh....hh..hhhhhhMMMhhh..hhhhhh.....",
-  "fffffffff..f~~.~~~~~f~~ffff~~.fff.~~~~~~f...ffr......ffff..::fff...ffffffff::.............................:...hhh.........:..........................................................hhh................................................hhh...:.hhhhhhh........hhMhhMMMMMMMhhMMhhh...h..",
-  "fffff~~~~~~~~.fff..ff.~..f~~ffffffff.f.f....ffffffffffff....::f....ffffffff:ff.............................:....h........:.............................................................hhhh..............................................hh...:..h.hhhhhh.hhh...hMhhMMMMMMMhhMh..hhhhhh.",
-  "ffff~~...fffffffffffff~~~~~ffffffff.ff.......fffffffffff.....::.....ffffff:fff..............................:...........:hhh..............................................................h..............................................h....:.hh.hhhhhhhh.....hMMhMMMMMMhh.h.....hhhh.",
-  "ffff~fffffffffffffffffffffffffffffffff.....fffffffffff........:::.fff.ff.:fff...............................:...........:hhhhh..............................................................h...........................................hhh...::hh.hhhhh.hhhh...hhMMhMMhhhhhh...........",
-  "ffff~ffffffffffffffffffffffffffffffff...ffffffffffffff..........::....f.::ffff..............................::..........:..hhhhhhh..................hhh.....................................h...........................................hhhh.hh::h.hh..h..hhh....hhhhMhMMhhhhhhh...h....",
-  "ffff~fffhffffffffffffffffffffffffffffff....fffffffffff......::::::::.ff::.fff.........hhh....h...............:..........:......hhhh.................hhhhhh..................................h...........................................hhhh.hhh::..hhhhhhhhh.hh..hhhhMhhhhhh..h........",
-  "ffff~.ffffffffffffffffffffffffffffffffff....fffffffff......:........::.:.ff...........hhhhhhhhhh..............:........::........hhhh............hhhh...hh.h............................................................................hhh..hh..::.hhhhhhhhh.hh..h.hhMhhhhhh....h...h..",
-  "ffff~fffffffffffffffffffffffffffff.fffff....ff::::fff....::..........::.fff...........hhhhhhhhhhh............h:.......::...........hhhh.....................h.......................................................................h...hhhhhhh...:hhhhhhhhhhhhh.hhhhhhhhhhhh.hh.....h..",
-  "fff~~ffffffffffffff.ffffff..fffff.fffffff...::fff::::::::.....f.......::::::::::......hhhhhh..hhh.............:.......:..............hh.....................hh......................................................................hh..hhMhhhh...::hhhhhhhhhhhhhhhhhhhhhhhhh...........",
-  "fff~.fffffffffff.ff.ffffff...ffffffffff....::fffffffff..............fffff......:::::::::::::hhhhh.hh..........::.....:.......................................h......................................................................hhhhhhMMMh...hh:hhhhhhMMMMhhhhMMMh...hhhh...h..h....",
-  "f.~~ffffffffffff.ffffffffff..ffffffff.f.f.::fffffffff.f....f........fffff................hh::::::hhhhh.........:.....:..............................................................................................................hhhh..hhhh...hhh:hMMMMhMhhhMMhhhhhhhhhhhh...h.......",
-  "~~~ffffffffffffffffffffffff..fffffffffff:::ffff.f....ff...f.........fffff................hhhhh.hh:::.hh........:.....:.......................h.....................hhh..............................................................hhhh...hhh...hh.:MMMMhhhhhhhhhh....hhhhhh...........",
-  "~.ffffff.fffffffffffffffffffffffffffff::ffff.f....f.fff.f..........f.fffff..ff............hh.hhhhhhh:hh.........:...:...............hh...hhhhh............h..........hh....................................................................hh.hhhhhhM:Mhhhhhhhhh...h....hhhhh...........",
-  ".ffffffffffffffffffffffffffffffffffff::ffffff...fff.ff.....f.........fffff.ffff..f........hh..h...hhh:h.........:...:..................h.hh...............h...........h....................................................................hh.hhhMMMMMhhhhhh............hhhh............",
-  "fffffffffffffffffffffffff.fff..fffff::ffffff...f..ff..................fffffffffffffff.f...hh..hh..hhhh::.......h:...:........................................h.............................................................................hhhhMMMMhhh.......h..........................",
-  "ffffhhfffffffffffffffffffffffffffff::ffffff..f..f.f...................fff...fffffffffh....hhhh.hhhhhhrh::hh....h:...:...........................................................................................................hhh........hhhMMMhh..........h..........................",
-  "fffffffffffffffffffffffff..ffffffff:ffffff...ffff...f...fff.....ff..fffffffffffffffffh...hhhhhhhhhhhMMM.h:hhhhhh:..::..........................................................................................................hhhh........hhhhMh............h.........h................",
-  "ffffffffffffffffffffffffffffffffff:ffffff...fff.f........fff...fff..fffffffffffffffffhhf..hhhhhhhhhhhhhhh:hhhhhh:..:..........................................................................................................hhhhh........hhhhh.......................h................",
-  "ffffffffffffffffffffffffffffffffff:fffffff.ff.f..........ffff.fff..fffffffff.fffffffffhhfhhhh.hhhhhhhhhhhh:hhh..:.:......................................................hhh................................................hhhhhhh........hh...........................................",
-  "ffffffffffffffffffffffffffffffff.::ffffff..f..f..........ff.....f.ffffffffff..ffffffffffhhhhhhhhhhh.hhhhhh:.hhhh:::......................................................hhh...............................................h............................................................",
-  "fffffffffffffffffffffffffff.fffff:ffffffffff.f.ffff.......f......fffffffffffffffff.fffffffhh...hhhh..hhhhh::...h::.........................................................h...............................................h............................................................"
+  "ffffffffffffhhhfhhhhhhffhhhhfffhfffhhMhhhhhh.hhhhhhhhMMhhhhhhhh:::::hhhhhhhhfhhhhhhhhhhhffffffhhff.h.fhhhfffffhhhfhhhhhhfhhMMhMhh..hhhfffffffhhhMMhfhhffhfffff.hhhfffffffffffffffhhh~.ff.~ffffff.fffffffff..ffff.................................................................~~~f...",
+  "ffffffffffffffffhhhhfhhhhhhhffhffffhhhhhhhfffhhhhMMhhMhhhhhhhhh:MMMh::hhhhhffhhhhfffhhhhfhhffhhh::ffhhhhhffffhhhhhhhhhhf.hhhhMMhh...hhfffffffhhMMhhhffhfhffffffhffffffffffffffff.h~~~~~~~~hfffff.ffffffffffffffff.......................................................................",
+  "ffffffffffffffffhhhhhhhhhf.hhfhffffffhhhhhhhfhhhhMhhhMhMMhhhhh::MMhhh:::fhhffhfffhhfhhhhhhhhhhh:h::hhhhhffffhMMMMhMhhhhhhhhhhhMh....hhf.ffffhhhhMhfffffffffffffffffffffffffff....h~hh~~hhhff..f....f.ffffff.fffff..................................................................f....",
+  "ffffffffffffffhhhfhhhhhfhffhhhhhhhhhhhhhhhhhhhhhhMMhMMMMMhhhhhrMMMhhhhf::fhhffffffhhhfhhhhhh:.:h.hh:hffffffhhMMhhhhhhhhhhhhhhhhhhh.hhh.fffffhhhMhhffffffffffffff.fffffffffff..f..h~~hfhhff.f.........fffff.fffffff......................................................................",
+  "ffffhf.fhhhffhhhhhhhhhhffffhhfhfhhhhhhhhhhhhhhhhhhhhMMMMMhh::::MMhfhhfff::hhffffffhhhfhhhh::h:fhhhh.::::fhhhhMhhMhhhhhhhhhhffhhhhh.hhhf..f.fhhhMhhff.fffffffffffffffffffffffffhhhhh~~ffff.fff......fffffffffffffff.................................................................f....",
+  "fffhhhhhhhhhhhhhhhhhhhhfffffhfhhhhhhhhhhMhhhhhhhhhhhMMMMMh::MMMMMhhhhhfff:::::::fhhhfffh::hhhhf.hhhhhhf.::::::::hhhhhhhhhhfffhhhhh..hhffffffhhhhh.fffffffffffff.fffffffffff..hhh~~~~hfff.ff.f....fffffffffffffffff...............................................................fff....",
+  "fffhMhhhhhhhhhhhhhhhhhhfffffffhhhhfhhhhhhhhhhhMMMMMMMMMMh:hhMMMMMhfhhhfhffhhhhh::::.:::::hhhhhhhhhhhhh.hhhhfh.:::hhhhhfhhhfff::fhf..hhfhhfffhhhMhffffffffffffffffffffffffffff.h~~hhhhfffffff...f..fffffffffffffff................................................................f.fff..",
+  "fffhhhfhhhhhh..fhhhhhhhffffffffhhhfhhhhhhhhhhhMMMMMMMMMMh:MMMMMMhffhhffhffhhhhhhhhh:hfffhhhhhhhhhhhhhhhhhhhhh:.f::::hhhhhf.::::::::::::hhfffhhhhfh.fff.ffffffffffffffffffff.ffh~~hhfffffffff..ffffffffff.ffffffff..................................................................f....",
+  "fffhhffffhhh.f..hhhhhhhffffhhfffhhfhfhhhhhhhMMMMMMMMhhM:::MMMMhhhffhffhhfffhhhhhhhhhhhfffhhhhhhhhhhMhhhhhhhh:h.ff.h::hhhh.:hhhhff...hh.::fhhhhhhhfffhf.fffffffffffffffffffhhhh~~~hhfffffffff..f...fffffff.fffffffff.....................................................................",
+  "fhfhhhffhhhffffhhhhhhhhffhhhhfffhhfhfhfhhhhhMMMMMMMMhh::hhMMMhhfffhhhhhffffhhhhffhhhhhff.fhhfhMhhhhMhhhhMhf:hhfffhhhh:::::hhhhhhf...hhhh::hhhMMhhhffhh.fff.fffffffffffhhhfhhhh~hhhh..fffffff......fffffffffffffffff.....................................................................",
+  "fffhhh.hhhfffffhhhhhhffffhhhfffhhfffhh.hhhhhMhhMMMhhh:hhhhMMhhfffffhhf.fffffhhhhfhhhhhhhhhhhhhMhhhhMhhhhMhh:hhhffffhhhhffhhhhfhf.h.ffhhhh:hhhhMhh.ffhhfff.ffffffffffhhhhhhM~~~~hf.f..hffffff.ffffffffffffffffffffff.....................................................................",
+  "ffffhh.hhffffffhhhf.hffffhhhh.fhhhffhhhhMhhhMhhMMhhh:hhhhhMMhffffffhhf.ffh.fhhhhfhhhhhhhhhhhMhMhhhhhh..hMh::hhhfhhhfhhhffhhf..fffhhffhhhhhhhhhhh.ffffffhhfffffffffffhhhhhh~~.~hhhhhhhhfffffffffffffffffffffffffffff...........................................::........................",
+  "ffffhhhhffffff.hhffffffffhhhhhhhhhfffhhhhhhhMMMMMh::hhffhhhhhhhhhhfhff..ffhfhhhMhhhhh.hhfhhhMMhhhhhh.ffhhh:hhfffhhhhhhhhhhhhhfff.hhhhhhhhhhhhhhhfff.ffffffffffffffffhhhhhh~~~~~~~h~~~~.hffff....ffffffffffffff.fff..........................................:::.........................",
+  "fffhhhfhfffffffhfffffffff.fhfhh.hhhffhhhhhhhMMhMM::MMMhhhhhhhhhhhhffff.hhhhhhhhMhhhhhhhhhhhhMMhhffhhh.fhh:hhh...hhhhhhhfhMhhhf.hhhhhhhhhhhMhhhffffffffhhhffffffffffffhh~~.~~hhh~~~~hh~~~~ff..fffffffffffffffffffff....................................f...::............................",
+  "fffhhhffffffffhhffffffffffffhhhhhhhf.hhhhhfhMMMM::hMMMhhMMMhhhhhhhfffffffhfhhhhMhhMhhhhfhhhhMMMMhhhhhhfhh:hhf.hhhMhhhffhhMhhfhhhh.hhhffffhMhhfffffffhhhhhf.fffffhhhfhh~~~~~hhhhhhhhh.hhh~~~..f.ffffffffffffffffffff................ffffffff......f...fff.::.............................",
+  "fffhhfffffffffhhffffffff.fffhh.hhhhhhhhhhhhhMMM::MhMMMMMhMMMhhhhhhhfffffffffffhhhMMhffffhhhMMhMMMMhhh.ff:.fffhhMhhhhfffhMhffhhhhhhhhhhfhfhhhhhffffhffhfhfffhhhhhh~hhh~~hhMMhhf.....f......~ff~~fffffffffffffffffff...............ffffffffffff...ffffffff::.................f............",
+  "fffhhffffffffhhhffffhhhhhhffhhhhhhhhfhhhhhhhM::MMMhMMMMMhhhMMMhhhhhfhhhfffffhhhhhhMhfffffhMMMhMMMhhhh.f:.f..hhhhhhhhhffhMhffhhhhMMMhhhhhhfhhhhhhhfhhff.ffffh~~~~~~~h~~hhhhhff....f.f......~~~~~~ffffffffffff..ff.................ffffffffffff.fffffffff::..................f............",
+  "ffffhhhfffffhhhfffffhhhh..ffhhhMMhhffhMMMhhMM:hMMhhhhMMMhMhMMhhhhhhhhhfhfhfhhhhhhhMhffffhhMhMhhMMhffff::f.f.hhhhhhMMhffhMhffhhhhhhhhhhMMMhhhhhhfffhhhfffffhh~h~hh~~~~hh.fffff....fffff.....f..f~~fffffffffff....................ffff.ffffffffffff.ffff.:ff...f..........................",
+  "ffffhhffhhffhffffffhh..hhffffhhhhhhhhhMMMMMh:hhMMhhMMMMhhhhMMhfhhhhhhhhhhhfhhhhhMhhh.hfhMhMhMhhMhff.f::ffhhhhhhhhhMMhhfhMhhhhhhhhhhMMMMMhMhhhhhhhhhhfffffhh~~hhhhhhhhhfffff.fff...ffff..........~~.fffffff...................h.ff.....ffffffffff..f...:.f...............................",
+  "fffffffhhhfhhfffffhhhffhhfffhhhhhhhhMMMMMMM::hhMMMMMMMMhhhhMMhhhhhhhhhhMhMhMhMhMMhhhhhhMMMMMMhMhhff.::...hhhhhhhhhMMhhfhMMMhhhhhhMhhhhh.hhhfhhhhhhhhhfffhh~~hhfffhhhhffff.ffffff.f..ff.....ff...f...ffffff.....................ff.....f.fffffff.......:.ff..............................",
+  "fffffffhhhhhhfffffhhhhfhhhf.fffffhhhMMMMhh::hhhhMMMMMMMhhhhhhhhMhhhhhhhMhMMMhMMMMhhhMMMM~~~~hMMhh.hh:.hhhMhhhh...hMMhffhhhhhhhhhhMhhhfffhhhhhhffhhhhhff.M~~hhfffffhhhffff.ffffffff.ff..........ffff....ffff..........................f..f.ffff.......::.ff..............................",
+  "ffffffhhh.hhffffffhfhhhhhhfhffffhhhMMMMh:::hhhhMMMMMMMMhhhMhhfhMhhhhhfhMhMMMhMMMhhhh~~~~~hh~~~MMhhh:h.hhhMMMh...hhMMhffhffhhhhhfhhhhhfhfhhhhhhffhhf..ffMM~Mhffffffhffffffffffffffff.f......ff..ffffff...fff.........................................::..................................",
+  "ffffffhhhhhhhffffhhfhh.hhhhhffffhhhMMM:::MhhhhhhMMMMMMMhhhMhhhhhhhhfhhhMhMMhMMMMhhh~~~~hhMMMh~~MMM:hhhhhhMMMhhhfhhMMhffhhhhhhhfhhhhhh..fffffffffhhfffffM~~Mh.fffffhfffffffffffffff.f...........ffffffff..fff.......................................::.......f...........................",
+  "hhffffhhhfhfhffffhhhhhhhhhhhhhhfhhhMMhhMMMhhhhhhhMMMMMMhMMMhhhhfhhhhhhhMhMMhMMMM~~~~MMMMMhhMhh~MMM:hhh..hhMMhhh.hhhMh.hhffhhhhhhhhhhhfffffffffffffffffhM~MMhf.ff.ffffffffffffffffffff............fffffff..f........................................:.......ff...........................",
+  "hhfffffhhfhhfffffhhhhhhhhhhfhfffhhhMMhhMMhhhhhhhhhMMMMMhMMMMhhhhhhfhMMMMhMMMMMM~~h~hMhhMMMhhhM~~Mh:hhhhhhMMMhhhhhhhM~~hhhhMMMMhhhhhhh.fffhhhhhhhffh.fhM~~hhhf.ff...ffffffffffffffffff........fff...ffffff.........................................:........f.f..........................",
+  "hhhhfffhhhhfffhfffhhhhhhhhffhfhhhhMMMhhMhhhhhMhhhhMMMMMhMhM~~hhhhhhhMMM~hMMMMM~~hhhfhMhhMMMhhMM~M:hMhhhhMMMMhhMhhMM~~~hhhMMMMhhhhhhhhhhfhfffhhhhffhhhh~~MMffffff.....ffffffffffffffff..f....ffff...ffffffff:.......:::............................:.......ff.ff.........................",
+  "fhhffffhhhhfhhhhhfhhhMhhhhhhhhhhhhhMhhhhhhhhhMhhMMMM~~~~~h~~~~~hMMMMM~~~~~~~~~~hhhhhhMMhhhhhhhMoo:hMMMMMMMMMMMMhMM~~~~hhhhhhhhhhhhhhhhhhhh.hhhhhhMhhh~~MMhff.ff....ffffffffffffffffffffff...ff.....ff::::::::::::::..::::::::::::.................:.....................................",
+  "fhhhhfffffhhhhhhhfhh.hhfhhhhhhhhhhhhhhhhhhhhMMMhhhhh~hMM~~~hhh~~~~~M~~hMMhMMMMMhhMMMMMMMMhhffhMMoo~~~hMM~~~MMMMMM~~h~~hhhMMMMhhhhhhhhhhhhhhhhhhhMMMM~~hhfff..ff......fffffffffffffffff.fff.ffffff...:.ffff.......................:................::..........f.........................",
+  "fhhhhfffffhhhhfhhhhf.hhfhMMhhhhhhhhhhhhhhhhhhMMhhhh~~MMMMMMhhhhhhM~~~MMhhhMhhMMhhMhMMhhhMhhf.hhMM:~h~~~~~M~~~~MMM~hh~~~hhMMMMMhhhhfhhhhhfhhhhhhhMM~~~hhfffffffff..ff.ffffffffffffff.ffffffffffff.f.:.fff..........................:................:....................................",
+  "fhhhh.ffffhhhffhhfffhhhfhhhhhhhMMhMh.ffhhMMMhMMhhhh~MMMMMMMhhhhMMMMMhhhMMhMhhhMhhMMhMhhhMhhhhhhMM:MMMMh~hMMMh~~~~~fh~~~~~hhhhMhhhhhhffhffhfffhhhMM~hhhff.fffffff.f...fffffffffffffff.fffff.ffffff::.ffff...........................:...............:....................................",
+  "fhfhhhhhffffhhfhhffhhhhhhhhhhhhhMhhhhhhMMMMMMM~~~~~~MMMMMMMhhhMMhhhMMMMMMMMMMMMMMMMhhMMMMhhhhhhMh:hhhhhhhhhMhhhhhhhhhhh~~hhhhhhMhhhhhhhhhh.hfffhhM~~hhfffff..fffff..f.fffffffffffff.fffff..fff::::fffff.............................:..............:....................................",
+  "fhf.fhhhhfhfhhfhhffhhhhhhhhhhhhhMhhMhhhhMM~~~~~MMhhMMMMMMMhhhhMhhhhMhMMhMMMMMMMMMMhhhhhMhhhhhhhM::MMMhhhhhhMhhhhhhhhhh~~hhhhhfhhhhhhhhhhhhhf.f.hhhh~hMh.fff..ff..ffffffffffffff.fff.fff.f..:::.fffff.fff.............................:.............:....................................",
+  "fffhhhhhhfhhhhfhhhhhfhhhhMMhMMhMMh~hhMMM~~~MMMMMMMMMMMMMMMhhhhMhh.hhhhhhMMMMhhhMMMMhhhhhhhhhhhhh:hMhMhhhhhhMhMhhhhhhhh~hh.hhhhfffh.hhhMhhhffffhhhhh~hMhhff...fffffffffffffffffffff...ff.f.:.ffffff..fff...............................:............:....................................",
+  "fffhhfh.hhhhfhhhhhhhfhhh~~~~hMMM~~~~~~~~~MMMMMMMMMMMMhMMMMhhhhhMhhhhffhhMMhMhh.hMMMMhhhhhhhf.hh:hhMhhhhhhhhhMMhhhhhhhh~hhhhfff.fhhfh.hMhhhhh.fhhhh~~MMhhff..ffffffffffffffffffffffffffff.:.fff.......fff...............................:...........:....................................",
+  "fffhhhhhhhhhhhhhMhhhfhh~~hh~ooo~~hhhh~~MMMMMMMMMhMMMMhMMMhhhhhhMhhhhhfhhhMhMMh..hMMMMMhhhh..h.::hhh.h..hhhhhhhhhhhhh.h~hhhhhf.hhh..f.hhhhhhhhf.hhh~MMhhh....fffffffffffffffffffffffffff.:.f..fffff...ffff...............................:..........:....................................",
+  ".~~fhhhhhhhhhhhMh~~hh~~~MMMMMMhMMMMMhMMMMMhMMMMMhMMMMhhhhhhhhhhMMhhhhfhhhMhhMhh..hMMhMMhhhh.h:h:hhhhh.ff.fhhhhhhhhf..h~~~hhhhhhhh.hhhhhhhhhhf..hh~~Mhh...ff.ffffffffffffffffffffffffff.:.fff.f..ff....fff...............................::........:...f.................................",
+  "~~~~fff~~hhhhhMM~~~~~~hMMhMMMMMMMMMMMMMMMMhMhhMMMMMMMhhhhhhhhhfhhMhhhhhfhhhhMMh..hMMhhhhhMMh::h:hh.hhfffffhhhhhhh.f.hhhh~~~MMhhhhfhhhhhhhhhhhhhhh~hMh.........fffffffffffffffffffffff.:..ffff...f.....f.ff...............................::....ff.:.....................................",
+  "fff~~f.~~fhhMM~~~fhhhhhhhhhhhMMMMMMMMMMMMMhMhhMMMMMMhhhhhhhhhhffhhhhhhh.hhhhMMhh.hMhhhhffhhh:hh::h.hhfffff..f.hhhff.hhhhhh~MMMhhhhhhhhhhhh...hMM~~MMh..ff.....ffffffffffffffffffffff.:.f.ff....ff......ff.................................::...f.:.f....................................",
+  "ffff~~~~~~~~h~~hhffhhhhhMhMhMMMMMMMMMMMMhMMMhhhhMMhhhhhhhhhhhhfhhhhhhhh.hhhhhhhhhhhhhhhhhhhh:hhh.:.hhfffff..f.hhh...hhhhhh~~hMMMMMMMMMhMhh...hM~~MMhh...hh...ff.fffffffffffffffffff.:.ffff....f.f......fff.................................::fff:.ff....................................",
+  "fffff~~.hhh~~~hhhffhhhhhMMMhMMMhhhhMMMMMhMMMMMhhhhhfhhhhhhhhhf.hhhhhh.f.hhhhhMhhhhhhfhhhhhh:hhhhhh:.h.ffff....hhhhhhhhhhfhh~~~~~M~~MM~~~MMMMMM~~MMhhhhhhhhh...ffffffffffffffffffff.:..ff.f..................................................::ff:fff......f.............................",
+  "ffffff.hhfhhhhMhhffhfhhhMMhhMMhhhhhMMMhMMhhhMhhhhhhfffhhhhhhhffhhhfhhh.hhhhhhMhhhhhhfhhhh.:hhhhhhh:hhhff.f..hhMhhfhhhhhMhhhhhhh~~~~~~~h~~~~~~~~hMMMMhhhhhhhhf.fffffffffffffffffff.:..fff.f................................................fff::f:ff........fff..........................",
+  "fffffffhhhhhhhhhhhhhhhhhMMhMMMMMhhhhMMhMMMhhhhhhhhhhfhMhMMMMhhfhhhffhffhhh.hhMhhhhhhhhhhh::hhhhhhh:hhhffff..hhhhhfhfhhhMhhhhhhhh~fhhfhhhhhh~hhhhMhhhhhhhhhhh.fff.fffffffffffffff.:.ffffffff.................ff.............................fff:f:ff........ff...........................",
+  "fffffffhhhhhhhhhhhhhhhhhhMMMMMMMMhhhMMhhMMhhhhhhhhhfhhhhhhMMMMhhhhffhffhhffhhMhhhhhhhhhhh:f.hf.fhh:.hhhhf..hhhhhf.hhhhfhhhhhhhfhhhfhhhhffhhhhhhhhhhhhhh..hhh..ffffffffffffffffff:.ff..ff..ff....ff.........fff...........................f.fff:::fff......ffffff........................",
+  "fffffffhhhhhfhhh..hhhhhhMMhhhhMMMhhhMhMMMMMhhhhhhhhhhhhhhfhMMMhhhhhhffhhfffhhhhhhfhhhhhf:hh.hf.f.h.:hh.hh..hhhhhhhhhhhhhhhhhhhfhhhhhhhhhhfhhhhhhhh..fhf..........ffffffffff.ffff:.ffffffffff................f...........................ff.fff.::ffff....ffffff.........................",
+  "fffffffhhhhhfhhhhhhhhhhhhhhhhhMMMMhhhMMMMMMhhhhhhhhhhhhhhfhhMMhhhhhffhhhfff.fhhfhfhhhhh::hh..f...h..::.h.hhhhhhhhhhhhhhhhhhfhhhhhhhhhhhhhhfhhh..h.ffff.fff...fff.ffffffffff.ffff:ffffffffff............................................fff..ff..:..ff....fffff..........................",
+  "ffffffffhhhhhfhhhhfhhhMMhhhhhhhMhMhhhMhMMMMhhhhhhhhhfhhhhhhhhhhhhhhf.hhhffffhfffffhhhf::hfff.f....fhh:fh.hhhhhfhhf.hhhhhhhffhhhhhfhhhhMMhhh...ff.fffff.fff..ff.fffffffffff...fff:ffffffffff...ff.......................................ffff.f...:.........ff............................",
+  "fffffffhhhhhhffffhhhhhhhhhhhhhhMhMMMMMMMMMhhhhhhhhhhhhhhhhhhhhffhhfffhhhhhhh::::::::h::.ffffff.....hhh:f.hhhhhfhhf.hhhhhhff...hhhfhffhMMhhh..ffffffffffffff....fffffffffff...f..:..ffffffff..ff...f.ff..............................fffffff.f....:......................................",
+  "ffhhhffhhh.hhffhhhhhhhhhMhhhhhhhhMMMMMMhhhhhhMMhhhhfffhhhh.ffhfffffffhhhhhh:hhffffh:::ff.fff.h.h..hhhh:f.hhhhh.hhf..hhhhhfff...hfhhfffhMMhhhhh.f.ffffffffff.f.ffffffffffff......:..fffffffffffff....f...............................f...fff..f...::.....................................",
+  "ffffhffhhhhfhfhhhh.hhh.hhhhhhhhhhMMMMMMMhMMMMMMhhhhfffffhh....h.ffffhhhhh::hhhffffhh.hhf.fhfhhhh.fhhfh:f.h.hhhhhfffhhhhhffffffhhhhhffffhMhhhhhfffffffffffffffffffffffffff.......:.ffffffffffffff.ff.f.................................ffffff......::....................................",
+  "fff..fhhhhhhhfhhhh.hhhhhhhhhhhhMMMhhMMMMMMMMMMMhhhfffffffhhhh.h::::::::::hhhhhffffhhhhhhhhhfhhhh..hhfh::.hhhhhhhfffhhhhhhffffff..fffffffhhhhhhfffffffffffffffffffff..fff.......:..ffffffffffffffffff.f................................fffffff...::.:....................................",
+  ".ff.fhhhhhhhhfhhhhhhhhhhhhhhhhhMMhhMMMMMMMMMMMMhhhhhhfffhhh:h.::hhhhhhhff...hhfffffffhfffffffh..f.hhfhh:.hhh.hhhfffhhh.hhf.fff...ffffffffhhhhfffffffffffffffffffffff.fff.f....:...fffffffffffffffff......................................fffff.::..:....................................",
+  "fffffh.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMhhhhhhff..hh.::.ffffhhhfhffffhhfffffffffffffhhh.f..hh.hh.:hhh.ffffffff..fhffff...ffffffffffhhhhffffffffffffffffffffff.f.ffff...:....ffffffffffffffff.........................................f.::...:....................................",
+  "ffff.f.hhfhMhhhfhhhfhhhhhhhhhhhhhhMhhhhhMMMMhhhhhhhhhhhhfh..::..ffffhhhffff.hhff.fffffhhfhfhh..f.hhh.h..:::hfffff...ffffhfffff.fffffffffffhhhhf.fffffffffffffffffffffff.f.....::...fff..ffffffffffff...ff.......fffff........................:.f...:f...................................",
+  "fffffffhh.hMhhhhhhhhMMhhhhhhhhMMMhhhMMhhhhhhhhhhhhhhhhhhhhf..::ffffff.hffff.hh...hhhhhhhhf.......hh.hhhh:h:h.fff....fhfhffffffffffffffffffhhhhfffffffffffffffffffffffffff....::....ffff.ffffffffffff..fffff...ff.fffff.....................::..ffff:f...................................",
+  "fffffffhhfhhhhhhhhMMMMMhhhhhMMMMMMhhMMMMhhhMhhhhhhfhhhhhhhfh..::ffffffffff...h..ffhhhhhhff..f....hfff.hh:hh:.ffff..ffhhhffffffffffffffffffhhhhhf.ffffffffffffffffffffffffff.:.:........ff.fffffffff.....fff..f.f....fff...................::.....ff:....................................",
+  "fffff.fhh..hhMMMMMMMMMMMMMhhMMhhMMhhhMMMMhhMMhhhhfhhhhhhhff.fff:ffffffffff...h.f..hhhhhff..ff.f.hhfh.hhh.:..:.fff.ff.hfhffffffffffffffffffhhhhhhffffffffffffffff.fffffffff.:.:..ff.....fffffffffffff.....ff.ffff.........................::........:....................................",
+  "ffffff.hhhhhhMMMMMMMMMMMMMhhMMMhhMMMMMhMhfhhhhhhhffffhhhfffffff:ffffffffffff.hhhh.hhhhhhf..f..ffhh.h.hhh.:.f.:.f..ffhhhhfffffffhhhffffffffhhhhhhhfffff.ffffffffffffffffff.:.f:..ffff..f.ffffffffffff........ffff.........................:.........:....................................",
+  "fffffhhhhhhhhMhhhMMhhhhhMMMMMMMhhMMMMMMMhhhhhhffh.ffhfhhhfhffff:ffffffffffff.hhhhhhhhh.fhhhf....hh...hhh:..ff.:..fffhfhhhffhhhhhhh.ffffffffhhhhhhhf....fffffffffffffff::::fff:ffffffffffff.fffffffffff.......ffff.......................:..........::...................................",
+  "fffffhhhhhhhhhhhhhhhhhhhMMMMMhhhhhhhhMMMhhhhffffffffffhhhfhffff:fffffffffff.....hhh.hhhhhhh.hhh.hh....h:...fff.:.fffhhhhf.hhhhh.h...fffffffffhhhhhh.....fffffffffffff::fffff.:f.ffffffff.f.f.fffffffff......ffff...f....................:...........:...................................",
+  "fff..hhhffhhhhhhMMhhhhhhhMMMhhhhMhMMMMMhhhhhffhhfh.fhhhhhhhfhf.:ffffffffff......hh.fhhhhhhhhhhhhhhf...::.f.ffff.:.fhhhhf.ffhhhhhh..fffffffffffhhhhh..h..fffffffffff.::ffffff:ff.ffffffff.f.fff.ffff........f.ff....fff..................:...........:...................................",
+  "fff.fhhhffhhhhhhhMhhhhhhhMMMMMMMMhMMMMMhhhhhhfhhfhffhhhfhhhhf.:fffffffffff..hf..hhh.ffhhhhhhhhhhhhf.:::....fff...:ffhhhhhhhhhhMhhhffffffffffffhfffhhhh.fffffffffff.:.fffffff:f..ffffffffffffffffff...f..............f...................:...........:...................................",
+  "ff..fhhhffhhhMhhhMhMMMhhhMhMMhMMMhMMhhhfhh.fhfhffhfhhhhhhhfff.:ffffffffffhhhh...hh.ffff.fhhhhh.hhhh::hh...fffffff:ff.hhhhhhhhhhhfff.ffffffffffhhhhhhhhf.....fffff.:.ffffffff:f..fff.fffffffffffff..f.................f..................:...........:..h................................",
+  "fffhfhhhfhhhMMhhhMMMMMMhhMhhhhhhhhMMhhhhhhffhfhffffhhhhhhhhfff:fffff.ff..hhhh....hffhhf..f..hh...f::hhh..ffffffff:..hhfhhhhhhffff.f.ffffffffffhhhhhhhh.....fffff.:.fffffffff:...f...fffffffffffff..f............f...f...................:...........:hh.................................",
+  "ffhhfffhhMMMMhhhhhhMMMMhMhhhhhhMMMMMhhhhhhffffffhhhhhhhhhh.fff:ffff..f...hhh.......f.hhff...hh...::hhh...ffffff..:ff.hhhhhffffhhfffffffffffffffffffhhhh.....ffff:.ffffffffff:.f.....fffffffffffff.f.................f...................:..h.......h:hh.................................",
+  "fhhh.hhMMMMMMhhhhhhhMMMMMhhhhhhMMMMhMhhhhhffffffhhhhhhhh.h..ff:fffffffff.hhh..f...fff.hff..fh....:hhh.fffffffffff:..fhhhhhhhhfhhffffffffffffffffffffhfhh...ff.f::fffffffffff.:f......fffffffffff.f......................................:h..h.....hh:hhh................................",
+  "fhhfhhhMMhMhhhhhhhhhhhMMMhhhhhMMMhhhhhhhhhf.hhhhhhfhhhhhhhffff:.ffffffff..ff....fffff..hhf.fh.f.f:hhhff.....fffff:.......hhhhh:::::ffff.fffffffff.ffhhh.....ff::ffffffffffff.:...f......ffffffff.f.....................................:.hhhh..hhhhh:hhh................................",
+  ".hffhhhhhhhh.hhhhhhMhhMMhhMMMMMMMhfhhhhhfffhhffhhhhhhhhhhhffhhh:fhhhfff...fff..ff.fff.f.hffff..ff:fhhf.f..ffffffff:.....f...:::h..::ffffffffffffffffhhh.h...f::ffffffffffff..:.f.f..ff.....fffffff...........f........................:.hhhhhhhhhhhh:...................................",
+  "ffffhhhhhhhh.hhhhhhhhhMMMMhMMhhMhffhhhhf.fhhhffhhhhhhhhhhh.hhhh:hhhffffff.ff..fhffffffffhhhhf.ff::fhhfhhffffffffff.:.......::hhhhh.::f.fffffffffffffffhfhh.f::fffffffffffff..:.......ffff...fff..........................f............:hhhhhhhhhhhhh:...................................",
+  "fhffffhhhhMMhhMMhhhhhhhhMMMMhhhhfffhhhhhf.hhfffhhhf.fhhff..fffff:hhfffffffffhhffffffff.f.hhhhfff:fhfhfhhfffffffff...:.....:.hhh.f..f::::::::::ffffffffhhh..::ffffffffffffff...:.fffffffffff.fff..f..........ffffff....fff.....f.......:hhhhhhhhhhhhh:...................................",
+  "fhffffhhhhMMMMMMhhhhhhMMMhMMhffffffhhhhhhhhhfffhhffhhhffffffffff::ffffffffffhhffffffff.ffhhhhfff:.hfff.ffffffffff...::::::.ffhhff.h...fffffff.::::::::.hhh:.fffffffffffffff...:...ffffffff..fff..........f....fffff......f.....f..hh..:.hhhhhhhhhhhh::..................................",
+  "fh.ff.hhhhMhMMhhMMhhhhhhMhhhhfffffhhhhhhhhhhhhhhffffffffff..fffff:fffffffffhfhhffffffffffhhhhfff:fhff.ffhfffff.:::::.......fffffffhhhff..ffffff.....f.:..::fhfffffffffffffff..:....fffff.................f.....ffffffhh....f....fffh.h:hhhhhhhh.hh...:.................................h",
+  "ff.hhhhhhhhhhMhhhhhhhhhhhhhhhhhhhhhhhfhhhhhhhhhhffffffffff.ffffff:fffffffffffhhfhhhffffffhhhhhff:hhhhh.hhfff.::f.....f.....ff.ffh...hfff.ffff.f...f.ff.:::.fhffffffffffffffff.:...fffffff................f.....f.....hhh...ffffffffhh:hhhhhhhhhffhf..:...............................hhh",
+  "fff.ffhhfhhhMhhhhhhhhhhhhhhhhhhhhhhffhfhhfhfffhhhhhfffffhffffffff:f..fffhhhhhhhhhhhfffffffhhhhf.:hhhhhfhhf.::fff.........f.fffffffffhffffff.......f.ff....:.h.ffffffffffffffff:...ffffffff.....f..............ff.fff..hh.ffffffffhhhh:hhhhhhhhhfffff.:.............................hh.hh",
+  "fffffhhhhhhhhhhhhhhhhhhMhhhhhhhhhhhhhhhhhfhfffffffffffhfhff.fff..:.....hhhfhhhhhffhffffffhhhhhh:hhhhhhhhh.:.ffff..ff...fffffffffff..hh.ff.f.f.f............:h...f..fffffffffff:f.fffffffff..fff...........ff..ff.fff.f.hh.hhhhhhhhhhh:hh.....hhffffff:............................hhhhhh",
+  "fffffhhhhhhhhhMMMMhhhhhhhhhhhhhhhhhhhhhfhhhfffffffffffffff..hf..h:..h...fffhhhhhffhf.fffhhhhhh::hhhfhhhhh:.fffffffffffffffffffff.ff.hh..f.fffff.....ff......:......fffffffff.f:ffffffffff..f..f...........ff....fffff..hhhhhhhhhhhhhh:hhhh......fffff:...........................hhhhhhh",
+  "fffffhhhhhhhhhMMMMMMhh.fffffffhMMMhhhhffffffffffffffffffffhhhf..h:hhh...ffffhhhffhfffffhhhhhhh:hhhfffhhh:.ffffffffffffffffffffff.ff.fhfffffffffffff.ffffffff.::::::::::::::::.:fffffff.f..........f.....fff.ff........h.hhhhhhhhhhhh::hhhhhh....ffffff:.....................h..hh.hhhhhh",
+  "fffffhhhhhhhhhMhhhhhhffffffff.hhhhhhhffffffffffffffffff::::::::::::.....ffffffffhffffffhhhhhhh:hhffff:::fffffffffffffffffffffffffffhhhhffffffffffff.ffffffffffffff.....fffff::::.ffff.fff.f.............ffff..ff........hhhhhhhhhhhh:hhhhhhh......f.ff:.................h..hhh.hhhhhhhhh",
+  "ffffffff..hhhhhhhhhhhffffffff.hMhMhhhffffffffffffffff.::.fhfff...:::::::.fhffffhhfff...hhfhhhh:hffff::hhffffffffffffffffffffffffffffffhh.ffffffffffffffffffffffff..ff.f.fffff:::fffffffff...........f.....ff..fffff......hhhhhhhhhhh::hhhhhhh......ff.:................hhh..hhhhhhhhhhhh",
+  "fffffffffffhhhhhhhhhhfffffff.hhh:hhMhfff.hffffffffff.:.fhfhfff.........f::::::.h.......hhffhhhh:ff.::hhfffffffffhfffffffffffffffffffhfhhfffffffffffff..f..f.ffffffhhhf...fffff::ffffffffffff..f..f..f.....ff..f...........hhhhhhhhh:h:hhhh.............:...............hhhhhhhhhhhhhhhhh",
+  "ffffffff..hhhhhhhhhhhffffhhhhhhh::hMhffffffhfhhhfff.:.ffhhhhfff...f....hhhhhh.::ffffffhhhf..fff::::fhhhhffffffffhfffffffffffffffffffhhfh.ffffffff.fff.......ffffffhh.....ffffff:.ffffffffffffff.f.............f.f.........hhhhhhhhh:h:hhhh..............:...............hhhhhhhhhhhhhhhh",
+  "ffffffffffhhhhhhhhhh.hhhhhhhhhhh.::Mhfffffffffffff.:.fffhhffffff..ffh..ffhhhhhh::fffhhhhhhhhff:::fffhhhhhffffffffffffffffffffffffffffhffhfffffffff.ff........fffffhhh....ff..ff.:.ffffffffffffff...........................hhhhhhh.:hh:hhhh..............:........hhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffhh.hhhMhhhfhhhhhhhhhhhfh:Mhfffhffffffff.:.fffhhhfffffhf..hhhhhhhhhff.f::::::hhhhhhhf::ffffhhhhhfffhhhffffffffffffffffffffffhfhhffffffff.fff........fffffffhhh..ff.ffff.:.ffffffffffffff.........................hhhhh....:hh::hhhh............h::hh.h....hhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffhhhhhhhhhh..hhhhhhhhhhhhM::hffffff.ffff.:.ffffhhffffhhhffhhhhhhhffffffffffhh:::hhhhf::fffffhffhhfffhhfffffffffffffffffffffffhffhfffffff..fff..........ffffffff.fff.fffff.:..ffff.fffffff.........hhhh............hhhhh.f..:..h::hh..............h:hhh.....hhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffhhhhhhhhhhhhhhhhhhhhhhhhMM:hffffffffff::.fffffhffff.hhhhfhh...fffhhffffffhhhfh::hhff:.ffffffffhhhhhhhfffffffffffffffffffffffhfhfffffffff.ff.....f.....fffffffhh..ffffffff.:...f...fffffff.f......hhhh........fff.hhhh.f...:....::..............hhh::hhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffhhhhhhhhhhhhhhhhhhhhhMMM::ffffffff.::.fffff.fffffhhhhffffffffffhhfffffhhhhfff:::.f:::::::::fhhhhhhhfffffffffffffffffffffffhfhfffffffff.f.f....f...f.ffffffffhhh.fff...ff.:........fff.fff.....hhhhhh....f..ff.fhhhhff...:.....:::.............h.hh:::hhhhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffhhhhhhhhhhhhhhhhhhhhMMMh:ffffffff:.ffffffhhhfhfffhfhhhffffffffffhhhhhhhhffffff.::::hhffff::hhhhhhfffffffffffffffffffffffffffffffffff.............ffff.fffffff...ff.fffff.:...f...ffffff......hhhhhhhhhhhh.fhhhhhhh.....:........:......h...........::hhhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffhhMhhhhhhhhhhhhhMhhMMMhhf:fffffff.:fffffhhhhfhhhfffff.hffffffffffhhfhhhhfffffffffhhhhhfhhhh::hhhhffffffffffffffffffffffffffffhffffff..f.f....ff.fffffffff...f.fff.fffff....:..f....fff.......hhhhhhhhhhhhhhhhhhhh......f:..f......:::....h..........h::hhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffhhhhhhhhhhhh.hfhhhMMMMhhf:fffffff:.ffffhhhfhhhhhfffff.fhhhhhhhfffhfhhhhffffffffhhhMhhhfhhMhh::hhhffffffffffffffffffffffffhffhfffffff.ff.f....ff.fffff.ffff.ffff.fffffff....::.....fff.........hhhhhhhMMhhhhhhhhh........:...........::...hh....h..hhhh:hhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffff.hhhhhhhhhhh.hhfhhhMMMhhff:ffffff:.ffffhhhhhhhffffffffffhfffhhhhfhhhffffffffffffhhMMhhhhhhhfhM::hffffffffffffffffffffffffhhhffffffff....ff.....ffffffffff.ff..f.ffffffff.....::::..fffhhh......hhhhhhhhhhhhhhhhh.......f.:.............::::......hhhhhh:hhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffff.fhhhhhhhhMhhhhMhhhhMMhhfff:ffff.f:ffffhhffhfffffffffffffhhhhhhhhhhhhffffffffffffhMMhhhhhhhhhMMh:hffffffffffffffffffffffffhhfffffffff..fffff.....ffffffffffffffffffffffhf....:....:.fhhhhhh.h.h..hhhhhhhhhhhhhhhhhh.......:..hh.........hhh:::.....hhhhh:hhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffff..hhhh.hhhMh.hhhhhhMMMhffff:ffff..:ffffhhhfhffffffffffffffhhhhhhhhhhffffffffhffhhhMhhhhMMMMhhMMhh::fffffffffffffffffffffffhffffffffffffffff......ffffffffffffffffff.fffhfff.:h.....:hhhhhhhhhhhhhhhhhhhhMMMMMhhhhhh......:.hhhhhh....hhhh.....::::::::::::hhhhhhhhhhhhhhhhhhhhh",
+  "ffffffff.ff..fhhhhhMhhhhh.hMMMMhf..f:ffff.:.ffffhfhfffffffffffffffffffhhffffffffffffffffhhhhhhhhhhMMhMMMh.f::ffffffffffffffffffffffhfffffffffffffffffff.f..fffffffffffffffffffffhhff:.hhhh..h:hhhhhhhhhhhhhhhhhhhhMMMMMMhhhh......:..hhhhh..hhhhh........hhhhh::::hhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffffhhhhhhhhhhh.hMMMhf...f:fff.:.fffffffhfffffffffffffffffhffffffffffffffffffhhMMMhhhhhMMMhMMh.fff:ffffffffffffffffffffffhffffffffffffffff.f.fff..ffffffffffffffffffffhhhh:..hhhhhh:hhhhhhhhhhhhhhhhhhhhMMMMMMMhhh......:....hhhhhhhhhh.......hhhhh::hhhhhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffhhhhMhhhhhMhhhhMMhhf...f:...:.ff..fffhfffffffffffffffhhhffffffffffffffffffhhMMMMMMhhhMMhMMMhffff:fffffffffffffffffffffffffffffffffffffff.f.ff...ffffffffffffffff.ffffhhh:hhhhhhhh:hhhhhMMhhhhhhhhhhhhhhhMMhMMMhh......:....hhhhhhhhhhh....hhhhh::hhhhhhhhhhhhhhhhhhhhhhhhMhh",
+  "ffffffffffffhhhhMhhhhMMMhMMMMMf....f:f.:.fffffffffffffffffffffffhhhffffffffffffffffhhhhhMMMMhhhhhMMhMhh.hhff:ffffffffffffffffffffffffffffffffff..ff........ffffffffffffffffffffffhhh:hhhhhhhh:hMMMMMMMhhhhhhhhhhhhhhMMhhhhhhh.....:..hhhhhhhhhhhh....hh:::::hhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffhhhhhMMhhMMMMMMMMhff....:.:...ffffffffffffffhffffhhhhhhffffffffffffffffhhhhMMMMhhhhhhMhhhhfhhhff:fffffffffffffffffffffffffffffffff...f..f....ffffffffffffffffffff.f.ffhh:hhhhhhhh:MMMMMhMMhhhhhhhhhhhhhMMMhhhhh.hh....:...hhhhhhhhhh....:::hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffhhhhhMhhhhMMMMMMhff.....::....fhhfffffffffffhhhhhhh.ffhhfffffffffffhhhhhMMMMMMhhhhhhMMhhhhhhhh.f:ffffffffffffffffffffffffffffffffff..........fffffffffffffffffffffffffh.::hhhhhhh:MhMMMMMMMhhhhhhMhhhhhhhhhhhhhhhhh...:.....hhhhhhh.hh::...hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "ffffffffffffhhhhhMMMMMhhMMMhfff....:.....f.hffffffffffffhhhhhhfffffffffffffffhhMMMMMMMMMMhhhhhhhhMhhhhhhhf.f:f.ffffffffffffffffffffhfffffffff....ff....fffffffffffffffffffffffffff...:fhhhhhMM:MMMMMMMMhhhhhhhhhhhhhhhhhhhhhhhh...:..h..hhhhhh.hh::h......hhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffffhhhhhhhhhhhMhhfffff...:....ffffffffffffffhhhhfhhhhhffffffffffffhhhMMMMMMMhhhhhhMhhhhhhhhhhh.f.f:ffffffffffffffffffffffhffffffff...ffffffffffffff.ffffffhfffffffffff.....:.hhhhMMMM:MMhMMMMhhhhhhhhhMMhhhhhhhhhhhhhh..:.....hhhh.:::::hhhh...h.hhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffhhhhhhhhhhhhhhhffffff...:...fffffffff.ffffhhhfffhhhhf.ffffffffffhhMMMMMMMMMhhhhhhhhhhhhhhhhhh.hhh:ffffffffffffffffffffffhhffffff...fff.fffffffffff.fffffffffffffffffffhhh.:hhhhh.hhhh:::Mhhhhhhhhhhhhhhhhh..hhh...hhh..:....hhhh.:hhhhhhhh..hhhh..hhhhhhhhhhhhhhhhhhhhhhhhhhh",
+  "fffffffffffhhhhhhhMhhhhhhhfffffff.::.f.fffffffffffffhhfhhhhfffffffffffffffhhMMMMMMMMhhhhhhhhfhhhhhhhhhhhhhhh:.ffffffffffffffffffffffhfffffffffff.fffffffffff.ffffffffffffffffff.f.hh:h.h..hhhhhhhM::MMMMhhhhhhhhhh......hhhhhhh...::.h.....:hhhhhhhhh..hhhhh..hhhhhhhhhhhhhhhhhhhhhMMMMh",
+  "fffffffffffhhhhhhhhhhhhhffffffffh.:ffffffffffffffffhhhhhhffffffffffffffffhhhMMMMMMMhhhhhhhhhhhhhhhhhMMhhhhhh:...f.ffffffffffffffffffhffffffffffffffffffffffhff.ffffffffffffffffffff::.....h.hhMMMMM:MMMMMhhhhhhhhhhh.hhhhhhhhhh....::.....:hhhhhhhhh..hhhhhh..hhhhhhhhhhhhhhhhhhhhMMMMMM",
+  "fffffffffffhhffffhhhhhhfffhhffffh.:fffffffffffffffhhfhhffffffffffffffffffhhhhMMMMhMMhhhhhhMMhhhhhhhMhMhhhhhh:..fffffffffff.ffffffffffffffffffffffffff.ffffhhffffffffffffffffff....::...hhhhhhhMMMMMMMMMMMMMhMMMhhhhh.hhhhhhhhh......::::::.hhhhhhh...hhhhhhhh.hhhhhhhhhhhhhhhhhhMMMMMMMM",
+  "fffffffffffhhfffhfhhhhffffhhffhf.:.ffffffffffffffhhhhhfffffffffffffffffhhhhMMMMMMMMMhhhhhhhhhhhhhhhMhhhhhhh.:...fffff..ffff.fffffffffffffffffffffffffffffhhffffffffffffffff..f...::f.hhhhhhhhhhhMhMMMMMMMMMhMMMh.hhhhhhhhhhh.........::...hhMhhhhhhhhhhhhhhhh.hhhhhhhhhhhhhhhhhMMMMMMMMM",
+  "ffffffffffhhhffhhffffhhhhffhffh.:.fffffffffffffff..hhfffffffffffffffffhhhhhMMMMMhMMMhhhhhhhhhhMMMhMMMhhhhhh:.fffffffffffffffffffffffffffffffffffffffffffhhhffffff.f.fffffffff...::fhhhhhhhhMMhhhMhhMMMMhMMMMMMM.hhhhhhhMhhhh....hh..::....hhMhhhhhhhhhhhhhhhhhhhhhhhhhMMMhhhhhMMMMMMMMMM",
+  "ffffffffffhhffhhhffffhhhhhfhffh:.ffffffffffffffffhhhffff.ffffffffffffhhMMMMMMMMhhMhhhhhhhhhhhMMMMMMMhhhhhMh:..ff.ffffffffffffffffffffffffffffffffffffffhhffffffff..ff.f.ffff...f:.hhMMMMhhMMMMMMMMMMMMMhMMMMMMMhhhh.hhhhhhhh..hhhh.::..hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhhhhhhMMMMMMMMMMM",
+  "ffffffffffhfffhhhfffffffhhfhff:.ff.ffffffffffffffhhfffffffffffffffffhhMMMMMMMhhhhhhhhMMMMMMhMMMMhMMhhh.hhM::f.ffffffffffffffffffffffffffffffffffffffffhhhfffffffffff.ff..fff..f.:.hMMMMMMMMMMMMMMhMMhhhMMMMMMhhhhh..hhhh.hhh......::.hhMMMMMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMM",
+  "fffffffffffhhhhhhfffffffhhfhf:.ff...fffffffffffffhfffffffffffffffffhMMMMMMMMMhhhhhhhhMMMMMMMMMhMMMMffhhhh::h.fffffffffffffffffffffffffffffffffffffffffhhfffffffff.ff.....fff...:hhhMMMMMMMMMhhMhMMMMhhhMMMMMhhhhhh.hhhhh.........::..hhMMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMM",
+  "fffffffffffffffffffffffffhfhf:fffffffffffffffffffffff.ffffffffffffhMMMMMMhhhhhhMMMMMMMMMMMMMMhMMMMhfhhhh::hhh.ffffffffffffffffffffffffffffffff.fffffffhhfffffffff.ffff...ffff.:hhhhMMhMMMhMMMhhhhhhMhhhhh.hhhhhh.hhhhhhh......hh::..hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMM",
+  "ffffffffffhffffffffffffffhff:.fffffffffffffffffffffffffffffffffffhMMMMhhMhhhhhhMMMMMMMhhhhhhhhhhhhffhhfh::hhh.ffffffffffffffffffffffffffffffff.hhhhhhhhfffffffffff.fff.f..f..:hMMMMMMhMMMMMMMhhhhhhMhhhhhMMMhhhhhhhfhhhh...hh...:...hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMMM",
+  "ffffffffffhffffffffhffffffff:.ffffffffffffffffffffffffffff..ffffffhMMMhhhhMhhhhMMMMMhhhhMhhhhhhhhfffhffh:hhhhh.ffffffffffffffffffffffffffffffff.fffffffffffffffffffff.....f.::hMhhMMMMMMhMMMMhMMMMhMMMhhhhhMhhhhhhh.hhh...hhh..:.hhh..hhhhhhhMMMMMhhhhhhhhhhhhhhhhhhhhhMMMMMMMMMMMMMMMMM",
+  "ffffffffffhhffffffffffffffff::fffffffffffffffffffffffffffff.ff.hhhMMMMMMMMMhhhhMMMMMhMMMMhhMMMhhffffffh::ffhhh..fffffffffffffffffffffffffffff...fffffffffffffffffff.ffff...f:hhhMMMMMMMMhMMMMMMMMMhMMMhhhhhhhhhhhhhhhhhh.....::.hhhh..h..hhhMMMMMMhMhMMMMMhhhhhhhhhhhhMMMMMMMMMMMMhMMMMM",
+  "ffffffffffhhhhfffffffffffffff:ffffff.ffffffffffffffffffhhhhffhhhhhMMMMhMMMhMMMMMMMMMhMMhhhhMhMhhfffffff:fhhhhhhhhffffffff.ffffffffffffffffffffffffffffffffffff.fff..fff.ffhh:MMMMMMhMMMMMMMMMMMMMMMM..hhhhhhh.hhhhhhhhhh..::::.hhhhhMMMhhhhMMMMMMMMMMMMMMMhhhhhhhhhhhMMMMMMMMMMMMhhMMMMM",
+  "ffffffffffhhhhfffffffffffffff:ffffffffffffffffffffffffffhhhhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMMhhhMhhfffffff:.hhhhhhhhfffffffffffffffffff.ffffffffffffffffffffffffff....ff..fhhhh:hhMMMhhhhMMMMhMMhMMMMMMhhhhhhhhh.hhhhhhhhhhh::....hhhMMMMMMhhMMMMMMMMMMMMhhhhhhhhhhhhhhhMMMMMMMMMMMMhhMMMMM",
+  "ffffffffffhhhhhffffffffffffff:fffffffffffffffffffffffffff.hhhhhhhhMMMMMMMMMMMMMMMMhMMMMMMMhhMMhfffffffff:ffhhhhhhfffffffffffffffffffffffffffffffffffffffffffff......f..hhhhh:hMMMMMhhhhMMMMMMMMMMMMhhhhh...fhhMMhhhhhhhh::hhhhhhhhMMMMMhhhMMMMMMMMMMMMhMhhhhhhhhhMMMhhhhMMMMMMMMMhMMMMMM",
+  "ffffffffffhhhhhfffffffff.ffff:ffffffffffffffffffffffffff.hhhhhMhhMMMMMMMMMMMMMMMhhhMMMMMhhhhMMhffffffff::ffhhhhhhffffffffffffffffffffffffffff.fffffffffffffffff.......fhhh::hhMhMMMhhhhMMMMMMhMMhhhhhhhhhhfhhMMMhhhhhh:::hhf.hhhhMMMMhMhMMMMMMMMMMMMMMMMhhhhhhhhhMMMhhhMMMMMMMMhhhhhhhhh",
+  "ffffffffffhhhhhhffffffhf.ffff:fff.fffffffffffffffffffffhhhhMMMMMMMMMMMMMMMMMMMMMMhhMMhhMMhhMMhfhhhfffff:.hffhhhh.ffffffffffffffff.ff.ffffffffffffffffffffffffff........hh::hhMMMMMMMMMhMMMMMMhhh.hhhhhhhhhhhhhMhhhhhM:hhhhhhhMMhMhMMMhMhMMMMMMMMMMMMMMMhhhhhhhhhhMMMMMhhhMMMhhMhhhhhhhhh",
+  "fffffffffhhfhhhhhfffffhfffff:.ffff.ffffffffffffffffff.hhhhMMMhhhMMMMMMMMMMMMMMMMMhMMMMMMhhMMMhfhhhffff.:fhfhhhhhhhfffffffff.f.f....ffhhhh.ffffffffffffffffffffff.hh.....f:hhMMMMMMMMMMMhhhhhhhhhhhhh..hhhhhhhhMhhhhhM:..hhhMMMMhhhMhhhhMMMMMMMMMMMMMMMhhhhhhhhhhhMMMMMhhhhhhhMMMMMMMMhhh",
+  "fffffffffhfffhhhhfffffffffff:fff.ffffffffffffffffff.hhhhhhMMMhhMMMMMMMMMMMMMMMhMMhhMMMMMhhhhhffhhhffff:fffffhhfffffff.fffff.f......hhhhhhhhhfffffffffffffffff...fhhhh...:MMMMhMMMMMMMMMhhhhhhhhhhhhhhhhhfhh.hhMMhMMMM:hhhhhhhMMMMMhhMMhMMMMMMMMMMMMMMMhhhMMMhhhhhhhhhhhhhhhMMMMMMhMMMhMM",
+  "fffffffffffffhhhhhhfffffffff:fff.ffffffffffffffhfffhhhhhhhhMhhhMMMMMMMMMMMM:MMMMMMMMMMMMhhhhfffffffff::fffhfhhhhhhhfhhhfffffff...f..hhhhhhhhfffffffffffffffff.f..hhhhhhh:MhhMhhMMMMMMMMhhh.hhhhhh..MMMMhh.hhhhhhhMMh:hMhMMMhhMMMMMhhMMMMMMMMMMMMMMMMMhhhhhhhhhhhhhhhhhhMMMMMMMMMMhMMMhhM",
+  "ffffffffffffffhhhhhffffffff::ffffffffffffffffhhhhhhhhhfhhhhhhMhhMMMMhMMMMrM:MhMhhMMMMMMMhfffffffffff::ffffhfhhhfhhhfhhhffffffffff.fhhhhhhhhhhhfffffffff.fff:::::::hhhh:r:MhhMhMhMMMhhhh....hhhhhhhhMhhhhh.h...f.hMMMMMMMhMMhMMMMMMMMMMMMMMMMMMMMMhhhhhhhhhhhhhhMMMMMhhhMMMMMMMMMMMMMMMhh",
+  "ffffffffffffffff.hhhffffff::ffffffffffffffffffhhhhhhhhhhhhhhhhhhMMMMMMMMMMM:MMMMhMMMMMhhffffffffffff:ffhhhffhhhfhhhhhhhffffhhhhh..f.hhhhhhhhhhfffhhfffff.:::hhhhhh::::::MMhMMhMhhMhhh..hhhhhhhhhhhhhhhMhh.f.....hhMhhhhhhhMMMhhMMhhMMMMMMMMMMMMMMhhhhhhMhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhfffhhhhffffff:fffffffffffffffffffffhfhMMhhMMMMMhhhhhhMhhMMMMMM:MMMMMMMMMMhfffffffffffff:fhhhhfhhhhhhfhfh.hfffffhhh.hh.f..hhhhhhhfffhh..ff:::.ffhhhhhhhhM::MMhhMMMMh.....hhhMMMhMMMhhhhhhhh......h..hhhhhh.hMMMhhhhMMMMMMMMMMMMMMMMMMhhhhMMhhhhhhhMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhfffhhhhhhff:.ffffffffffffffffffhhhhhhhhhMMMMMMMMMhhhhMMMMMMM::MMMMMMMMhhfffffffffffff.:hhhfhhhhhhfffhhhhhhfffhhhhhhhh.....hhhhhhhffffff::fffffhhhhhhhMMM:MhhMMhhhhhh.hhhhhhhhhhhhh.hhhhh.............hhh.hhhhhh.hhhMMMMMMMMMMMMMMMMhhhMMMhhhhMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhfhhhhhhh.:fffffffffffffffffffhhfhhhhhMMMMMMMMMMhhhMMMMMMMM:MMMMMMMMMhhffffffffffff.:hhh.hhhhhhhhhfhhhhhhhhhhhhhhhhhhh.fhhhhhhhhhhfff::f.ffffhhhhhhhMMM::hMMMhhhhMhhhhhhhhhhhhhhhhh...............hhhhh.h..h...hhhMMMMMMMMMMMMMMMMhhMMMhhhMMMMhhMMMMMMMhMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhhhhhhhfh:.fffffffffffffffffffhhhhhMMhMMMMMMMMhMMMMMMMMMMMM:MMMMMMhMMhhfffffffffff.:.ffhhhhf.fffhhhhhfhhhhhhh.hhhhhhhh.hhhhhhhhhhhhh::hhhh.hhMhMMMMhMMMh:hMMhMMhhMhhhhhh.hhhhhhhh...........................hhhhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhhMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhhhfffff::hffffffffffffffffffhhhhMhhMMMhMMMMMMMMMhhMMMMMMMMh:hhhMMMMMhffffffffffff:.fffhfhf..ffffffhhhhhhhhhhhhhhhhhMhhMMMMMMMhhhh::MMhhhh.hhMMMMMMMMMMh:hMMhMMhhh.hhhh...hhhhhh..........................hhMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "ffffffffffhhhhMhhhfffff::hfffffffffffffffhhhhhhhMhhMMMhMhMMMMMMMMMMhhhMMMhh::hhhhMMMhffffffffhhf::ffffffffffffffffhhhhhhhhhhhhhhhhhMMMMMMMMMMMM:::MMMMMhhhMMhhhhMMMMMM:hhMMMMMh..hh........h............................hMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhfhhhMhhhhfffhh:hhhfffffffffffffhhMMMhhMhhMMMMMhMMMMMMMhhMhfhhhhfff:hhhhhMhfffffhhhhhh::ff.fffffffffffffffhhhhhhhhhhhhhhhMMhhhhhhhMMMM:MMMhMMMMMhMhhhhhMMhMMM:hfhMMhhh..hh....................................hMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhffhhhhhhhffffhh:hhhhhhff.fffffffhMMMMhhhMMMMMMMMMMMMMhhhMMhhhhfffhh:hhhhhhfffhhhhhhh::fhffffffffffffffffhhhhhMhhhhhhhhhhMh..hhhhhMMM::MMMMMMMhMMMhhhfhhhhMMh:fffff.....hh....................................MMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhfhhhhhhhhffffhhrhhhhhhhffffffhhhhMMhMMMMMMMhMMMMMhhMMhhhhMhhfhffhhhh:hhhhfffhhhhhh.::ffhffffffhhhhffhhhfhhhhhhhhhh.hhhhhhhhhhhfffhhMM:MMMMMMhhhhhhhhhhhhhhhf:ffff...........................................hMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhhhhffffhhfffhhhhhhff..hhMMMhMhMMMMMhhhhhMhhhMMMhhhhhhhffffhhhhh::::.f.hfhhhh:hf.hhffffffhhhhhhh..hhfhhhhhhhhhhhh.hhh..fffffhhh::MMhhhhhhfhhhhhhhhhhhf.:ffff.......hhh................................hhMMMMMMMMMMMMMMMhhhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhhhfffffhfhfhhhh.hhfhhfhMMMMMMhhhhhhhhhMMMMMhMMMhhhhhfff.hhhhhhhfff.:.hhhhh.:hhffffffffffhhhhhhh....fffffhhhhhhhh.....::::::::::MMMhhhMhhfffhffhfffhhf:.hfff.....hhhhhh..............................hhhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMM",
+  "fffffffffhfhhhhhhffffffffffhhhhhhhffhhhhMMMMhhhhhhhhMhhhhMMMMhhh.ffhffhhhfhhhffffff.::f...::..::::::::::::hhhhhhhhf.hhhffhhhhhhhfff.:.ffffffhhhMhMMhMMhhhffffffffhhhf:hhhfff...hhhhhhh..............................hMMMMMMMMMMMMMMhhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMM",
+  "fffffffffhhhhhhhhfffffffffhhhhhhhhfhMMMMMMhhhhhhhMMhhhhhMMMMMhhhfffhfffffffhffffffff..:..:::::.fff::......:hh.ffffffhhhfhhhhhhhh.f.:.fffffhhhhhhhhhMhMMhhffffffffffff:hhhfff....hhhhhh.............................hMMMMMMMhMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMM",
+  "ffffffhhfhhhhhhffffffffffhfhhhhhhhhMMMMMMMhhhhhhMhMMMhhhMMMMMhhhMhhhffffffffhhhhfff....:::..fffffff.::.f.ff:::...ffhhhhhhhhhh.ff:::..fffffh.hhhhhhhMMMMhh.ffffffffffh:hfffff....hhh................................hMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhhMMMMhMMMMMMMM",
+  "fffffffhffhhhhhffffffffffffhMhhhhhMMhhhhMMMMhhhhhhhhhhhhMMMMMMMhMhhhffffffhhhhhhfff...:::.....fffffff.:.fffff::..fffhhhff...ff.:::fffffffff.hhhhhhhhhhh.....fffffffff:.ffffff.....................................hhMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMhMhhhhhhhhhhhhhMMMMMMh",
+  "fffffffhhfhhhhhf.ffffffffffhhhhhhMMhhMMMhhhhhhhhhhMMMMMhhhhhhhMhMhhfffffffhhhhhhfff::::.......fff.ffff.:.fff..::::::::.ff..f.::.:::::ffffff.f...f.hhhhh......ffffffff.:ffffffff..................................hhMMMMhMMMMMMMhMMMMMhMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMh...hh...hhhhhhhhhhh",
+  "fffffffffffhhhhf.ffffffffffhhhhhhMMhhhhhhhhhhhhhhhMMhhhhhhh.hhMhhhhfffffffhhhhhfff::.......hhhffhhhhfff.:.fffffffffff:::::::::ff:fff::ffffffffff.hhhhhhh.h....ffffffff.:f.ffff.........f.........................hMMMMMMMMMMMhhMMMMMMMMMMMMMMMMMhMMMMMMMMMMMMMMMMMMMMhhhhh..............",
+  "fffffffffffhhhffff.fffffhhhMMhhhhhhhhMMMMMMhhhhhhhMMhhhhhh.fhhMhhhffhhfffffhhhhff::hhh...hhhhhffh.hhffff.:.ff.ffffff..fffffffff::ffff::.fffffffhhhhMMMhhh......f.ff..ff:..fffff.....ffff.........................hMMMMMMMMMMhhMMMMMhMMMMMMMMMhhhhMMMMMMMhMMMMMMMMhhhh...................",
+  "ffffffffffffhh.ff.fffffhMMMMMMhMhhhhMMMMMMMMMMMhhhMMhhhh..fhMMMMhhfhhhhhhhhhffff::MMhhhhhhhhhhhhhhhhfffff.:fffffffff.ff.ffffff::ffffff.:.ffffffhhhhhhhhhh.......f....ff:.f..ffff.....ffff.......................hhMMMMMMMMhhMMMMMMhhMMMMMhMMhhhhhMMMMMMMMMMMMMMMMMhh....................",
+  "ffffffffffffhh....fffhhMMMMMMhhhMMMMMMhhhhMMMMMhhhhhhhhh..hhMMMhhhhhhhhhhhhhfff.:hhMMMMhhhhhhhhhffhfffffff:.fffffffff..ff.fff::ffffffff.:.ffhh..hhhhfff.ff.............:..f..ff......fffff.....................hhhMMMMMMMhhhMMMMMhhhMMMMMMMMhh.h.hhhhhhhMMMhhhhhhh......................",
+  "ffffffffffffhh...fffhhMMMMMMMhMMMhhhMMhhhhhhMMMhhhhMhhhhhhhhhhhhhhhhhhhMhhhfhhh:hMMhMMMMhhhhhhhhffffffffff::.fff....f.ffffff::ffffffff.f.:.........fffffffff...........:.....fff.....ffffff...................hhMMMMMMMMhMMMMMhhhhhhMMhMMMMhhhhh.hhhh.h..hhhh...........................",
+  "ffffffffffffhhhfffhhMMMMMMMMMhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhhhhhhhhhhh:hMMhhhMMMhhffffffffffffffff:::ff..ff..hhhhh::ffff...ff..f.:....hh..fffffffffff.........:.......f....fffffffff.................hMMMMhhhhMMMMMMhhMMhhhMMhhhhh.hhhhh.........hhhh..h.......................",
+  "ffffffffffffhhhffhhMMMMMMMMhhhhhhhfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh:MMMMMMMMhfffffffffffffffffff::::..fffffhhhh:hhhh......f....::::::::::fffffffffff.......:.............fffff...................hMMMMMh.hhMMMMMhhhMMhhMMMhhhhh..................hhhh.......................",
+  "ffhfffffffff.hhfhMhMMMMMMMMhhhhMMhhhhhhhhhhhhhhhhfhhhhhhMhffhhhhhhhhhhhhhhhhhhh:MMhMMhMhfffffffffffffffffffff:f.:.f..ffhhhh:hhhh.............ff.h....:..ffff.fff.......:............f.ffff..................hhhMMMMhhMMMMMMMMhhMMMhMMMhh................h....hhhh.......................",
+  "fhhhffffffff.hhhhMMMMhhMMMhhMhhMMhhhhhhhhhhhhhhhhhhhhhhhMhfffhhffffhhhhhhhhhhhh:hMhMMhhffffffffffffffffffffff:ff.:...ffhhh::..hhh..............f......:....f..ff.......:...................................hhhhhhhhhMMhhhMhhhhMMMMMhhMhhh..............hh...............................",
+  "fhhhffffffff.hfMMMMMMhhhMMhMMMMMMhhhhhhhhhhhhhhhhhhhhhhhhhffhhhfhhfhhhhhhhhhhhh:MhMMMhhffffffffffffffffffffff:fff.:.f.fffh:h...hhh............f........:......ff.......:....................==============.hhhhhh.hhMMhhhh..hhMMMMMMMhh.h...........h...................................",
+  "ffhhfffffffffhhMMMMhhhhhhMMMMMMhMhhhhhhfhfhhhhhhhhhhhhhhhhhfh.ffhhhhhhhhhhhhhhh:hhMMMMhffffffffffffffffffffff:ffff.:.fhf.:hhh..hhhhhh...................:......f.......:....................=............==hhhh..hhhhhh......hhhhhhhhhhhh.........hhh...................................",
+  "ffhhfffffffffhMMMMhhhhhhhMhMMMhhhhhhhhhhhfhhhhhhhh::::hhhhhfffffhMhhhhhh..ffhhh:hhhhhhhhfffffffffffffffffffff:.ffff.::h:::hhhhhhhhhhhh...f..fff..........:.............:...................==.............======hhhhhhh........hhhhhhhhhh.........hhh...................................",
+  "ffhhfffffffffhMMhhhhhhhhhMhhhhhhhhfhhhhhhhfhhMMMh::hh::hhhhhhhhhhMMhMMMhhhfhhhh:hhhffffffffffffffffffffffffff.:.ffffhr:::fffh.hhhhhhhh..fffffff...........::...........:...................=...................===h.hh............hhhh.........hhhhh....................................",
+  "..hhffhfhhffhhMhh.hhhhhhMMhhhhhhhhhhfhhhhhfhhMh:::hhhh::ffhhhhhhMMMhMMhffffffhf:hhhfffffffffffffffffffffffffff.:.fffhh:f:fff...hhhhhhh.ffff..fff............:..........:..................=...........hhh....hhh.===...............hh............h.~~~..................................",
+  "fhhhffhf.hffhhhhhhhhhhhMMhhhhhhhhhffffhhhhhhhhMMMhhhfff:.hhhfhhhhhhhMMhfffffff.:..hf.ffffffffffffffffffffffffff.:fffff:::ff....hhhhhhhhhhhffffff.............:.........:.................==..........hhhh...hhhhh................................~~~.~~.................................",
+  "fffhfffhhhhfhhhhhhMhhhhhh.hhhhhhhfffhhhhhhhhhMMhhhhhhhf.:::::hh.hhhhhMMhfffff.:.ffffffffffffffffffffffffffffffff.:f.ff::ff.......hhhhhhhfhffffff..............:.......:.................==..........hhhhh...hhh..h..............................~~....~~~...............................",
+  "fffffffhhhhfhMMhhhMhhhhhhhhhhhhhhfffhhhhhhhhhhhhhhhhhhhhhfhh::hhhhfhhMMhffff.:.....ffff.ffffffff.fffffffffffffff.:....:......f.....hhhhhhhffffff...............::.....:.................=...........hhhhh...hh..hh............................~~~.......~~..............................",
+  "fffffffhhhhhhhMhhhhhhhhhhfhh.hhhffffhhhhhhhhhhhhhhhhhhhhhhhhh::hhhhhhhhffff.:.....ffffffffffffffffff.ffffffffffff:....:..........f..ffffffff.fff................:::::::................=............hhhh.......hhh.....................oo.~~~~~..........~~.............................",
+  "fffffff.ffffhhhhhMhhhhhhffhhhhhhffffhhhhhfhfhhhhhhhhhhhhhhhMhh::hhhhhhhfff.:.ff.fffffffffffffffffffffffffffffffff::...:......f....f.ffffffffhfhf......................:......==========..............................h....hhh....~~~~~ooo~~~..............~~~~..........................",
+  "fffff.f.ffffhhMhhhhfhhhhfhfffhhhfffhhhhhhhhhhhhhhhhhhf.hhhhhhhh:hhfhhhhfff:..ffffffffffffffffffffffffffffffffffff.::::...f...hh....f.fffffffhhhh...........................==........................................h......~..~~~...........................~~.........................",
+  "ff..f.ffffffhhhhhhffhfhhfhhfffhhff.fffffhhhhhhhhhhhhhfffhhhhhhhh:hffhhhfff:fffffffffffffffffffffffffffffffffffff.........fff.hh.......ffffffhh.hf.........................=................................................~~~~~..............................~~........................",
+  "fffff.ffffffhhhhhhhhhffhfhhhfffhffffhhhhhhhhhhhhhhhhhfhhhhhhhhhhh:ffhhffff:ffffffffffffffffffffffffffffffffffffff........ffhhhh.......fffffffhhh...h.....................=.................................................~...................................~~.......................",
+  "fff.ffffffffhhhhhfhh..hhfffffffffffhhhhhhhhhMhhhhhh.hfhhhfffhhhhh:ffhhffff:fffffffffffffffffffffffffffffffffffffff.......ffhhhf........ffffffffhf..hh...................=..................................................~~...................................~~......................",
+  "ffffffffffffhhfhhhhhfhhffhfffffffhhhhhhhhhMhhhhhhhhhhfhhh.fhhhhhh::hhhfff::fffffffffffffffffffffffffffffffffhffffff.ff..ffffff........fffffffffff..hhh.................=..................................................~~.....................................~......................",
+  "ffffffffffffhhhhhhffffffffffffffhhhhhhhMhMhhhhhhhhhhfffh.hhhhhhhhh:fhhfff:ff.fffffffffffffffffffffffffffffhhhfffffffffffffffff........ffffffffff...hh..................=..................................................~......................................~~.....................",
+  "fffffffffffffhfhh.fffffffffffffffhfhhhhMhhhhhhhhhfffffhhhhhhhhhhhh:fhhff::ffffffffffffffffffffffffffffffhhhhhfffffffffffffff..........ffffffff......h.................=..................................................~~............=..........................~~~~~.................",
+  "ffffffhffffffhfhhffffffffffffffhhhhhhhhMhhhhhhhhhhfhhhhhhhhhfhfhMM:hhhf::fffffffffffffffffff.ffffffffffhhhhhfffffffffffffff..............fffff...hh...................=..................................................~~...........==..............................~~................",
+  "ffffffhhfhfffhhhhffffffffffffffhfhhhhhhhhhhhhhhhhhhhhhhhf.hhhhhhhh:fhh.:fffffffffffffffffffffffffffffffhhffffffffffffff...................f.ff....hhh.hhh............=...................................................~...........=.................................~................",
+  "ffffffhhhhffff.hhhhfffffffffffhhfhh.hhhhhhMhhhhhhhhhhhhhhhhhhhhhhf:..f:fffffffffff.fffffffffffffffffffffffffff.fffffff.............................hhhhh.............=...................................................~..........=..................................~~~..............",
+  "ffffffhhhhfffffffhhffffffffffhhhfhhhhhhhhhhhffhhhhMMMMhhhhhhhhhhhh.:.f:fffffff.....fffffffffffffffffffff...ffffffffff.f.............................hhh..............=.................hhhh............................~~~.........=....................................~~..............",
+  "ffffffhhhhfffffffhhfffhffffffhhhhhhhfhhhhhhhhhhhhhhhhhhhhhhhhhhhfff.:.:..fffff........ffffffffffffff.ffff..ffffffffff................................................=................hhh........h.hh..................~..........=...................................~~~...............",
+  "ffffffhhhhffffffffffhhhhhffffhhffhhhfhhhhhhhhhhhMhhhhhhhhhhhhhhhhff.:::..ffffff..f....ffffffffffffffffff......fffffff...................=========...................=................hh........hhh.hh.......hhhh.......~.........=....................................~~................",
+  "ffffffhf.hffffhhhhf.hhhhfffffffffhhhhh.hhhhhMhMMMMhhhhhhhhh.hhhhh....::..ff.f.........fffffffffffffffff.......fffff.f.f...==========..==........=..................=.....................hhh....h....................~.~........=......................................~~...............",
+  "fffffhhhfffffhhhhhhfhhhhhfhffffffhhhff...fhhhhhhhhhhhhhhhhhhMhhhf....:...ff.ffff...ff.ffffffffffff.ffff........ffff......==.........==..........=.................=....................hhhhh........h...hh...h....~~~~~~....====........................................~...............",
+  "fffffhMhhhfffhhfhhhfhhhhhfffffffff.ffhh.ffhhhhhMMMhhhhhhhhhhhhhff....::...ffff..ff.ff.fffffffhffhhfffff...........=======.......f................=...............=...................hhhhhhhh....hhhhhhhhhhh.h.~.~~~~......=..........................................~~~...............",
+  "fffffhMhhhfffhhfhhhfhhhfffffffffffffffffhhhhhhhMMhhhhhhhhhhhhfhhff.....:..ffff.ffff....ffffffhffffffff..........==.....ff....f....................=.............=.............hhhhh..hhhhhhhhh.hhhhhhhhhhhhhhh~~~~hhhh....=...........................................~~................",
+  "fffffhMhhhfffffhhhhfhhhfffffffffffffffhhhhhhhhhhhhhhhhhhfhhhffhfff......:::.ff..fffff.fffffhhhffffffff...========fff.f....f........................=...........=..............hhhhhh.hhhhhhhhhhhhh..........h~~..h..hhhhh=.............................................~~...............",
+  "fffffhhhhfffffffhffffhhffffffffffffffhhhf.hhhhhhhhhhhhhh.hhffhhffffff...fff:::::.ffffffffffhffffffffff..=......ffff.f..............................=.........==...............hhhhhhhhhhh...................~~...hh..hhhh=h......h.hhh..................................~~..............",
+  "ffffffhfffffffffh.fffhhffffffffffffffhh.ffhhhhhfhhhhhMhhhhfffhhffffffff.f...f..:::fff..fhfhhfffffffff..=.....fffff......f..........................=.......==................hhhhhhhh....................~~~~........hh.==hh....hh...h...........hhh.....................~~............~",
+  "ffffffffffffffffhhf.fhhhffhffffffhhhff..ffhhhhhhhhhhhhhhhffffhhffffffffff.fff....:=======..ff==========.....ffffff....f.fff........................=hh...==....................hMMMhh..................~~~~~............=hhhhhh.hhhh..h..........h........................~~..........~~",
+  "fffffffffffffffffhhhhhhhhhfffffffffffff.ffhhhhhhhhhhhhhhfffffhhfffffffffffffffff.=..ff.f===.==......ff.....fffffff................................hh=...==...~.~...................................h.~~~...............=...hhhhhhhhhhhh..........hhh....h.hh...............~~~~......~~.",
+  "fffffffffffffffffhhhhffhhhfffffff.fffff..hhfffhhhhhhhhhhffffhhhffffffffff..fh.===..f.fffff===ffffffffffffffffffffff.f............................~~~=..==...~~~~~..................................~~~................=........hhhhhhhhh............hhhh...h..........hhh....~~.....~~..",
+  "ffffffffffffhfffffhhhhffffffhhffffffff.h.hhhhhhfhhhhhhhfffffhhhhfffffff.ffff==..ffffffffff.:fffffhfffffffffffffffffff.............h............~~~.~~bbb~~~~~...~~..............................~~~~.................=..........hhhhhhhh............hhhhh..h..........hh.....~~~~..~~...",
+  "ffffffffffffhffffffhhhffffffffhhfffff.hhhhhhhfffffffffffffffhhhhhfffff.ffff==ffffffffffffff:fffffffffffffffff.f.f.f.........................~~~~....~=bb.........~~~..........................~~~...............=====............hhhhhhh............hh................h.......~~~~~~....",
+  "fffffffffffffffffffhhhffffffffffffffhhhfhhh.hhhhfff.fffffffffhhhhfffff.f.f==ffffh.fffffffff:ffffffffffffffffff....f.....................h~~~~........===..hhh...h..~~................~~~~~~~~~~.........=========.................hhhhhhh............h...........hhhh.............~~....",
+  "ffffffffffffhfffffffhhhffhhffffffffffffhhhh.ffhhhffffffffffffhhhhfff.ff.===ffffhhhfffffffff:fffffffffffhfffff..f.......................hh~~~.........==.............~~~~...........~~~...~.............==..........................hhhhhhh..hhhh.....hhhh..hh....hhhh.h.................",
+  "ffffffffffffffffffffhhhhhhhffffffffffffh....fhffffffffffffffffhhhhfff..==.ffffhhhffffffffff:fffffffffffhffffff..........................~~...........==................~~~~~......~~......==============...........................hhhhMMMh.hhhhh.hhhh.hhh.hhh.hhh.hhhh.................",
+  "ffffff.fffffffffffffhhhhhhhffffffffff.......ffffffffffffffffffh=hhhff.==ffffhhhhf.fffffffff:fffffffffhffffff....f.....................~~~.............==...................~~~~~~~~......==.........................................hhhhhhhhhhhhhhhhhhhh.hhhhh.hh.hhhhhhhhhh............",
+  "ffffffffffffffffffffhhhhhh.ffffhhhffff.....fffffffffffffffffffh===hh.=.ffffhhhhffffffffffff:ffffffffffffff.ff.f.f....................~~................=========..............~........===...........................................hhhhhhhhhhhhhhhhhhhh.hhhhhh...hhhhhhhhhhhh.........",
+  "fffffffffffffhhhfffffhhhhhhhhhhhhhffffffff...hffffffffffffffffhhhh=h=.fhhfhhffffffff.ffffff:ffffffffffff..f...fff..fff...............~.................=.......====......==============..............................................h..hhhhhhhhhhhhhhhhhh....hhh..hhhhhh.hhhhhh........",
+  "fffffffffffffhhffffffhhfhhhhhhhhhhfffffffffhhhfffffffffffffffffhhhh=hfffhfhffffffffffffffff:fffffffffffff.......f..f...............~~~.................=..........========...........................................................h....h..hhhhhhhhhhhhh....hhhhhh.hhhhhhhhhhhh.......",
+  "fffffffffffffhfffffffhhfhhhhhhffhhffffffffffffffffffffffffffffffhhhhhhhhhfffffffffffffh...f:ffff.fffffffff......ff...............~~~...................=.....................................................................................hhhh.hhhhh.hhhh...hhhhhhhhhhhhhhhhMhhh.....",
+  "fffffffffffffffffffhffhhhhfhhhfffffffffffffffffffffffffffffff.f..hhhhhhffffffffffffffff...::..ffffffff.ffff...f.f.f..........~~~~~.....................=.....................................................................................hh....hh...hhhhh.hhhhhhhh..hhhMhhhhhhh.....",
+  "ffffffffffffffffffffffhhhfffhhffffffffffffffhffffffff..fffffff...fhhhhhfffffffff.~~~~~~~oo:h..fffff.fhh~~~~~~~~..f..~~~~~.~~~~.hhh.....................=.....................................................................................hhhh..hhh....hhhhhhhhhhhhh.h..hhMhhhMhh....",
+  "fffffff.fffffffffffffhhfhfffhhhhffffffffffffhffhffffff.ff.fff.f..hhhhhhffffff~~~~~fff....oo~....h.hhh~~~.f..~~~~~~~~~...~~~............................=...........................................................................hhhh......hhh..........hhhh..hhhhhhhhh...hhhhhhhhh...",
+  "fffffffffffffff.ffffff.ffhfffhhfffffffffffffhffffffff.fff..ffh..fhfh~~~fffff~~ffff.fff....:~~~~~~~~~~~...f...............hh............................=....................................:::::::......................................h......hhh.......hhhhhhhhhhhhhhh......hhhhhh...",
+  "fffffffffffffffffffffhhhffffffffffffffffffhhhfffffhhhfff.....h.ffhf~~h~~fff~~.fffffff...:::.h.....~~ff.......................h.........................==..........h....................::::.......:......................................h..........hhh....hhhhhhhhhhhMMh......hhhhhh..",
+  "ffffffffffffffffffffffhhhfffffffffffffhhhhhhhffff..hhhf....f.h...h~~fhf~~~~~ffffffff...:..:.........ff.......................h..........................=..........h...........h.......:............::................................................hh....hhhhhh..hhhhMMhhh....hhhhhh.",
+  "fffffffffffffffffhfffhhffhhfffffffff.fhhhhhhhhf.....hh.......f...h~ffhhh~~.fffffffff..:...:..........f.....................h............................=..........h...........h..:::::...............::.................................................h...hhhhhh.hMMhMMMhh....hhhhMMh",
+  "fffffffffffffffffhff.hhfffffffff.fhhhhhhhhhhhhh......h...f.f.....h~.fhhhhfffffffffff.:....:...........ff...hhhh.........................................=......................h::......................:::............................................hhhh..hhhhhhhhMMhhMMMhh....hhhhMM",
+  "fffffffffffffffffhhhffhffffffffffhhhfffhhhhhhhh.......hhff...f.hhf~fffhhhhfffffffff.:.f...:...........ffff.hhhhhh.......................................=......................::.........................::...........................................hhhhhhhhhMhhhhMMMhMMMMhhh...hhhMM",
+  "fffffffffffffhffffhhffhffffffffffffffffhhhff.hh........hhffff..~~~~fffhfhhffffffff.:.fff..::..........f.f.hhhhhhh.......................................==....................:............................::..........................................hhhhhhhhhMMMhhhMMMMhMMhh.....hhMM",
+  "fffffffffffffhffffhffffffffffffffffff.ffffff........f..hhf.ff.~~hhhhfffhhhhfffff.::..ffff..:..ff...........hh..hh........................................==..................:..............................::.........................................hhhhhhhhMhMMhhhMMMMhMMMMh...hhhMM",
+  "fffffffffffffhfffffffffffffffffffffff.ffffff..fhh.....ffhhffff~.hfffffffhhhffff.:.f.ff.f...::.ff...........hh..hhh........................................==...............::................................:::.........................................hhhhhhMMMMhhhMMMhhhMMMhhhhhhhMh",
+  "fffffffffffffffffff.fffffffffffffffffffffff.fffhh.ffffffhhfff~~f.f.fffffhhhfff.:.f....f.....::ff.f.........hhh..hhhh.......................................==...........:::....................................::........................................hhhhhhMMMMMhhhMMMhMMMMMMhhh.hhh",
+  "fffffffffffffffffffffff.fffffffffffffffffffffff.ffffffffhhff~~....fffffffffff.:.f............::ff...........h....h..........................................===........:........................................::..........................................h.hhMMMMhMMhhhhhMMMMMMhh.hhh",
+  "fffffffffffffffffffffffffffffffffffffffffff.ffffffffffffhf.~~f..f...fffffff:::.f..............:fff..........................................................::==:::::::..........................................:::::::::..................................h.hhMMMMhMMMhhhhMMMMMMMhhhhh",
+  "fffffffffffffffffffffffffffffffffffffff.fffffffffffffffhh~~~fhff..f..ffff.:.fff...........ffff:ff...........h.......................::::::..........::::::::...==.........................................................:..............................h..hhhhhMMMhhMMhhh.hMMMMMMMhhh.",
+  "fffffffffffff.ffffffffffffffffffffffff..ff.ffffffffffffh~~ffffff......ff.:.ffff............ff::f............h......................:......::::::::::............=..........................................................:.............................h...hhhhhMhhhhMh..h.hhMMMMMMMMh",
+  "ffffff.fffffffffffffffffffffffffffffff.fh...ffffffffffh.~hhhhffffff..ff.:.ffff.............fff:f..................................:.............................=...........................................................:............................h...hhhhhhMhhhhMh.hhhhhMMMMMMMM",
+  "fffffff.ff.fffffffffffffffffffff.fffffff....ffffffff.h~~~hffffffffffff.:.fffff.............fff:f.................................:..............................==...........................................................:.......................h...h...hhhhhhMhhhhMhhhhhhhhMMMMMMM",
+  "ffffff.f..ff..ff.fffffffffffffff.fffff.ff...fffffffhh~~.hhfffffffffff.:.ffff.................f:f...............................::................................==...........................................................:............h........hh....h...hhhhhhMMMhMhh.hhhhhhhhhhhh",
+  "fffffff.ffffff.ffffffffffffffffffffff..ff..h~~~~fff~~~::::::.ffff.::::.fff..................ff:ff............................:::..................................==...........................................................:..........hhh......hhh....hh..hhhhhhMhhMhMhhhhhhhhh..hhh",
+  "fffffffffffff.fffffffffffffff.~~~~f..ffff..~~~.~~.~~.::fffff::::::.fffffff...................h:h..............h.............:.......................................=...........................................................:.......h..h......hhh.....hhh..hhhhhMMhhhMhhhhhhhhh.....",
+  "fffffffffffff~~~.ff~~~ffffff~~~..~~f.~.~~~~~fhhh~~~.:.fffffff..fffffffffff.....................:..............hhh..........::........................................=...........................................................:......h...........hhh....hh..hhhhhhMMMhhh..hhhhhh.....",
+  "fffffffff..f~~.~~~~~f~~ffff~~.fff.~~~~~~f...ffr:::::.ffff....fff...fffffffff....................:.............hhh.........::..........................................=..............hhh.........................................:......hhh.....hhhhhhh........hhMhhMMMMMMMhhMMhhh...h..",
+  "fffff~~~~~~~~.fff..ff.~..f~~ffffffff.f.f....ffffffffffff......f....fffffffffff...................:..............h........::............................................=........=......hhhh.......................................:......hh......h.hhhhhh.hhh...hMhhMMMMMMMhhMh..hhhhhh.",
+  "ffff~~...fffffffffffff~~~~~ffffffff.ff.......fffffffffff............ffffffffff....................:.....................::hh............................................========..........h........................................:::::.h......hh.hhhhhhhh.....hMMhMMMMMMhh.h.....hhhh.",
+  "ffff~fffffffffffffffffffffffffffffffff.....fffffffffff............fff.ff.ffff.....................:.....................:hhhhh..............................................===.............h...........................................:::::::hhh.hhhhh.hhhh...hhMMhMMhhhhhh...........",
+  "ffff~ffffffffffffffffffffffffffffffff...ffffffffffffff...........f....f..fffff.....................:...................::..hhhhhhh..................hhh....................=................h...........................................hhhh.h::hh.hh..h..hhh....hhhhMhMMhhhhhhh...h....",
+  "ffff~fffhffffffffffffffffffffffffffffff....fffffffffff.........f..f..fff..fff.........hhh....h.....:..................::.......hhhh.................hhhhhh...............==.................h...........................................hhhh.hh::...hhhhhhhhh.hh..hhhhMhhhhhh..h........",
+  "ffff~.ffffffffffffffffffffffffffffffffff....fffffffff....................ff...........hhhhhhhhhh...:.................::..........hhhh............hhhh...hh.h..........====..............................................................hhh..hh.::..hhhhhhhhh.hh..h.hhMhhhhhh....h...h..",
+  "ffff~fffffffffffffffffffffffffffff.fffff....fffffffff...................fff...........hhhhhhhhhhh..:.........hh.....::.............hhhh.....................h........==.............................................................h...hhhhhhh..:::hhhhhhhhhhhh.hhhhhhhhhhhh.hh.....h..",
+  "fff~~ffffffffffffff.ffffff..fffff.fffffff...ffffffffff........f.......ffff............hhhhhh..hhh..:...............::................hh.....................hh......==..............................................................hh..hhMhhhh....::hhhhhhhhhhhhhhhhhhhhhhhh...........",
+  "fff~.fffffffffff.ff.ffffff...ffffffffff.....ffffffffff..............fffff..............hhhhhhhhhh.h:..............::.........................................h.....==...............................................................hhhhhhMMMh...hh.h::hhhMMMMhhhhMMMh...hhhh...h..h....",
+  "f.~~ffffffffffff.ffffffffff..ffffffff.f.f.fffffffffff.f....f........fffff................hhhhh.hhhh:hh...........::................................................=................................................................hhhh..hhhh...hhhhhM:MMhMhhhMMhhhhhhhhhhhh...h.......",
+  "~~~ffffffffffffffffffffffff..ffffffffffffffffff.f....ff...f.........fffff................hhhhh.hhhh:.hh.........::...........................h....................=hhh..............................................................hhhh...hhh...hh.hMMMMhhhhhhhhhh....hhhhhh...........",
+  "~.ffffff.fffffffffffffffffffffffffffffffffff.f....f.fff.f..........f.fffff..ff............hh.hhhhhh:hhh........::...................hh...hhhhh............h......=...hh....................................................................hh.hhhhhhMMMhhhhhhhhh...h....hhhhh...........",
+  ".ffffffffffffffffffffffffffffffffffffffffffff...fff.ff.....f.........fffff.ffff..f........hh..h...hh:hh.......::.......................h.hh...............h.....==....h....................................................................hh.hhhMMMMMhhhhhh............hhhh............",
+  "fffffffffffffffffffffffff.fff..fffffffffffff...f..ff..................fffffffffffffff.f...hh..hh..hh:::::::::::h.............................................h.==..........................................................................hhhhMMMMhhh.......h..........................",
+  "ffffhhfffffffffffffffffffffffffffffffffffff..f..f.f...................fff...fffffffffh....hhhh.hhhhhhrhhhhh....hh.............................................==................................................................hhh........hhhMMMhh..........h..........................",
+  "fffffffffffffffffffffffff..fffffffffffffff...ffff...f...fff.....ff..fffffffffffffffffh...hhhhhhhhhhhMMM.hhhhhhhhh............................................==................................................................hhhh........hhhhMh............h.........h................",
+  "fffffffffffffffffffffffffffffffffffffffff...fff.f........fff...fff..fffffffffffffffffhhf..hhhhhhhhhhhhhhhhhhhhhh............................................==................................................................hhhhh........hhhhh.......................h................",
+  "ffffffffffffffffffffffffffffffffffffffffff.ff.f..........ffff.fff..fffffffff.fffffffffhhfhhhh.hhhhhhhhhhhhhhhh.............................................==............hhh................................................hhhhhhh........hh...........................................",
+  "ffffffffffffffffffffffffffffffff.ffffffff..f..f..........ff.....f.ffffffffff..ffffffffffhhhhhhhhhhh.hhhhhhh.hhhh..........................................==.............hhh...............................................h............................................................",
+  "fffffffffffffffffffffffffff.ffffffffffffffff.f.ffff.......f......fffffffffffffffff.fffffffhh...hhhh..hhhhhh....h...........................................................h...............................................h............................................................"
  ],
  "sites": [
   {
@@ -459,8 +459,8 @@
    "id": "penhas",
    "kind": "refuge",
    "cell": [
-    75,
-    143
+    73,
+    142
    ],
    "name": "Penhas Negras",
    "history": {
@@ -876,20 +876,40 @@
     205
    ],
    [
-    161,
-    210
+    151,
+    213
    ],
    [
-    143,
-    217
+    153,
+    221
    ],
    [
-    136,
-    199
+    160,
+    229
    ],
    [
-    154,
-    192
+    167,
+    236
+   ],
+   [
+    176,
+    236
+   ],
+   [
+    167,
+    236
+   ],
+   [
+    160,
+    229
+   ],
+   [
+    153,
+    221
+   ],
+   [
+    151,
+    213
    ]
   ],
   "ford_watch": [
@@ -898,90 +918,98 @@
     169
    ],
    [
+    194,
+    169
+   ],
+   [
     200,
+    169
+   ],
+   [
+    205,
+    171
+   ],
+   [
+    211,
     173
    ],
    [
-    184,
-    180
+    205,
+    171
    ],
    [
-    177,
-    164
+    200,
+    169
    ],
    [
-    193,
-    157
+    194,
+    169
+   ],
+   [
+    175,
+    178
+   ],
+   [
+    164,
+    191
    ]
   ],
   "hill_sweep": [
    [
-    149,
-    205
+    152,
+    208
    ],
    [
-    163,
-    211
+    120,
+    182
    ],
    [
-    142,
-    219
+    120,
+    175
    ],
    [
-    134,
-    198
+    107,
+    133
    ],
    [
-    155,
-    190
+    120,
+    182
    ]
   ],
   "river_watch": [
    [
-    176,
-    236
+    179,
+    239
    ],
    [
-    182,
-    238
+    92,
+    219
    ],
    [
-    173,
-    242
+    66,
+    210
    ],
    [
-    169,
-    233
-   ],
-   [
-    178,
-    229
+    92,
+    219
    ]
   ],
   "south_bank": [
    [
-    231,
-    185
+    234,
+    188
    ],
    [
-    237,
-    187
+    169,
+    181
    ],
    [
-    230,
-    191
+    214,
+    176
    ],
    [
-    224,
-    186
-   ],
-   [
-    227,
-    179
-   ],
-   [
-    235,
-    179
+    234,
+    188
    ]
   ]
  },
@@ -1065,40 +1093,40 @@
    "kind": "pass",
    "cells": [
     [
-     74,
-     144
-    ],
-    [
-     73,
-     145
-    ],
-    [
      72,
-     146
+     143
     ],
     [
      71,
-     147
+     144
     ],
     [
      70,
-     148
+     145
     ],
     [
      69,
-     149
+     146
     ],
     [
      68,
-     150
+     147
     ],
     [
      67,
-     151
+     148
     ],
     [
      66,
-     152
+     149
+    ],
+    [
+     65,
+     150
+    ],
+    [
+     64,
+     151
     ]
    ]
   },
@@ -1151,8 +1179,8 @@
    "kind": "shallows",
    "cells": [
     [
-     156,
-     38
+     196,
+     201
     ]
    ]
   },

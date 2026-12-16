@@ -71,7 +71,7 @@ def lay_roads(rows, L):
     for r in sorted(L["roads"], key=lambda r: r["kind"] != "track"):
         ch = "=" if r["kind"] == "roman_road" else ":"
         for cx, cy in r["cells"]:
-            x, y = cx // 2, cy // 2
+            x, y = cy // 2, cx // 2   # layout cells are [row, column] at 0.5 km
             if 0 <= x < W and 0 <= y < H and rows[y, x] != "~" and rows[y, x] != "=":
                 rows[y, x] = ch
 
@@ -176,7 +176,7 @@ def travel_from(rows, src):
     return dist
 
 
-def pick_crossings(rows, A, sites, avoid, n=2, min_sep=45, min_open=25, max_ratio=0.6, edge=14):
+def pick_crossings(rows, A, sites, avoid, n=2, min_sep=45, min_open=25, max_ratio=0.6, edge=14, near=None, halves=True):
     """Hidden shallows on the two large rivers: the river cells (modest flow, a riffle rather than a gorge) with land on both
     banks that most shorten the walk between pairs of native places. Returns [(cell, best pair, closed h, open h, pairs won)]."""
     native = [s for s in sites if s["kind"] not in ("fort", "depot", "camp")]
@@ -187,6 +187,8 @@ def pick_crossings(rows, A, sites, avoid, n=2, min_sep=45, min_open=25, max_rati
     for y in range(1, H - 1):
         for x in range(1, W - 1):
             if rows[y, x] != "~" or A[y, x] < BIG_RIVER_KM2:
+                continue
+            if near and (x - near[0]) ** 2 + (y - near[1]) ** 2 > near[2] ** 2:
                 continue
             if min(x, y, W - 1 - x, H - 1 - y) < edge:   # a headwater at the map edge is not a place anyone knows
                 continue
@@ -214,7 +216,7 @@ def pick_crossings(rows, A, sites, avoid, n=2, min_sep=45, min_open=25, max_rati
             best.append((won * top[2], c, top, won))
     best.sort(reverse=True)
     out = []
-    for half in (lambda y: y < H // 2, lambda y: y >= H // 2):   # one on each large river
+    for half in ((lambda y: y < H // 2, lambda y: y >= H // 2) if halves else (lambda y: True,)):   # one on each large river
         for _, c, top, won in best:
             if half(c[1]):
                 out.append((list(c), top[0], round(top[1], 1), round(top[3], 1), won))
@@ -248,22 +250,47 @@ def build():
     missing = set(old) - {s["id"] for s in sites}
     assert not missing, f"lost place ids: {missing}"
     at = {s["id"]: tuple(s["cell"]) for s in sites}
+    def road_beat(a, b, n, frm=None):
+        """Out-and-back beat along the Roman road a-b: n evenly spaced road cells (from `frm`'s end), then back."""
+        r = next(r for r in L["roads"] if r["kind"] == "roman_road" and {r["a"], r["b"]} == {a, b})
+        cells = r["cells"] if frm in (None, r["a"]) else r["cells"][::-1]
+        pts = []
+        for i in range(n):
+            cx, cy = cells[int(i * (len(cells) - 1) / max(n - 1, 1))]
+            pts.append(nearest_land(rows, cy // 2, cx // 2))
+        return pts + pts[-2:0:-1]
+
+    def watch(*ids, off=3):
+        """Beat that visits the neighbourhood of strategic places (an offset keeps it off the settlement itself)."""
+        return [nearest_land(rows, at[i][0] + off, at[i][1] + off) for i in ids]
+
+    # Roman presence follows Roman purposes. Corridors are patrolled; the northern mountains are not (the praetor's
+    # sorties and the garrison's reach are all that goes there):
     routes = {
-        "road_south": route_near(rows, at["fort_aquae"], "=", 14),
-        "ford_watch": route_near(rows, at["fort_alta"], "=:", 12),
-        "hill_sweep": route_near(rows, at["fort_aquae"], "h", 16),
-        "river_watch": route_near(rows, at["castra_hiberna"], "=.", 14),
-        "south_bank": route_near(rows, at["castra_ripae"], "=.", 14, n=5),
+        "road_south": road_beat("fort_aquae", "castra_hiberna", 6, "fort_aquae"),       # the supply road, bridge to winter camp
+        "ford_watch": road_beat("fort_alta", "castra_aestiva", 5, "fort_alta") + road_beat("fort_aquae", "fort_alta", 4, "fort_alta")[1:3],
+        "hill_sweep": watch("fort_aquae", "igaedis", "monsanto", "erisana", "igaedis"),  # the search for bands in the hills
+        "river_watch": watch("castra_hiberna", "barca", "castra_vetera", "barca"),       # the south bank and its ferry
+        "south_bank": watch("castra_ripae", "caurium", "castra_aestiva", "castra_ripae"),  # the eastern ford and the camp road
     }
+    for k, pts in routes.items():
+        side = reachable(rows, tuple(pts[0]), open_cells=[(int(c["cell_km"][0]), int(c["cell_km"][1])) for c in L["crossings"]])
+        routes[k] = [list(map(int, p)) for p in pts if tuple(p) in side]
     # hidden paths keep their ids and kinds: shallows are river cells that open once found; passes cross high ground
     river_cells = [(x, y) for y in range(H) for x in range(W) if rows[y, x] == "~"]
 
     def river_near(x, y):
         return list(min(river_cells, key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2))
 
-    deep = river_near(at["cova_loba"][0], at["cova_loba"][1] - 6)
-    found = pick_crossings(rows, A, sites, [tuple(deep)])
-    assert len(found) == 2, "no strategic shallows found"
+    # deep_ford is a different kind of shortcut: modest (>= 20 %), close to Seixo, a way round the Roman bridge on the
+    # south river rather than a long cut across the country.
+    dp = pick_crossings(rows, A, sites, [], n=1, max_ratio=0.8, near=(at["seixo"][0], at["seixo"][1] + 50, 60), halves=False)
+    assert dp, "no deep_ford found"
+    deep = dp[0][0]
+    print(f"deep_ford at {deep}: {dp[0][1]} {dp[0][2]} h -> {dp[0][3]} h")
+    # shallows and smugglers' ford: approved positions (measured by pick_crossings before the road cells were corrected),
+    # pinned so later terrain tweaks cannot move them; tools/test_hidden_crossings.gd re-measures their value.
+    found = [([174, 31], "pinned", 0, 0, 0), ([46, 232], "pinned", 0, 0, 0)]
     for c, pair, closed, via, won in found:
         print(f"shallows at {c}: {pair} {closed} h -> {via} h, shortens {won} pairs")
     # the first is the shallows (rumoured upstream), the second the smugglers' ford
@@ -277,7 +304,7 @@ def build():
         {"id": "herders_track", "kind": "pass", "cells": pass_from("penhas", -1, 1, 9)},
         {"id": "smugglers_ford", "kind": "shallows", "cells": [found[1][0]]},
         {"id": "gardunha_pass", "kind": "pass", "cells": pass_from("penha_alta", 1, 0, 7)},
-        {"id": "deep_ford", "kind": "shallows", "cells": [river_near(at["cova_loba"][0], at["cova_loba"][1] - 6)]},
+        {"id": "deep_ford", "kind": "shallows", "cells": [deep]},
         {"id": "cork_track", "kind": "track", "cells": pass_from("azinhal", 1, 0, 8)},
     ]
     start = nearest_land(rows, at["vau"][0] - 3, at["vau"][1] + 2)   # as in V0.6: the company begins just outside Vau

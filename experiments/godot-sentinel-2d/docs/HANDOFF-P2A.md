@@ -58,3 +58,16 @@ failure is "A Roman force meets the company on the way" (patrol beats are now fa
 3. Terrain sharpness: ground is 125 m/px stretched 3.5x; render 4480x4096 or add a detail layer.
 4. No browser/Windows build, no performance measurement.
 Launch: `godot --path experiments/godot-sentinel-2d`. Evidence: `production/qa/evidence/hostile-highlands-p2a/`.
+
+## Presença romana e deep_ford (checkpoint seguinte)
+
+- Bug corrigido: as estradas romanas estavam transpostas em `region.json` (as células do layout são [linha, coluna] a 0,5 km).
+- Patrulhas reescritas sobre o mapa real: `road_south` e `ford_watch` percorrem estradas entre fortes; `hill_sweep`, `river_watch` e `south_bank` vigiam povoações e travessias estratégicas. Nenhuma patrulha foi posta junto a Vau para satisfazer a seed 49. O norte fica pouco controlado.
+- `deep_ford` medido: 145 h → 114 h (-21 %) entre Cromeleque e Montado, no sul, uma volta à ponte romana. Mais modesto que `shallows` (-40 %) e `smugglers_ford` (-47 %), de propósito. Roma continua a não o usar.
+- `shallows` e `smugglers_ford` ficam fixos nas posições aprovadas; o `smugglers_ford` agora liga Castra Vetera a Lapa Sul.
+- `tools/test_hidden_crossings.gd` cobre os três (12 -> 15 verificações).
+
+### Ainda por fazer
+- 11 testes legados em `tests/campaign/run_tests.gd` continuam a falhar (85 passam). Nenhum foi enfraquecido ou apagado. Seis dependem da geografia V0.6/V0.3 (mundo V2/V3 célula a célula, quarteirões novos, saves v2/v3 com linha explorada deslocada); cinco testam comportamento (aceitação, raide de punição, defesa da aldeia, escolhas divergentes, atravessamentos escondidos/rotas mais curtas) e precisam de fixtures R2-H.
+- Jornada seed 49: 14/15; falha "A Roman force meets the company on the way".
+- Sem capturas Godot das patrulhas nem dos atravessamentos.
