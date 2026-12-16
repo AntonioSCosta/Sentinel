@@ -107,6 +107,16 @@ static func to_v4(state: Dictionary, ctx: SimContext) -> void:
 		if p.kind == "patrol":
 			p.goal = {"kind": "route"}
 			p.wp = 0
+			for spec in ctx.rules.patrols:   # a patrol re-homed in V0.2A keeps today's home and beat, not the one in the save
+				if spec.id == p.id:
+					p.home = spec.home
+					p.route = spec.route
+					var home := ctx.region.site_pos(spec.home)
+					p.pos = [home.x, home.y]
+		elif p.kind == "convoy":
+			for spec in ctx.rules.convoys:
+				if spec.id == p.id:
+					p.to = spec.to
 	for t in state.traces:
 		t.pos = _carry(t.pos, anchors, ctx)
 	_explored_v4(state, anchors, ctx)

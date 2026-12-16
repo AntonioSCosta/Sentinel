@@ -66,7 +66,7 @@ static func place_beside(anchor: Vector2, panel_size: Vector2, limit: Rect2) -> 
 
 
 func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
-	var key := "%s|%d|%s|%d|%s|%s|%s|%d" % [id, int(state.revision), strings.locale, int(Clock.hour_of(state.hours)),
+	var key := "%s|%d|%s|%s|%s|%s|%s|%d" % [id, int(state.revision), strings.locale, Clock.is_night(ctx, state.hours),
 		_info, state.encounter.pending != null, Exploration.knows(state, id), state.intel.get("rumours", []).size()]
 	var s := Settlements.by_id(state, id)
 	if not s.is_empty():

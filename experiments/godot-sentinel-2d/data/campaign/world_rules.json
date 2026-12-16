@@ -77,7 +77,7 @@
   "fort_alta": {"garrison": 30, "food": 30},
   "castra_hiberna": {"garrison": 36, "food": 36},
   "castra_ripae": {"garrison": 30, "food": 30},
-  "castra_aestiva": {"garrison": 24, "food": 24},
+  "castra_aestiva": {"garrison": 24, "food": 8},
   "food_per_10_men_day": 1.0,
   "convoy_below_days": 6,
   "sight_km": 3.0,
@@ -89,7 +89,7 @@
   {"id": "convoy_1", "to": "fort_aquae", "men": 8, "food": 40, "silver": 25, "items": ["gladius", "pilum", "scutum"]},
   {"id": "convoy_2", "to": "fort_alta", "men": 8, "food": 30, "silver": 20, "items": ["pilum", "cota"]},
   {"id": "convoy_3", "to": "castra_hiberna", "men": 8, "food": 36, "silver": 30, "items": ["gladius", "scutum"]},
-  {"id": "convoy_4", "to": "castra_ripae", "men": 8, "food": 30, "silver": 25, "items": ["pilum", "scutum"]}
+  {"id": "convoy_4", "to": "castra_aestiva", "men": 8, "food": 30, "silver": 25, "items": ["pilum", "scutum"]}
  ],
  "convoy": {"speed_kmh": 2.6, "prepare_hours": 24, "rebuild_days": 8, "escort_bonus": {"vigilancia": 4, "castigo": 6, "pretor": 8}},
  "patrols": [
@@ -97,7 +97,7 @@
   {"id": "patrol_2", "home": "fort_alta", "men": 8, "route": "ford_watch"},
   {"id": "patrol_3", "home": "fort_aquae", "men": 6, "route": "hill_sweep"},
   {"id": "patrol_4", "home": "castra_hiberna", "men": 8, "route": "river_watch"},
-  {"id": "patrol_5", "home": "castra_ripae", "men": 8, "route": "south_bank"}
+  {"id": "patrol_5", "home": "castra_aestiva", "men": 8, "route": "vau_watch"}
  ],
  "patrol": {"speed_kmh": 3.6, "sight_km": 3.0, "pursue_ratio": 0.8, "investigate_km": 6.0, "investigate_hours": 10,
             "rest_hours": 10, "wait_hours": 2, "raid_hours": 8, "lose_track_hours": 3},

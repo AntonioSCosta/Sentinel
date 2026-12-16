@@ -859,13 +859,13 @@
    "id": "castra_aestiva",
    "kind": "fort",
    "cell": [
-    211,
-    173
+    104,
+    30
    ],
    "name": "Castra Aestiva",
    "history": {
     "category": "fictional",
-    "basis": "A Roman summer camp on the southern road; earth and timber."
+    "basis": "A Roman summer camp watching the fords above Vau; earth and timber."
    }
   }
  ],
@@ -918,40 +918,32 @@
     169
    ],
    [
-    194,
-    169
-   ],
-   [
-    200,
-    169
-   ],
-   [
-    205,
-    171
-   ],
-   [
-    211,
-    173
-   ],
-   [
-    205,
-    171
-   ],
-   [
-    200,
-    169
-   ],
-   [
-    194,
-    169
-   ],
-   [
-    175,
+    179,
     178
    ],
    [
-    164,
-    191
+    167,
+    183
+   ],
+   [
+    160,
+    195
+   ],
+   [
+    149,
+    205
+   ],
+   [
+    160,
+    195
+   ],
+   [
+    167,
+    183
+   ],
+   [
+    179,
+    178
    ]
   ],
   "hill_sweep": [
@@ -994,22 +986,22 @@
     219
    ]
   ],
-  "south_bank": [
+  "vau_watch": [
    [
-    234,
-    188
+    107,
+    33
    ],
    [
-    169,
-    181
+    98,
+    58
    ],
    [
-    214,
-    176
+    69,
+    102
    ],
    [
-    234,
-    188
+    98,
+    58
    ]
   ]
  },

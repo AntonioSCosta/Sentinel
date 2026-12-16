@@ -103,3 +103,10 @@ Ainda atrás de `--stamped`; o `r2h_ground.jpg` fica como recurso de reserva. S�
 - **Medidas** (lavapipe, CPU, 1600x900): arranque + chunks ~4,7-5,0 s; memória de texturas ~500 MB (70 chunks de 1120x728 mais atlas); memória estática ~128 MB. Mais do dobro do previsto; falta comparar com o renderer antigo e testar em GPU real.
 - **Ainda por fazer**: atmosfera (equilíbrio entre o azul frio do V0.7.1 e o brilho atual), aldeias e campos (só Vau visto), estrada romana com aspeto próprio (no corredor lê-se igual a um trilho), picos ligeiramente grandes e escuros, relevo das planícies.
 - Capturas Godot reais: `production/qa/evidence/regional-art-refinement/` (Vau, serra, floresta, corredor romano; 1600x900).
+
+## Vertical Slice V0.2A — early gameplay recovery (branch feature/sentinel-vs-v02a-early-gameplay)
+
+- Painel de lugar: a chave de reconstrução incluía a hora de jogo; ao ritmo rápido o painel reconstruía-se e redimensionava-se cada ~1 s (pisca). Passa a depender só de dia/noite.
+- Ritmo: todos os fortes romanos estavam a 137–200 km de Vau, por isso nada aparecia organicamente. O `castra_aestiva` (já existente) passa a acampamento de verão a ~25 km a norte de Vau; `patrol_5` tem casa lá e uma ronda `vau_watch` (acampamento, Vau, Souto); `convoy_4` abastece-o e a reserva inicial do acampamento é baixa (8) para o comboio ser chamado cedo. Os saves v3/v4 antigos voltam a ler casa e rota das regras (`to_v4`).
+- Medido em 5 seeds (11–15), sem teleportes: o bando fica parado até ver uma patrulha e depois segue-a com o comando normal. Primeira patrulha visível às 19 h de jogo em todas; primeira ação (contacto) às 21,5–24,25 h (campo aberto ou defesa de aldeia). Ao ritmo normal (0,87 h/s) são ~22 s e ~25–28 s; ao rápido (2,3 h/s) ~8 s e ~10 s. Muito mais cedo que os alvos de 2–4 e 5–8 min: não há mais nenhuma forma de os atrasar sem mover Roma de novo.
+- Limitações: `castra_ripae` perdeu patrulha e comboio (a SE fica menos vigiada); o comboio do acampamento ainda tem de percorrer ~230 km desde o depósito; o painel não foi observado a piscar nem validado visualmente; a jornada seed 49 não foi repetida nesta ronda.

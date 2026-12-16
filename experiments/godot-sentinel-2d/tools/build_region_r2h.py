@@ -35,7 +35,7 @@ NEW_SITES = {   # proposed in P1, provisionally approved; positions are interpre
     "colarni": ("castro", "disputed", "Colarni, on the Alcántara bridge list (CIL II 760). Name attested; position is interpretation."),
     "interannia": ("castro", "disputed", "Interannienses, on the Alcántara bridge list (CIL II 760). Name attested; position is interpretation."),
     "meidubriga": ("castro", "disputed", "Meidubrigenses, Alcántara bridge list and Pliny 4.118. Name attested; position is interpretation."),
-    "castra_aestiva": ("fort", "fictional", "A Roman summer camp on the southern road; earth and timber."),
+    "castra_aestiva": ("fort", "fictional", "A Roman summer camp watching the fords above Vau; earth and timber."),
 }
 CONISTORGIS = ("Appian, Iberica 57-58: Conistorgis, town of the Conii, allied to Rome, taken by the Lusitanians under "
                "Caucaenus. Its real site is unknown and lay far to the south of this map; it is held at the southern edge "
@@ -235,6 +235,8 @@ def build():
         x, y = int(s["cell_km"][0]), int(s["cell_km"][1])
         if s["id"] == "penhas":
             x, y = penhas_cell(E, rows, x, y)
+        if s["id"] == "castra_aestiva":   # V0.2A: a forward camp 25 km north of Vau, so Rome is part of the opening
+            x, y = 104, 30
         cell = nearest_land(rows, x, y)
         if s["id"] in old:
             site = dict(old[s["id"]])
@@ -268,10 +270,10 @@ def build():
     # sorties and the garrison's reach are all that goes there):
     routes = {
         "road_south": road_beat("fort_aquae", "castra_hiberna", 6, "fort_aquae"),       # the supply road, bridge to winter camp
-        "ford_watch": road_beat("fort_alta", "castra_aestiva", 5, "fort_alta") + road_beat("fort_aquae", "fort_alta", 4, "fort_alta")[1:3],
+        "ford_watch": road_beat("fort_aquae", "fort_alta", 5, "fort_alta"),
         "hill_sweep": watch("fort_aquae", "igaedis", "monsanto", "erisana", "igaedis"),  # the search for bands in the hills
         "river_watch": watch("castra_hiberna", "barca", "castra_vetera", "barca"),       # the south bank and its ferry
-        "south_bank": watch("castra_ripae", "caurium", "castra_aestiva", "castra_ripae"),  # the eastern ford and the camp road
+        "vau_watch": watch("castra_aestiva", "vau", "souto", "vau"),   # the camp watches the fords and the villages above them
     }
     for k, pts in routes.items():
         side = reachable(rows, tuple(pts[0]), open_cells=[(int(c["cell_km"][0]), int(c["cell_km"][1])) for c in L["crossings"]])
