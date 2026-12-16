@@ -137,16 +137,19 @@ func shared() -> Dictionary:
 func _scatter(p: Vector2, kind: String) -> void:
 	# Quiet patches separate denser groves. Small details follow shared outcrops.
 	var patch := sin(p.x*0.036 + cos(p.y*0.065)) + cos(0.049*p.y + p.x*0.021)
-	if rng.randf() < 0.37 + 0.24 * patch:
+	if rng.randf() < (0.15 if kind == "mountain" and not shared().height.is_empty() else 0.37 + 0.24 * patch):
 		var q := p + _jitter(8)
 		for j in rng.randi_range(1,4):
 			_stamp(["scrub","heather","rock","scrub"][rng.randi()%4],q+_jitter(8),rng.randf_range(5,15))
 	var flip := rng.randf() < 0.4
 	match kind:
 		"mountain":
-			if rng.randf() < 0.34:
-				var tall := rng.randf() < 0.43
-				placements.append(["peak" if tall else "ridge",p+_jitter(7)-Vector2(0,12),rng.randf_range(58,104),Color("bccae9").lerp(Color.WHITE,rng.randf()),flip])
+			if shared().height.is_empty():
+				if rng.randf() < 0.34:   # the authored worlds keep their scattered stamps
+					var tall := rng.randf() < 0.43
+					placements.append(["peak" if tall else "ridge",p+_jitter(7)-Vector2(0,12),rng.randf_range(58,104),Color("bccae9").lerp(Color.WHITE,rng.randf()),flip])
+			else:
+				_range_stamp(p, flip)
 		"hills":
 			if rng.randf() < 0.34:
 				placements.append(["hill" if rng.randf()<0.78 else "granite",p+_jitter(6),rng.randf_range(30,61),Color.WHITE,flip])
@@ -167,6 +170,59 @@ func _scatter(p: Vector2, kind: String) -> void:
 					placements.append([t,q+_jitter(11),rng.randf_range(14,32),Color.WHITE,flip])
 
 
+## Real elevation of the world (8 bit, 0..2400 m) read once, plus how far each cell stands above or below the mean
+## of its 5x5 surroundings: positive on ridges and crests, negative in valleys and passes. Empty when the world has none.
+func _relief_maps() -> Dictionary:
+	var out := {"height": PackedByteArray(), "ridge": PackedFloat32Array()}
+	if region.width < 280 or not ResourceLoader.exists("res://assets/region/r2h_height.png"):
+		return out
+	var img: Image = (load("res://assets/region/r2h_height.png") as Texture2D).get_image()
+	var w := region.width
+	var h := region.height
+	if img.get_width() != w or img.get_height() != h:
+		return out
+	img.convert(Image.FORMAT_L8)
+	var data := img.get_data()
+	var ridge := PackedFloat32Array()
+	ridge.resize(w * h)
+	for y in h:
+		for x in w:
+			var sum := 0
+			var n := 0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var xx := x + dx
+					var yy := y + dy
+					if xx >= 0 and yy >= 0 and xx < w and yy < h:
+						sum += data[yy * w + xx]
+						n += 1
+			ridge[y * w + x] = float(data[y * w + x]) - float(sum) / n
+	out.height = data
+	out.ridge = ridge
+	return out
+
+
+## Mountains follow the real relief: peaks on the crests, ridges on the shoulders, open ground in valleys and passes.
+func _range_stamp(p: Vector2, flip: bool) -> void:
+	var sh := shared()
+	var c := Vector2i((p / CELL).floor())
+	var i := c.y * region.width + c.x
+	var e: float = float(sh.height[i]) / 255.0
+	var r: float = sh.ridge[i]
+	var tint := Color("bccae9").lerp(Color.WHITE, rng.randf() * 0.6)
+	var lift := Vector2(0, -10)
+	if r > 3.0:
+		if rng.randf() < 0.85:
+			placements.append(["peak" if r > 7.0 or rng.randf() < 0.4 else "ridge", p + _jitter(3) + lift, 64.0 + 62.0 * e + minf(r, 10.0) * 2.0, tint, flip])
+	elif r > -1.5:
+		if rng.randf() < 0.3:
+			placements.append(["ridge", p + _jitter(5) + lift, rng.randf_range(46, 66), tint, flip])
+		elif rng.randf() < 0.3:
+			placements.append(["granite" if rng.randf() < 0.5 else "hill", p + _jitter(6), rng.randf_range(28, 44), Color.WHITE, flip])
+	elif rng.randf() < 0.18:   # valley floor and pass: open, with a little scrub
+		placements.append(["pine" if rng.randf() < 0.6 else "heather", p + _jitter(8), rng.randf_range(16, 26)])
+
+
 func _foothills(cells: Rect2i) -> void:
 	var local := RandomNumberGenerator.new()
 	for y in range(cells.position.y, cells.end.y):
@@ -176,6 +232,8 @@ func _foothills(cells: Rect2i) -> void:
 				continue
 			local.seed = _seed(Vector2i(x,y), 934)
 			var p := Vector2(x+0.5,y+0.5)*CELL
+			if kind == "mountain" and not shared().height.is_empty():
+				continue   # R2-H: the relief maps place the rocks
 			if kind == "mountain" and local.randf() < 0.52:
 				_prop("granite",p+Vector2(3,8),local.randf_range(14,32),Color("cbccd5"))
 			if local.randf() < 0.29:
@@ -264,7 +322,7 @@ func _water_graph() -> Dictionary:
 # Every river as a smoothed centre line along the water network, the pools where channels meet or end, the props on
 # the banks, and every road and track as a smoothed line. Traced once per world (no drawing here).
 func _trace() -> Dictionary:
-	var out := {"rivers": [], "pools": [], "banks": [], "roads": [], "stream": PackedVector2Array()}
+	var out := {"rivers": [], "pools": [], "banks": [], "roads": [], "stream": PackedVector2Array(), "height": PackedByteArray(), "ridge": PackedFloat32Array()}
 	var graph := _water_graph()
 	var used := {}
 	for start in graph:
@@ -276,16 +334,25 @@ func _trace() -> Dictionary:
 			var a: Vector2i = start
 			var b: Vector2i = other
 			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*CELL])
+			var pins := [region.kind_at(a) != "river"]   # bridges and fords stay exactly where the simulation has them
 			while not used.has([a,b]):
 				used[[a,b]]=true
 				used[[b,a]]=true
 				path.append((Vector2(b)+Vector2(0.5,0.5))*CELL)
+				pins.append(region.kind_at(b) != "river")
 				if graph[b].size()!=2:
 					break
 				var next: Vector2i = graph[b][1] if graph[b][0]==a else graph[b][0]
 				a=b
 				b=next
 			if path.size()>1:
+				if region.width >= 280:   # the 1 km raster steps like a staircase: relax the line first, crossings pinned
+					for relax in 4:
+						var soft := path.duplicate()
+						for i in range(1, path.size() - 1):
+							if not pins[i]:
+								soft[i] = (path[i-1] + path[i] * 2.0 + path[i+1]) * 0.25
+						path = soft
 				for pass_index in 2:   # round the cell-to-cell steps
 					var smooth := PackedVector2Array([path[0]])
 					for i in range(1,path.size()):
@@ -311,6 +378,9 @@ func _trace() -> Dictionary:
 		if j%8==0:
 			out.banks.append(["poplar",p+side*8-Vector2(0,7),rng.randf_range(12,21)])
 	out.roads = _road_lines()
+	var maps := _relief_maps()
+	out.height = maps.height
+	out.ridge = maps.ridge
 	return out
 
 
@@ -322,7 +392,10 @@ func _water(path: PackedVector2Array, near: Rect2) -> void:
 	for i in path.size():
 		var p := path[i]
 		var v := (path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]).normalized()
-		var n := v.orthogonal()*(17.0+sin(p.x*0.067+p.y*0.05)*2.4)
+		var w := 17.0 + sin(p.x*0.067+p.y*0.05)*2.4
+		if region.width >= 280:   # narrow reaches and slow, wide ones along the same river
+			w = 12.0 + 9.0 * (0.5 + 0.5 * sin(dist * 0.0042 + path[0].x * 0.013)) + sin(p.x*0.067+p.y*0.05) * 1.6
+		var n := v.orthogonal()*w
 		if i>0:
 			var v0 := dist/256.0
 			dist += p.distance_to(path[i-1])
@@ -365,10 +438,12 @@ func _road_lines() -> Array:
 			var a: Vector2i = start
 			var b: Vector2i = other
 			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*CELL])
+			var pins := [region.kind_at(a) != "river"]   # bridges and fords stay exactly where the simulation has them
 			while not used.has([a,b]):
 				used[[a,b]]=true
 				used[[b,a]]=true
 				path.append((Vector2(b)+Vector2(0.5,0.5))*CELL)
+				pins.append(region.kind_at(b) != "river")
 				if graph[b].size()!=2:
 					break
 				var next: Vector2i = graph[b][1] if graph[b][0]==a else graph[b][0]

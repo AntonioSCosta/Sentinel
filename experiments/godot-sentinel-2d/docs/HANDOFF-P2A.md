@@ -92,3 +92,14 @@ Launch: `godot --path experiments/godot-sentinel-2d`. Evidence: `production/qa/e
 - Ativar com `--stamped` (argumento de utilizador). **Por omissão continua o `r2h_ground.jpg`**: nada muda no resto do mundo até haver aprovação.
 - Capturas Godot reais, mesmo zoom e mesmo arranque (1600x900): `production/qa/evidence/regional-art-recovery/` (01 anterior, 02 atual, 03 proposta, 00 recortes lado a lado).
 - Por afinar antes de generalizar: o mundo inteiro está muito povoado de relevo carimbado (80 % de colinas e montanha no raster), falta o grade frio/azulado do fog anterior e clareiras abertas entre bosques; 70 chunks de 1120x728 px (~230 MB de render targets) pedem medição de memória e tempo de arranque.
+
+## Refinamento artístico R2-H (checkpoint para aprovação visual)
+
+Ainda atrás de `--stamped`; o `r2h_ground.jpg` fica como recurso de reserva. Só pintura: simulação, geografia, travessias e testes intactos.
+
+- **Montanhas**: já não há carimbos dispersos. `assets/region/r2h_height.png` (elevação real 280x256, 8 bit, gerada de `tools/r2h/terrain_1km.npz`) dá a crista (célula acima da média 5x5: picos), o ombro (cristas menores) e o vale/passagem (aberto, com mato). Mundos antigos sem o mapa usam o carimbo anterior.
+- **Rios**: esqueleto de 1 célula, relaxamento da linha (4 passes) com bordas de travessia fixas (pontes e vaus ficam exatamente onde a simulação os tem), e largura 12–21 px variável ao longo do curso.
+- **Floresta**: sem alterações de código; as massas vêm do mapa de tipos e já lêem-se como manchas densas com clareiras. Laranjas dos carvalhos algo saturados.
+- **Medidas** (lavapipe, CPU, 1600x900): arranque + chunks ~4,7-5,0 s; memória de texturas ~500 MB (70 chunks de 1120x728 mais atlas); memória estática ~128 MB. Mais do dobro do previsto; falta comparar com o renderer antigo e testar em GPU real.
+- **Ainda por fazer**: atmosfera (equilíbrio entre o azul frio do V0.7.1 e o brilho atual), aldeias e campos (só Vau visto), estrada romana com aspeto próprio (no corredor lê-se igual a um trilho), picos ligeiramente grandes e escuros, relevo das planícies.
+- Capturas Godot reais: `production/qa/evidence/regional-art-refinement/` (Vau, serra, floresta, corredor romano; 1600x900).
