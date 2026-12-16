@@ -195,22 +195,69 @@ func _farmland() -> void:
 				_prop("vine" if d.y < 0 else "wheat",q,43,Color.WHITE,d.x>0)
 
 
+var _thin_cache := {}
+
+
+## R2-H rivers come from a 1 km raster and are often two or three cells wide; the ribbon needs one centre line.
+## Zhang-Suen thinning of the plain river cells (crossings stay as anchors). Painting only: the simulation keeps the grid.
+func _wet() -> Dictionary:
+	if not _thin_cache.is_empty():
+		return _thin_cache
+	var wet := {}
+	for y in region.height:
+		for x in region.width:
+			var c := Vector2i(x, y)
+			if region.kind_at(c) in WATER:
+				wet[c] = true
+	if region.width < 280:
+		_thin_cache = wet   # the authored V0.6 worlds already draw one cell wide
+		return wet
+	var ring := [Vector2i(0,-1), Vector2i(1,-1), Vector2i(1,0), Vector2i(1,1), Vector2i(0,1), Vector2i(-1,1), Vector2i(-1,0), Vector2i(-1,-1)]
+	var changed := true
+	while changed:
+		changed = false
+		for step in 2:
+			var drop := []
+			for c: Vector2i in wet:
+				if region.kind_at(c) != "river":
+					continue
+				var p := []
+				for d: Vector2i in ring:
+					p.append(1 if wet.has(c + d) else 0)
+				var n := 0
+				for v: int in p:
+					n += v
+				if n < 2 or n > 6:
+					continue
+				var t := 0
+				for i in 8:
+					if p[i] == 0 and p[(i + 1) % 8] == 1:
+						t += 1
+				if t != 1:
+					continue
+				var ok: bool = (p[0] * p[2] * p[4] == 0 and p[2] * p[4] * p[6] == 0) if step == 0 else (p[0] * p[2] * p[6] == 0 and p[0] * p[4] * p[6] == 0)
+				if ok:
+					drop.append(c)
+			for c in drop:
+				wet.erase(c)
+			changed = changed or not drop.is_empty()
+	_thin_cache = wet
+	return wet
+
+
 ## Water cells as a graph: orthogonal links, and diagonal ones only where the river steps corner to corner.
 func _water_graph() -> Dictionary:
 	var graph := {}
-	for y in region.height:
-		for x in region.width:
-			var c := Vector2i(x,y)
-			if region.kind_at(c) not in WATER:
+	var wet := _wet()
+	for c: Vector2i in wet:
+		graph[c] = []
+		for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1)]:
+			var e: Vector2i = c+d
+			if not wet.has(e):
 				continue
-			graph[c] = []
-			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1)]:
-				var e: Vector2i = c+d
-				if e.x < 0 or e.y < 0 or e.x >= region.width or e.y >= region.height or region.kind_at(e) not in WATER:
-					continue   # off the map reads as river; a river leaving the map just ends there
-				if d.x != 0 and d.y != 0 and (region.kind_at(c+Vector2i(d.x,0)) in WATER or region.kind_at(c+Vector2i(0,d.y)) in WATER):
-					continue
-				graph[c].append(c+d)
+			if d.x != 0 and d.y != 0 and (wet.has(c+Vector2i(d.x,0)) or wet.has(c+Vector2i(0,d.y))):
+				continue
+			graph[c].append(c+d)
 	return graph
 
 

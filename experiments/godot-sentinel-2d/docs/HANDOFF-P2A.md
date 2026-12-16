@@ -84,3 +84,11 @@ Launch: `godot --path experiments/godot-sentinel-2d`. Evidence: `production/qa/e
 - Ritmo: primeiros comboios só por volta do dia 50.
 - A jornada continua dependente do resultado da batalha em tempo real.
 - Sem validação em Windows nem em GPU real.
+
+## Recuperação da direção de arte regional (checkpoint para aprovação)
+
+- `r2h_ground.jpg` perdeu o que dava identidade ao renderer anterior: árvores, cristas e picos carimbados à mão, rios e estradas como fitas nítidas, clareiras legíveis, aldeias integradas. Ficou um relevo sombreado desfocado, tipo satélite.
+- Proposta: usar o renderer por chunks de V0.6/V0.7.1 (`regional_landscape.gd`) sobre a geografia R2-H, com o rio afinado só na pintura (Zhang-Suen) para ficar uma fita limpa em vez de blocos. Simulação, `region.json` e testes intactos.
+- Ativar com `--stamped` (argumento de utilizador). **Por omissão continua o `r2h_ground.jpg`**: nada muda no resto do mundo até haver aprovação.
+- Capturas Godot reais, mesmo zoom e mesmo arranque (1600x900): `production/qa/evidence/regional-art-recovery/` (01 anterior, 02 atual, 03 proposta, 00 recortes lado a lado).
+- Por afinar antes de generalizar: o mundo inteiro está muito povoado de relevo carimbado (80 % de colinas e montanha no raster), falta o grade frio/azulado do fog anterior e clareiras abertas entre bosques; 70 chunks de 1120x728 px (~230 MB de render targets) pedem medição de memória e tempo de arranque.

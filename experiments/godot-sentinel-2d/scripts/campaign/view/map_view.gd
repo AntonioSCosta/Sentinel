@@ -70,7 +70,7 @@ func _build_chunks(r: Region) -> void:
 	_region = r
 	_extent = Vector2(r.width, r.height) * CELL
 	_grade.set_shader_parameter("extent", _extent)
-	if r.width == 280 and r.height == 256 and ResourceLoader.exists(R2H_GROUND):
+	if r.width == 280 and r.height == 256 and ResourceLoader.exists(R2H_GROUND) and not ("--stamped" in OS.get_cmdline_user_args()):
 		# R2-H: one painted ground drawn from the same elevation and layout as region.json (tools/build_region_r2h.py)
 		var ground := Sprite2D.new()
 		ground.texture = load(R2H_GROUND)
