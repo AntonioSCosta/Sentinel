@@ -169,9 +169,6 @@ def build():
             site["cell"] = cell
             if s["id"] == "conistorgis":
                 site["history"] = {"category": "disputed", "basis": CONISTORGIS}
-        elif s["id"] in NEW_SITES:
-            # shortcut: the 8 approved new places need world_rules entries (families, posture...) before they can join
-            continue
         else:
             kind, cat, basis = NEW_SITES[s["id"]]
             site = {"id": s["id"], "kind": kind, "cell": cell, "name": s["name"], "history": {"category": cat, "basis": basis}}

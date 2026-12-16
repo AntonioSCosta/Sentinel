@@ -763,6 +763,110 @@
    "history": {
     "category": "fictional"
    }
+  },
+  {
+   "id": "helmantica",
+   "kind": "castro",
+   "cell": [
+    241,
+    69
+   ],
+   "name": "Helmantica",
+   "history": {
+    "category": "attested",
+    "basis": "Polybius 3.14, Livy 21.5: Helmantica, taken by Hannibal in 220 BC. A Vettonian town; placed at its Salamanca site."
+   }
+  },
+  {
+   "id": "caurium",
+   "kind": "castro",
+   "cell": [
+    166,
+    178
+   ],
+   "name": "Caurium",
+   "history": {
+    "category": "attested",
+    "basis": "Caurium (Coria) is a Roman-era name (Pliny, Ptolemy); its state in 147 BC is reconstruction."
+   }
+  },
+  {
+   "id": "aravi",
+   "kind": "castro",
+   "cell": [
+    104,
+    73
+   ],
+   "name": "Aravi",
+   "history": {
+    "category": "disputed",
+    "basis": "Aravi, on the Alcántara bridge list (CIL II 760, AD 104-106). Name attested; position is interpretation."
+   }
+  },
+  {
+   "id": "talori",
+   "kind": "castro",
+   "cell": [
+    59,
+    72
+   ],
+   "name": "Talori",
+   "history": {
+    "category": "disputed",
+    "basis": "Talori, on the Alcántara bridge list (CIL II 760). Name attested; position is interpretation."
+   }
+  },
+  {
+   "id": "colarni",
+   "kind": "castro",
+   "cell": [
+    32,
+    100
+   ],
+   "name": "Colarni",
+   "history": {
+    "category": "disputed",
+    "basis": "Colarni, on the Alcántara bridge list (CIL II 760). Name attested; position is interpretation."
+   }
+  },
+  {
+   "id": "interannia",
+   "kind": "castro",
+   "cell": [
+    69,
+    193
+   ],
+   "name": "Interannia",
+   "history": {
+    "category": "disputed",
+    "basis": "Interannienses, on the Alcántara bridge list (CIL II 760). Name attested; position is interpretation."
+   }
+  },
+  {
+   "id": "meidubriga",
+   "kind": "castro",
+   "cell": [
+    212,
+    141
+   ],
+   "name": "Meidubriga",
+   "history": {
+    "category": "disputed",
+    "basis": "Meidubrigenses, Alcántara bridge list and Pliny 4.118. Name attested; position is interpretation."
+   }
+  },
+  {
+   "id": "castra_aestiva",
+   "kind": "fort",
+   "cell": [
+    211,
+    173
+   ],
+   "name": "Castra Aestiva",
+   "history": {
+    "category": "fictional",
+    "basis": "A Roman summer camp on the southern road; earth and timber."
+   }
   }
  ],
  "routes": {

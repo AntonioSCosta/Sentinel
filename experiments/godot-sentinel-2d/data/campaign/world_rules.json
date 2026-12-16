@@ -77,6 +77,7 @@
   "fort_alta": {"garrison": 30, "food": 30},
   "castra_hiberna": {"garrison": 36, "food": 36},
   "castra_ripae": {"garrison": 30, "food": 30},
+  "castra_aestiva": {"garrison": 24, "food": 24},
   "food_per_10_men_day": 1.0,
   "convoy_below_days": 6,
   "sight_km": 3.0,
@@ -161,6 +162,13 @@
   "montado": {"price_mult": 0.9, "recruits": ["fundeiro", "batedor"], "recruit_xp": 0, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 1, "secret": {"kind": "site", "id": "lapa_sul", "posture": "amiga"}, "needs": "food", "local_scene": ""},
   "castro_velho": {"price_mult": 1.2, "recruits": ["espadeiro", "espadeiro", "lanceiro"], "recruit_xp": 20, "rumours_bonus": 0, "news_km": 1, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "castra_vetera", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
   "conistorgis": {"price_mult": 1.4, "recruits": ["lanceiro", "fundeiro"], "recruit_xp": 5, "rumours_bonus": 1, "news_km": 3, "haven": false, "tribute_weight": 3, "secret": {"kind": "warband", "n": 3, "posture": "comprometida"}, "needs": "protection", "local_scene": ""},
+  "helmantica": {"price_mult": 1.4, "recruits": ["espadeiro", "lanceiro", "fundeiro"], "recruit_xp": 20, "rumours_bonus": 1, "news_km": 4, "haven": false, "tribute_weight": 1, "secret": {"kind": "site", "id": "castra_aestiva", "posture": "amiga"}, "needs": "silver", "local_scene": ""},
+  "caurium": {"price_mult": 1.1, "recruits": ["lanceiro", "batedor"], "recruit_xp": 10, "rumours_bonus": 1, "news_km": 3, "haven": false, "tribute_weight": 2, "secret": {"kind": "path", "id": "shallows", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "aravi": {"price_mult": 1.2, "recruits": ["espadeiro", "lanceiro"], "recruit_xp": 15, "rumours_bonus": 0, "news_km": 2, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "vale_ermo", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "talori": {"price_mult": 1.2, "recruits": ["lanceiro", "fundeiro"], "recruit_xp": 10, "rumours_bonus": 1, "news_km": 2, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "penhas", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "colarni": {"price_mult": 1.0, "recruits": ["espadeiro", "lanceiro"], "recruit_xp": 10, "rumours_bonus": 0, "news_km": 2, "haven": true, "tribute_weight": 0, "secret": {"kind": "site", "id": "lapa", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
+  "interannia": {"price_mult": 1.1, "recruits": ["batedor", "lanceiro"], "recruit_xp": 10, "rumours_bonus": 1, "news_km": 3, "haven": false, "tribute_weight": 1, "secret": {"kind": "path", "id": "smugglers_ford", "posture": "amiga"}, "needs": "silver", "local_scene": ""},
+  "meidubriga": {"price_mult": 1.2, "recruits": ["espadeiro", "lanceiro", "batedor"], "recruit_xp": 15, "rumours_bonus": 1, "news_km": 3, "haven": false, "tribute_weight": 1, "secret": {"kind": "site", "id": "cromeleque", "posture": "amiga"}, "needs": "honour", "local_scene": ""},
   "seixo": {"price_mult": 1.0, "recruits": ["batedor", "lanceiro"], "recruit_xp": 5, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 1, "secret": {"kind": "path", "id": "deep_ford", "posture": "amiga"}, "needs": "silver", "local_scene": ""}
  },
  "settlement_identity": {
@@ -176,13 +184,21 @@
   "montado": {"kind": "aldeia", "office": "pastores", "chief": {"name": "Apilo", "trait": "prudente"}, "families": 30, "youthRate": 0.5, "trust": 30, "fear": 35},
   "castro_velho": {"kind": "castro", "office": "pastores", "chief": {"name": "Tureo", "trait": "orgulhoso"}, "families": 45, "youthRate": 0.6, "trust": 35, "fear": 25},
   "conistorgis": {"kind": "castro", "office": "lavradores", "chief": {"name": "Celtio", "trait": "devedor"}, "families": 80, "youthRate": 0.4, "trust": 15, "fear": 60},
+  "helmantica": {"kind": "castro", "office": "serra", "chief": {"name": "Alboro", "trait": "orgulhoso"}, "families": 90, "youthRate": 0.6, "trust": 25, "fear": 30},
+  "caurium": {"kind": "castro", "office": "pastores", "chief": {"name": "Tangino", "trait": "desconfiado"}, "families": 55, "youthRate": 0.6, "trust": 25, "fear": 35},
+  "aravi": {"kind": "castro", "office": "pastores", "chief": {"name": "Cilio", "trait": "orgulhoso"}, "families": 40, "youthRate": 0.6, "trust": 35, "fear": 20},
+  "talori": {"kind": "castro", "office": "serra", "chief": {"name": "Ambato", "trait": "desconfiado"}, "families": 35, "youthRate": 0.6, "trust": 30, "fear": 25},
+  "colarni": {"kind": "castro", "office": "pastores", "chief": {"name": "Doiro", "trait": "orgulhoso"}, "families": 30, "youthRate": 0.6, "trust": 35, "fear": 20},
+  "interannia": {"kind": "castro", "office": "serra", "chief": {"name": "Reburo", "trait": "desconfiado"}, "families": 45, "youthRate": 0.6, "trust": 25, "fear": 30},
+  "meidubriga": {"kind": "castro", "office": "serra", "chief": {"name": "Camalo", "trait": "orgulhoso"}, "families": 50, "youthRate": 0.6, "trust": 30, "fear": 25},
   "seixo": {"kind": "aldeia", "office": "serra", "chief": {"name": "Bouto", "trait": "desconfiado"}, "families": 25, "youthRate": 0.6, "trust": 30, "fear": 25}
  },
  "fort_profiles": {
   "fort_aquae": {"eat_mult": 1.0, "weak_point": "convoys"},
   "fort_alta":  {"eat_mult": 1.3, "weak_point": "hunger"},
   "castra_hiberna": {"eat_mult": 1.0, "weak_point": "prisoners"},
-  "castra_ripae": {"eat_mult": 1.1, "weak_point": "convoys"}
+  "castra_ripae": {"eat_mult": 1.1, "weak_point": "convoys"},
+  "castra_aestiva": {"eat_mult": 1.0, "weak_point": "convoys"}
  },
  "travel": {
   "about": "V3 P3: march pace and what slows a column. speed = base x terrain x weather x pace x size x fatigue x load (x night x hunger, V0.6).",
