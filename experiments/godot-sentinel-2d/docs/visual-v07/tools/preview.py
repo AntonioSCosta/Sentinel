@@ -1,6 +1,6 @@
 import numpy as np
 from PIL import Image
-S='/tmp/claude-0/s/268416436751/scratchpad/p1'
+S=__import__('os').environ.get('R2H_WORK', 'work')
 E=np.load(f'{S}/dem/elev_0.5.npy'); A=np.load(f'{S}/dem/acc_0.5.npy')
 gy,gx=np.gradient(E,500.0)
 sh=np.clip(0.55+(-gx*0.7+ -gy*0.7)*1.2,0,1)

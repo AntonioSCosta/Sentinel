@@ -1,9 +1,9 @@
 """Close-up landscape concept: real z12 relief for a km window of the R2-H map, painted with the same rules."""
 import numpy as np, sys, json, math, subprocess, os
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_paint import *
 from PIL import Image, ImageDraw, ImageFilter
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; G = '/home/user/Sentinel/experiments/godot-sentinel-2d/assets'
+S = __import__('os').environ.get('R2H_WORK', 'work'); G = __import__('os').environ.get('R2H_PROJECT', '..') + '/assets'
 name, x0, y0, wk, hk, res, seed = sys.argv[1], *map(float, sys.argv[2:7]), int(sys.argv[7])
 tree_r = float(sys.argv[8]) if len(sys.argv) > 8 else 2.2
 CLON, CLAT = -6.85, 40.44; kx = 111.32 * math.cos(math.radians(CLAT)); ky = 110.57

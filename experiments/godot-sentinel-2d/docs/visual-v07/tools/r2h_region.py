@@ -1,7 +1,7 @@
 import numpy as np, sys, json
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_paint import *
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'
+S = __import__('os').environ.get('R2H_WORK', 'work')
 E = np.load(f'{S}/dem/elev_0.125.npy'); E = np.maximum(E, 0)
 A = np.load(f'{S}/dem/acc_0.25.npy'); R = np.load(f'{S}/dem/recv_0.25.npy')
 h, w = E.shape

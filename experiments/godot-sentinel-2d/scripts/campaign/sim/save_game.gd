@@ -2,12 +2,13 @@ class_name SaveGame
 extends RefCounted
 ## Versioned save: {format, version, state}. The whole world is plain data (including the RNG state, revision,
 ## pending encounter and receipts), so loading restores it exactly and never re-applies a result.
-## Version 3 is the V0.6 world (160x104 km). Version 2 (the V3 80x52 world) and version 1 (V0.3 and V2 builds, the
+## Version 4 is the R2-H world (280x256 km); versions 1-3 load through WorldUpgrade.to_v4. Version 3 was the V0.6
+## world (160x104 km). Version 2 (the V3 80x52 world) and version 1 (V0.3 and V2 builds, the
 ## 40x26 valley) load through an explicit migration (WorldUpgrade.to_v3); the file on disk is never rewritten until
 ## the player saves.
 
 const FORMAT := "sentinel.world.save"
-const VERSION := 3
+const VERSION := 4
 const OLDEST := 1
 
 static var _default_ctx: SimContext = null   ## the shipped data, read once, for loads that do not pass a context
@@ -45,7 +46,9 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 		if _default_ctx == null:
 			_default_ctx = SimContext.load_from()
 		ctx = _default_ctx
-	WorldUpgrade.to_v3(state, ctx)   # versions 1 and 2 → 3; a no-op on version 3
+	if version < 4:
+		WorldUpgrade.to_v4(state, ctx)   # positions and the explored mask move to the R2-H map first
+	WorldUpgrade.to_v3(state, ctx)   # then fills what the world lacks; a no-op on a current save
 	var why := _check(state)
 	if why != "":
 		return {"ok": false, "why": why}

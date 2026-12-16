@@ -204,7 +204,7 @@ def build():
         {"id": "deep_ford", "kind": "shallows", "cells": [river_near(at["cova_loba"][0], at["cova_loba"][1] - 6)]},
         {"id": "cork_track", "kind": "track", "cells": pass_from("azinhal", 1, 0, 8)},
     ]
-    start = nearest_land(rows, at["penedo"][0] + 2, at["penedo"][1] + 1)
+    start = nearest_land(rows, at["vau"][0] - 3, at["vau"][1] + 2)   # as in V0.6: the company begins just outside Vau
     region = {
         "name": "Montes Hermínios",
         "about": "R2-H (P2A): 280x256 km on real elevation. Built by tools/build_region_r2h.py from tools/r2h/.",

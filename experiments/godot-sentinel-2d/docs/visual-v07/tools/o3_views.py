@@ -1,9 +1,9 @@
 """Gameplay-zoom views of O3 (the current visit camera is 1.65x): approach on the south road, and a street in the acropolis."""
 import numpy as np, json, sys
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import ss
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; V = '/home/user/Sentinel/experiments/godot-sentinel-2d/assets/vau'
+S = __import__('os').environ.get('R2H_WORK', 'work'); V = __import__('os').environ.get('R2H_PROJECT', '..') + '/assets/vau'
 L = json.load(open(f'{S}/out/o3_layout.json')); T = 16
 full = Image.open(f'{S}/out/o3_full.png').convert('RGBA')
 sheet = Image.open(f'{V}/people32.png').convert('RGBA'); viriato = sheet.crop((72 * 2, 0, 72 * 3, 56))

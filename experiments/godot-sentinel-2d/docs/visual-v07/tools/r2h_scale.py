@@ -1,8 +1,8 @@
 """Regional scale comparison at 4 px per km: the current 160x104 km region (schematic drawn from region.json data) beside the R2-H 280x256 km concept."""
 import json, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'
-R = json.load(open('/home/user/Sentinel/experiments/godot-sentinel-2d/data/campaign/region.json')); A = json.load(open(f'{S}/out/area.json'))
+S = __import__('os').environ.get('R2H_WORK', 'work')
+R = json.load(open(__import__('os').environ.get('R2H_PROJECT', '..') + '/data/campaign/region.json')); A = json.load(open(f'{S}/out/area.json'))
 F = lambda s: ImageFont.truetype('/usr/share/fonts/opentype/inter/Inter-Medium.otf', s)
 COL = {'.': (150, 158, 104), '=': (170, 140, 96), ':': (160, 140, 100), 'f': (78, 104, 60), 'h': (132, 130, 92), 'M': (128, 120, 108), '~': (84, 116, 132), 'o': (120, 140, 140), 'b': (150, 120, 90), 'r': (110, 100, 80)}
 g = np.array([[COL.get(c, (150, 150, 150)) for c in row] for row in R['rows']], np.uint8)

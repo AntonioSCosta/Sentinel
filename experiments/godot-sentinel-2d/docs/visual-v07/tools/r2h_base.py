@@ -1,6 +1,6 @@
 # Reproject the Terrarium mosaic to a local equirectangular grid in km and derive drainage.
 import numpy as np, math, heapq, json, sys
-S='/tmp/claude-0/s/268416436751/scratchpad/p1'
+S=__import__('os').environ.get('R2H_WORK', 'work')
 z=10; LON0,LAT0,LON1,LAT1=-8.65,39.12,-5.0,41.78
 H=np.load(f'{S}/dem/z10.npy')
 def tx(lon): return (lon+180)/360*2**z*256

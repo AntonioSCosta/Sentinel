@@ -1,7 +1,7 @@
 """O3 plan on parchment: districts, walls with gates and breaches, streets, ravine, numbered discoveries, exits, scale bar, the current 180x140 m field as a dashed box. Plus a scale comparison against the actual V0.6 Godot overview."""
 import numpy as np, json
 from PIL import Image, ImageDraw, ImageFont
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; D = '/home/user/Sentinel/experiments/godot-sentinel-2d/docs'
+S = __import__('os').environ.get('R2H_WORK', 'work'); D = __import__('os').environ.get('R2H_PROJECT', '..') + '/docs'
 L = json.load(open(f'{S}/out/o3_layout.json')); MPT = L['metres_per_tile']
 K = 8; M = 70; W, H = 192 * K + 2 * M, 120 * K + 2 * M + 60
 F = lambda s: ImageFont.truetype('/usr/share/fonts/opentype/inter/Inter-Medium.otf', s)

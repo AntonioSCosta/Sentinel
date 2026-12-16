@@ -1,6 +1,6 @@
 """Paint an R2-H landscape image from elevation + drainage. Used by the regional map, close-ups and gameplay mockup."""
 import numpy as np, math, sys
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import *
 from PIL import Image, ImageDraw
 

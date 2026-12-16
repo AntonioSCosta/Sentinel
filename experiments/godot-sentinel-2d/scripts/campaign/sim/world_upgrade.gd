@@ -82,3 +82,84 @@ static func _explored(state: Dictionary, ctx: SimContext) -> void:
 			row = old.substr(y * ow, ow) + "0".repeat(w - ow)
 		rows.append(row)
 	state.intel.explored = "".join(rows)
+
+
+## Save version 4 is the R2-H world (280x256 km). A version 1-3 save was played on the V0.6 grid (older worlds are its
+## north-west corner). Every position is carried to the same neighbourhood on the new map: the nearest old place keeps
+## its offset (at most 1.5 km) from that place's new cell, then moves off any river. Ids, resources, rosters, intel,
+## discoveries, receipts and the pending encounter are not touched, so nothing is paid or applied twice. Walking
+## orders (paths, targets, patrol goals) are dropped because their cells no longer exist; patrols return to their beat.
+## Run it BEFORE `to_v3`, which then adds whatever the world lacks (the eight R2-H places) at their new positions.
+const ANCHORS := "res://data/campaign/region_v06_anchors.json"
+const MAX_OFFSET := 1.5
+
+
+static func to_v4(state: Dictionary, ctx: SimContext) -> void:
+	var anchors: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ANCHORS))
+	state.company.pos = _carry(state.company.pos, anchors, ctx)
+	state.company.path = []
+	state.company.target = null
+	state.company.scout = null
+	for p in state.romans:
+		p.pos = _carry(p.pos, anchors, ctx)
+		p.path = []
+		p.dest = null
+		if p.kind == "patrol":
+			p.goal = {"kind": "route"}
+			p.wp = 0
+	for t in state.traces:
+		t.pos = _carry(t.pos, anchors, ctx)
+	_explored_v4(state, anchors, ctx)
+
+
+static func _carry(pos: Array, anchors: Dictionary, ctx: SimContext) -> Array:
+	var best := ""
+	var best_d := INF
+	for id in anchors:
+		if not ctx.region.sites.has(id):
+			continue
+		var d := Vector2(float(pos[0]) - anchors[id][0] - 0.5, float(pos[1]) - anchors[id][1] - 0.5).length()
+		if d < best_d:
+			best_d = d
+			best = id
+	var a: Array = anchors[best]
+	var to: Vector2 = ctx.region.site_pos(best)
+	var off := Vector2(float(pos[0]) - a[0] - 0.5, float(pos[1]) - a[1] - 0.5).limit_length(MAX_OFFSET)
+	var cell := Region.cell_of(to + off)
+	if ctx.region.kind_at(cell) == "river":
+		cell = _dry_near(ctx, cell)
+	return [cell.x + 0.5, cell.y + 0.5]
+
+
+static func _dry_near(ctx: SimContext, c: Vector2i) -> Vector2i:
+	for r in range(1, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) == r and ctx.region.kind_at(c + Vector2i(dx, dy)) != "river":
+					return c + Vector2i(dx, dy)
+	return c
+
+
+## An explored old cell becomes the 3x3 around where its centre now stands, so the player keeps a trail, not a mask.
+static func _explored_v4(state: Dictionary, anchors: Dictionary, ctx: SimContext) -> void:
+	var old: String = state.intel.explored
+	var ow := 160
+	for size in [Vector2i(40, 26), Vector2i(80, 52)]:
+		if old.length() == size.x * size.y:
+			ow = size.x
+	var w := ctx.region.width
+	var h := ctx.region.height
+	var mask := PackedByteArray()
+	mask.resize(w * h)
+	mask.fill(48)   # "0"
+	for i in old.length():
+		if old[i] != "1":
+			continue
+		var c := _carry([float(i % ow) + 0.5, float(i / ow) + 0.5], anchors, ctx)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var x := int(c[0]) + dx
+				var y := int(c[1]) + dy
+				if x >= 0 and y >= 0 and x < w and y < h:
+					mask[y * w + x] = 49
+	state.intel.explored = mask.get_string_from_ascii()

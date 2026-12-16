@@ -19,31 +19,31 @@ Branch `feature/sentinel-hostile-highlands-p2a`, from `art/sentinel-hostile-high
 - Verified: the campaign boots, HUD and log run, company at Penedo
   (`production/qa/evidence/hostile-highlands-p2a/01-campaign-start-normal-zoom.jpg`, Linux, lavapipe).
 
+## Update (functional completion)
+- 48 places live: 7 new castros (identity, profile, secret, role text in `strings.json`) + `castra_aestiva` fort in
+  `world_rules.json`; `build_region_r2h.py` builds all 48. The company now starts beside Vau (as in V0.6).
+- Save v4: `SaveGame.VERSION = 4`; `WorldUpgrade.to_v4` carries positions by nearest old place
+  (`data/campaign/region_v06_anchors.json`, offset <= 1.5 km, off rivers), drops walking orders, resets patrols to
+  their beat, re-lays the explored trail (3x3), keeps ids, resources, roster, intel, receipts, pending encounter.
+  `tools/test_save_v4.gd` (22 checks) loads a real 715b01f save (`tests/campaign/fixtures/v3_seed49_h233.json`).
+- Concept/ground scripts are now path-independent (`R2H_WORK`, `R2H_PROJECT`; see `docs/visual-v07/tools/README.md`);
+  the full chain was not re-run after that change.
+
 ## Tests (Linux, headless)
-- `test_open_world_v03` 57/57, `test_oxthraca_campaign` 23/23, `test_oxthraca_exploration` 68/68,
-  `test_hybrid_combat` 46/46, `test_sentinel_2d`, `test_sentinel_v2` pass. `test_integration_2d` printed no failure
-  (not counted). `test_landscape`, `test_scenario_import`, `test_oxthraca_scenario` not run.
-- Root cause of the earlier `test_open_world_v03` failure: the 8 new places had no world_rules entries
-  (`families`, `posture`); it was not an obsolete geography fixture. With the 8 left out, the suite passes unchanged.
-- No save-migration work yet: a V0.7.1 save holds positions on the old 160 x 104 grid and its `intel.explored`
-  string has the old length. Do not load old saves on this branch until migration exists.
+Pass: `test_save_v4` OK, `test_sentinel_2d` 33/33, `test_open_world_v03` 57/57, `test_oxthraca_campaign` 23/23,
+`test_sentinel_v2` 17/17, `test_hybrid_combat` 46/46, `test_playtest_flow` 9/9.
+`journey_v07 --seed=49` 14/15: Vau, rumour, recruit, trade, Oxthraca on foot, back, combat, save/load pass; the one
+failure is "A Roman force meets the company on the way" (patrol beats are now far from Vau).
+`tests/campaign/run_tests.gd`: 85 pass, **11 fail**:
+- Legacy-world assertions (V2 valley, V3 cell-for-cell, "new quarters", v2/v3 save "explored row moved"): the
+  V0.6 world no longer ships; superseded by `test_save_v4`. Rewrite or retire them with approval; not edited.
+- Geography-dependent behaviour (need R2-H fixtures): acceptance flow ("patrol_2 never seen"), punishment raid,
+  two choices diverge, quiet band hears rumours, and the hidden paths `shallows` / `smugglers_ford` (placed on
+  arbitrary river cells, so they shorten nothing: fix placement in `build_region_r2h.py`).
 
-## Not done / known issues
-1. The 8 approved new places are in `tools/r2h/layout.json` and `NEW_SITES` but skipped: they need world_rules
-   entries (`families`, posture, communities) or the sim errors on them (this is what broke `test_open_world_v03`).
-2. Save migration v4 (`WorldUpgrade`): map old cells to the nearest new place/route; resize `intel.explored`.
-3. Re-run the journey seed 49 test on the new map (not run).
-4. Visual: fog is now warmer and lighter (`regional_light.gdshader`, evidence 02); settlement fields and icons still
-   float; rivers in the texture are drawn from 0.25 km drainage and the `~` cells from 1 km — check alignment at
-   crossings. The 125 m/px texture is soft at gameplay zoom (3.5x).
-5. No Windows export or launcher, no performance measurement on this branch.
-6. The ground texture is produced by the P1 scripts in `docs/visual-v07/tools/` (scratch paths): port
-   `r2h_compose.py draw` (`finish(base, 'r2h_ground')`) into `tools/r2h/` to make it reproducible.
-
-## Launch
-Godot 4.7, project `experiments/godot-sentinel-2d`: `godot --path experiments/godot-sentinel-2d` (main scene).
-Rebuild the region: `python3 experiments/godot-sentinel-2d/tools/build_region_r2h.py`.
-
-## Next concrete step
-Add world_rules data for the 8 new places, then write the save v4 migration with a test that loads a V0.7.1 save,
-then run the full suite list in `docs/OPEN-WORLD-V071.md`.
+## Known issues / next
+1. Fix hidden-path placement (shallows, smugglers' ford) and patrol beats so a patrol crosses the start area.
+2. Decide the 11 legacy tests with the owner.
+3. Terrain sharpness: ground is 125 m/px stretched 3.5x; render 4480x4096 or add a detail layer.
+4. No browser/Windows build, no performance measurement.
+Launch: `godot --path experiments/godot-sentinel-2d`. Evidence: `production/qa/evidence/hostile-highlands-p2a/`.

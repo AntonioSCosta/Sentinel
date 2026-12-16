@@ -1,9 +1,9 @@
 """Gameplay-zoom mockup: the painted terrain at the game's 28 px/km with company, patrol, fog and a restrained HUD."""
 import numpy as np, json, sys
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import ss, blur
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; G = '/home/user/Sentinel/experiments/godot-sentinel-2d/assets'
+S = __import__('os').environ.get('R2H_WORK', 'work'); G = __import__('os').environ.get('R2H_PROJECT', '..') + '/assets'
 x0, y0, res = 92, 158, 35.71; kpx = 1000 / res
 im = Image.open(f'{S}/out/closeup_gameplay.png').convert('RGBA'); W, H = im.size
 L = json.load(open(f'{S}/out/r2h_layout.json')); P = {s['id']: s for s in L['sites']}

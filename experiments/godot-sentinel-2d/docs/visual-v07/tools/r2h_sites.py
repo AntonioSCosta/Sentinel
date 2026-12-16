@@ -1,8 +1,8 @@
 """Author R2-H sites (km), snap each to terrain that suits its kind, and route roads, tracks and crossings."""
 import numpy as np, json, heapq, math, sys
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import *
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'
+S = __import__('os').environ.get('R2H_WORK', 'work')
 E = np.load(f'{S}/dem/elev_0.5.npy'); h, w = E.shape; CK = 0.5
 A25 = np.load(f'{S}/dem/acc_0.25.npy')
 A = A25[:h * 2, :w * 2].reshape(h, 2, w, 2).max(axis=(1, 3))

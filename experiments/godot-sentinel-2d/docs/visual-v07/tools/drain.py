@@ -1,6 +1,6 @@
 # Priority-flood depression filling (edges drain out) and D8 flow accumulation on the 0.5 km grid.
 import numpy as np, heapq
-S='/tmp/claude-0/s/268416436751/scratchpad/p1'
+S=__import__('os').environ.get('R2H_WORK', 'work')
 E=np.load(f'{S}/dem/elev_0.5.npy').astype(np.float64)
 h,w=E.shape; F=E.copy(); seen=np.zeros_like(E,bool); pq=[]
 for y in range(h):

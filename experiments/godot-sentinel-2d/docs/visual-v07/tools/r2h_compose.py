@@ -1,9 +1,9 @@
 """Regional composition: fields around settlements, roads/tracks, crossings, site icons; clean and annotated versions."""
 import numpy as np, json, sys, math
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import *
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; G = '/home/user/Sentinel/experiments/godot-sentinel-2d/assets/region'
+S = __import__('os').environ.get('R2H_WORK', 'work'); G = __import__('os').environ.get('R2H_PROJECT', '..') + '/assets/region'
 L = json.load(open(f'{S}/out/r2h_layout.json'))
 RES = 0.125; H, W = 2048, 2240
 ICON = {'castro': 'castro', 'village': 'farm', 'refuge': 'high_refuge', 'cave': 'grotto', 'sacred': 'sanctuary',
@@ -56,7 +56,7 @@ for c in L['crossings']:
     if c['id'] == 'shallows_hidden': continue
     x, y = c['cell_km'][0] / RES * SS, c['cell_km'][1] / RES * SS
     if c['kind'] == 'bridge':
-        ic = Image.open('/home/user/Sentinel/experiments/godot-sentinel-2d/assets/vau/bridge.png').convert('RGBA')
+        ic = Image.open(__import__('os').environ.get('R2H_PROJECT', '..') + '/assets/vau/bridge.png').convert('RGBA')
         ic = ic.resize((int(ic.width * 0.42 * SS / 2 * 2), int(ic.height * 0.42 * SS / 2 * 2)), Image.NEAREST); base.alpha_composite(ic, (int(x - ic.width / 2), int(y - ic.height / 2)))
     else:
         dd = ImageDraw.Draw(base)

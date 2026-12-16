@@ -1,9 +1,9 @@
 """Render O3 Oxthraca at game scale (16 px per tile) from o3_layout.json, reusing Astra's ruin atlas and the Vau sprites."""
 import numpy as np, json, math, sys
-sys.path.insert(0, '/tmp/claude-0/s/268416436751/scratchpad/p1/scripts')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from r2h_lib import blur, noise, ss
 from PIL import Image, ImageDraw, ImageFilter
-S = '/tmp/claude-0/s/268416436751/scratchpad/p1'; V = '/home/user/Sentinel/experiments/godot-sentinel-2d/assets/vau'
+S = __import__('os').environ.get('R2H_WORK', 'work'); V = __import__('os').environ.get('R2H_PROJECT', '..') + '/assets/vau'
 L = json.load(open(f'{S}/out/o3_layout.json'))
 TW, TH = L['tiles']; T = 16; W, H = TW * T, TH * T
 rng = np.random.default_rng(147)
