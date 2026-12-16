@@ -1,0 +1,4 @@
+HybridHud.sync() cost, O Vau, Mode B, 600 frames, 1280x720, Godot 4.7 gl_compatibility on Mesa lavapipe (CPU, Linux).
+Not a GTX 1060 measurement. Probe: hud.sync(sim) timed with Time.get_ticks_usec around each call; two runs each.
+V0.7 (StyleBoxFlat made on every call):  12.732 ms, 12.203 ms per sync; frame 73.04 ms, 74.22 ms
+V0.7.1 (V3.1 cached styles):              0.201 ms,  0.208 ms per sync; frame 60.18 ms, 56.76 ms

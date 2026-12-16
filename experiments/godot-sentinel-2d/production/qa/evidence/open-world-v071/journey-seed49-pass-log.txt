@@ -1,0 +1,17 @@
+@000020   0.7s  P1. Start (seed 49): march to the hills above the Roman road
+@000083   2.8s  P1b. Met patrol_2 on the way: withdraw
+[PASS] Withdrawing on the way closes that encounter once, as a withdrawal
+[PASS] The company reaches the hills by the road
+@000205   6.8s  P2. Lie in ambush
+[PASS] The company lies in ambush
+[PASS] A Roman force walks into the ambush
+@000206   6.9s  P3. Encounter: emboscada, ground mountain-pass
+[PASS] An ambush in the hills is fought on the Mountain Pass — { "id": "mountain_pass", "scenario": "res://data/scenarios/mountain-pass-ambush.json", "wanted": "" }
+[PASS] Fight opens the V3 battle on the pass with the company
+@000431  14.4s  P4. Fight on the pass
+[PASS] The battle on the pass ends by itself — VICTORY after 25 s
+[PASS] The result is applied once under its receipt — vitoria
+@001371  45.7s  P5. Back on the map: vitoria
+[PASS] The survivors are the same warriors — 13 -> 13 warriors
+[PASS] F5 then F9 brings back the same world, receipt included
+=== JOURNEY V0.7: 10 passed, 0 failed (frames 1461) ===
