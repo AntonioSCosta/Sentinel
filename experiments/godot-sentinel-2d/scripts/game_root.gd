@@ -23,6 +23,7 @@ var hud_layer: CanvasLayer
 var battle: Node2D = null       # TacticalMain (default engine) or HybridMain (experimental, chosen on the card)
 var place: Node2D = null        # a playable local scene (Oxthraca) while the band walks it; the campaign waits (V0.7)
 var _place_before := {}         # the company before the visit, for the result ribbon
+var _fade: ColorRect             # a short fade from black whenever the view changes (map, ruins, battle)
 var use_real_battle := true
 var test_provider: TacticalProvider
 var _acc := 0.0
@@ -48,6 +49,14 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud = Hud.new()
 	hud_layer.add_child(hud)
+	var veil := CanvasLayer.new()
+	veil.layer = 100
+	add_child(veil)
+	_fade = ColorRect.new()
+	_fade.color = Color(0.035, 0.028, 0.02, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.add_child(_fade)
 	map.clicked.connect(_on_map_clicked)
 	hud.command.connect(_on_command)
 	var args := _args()
@@ -333,6 +342,7 @@ func _open_battle(req: Dictionary, hybrid := false) -> void:
 	hud_layer.visible = false
 	battle = b
 	add_child(b)
+	_fade_in()
 
 
 func _on_encounter_finished(result: Dictionary) -> void:
@@ -358,9 +368,16 @@ func _close_battle() -> void:
 	battle = null
 	world.visible = true
 	hud_layer.visible = true
+	_fade_in()
 	if _applied_note != "":
 		hud.toast(_applied_note)
 		_applied_note = ""
+
+
+## The new view comes up out of warm black (presentation only; the simulation never waits for it).
+func _fade_in(seconds := 0.55) -> void:
+	_fade.color.a = 1.0
+	create_tween().tween_property(_fade, "color:a", 0.0, seconds).set_trans(Tween.TRANS_SINE)
 
 
 ## The campaign is away from the map: a battle or a local scene owns the screen and the input.
@@ -392,6 +409,7 @@ func _open_place(req: Dictionary) -> void:
 	hud_layer.visible = false
 	place = p
 	add_child(p)
+	_fade_in()
 
 
 func _on_visit_finished(scene_result: Dictionary) -> void:
@@ -417,6 +435,7 @@ func _close_place() -> void:
 	place = null
 	world.visible = true
 	hud_layer.visible = true
+	_fade_in()
 	if _place_before.has("visit_id"):
 		hud.show_result(_place_before)   # what the place gave, on the same ribbon as a fight's spoils
 	_place_before = {}

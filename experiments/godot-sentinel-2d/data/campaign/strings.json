@@ -411,6 +411,7 @@
    "ui.fatigue": "Fatigue {n}",
    "ui.load": "overloaded",
    "ui.res.searched": "{id} searched",
+   "ui.res.explored": "{id} explored on foot",
    "ui.res.joined": "+{n} men",
    "ui.res.path": "a hidden way"
   },

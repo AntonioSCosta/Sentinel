@@ -61,7 +61,8 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 		rc = state.get("locations", {}).get("receipts", {}).get(before.visit_id, null)
 		if rc == null:
 			return []
-		out.append({"key": "ui.res.searched", "args": {"id": rc.location}, "good": true})
+		var walked := not bool(rc.get("provider", {}).get("is_abstract", true))   # the player walked it (V0.7)
+		out.append({"key": "ui.res.explored" if walked else "ui.res.searched", "args": {"id": rc.location}, "good": true})
 	else:
 		rc = state.encounter.receipts.get(before.get("encounter_id", ""), null)
 		if rc == null:

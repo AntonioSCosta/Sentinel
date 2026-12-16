@@ -111,6 +111,8 @@ func _ready() -> void:
 	hud.name = "LocationHud"
 	add_child(hud)
 	hud.show_title(location_title, location_subtitle, location_note)
+	if not campaign_entry.is_empty():   # Esc does not close a campaign visit: only an exit does
+		hud.hint.text = "WASD or arrows: walk   Wheel: zoom   E: look, or leave by an exit"
 	hud.set_discoveries(visit.total_found(), discoveries.size())
 	last_interaction = {}
 	_update_context()

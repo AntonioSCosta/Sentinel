@@ -160,7 +160,9 @@ func refresh(delta: float) -> void:
 	_draw_top()
 	_draw_chronicle()
 	_refresh_field()
-	_acts.show_for(state, ctx, strings, selected, site_anchor, Rect2(8, 44, 1584, 760))
+	# one panel at a time: the encounter card and the company panel take the place panel's room
+	var open_place := "" if state.encounter.pending != null or _roster.visible else selected
+	_acts.show_for(state, ctx, strings, open_place, site_anchor, Rect2(8, 44, 1584, 760))
 	_refresh_card()
 	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
