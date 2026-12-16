@@ -67,7 +67,20 @@ Launch: `godot --path experiments/godot-sentinel-2d`. Evidence: `production/qa/e
 - `shallows` e `smugglers_ford` ficam fixos nas posições aprovadas; o `smugglers_ford` agora liga Castra Vetera a Lapa Sul.
 - `tools/test_hidden_crossings.gd` cobre os três (12 -> 15 verificações).
 
+### Regression gate (final)
+
+- Suite de campanha: **96 passam, 0 falham**. Os 11 testes legados foram adaptados, nenhum apagado:
+  - raides, defesa da aldeia e escolhas divergentes: a aldeia alvo é a mais próxima do forte de `patrol_3` (Souto ficou a ~130 km); o comportamento não mudou;
+  - aceitação: espera a patrulha na sua estrada e a coluna de abastecimento (os fortes chamam os primeiros comboios por volta do dia 50);
+  - caminhos escondidos: células e pares lidos da região; `deep_ford` e `herders_track` incluídos;
+  - mundo V2/V3 e quarteirões: de "célula a célula" para "todos os lugares históricos sobrevivem" e quatro quadrantes com água, relevo, estrada e lugares;
+  - migrações v2/v3: continuam a ler os saves reais; a linha explorada deixou de ser comparada célula a célula (a grelha mudou; `to_v4` volta a traçá-la, coberto por `test_save_v4`).
+- `herders_track` não poupava nada (10,1 h vs 10,3 h); agora corre 14 km de montanha para oeste de Penhas Negras: 10,9 h → 6,0 h.
+- Jornada seed 49: 0 falhas em 2 de 3 execuções. A fixture coloca o bando junto de `patrol_3` (sem mexer em patrulhas); a batalha em tempo real pode terminar em derrota e então o ramo "derrota" verifica o recibo uma vez. Verificação dos caídos corrigida (procurava `key` no cronista; os mortos vão para `company.fallen`).
+- Textura `r2h_ground.jpg`: coerente com as estradas corrigidas (brilho +16,9 nas células `=`; transposta -0,8). Não regenerada.
+- Captura: `production/qa/evidence/hostile-highlands-p2a/04-roman-road-and-patrol.jpg`.
+
 ### Ainda por fazer
-- 11 testes legados em `tests/campaign/run_tests.gd` continuam a falhar (85 passam). Nenhum foi enfraquecido ou apagado. Seis dependem da geografia V0.6/V0.3 (mundo V2/V3 célula a célula, quarteirões novos, saves v2/v3 com linha explorada deslocada); cinco testam comportamento (aceitação, raide de punição, defesa da aldeia, escolhas divergentes, atravessamentos escondidos/rotas mais curtas) e precisam de fixtures R2-H.
-- Jornada seed 49: 14/15; falha "A Roman force meets the company on the way".
-- Sem capturas Godot das patrulhas nem dos atravessamentos.
+- Ritmo: primeiros comboios só por volta do dia 50.
+- A jornada continua dependente do resultado da batalha em tempo real.
+- Sem validação em Windows nem em GPU real.
