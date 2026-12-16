@@ -1,0 +1,491 @@
+[
+ {
+  "id": "ribeira",
+  "kind": "village",
+  "cell": [
+   14,
+   19
+  ],
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "vau",
+  "kind": "village",
+  "cell": [
+   12,
+   8
+  ],
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "souto",
+  "kind": "village",
+  "cell": [
+   30,
+   15
+  ],
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "penedo",
+  "kind": "castro",
+  "cell": [
+   33,
+   9
+  ],
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "fort_aquae",
+  "kind": "fort",
+  "cell": [
+   20,
+   16
+  ],
+  "name": "Castellum Aquae",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "fort_alta",
+  "kind": "fort",
+  "cell": [
+   24,
+   4
+  ],
+  "name": "Castra Alta",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "depot",
+  "kind": "depot",
+  "cell": [
+   0,
+   22
+  ],
+  "name": "Via Romana",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "lapa",
+  "kind": "refuge",
+  "cell": [
+   36,
+   3
+  ],
+  "name": "Lapa dos Mouros",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "mata_escura",
+  "kind": "refuge",
+  "cell": [
+   5,
+   7
+  ],
+  "name": "Mata Escura",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "penhas",
+  "kind": "refuge",
+  "cell": [
+   27,
+   22
+  ],
+  "name": "Penhas Negras",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "covao",
+  "kind": "village",
+  "cell": [
+   58,
+   9
+  ],
+  "name": "Covão",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "cova_loba",
+  "kind": "cave",
+  "cell": [
+   69,
+   4
+  ],
+  "name": "Cova da Loba",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "cabeco",
+  "kind": "sacred",
+  "cell": [
+   50,
+   3
+  ],
+  "name": "Cabeço das Ofertas",
+  "history": {
+   "category": "fictional",
+   "basis": "Hilltop offerings to native gods are attested in Lusitania; this summit is imagined."
+  }
+ },
+ {
+  "id": "berroes",
+  "kind": "sacred",
+  "cell": [
+   63,
+   15
+  ],
+  "name": "Berrões",
+  "history": {
+   "category": "fictional",
+   "basis": "Granite boar and bull figures (berrões) are known in these uplands; this one is imagined."
+  }
+ },
+ {
+  "id": "castra_hiberna",
+  "kind": "fort",
+  "cell": [
+   14,
+   37
+  ],
+  "name": "Castra Hiberna",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "fonte",
+  "kind": "village",
+  "cell": [
+   19,
+   33
+  ],
+  "name": "Fonte",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "vale_ermo",
+  "kind": "abandoned",
+  "cell": [
+   30,
+   31
+  ],
+  "name": "Vale Ermo",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "barca",
+  "kind": "village",
+  "cell": [
+   25,
+   42
+  ],
+  "name": "Barca",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "mons_veneris",
+  "kind": "refuge",
+  "cell": [
+   11,
+   48
+  ],
+  "name": "Mons Veneris",
+  "history": {
+   "category": "disputed",
+   "basis": "Appian, Iberica 64: Viriathus' camp on the Mount of Venus. Identification argued."
+  }
+ },
+ {
+  "id": "erisana",
+  "kind": "castro",
+  "cell": [
+   56,
+   33
+  ],
+  "name": "Erisana",
+  "history": {
+   "category": "disputed",
+   "basis": "Appian, Iberica 69: Erisane, besieged by Servilianus. Site unknown."
+  }
+ },
+ {
+  "id": "oxthraca",
+  "kind": "ruin",
+  "cell": [
+   71,
+   38
+  ],
+  "name": "Oxthraca",
+  "history": {
+   "category": "disputed",
+   "basis": "Appian, Iberica 58: Oxthracae, the largest Lusitanian city, taken by Atilius (152 BC). Site unknown; this ruin is a speculative reconstruction."
+  }
+ },
+ {
+  "id": "anta",
+  "kind": "ruin",
+  "cell": [
+   46,
+   48
+  ],
+  "name": "Anta da Moura",
+  "history": {
+   "category": "fictional",
+   "basis": "Megalithic chambers (antas) are common here and much older; this one is imagined."
+  }
+ },
+ {
+  "id": "fraguas",
+  "kind": "village",
+  "cell": [
+   99,
+   9
+  ],
+  "name": "Fráguas",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "lameiro",
+  "kind": "village",
+  "cell": [
+   103,
+   30
+  ],
+  "name": "Lameiro",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "queimada",
+  "kind": "abandoned",
+  "cell": [
+   113,
+   19
+  ],
+  "name": "Queimada",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "lancia",
+  "kind": "castro",
+  "cell": [
+   126,
+   12
+  ],
+  "name": "Lancia",
+  "history": {
+   "category": "disputed",
+   "basis": "Lancienses Oppidani: a people named on the Alcântara bridge inscription (CIL II 760, AD 104-106). Where their town stood is argued (Belmonte and other places are proposed)."
+  }
+ },
+ {
+  "id": "fonte_moura",
+  "kind": "sacred",
+  "cell": [
+   143,
+   7
+  ],
+  "name": "Fonte da Moura",
+  "history": {
+   "category": "legendary",
+   "basis": "Springs of the enchanted Moura are a later folk motif across Portugal. No ancient source."
+  }
+ },
+ {
+  "id": "penha_alta",
+  "kind": "refuge",
+  "cell": [
+   118,
+   31
+  ],
+  "name": "Penha Alta",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "igaedis",
+  "kind": "castro",
+  "cell": [
+   124,
+   41
+  ],
+  "name": "Igaedis",
+  "history": {
+   "category": "attested",
+   "basis": "Civitas Igaeditanorum, at Idanha-a-Velha: secure, but named only in Roman-era inscriptions. The town of 147 BC is reconstructed."
+  }
+ },
+ {
+  "id": "monsanto",
+  "kind": "refuge",
+  "cell": [
+   133,
+   33
+  ],
+  "name": "Monsanto",
+  "history": {
+   "category": "legendary",
+   "basis": "Local legend (Lenda da Bezerra): after a long siege the defenders fed a calf their last grain and threw it from the walls, and the besiegers gave up. Versions name Romans, Moors or Castilians. The rock is real; the siege has no ancient source."
+  }
+ },
+ {
+  "id": "castra_ripae",
+  "kind": "fort",
+  "cell": [
+   100,
+   57
+  ],
+  "name": "Castra Ripae",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "castra_vetera",
+  "kind": "ruin",
+  "cell": [
+   46,
+   56
+  ],
+  "name": "Castra Vetera",
+  "history": {
+   "category": "fictional",
+   "basis": "Roman marching camps of the earlier campaigns are recorded in general; this one is imagined."
+  }
+ },
+ {
+  "id": "azinhal",
+  "kind": "village",
+  "cell": [
+   22,
+   66
+  ],
+  "name": "Azinhal",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "montado",
+  "kind": "village",
+  "cell": [
+   64,
+   70
+  ],
+  "name": "Montado",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "castro_velho",
+  "kind": "castro",
+  "cell": [
+   40,
+   82
+  ],
+  "name": "Castro Velho",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "conistorgis",
+  "kind": "castro",
+  "cell": [
+   34,
+   99
+  ],
+  "name": "Conistorgis",
+  "history": {
+   "category": "disputed",
+   "basis": "Appian, Iberica 57-58: Conistorgis, town of the Conii, allied to Rome, taken by the Lusitanians under Caucaenus. Site unknown; placed only as 'far to the south'."
+  }
+ },
+ {
+  "id": "lapa_sul",
+  "kind": "refuge",
+  "cell": [
+   76,
+   92
+  ],
+  "name": "Lapa do Sul",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "seixo",
+  "kind": "village",
+  "cell": [
+   128,
+   66
+  ],
+  "name": "Seixo",
+  "history": {
+   "category": "fictional"
+  }
+ },
+ {
+  "id": "cromeleque",
+  "kind": "sacred",
+  "cell": [
+   112,
+   82
+  ],
+  "name": "Cromeleque",
+  "history": {
+   "category": "fictional",
+   "basis": "Stone circles (cromeleques) are known in the south and far older; this one is imagined."
+  }
+ },
+ {
+  "id": "castro_queimado",
+  "kind": "abandoned",
+  "cell": [
+   150,
+   90
+  ],
+  "name": "Castro Queimado",
+  "history": {
+   "category": "fictional"
+  }
+ }
+]

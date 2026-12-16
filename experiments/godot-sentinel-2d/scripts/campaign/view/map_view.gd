@@ -12,6 +12,7 @@ const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
 
 const CELL := 28.0
+const R2H_GROUND := "res://assets/region/r2h_ground.jpg"
 const CHUNK := Vector2i(40, 26)   ## cells per terrain chunk (1120x728 px): the V2 valley's size
 const POSTURE := {
 	"colabora": Color("8c3b30"), "receosa": Color("a2703a"), "neutra": Color("a89f86"), "amiga": Color("7fa35a"),
@@ -69,6 +70,18 @@ func _build_chunks(r: Region) -> void:
 	_region = r
 	_extent = Vector2(r.width, r.height) * CELL
 	_grade.set_shader_parameter("extent", _extent)
+	if r.width == 280 and r.height == 256 and ResourceLoader.exists(R2H_GROUND):
+		# R2-H: one painted ground drawn from the same elevation and layout as region.json (tools/build_region_r2h.py)
+		var ground := Sprite2D.new()
+		ground.texture = load(R2H_GROUND)
+		ground.centered = false
+		ground.scale = _extent / ground.texture.get_size()
+		ground.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		ground.material = _grade
+		ground.z_index = -2
+		ground.set_meta("chunk", true)
+		add_child(ground)
+		return
 	for cy in ceili(float(r.height) / CHUNK.y):
 		for cx in ceili(float(r.width) / CHUNK.x):
 			var cells := Rect2i(Vector2i(cx, cy) * CHUNK, CHUNK)
