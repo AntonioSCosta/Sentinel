@@ -1,0 +1,25 @@
+{
+ "current": {
+  "grid": [
+   160,
+   104
+  ],
+  "km2_total": 16640,
+  "river_cells": 374,
+  "km2_passable": 16266,
+  "sites": 40
+ },
+ "proposed": {
+  "grid": [
+   280,
+   256
+  ],
+  "km2_total": 71680,
+  "big_river_cells": 991,
+  "medium_river_cells": 2140,
+  "km2_passable": 70689,
+  "sites": 48
+ },
+ "ratio_total": 4.31,
+ "ratio_passable": 4.35
+}
