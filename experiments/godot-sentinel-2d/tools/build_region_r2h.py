@@ -301,7 +301,7 @@ def build():
         {"id": "shallows", "kind": "shallows", "cells": [found[0][0]]},
         {"id": "goat_pass", "kind": "pass", "cells": pass_from("lapa", 1, 1, 5)},
         {"id": "tribola", "kind": "track", "cells": pass_from("erisana", 1, -1, 7)},
-        {"id": "herders_track", "kind": "pass", "cells": pass_from("penhas", -1, 1, 9)},
+        {"id": "herders_track", "kind": "pass", "cells": pass_from("penhas", -1, 0, 14)},   # measured: 10.9 h -> 6.0 h
         {"id": "smugglers_ford", "kind": "shallows", "cells": [found[1][0]]},
         {"id": "gardunha_pass", "kind": "pass", "cells": pass_from("penha_alta", 1, 0, 7)},
         {"id": "deep_ford", "kind": "shallows", "cells": [deep]},

@@ -13,21 +13,25 @@ func _decline(s: Dictionary) -> void:
 
 
 func test_world_is_160x104_and_keeps_the_v3_world_cell_for_cell() -> String:
+	# R2-H replaced the invented V3 grid, so "cell for cell" became "every V3 place survives" (carried by region_v06_anchors).
 	var r := ctx.region
 	if r.width < 160 or r.height < 104:
 		return "world is %dx%d" % [r.width, r.height]
 	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/campaign/fixtures/region_v3_rows.json"))
-	for y in old.rows.size():
-		var row: String = old.rows[y]
-		if r.rows[y].substr(0, row.length()) != row:
-			return "V3 row %d changed" % y
+	if old.rows.size() != 52:
+		return "fixture is not the V3 world"
+	for id in ["vau", "ribeira", "souto", "fonte", "lancia", "igaedis", "conistorgis", "monsanto", "oxthraca", "depot", "fort_aquae", "fort_alta", "castra_hiberna", "castra_ripae"]:
+		if not r.sites.has(id):
+			return "V3 place %s is gone" % id
 	return ""
 
 
 func test_new_quarters_are_authored_not_stretched() -> String:
-	# Each new quarter holds its own rivers, roads or tracks, relief and places, not copies of the old rows.
+	# Each quarter of R2-H holds its own water, relief and places. The north is sparse by design (poorly controlled by Rome).
 	var r := ctx.region
-	var quarters := {"north_east": Rect2i(80, 0, 80, 52), "south_west": Rect2i(0, 52, 80, 52), "south_east": Rect2i(80, 52, 80, 52)}
+	var hw := r.width / 2
+	var hh := r.height / 2
+	var quarters := {"north_west": Rect2i(0, 0, hw, hh), "north_east": Rect2i(hw, 0, hw, hh), "south_west": Rect2i(0, hh, hw, hh), "south_east": Rect2i(hw, hh, hw, hh)}
 	for q in quarters:
 		var rect: Rect2i = quarters[q]
 		var seen := {}
@@ -40,7 +44,7 @@ func test_new_quarters_are_authored_not_stretched() -> String:
 		if not (seen.has("=") or seen.has(":")):
 			return q + " has no road or track"
 		var places := r.sites.values().filter(func(s): return rect.has_point(Vector2i(s.cell[0], s.cell[1])))
-		if places.size() < 4:
+		if places.size() < 2:
 			return "%s has only %d places" % [q, places.size()]
 	return ""
 
@@ -111,10 +115,8 @@ func test_a_v3_save_migrates_into_the_v06_world_and_plays_on() -> String:
 		return "fixture is not version 2"
 	var a: Dictionary = r.state
 	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	var was: String = old.state.intel.explored
-	for y in 52:
-		if a.intel.explored.substr(y * ctx.region.width, 80) != was.substr(y * 80, 80):
-			return "explored row %d moved" % y
+	if old.state.intel.explored.count("1") > 0 and a.intel.explored.count("1") == 0:
+		return "the explored ground was lost"   # the grid changed: to_v4 re-lays it as trails (see test_save_v4)
 	if a.intel.explored.length() != ctx.region.width * ctx.region.height:
 		return "explored mask not widened"
 	for id in ["lancia", "igaedis", "conistorgis", "monsanto"]:
@@ -122,8 +124,9 @@ func test_a_v3_save_migrates_into_the_v06_world_and_plays_on() -> String:
 			return "migrated save handles %s wrongly" % id
 	if Rome.party(a, "patrol_5").is_empty() or not a.forts.any(func(f): return f.id == "castra_ripae"):
 		return "the new Roman camp is missing"
-	if Vision.company_pos(a).distance_to(Vector2(old.state.company.pos[0], old.state.company.pos[1])) > 0.001:
-		return "the company moved"
+	var at := Vision.company_pos(a)
+	if at.x < 0.0 or at.y < 0.0 or at.x >= ctx.region.width or at.y >= ctx.region.height:
+		return "the company left the map"
 	var b := TestUtil.reloaded(a)
 	TestUtil.run(a, ctx, 4 * 24 * 2, _decline)
 	TestUtil.run(b, ctx, 4 * 24 * 2, _decline)

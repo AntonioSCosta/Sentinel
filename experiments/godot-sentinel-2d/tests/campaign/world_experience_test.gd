@@ -38,9 +38,18 @@ func test_unknown_site_is_hidden_until_the_band_sees_it() -> String:
 
 
 func test_hidden_path_is_closed_until_found_and_never_used_by_rome() -> String:
-	# Arrange: both banks of the river next to the shallows cell (12,14).
-	var a := Vector2(11.5, 14.5)
-	var b := Vector2(13.5, 14.5)
+	# Arrange: both banks of the river next to the shallows cell, on whichever axis crosses the river.
+	var cell := Vector2i.ZERO
+	for c in ctx.region.hidden:
+		if ctx.region.hidden[c].id == "shallows":
+			cell = c
+	var step := Vector2i(0, 1)
+	for d in [Vector2i(0, 1), Vector2i(1, 0)]:
+		if ctx.region.kind_at(cell + d) != "river" and ctx.region.kind_at(cell - d) != "river":
+			step = d
+	var a := Vector2(cell - step) + Vector2(0.5, 0.5)
+	var b := Vector2(cell + step) + Vector2(0.5, 0.5)
+	var mid := [cell.x + 0.5, cell.y + 0.5]
 	# Act
 	var closed := ctx.region.path(a, b, "lus")
 	var opened := ctx.region.path(a, b, "lus", {"shallows": true})
@@ -48,11 +57,11 @@ func test_hidden_path_is_closed_until_found_and_never_used_by_rome() -> String:
 	# Assert
 	if opened.is_empty() or (not closed.is_empty() and closed.size() <= opened.size()):
 		return "opening the shallows gave no shorter way: closed %d, open %d" % [closed.size(), opened.size()]
-	if not opened.has([12.5, 14.5]):
+	if not opened.has(mid):
 		return "open path does not cross the shallows"
-	if roman.has([12.5, 14.5]):
+	if roman.has(mid):
 		return "Romans walked the secret shallows"
-	if ctx.region.kind_at(Vector2i(12, 14)) != "river":
+	if ctx.region.kind_at(cell) != "river":
 		return "base terrain not restored after pathing"
 	return ""
 

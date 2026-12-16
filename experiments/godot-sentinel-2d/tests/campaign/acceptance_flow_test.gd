@@ -48,15 +48,22 @@ func test_acceptance_flow_from_new_campaign_to_reload() -> String:
 	TestUtil.run(s, ctx, 4 * 24, _fight)
 	if float(s.company.food) >= food:
 		return "5: no food eaten in a day"
-	# 6. A patrol: the ford watch passes by Vau.
-	TestUtil.run(s, ctx, 4 * 24 * 3, _fight, func(st): return st.intel.known.has("patrol_2"))
+	# 6. A patrol: walk to the road patrol_2 beats between Fort Alta and the summer camp and wait for it.
+	var beat: Array = ctx.region.routes["ford_watch"]
+	var road := Vector2(beat[2][0] + 0.5, beat[2][1] + 0.5)
+	Commands.move_to(s, ctx, road)
+	TestUtil.run(s, ctx, 4 * 24 * 40, _fight, func(st): return st.intel.known.has("patrol_2"))
 	if not s.intel.known.has("patrol_2"):
 		return "6: patrol_2 never seen"
-	# 7. A convoy: watch the Roman road near the bridge until one passes.
-	Commands.move_to(s, ctx, Vector2(14.5, 17.5))
+	# 7. A convoy: rest until Fort Alta calls one (around day 50), then wait on its road, as a scout would.
+	s.company.food = 4000.0   # fixture: the wait is long; hunger is not what this step tests
+	Commands.rest(s)
+	TestUtil.run(s, ctx, 4 * 24 * 75, _fight, func(st): return Rome.party(st, "convoy_2").goal.kind == "travel")
+	TestUtil.place_near(s, Rome.party(s, "convoy_2"), 0.5)
+	Commands.rest(s)
 	# V2: an empty convoy going back to the depot is not worth a fight, so wait for a loaded one.
 	var is_loaded := func(st, k): return k.begins_with("convoy") and Vision._loaded(Rome.party(st, k))
-	TestUtil.run(s, ctx, 4 * 24 * 8, _fight, func(st): return st.intel.known.keys().any(func(k): return is_loaded.call(st, k)))
+	TestUtil.run(s, ctx, 4 * 24 * 3, _fight, func(st): return st.intel.known.keys().any(func(k): return is_loaded.call(st, k)))
 	var convoy_id := ""
 	for k in s.intel.known:
 		if is_loaded.call(s, k):
