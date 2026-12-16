@@ -4,6 +4,7 @@ extends SceneTree
 ## step waits for the game to get there. It checks the journey as it goes and is also the footage recorder:
 ##   headless check:  godot --headless --fixed-fps 30 --path . --script res://tools/journey_v07.gd -- --seed=49
 ##   footage:         godot --fixed-fps 30 --write-movie out.avi --path . --script res://tools/journey_v07.gd -- --seed=49
+## `-- --seed=49 --route=pass` plays the other ground: an ambush from the hills above Patrol 3's road, on the Mountain Pass.
 ## (--fixed-fps makes every frame the same length, so the run is the same each time.)
 
 const Walker := preload("res://tools/location_walker.gd")
@@ -25,7 +26,10 @@ func _initialize() -> void:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	root.add_child(gr)
-	_run.call_deferred()
+	if "--route=pass" in OS.get_cmdline_user_args():
+		_run_pass.call_deferred()
+	else:
+		_run.call_deferred()
 
 
 func _check(name: String, ok: bool, detail := "") -> void:
@@ -71,6 +75,20 @@ func _at(id: String) -> bool:
 
 
 ## A left click on the place, as the player does it on the map.
+## The closest Roman force the company has seen (what the map shows); {} when none.
+func _nearest_sighted_roman(s: Dictionary) -> Dictionary:
+	var best := {}
+	var cp := Vision.company_pos(s)
+	for id in s.intel.known:
+		var k: Dictionary = s.intel.known[id]
+		var p := Rome.party(s, id)
+		if p.is_empty() or not p.active or int(p.men) <= 0:
+			continue
+		if best.is_empty() or cp.distance_to(Vector2(k.pos[0], k.pos[1])) < cp.distance_to(Vector2(best.pos[0], best.pos[1])):
+			best = k
+	return best
+
+
 func _travel(id: String) -> bool:
 	gr._on_map_clicked(gr.ctx.region.site_pos(id), MOUSE_BUTTON_LEFT)
 	return await _until(func(): return _at(id) or gr.state.encounter.pending != null, 30 * 240)
@@ -232,6 +250,26 @@ func _run() -> void:
 	_check("The reloaded save keeps Oxthraca's discoveries", LocationSceneAdapter.known(s, ctx, "oxthraca").size() == 3)
 	_check("The reloaded save keeps the battle receipt", s.encounter.receipts.has(eid))
 	var h := float(s.hours)
+	if s.encounter.pending == null:
+		# No Roman came to us: go after one seen on the map, with the company panel open on the way
+		_chapter("11a. Follow a Roman force seen on the map")
+		_key(KEY_TAB)
+		for i in 30 * 240:
+			if s.encounter.pending != null:
+				break
+			if i % 30 == 0:
+				var k := _nearest_sighted_roman(s)
+				if not k.is_empty():
+					gr._on_map_clicked(Vector2(k.pos[0], k.pos[1]), MOUSE_BUTTON_LEFT)   # a fresh sighting: follow it
+			await process_frame
+			_frame += 1
+		await _frames(30)
+		if s.encounter.pending != null:
+			_check("A new encounter closes the company panel: one panel at a time",
+				not gr.hud._roster.visible and gr.hud._card.visible)
+		if gr.hud._roster.visible:
+			_key(KEY_TAB)
+	_check("A second Roman force meets the company", s.encounter.pending != null)
 	if s.encounter.pending != null:
 		var second: Dictionary = s.encounter.pending
 		_chapter("11b. Another Roman force (%s): withdraw" % second.encounter_type)
@@ -264,6 +302,80 @@ func _walk(scene, target: Vector2, reached: Callable) -> bool:
 			_frame += 1
 	scene.clear_scripted_input()
 	return reached.call()
+
+
+## Seed 49, the Mountain Pass: march to a hill by Patrol 3's road, lie in ambush, fight it there, save and reload.
+func _run_pass() -> void:
+	await _frames(20)
+	var s: Dictionary = gr.state
+	var ctx: SimContext = gr.ctx
+	var spot := Vector2(26.5, 13.5)   # a hill cell above the road Patrol 3 walks (probed for seed 49)
+	_chapter("P1. Start (seed %d): march to the hills above the Roman road" % int(s.seed))
+	await _frames(45)
+	_key(KEY_4)
+	for leg in 4:   # a Roman met on the way is left behind (Withdraw on its card) and the march goes on
+		gr._on_map_clicked(spot, MOUSE_BUTTON_LEFT)
+		await _until(func(): return Vision.company_pos(s).distance_to(spot) < 0.3 or s.encounter.pending != null, 30 * 240)
+		if s.encounter.pending == null:
+			break
+		var met: Dictionary = s.encounter.pending
+		_chapter("P1b. Met %s on the way: withdraw" % str(met.sides[1].source.id))
+		await _frames(60)
+		gr._on_command("withdraw", [])
+		await _frames(30)
+		_check("Withdrawing on the way closes that encounter once, as a withdrawal", s.encounter.pending == null
+			and str(s.encounter.receipts.get(str(met.encounter_id), {}).get("outcome", "")) == "withdrawn")
+	_check("The company reaches the hills by the road", Vision.company_pos(s).distance_to(spot) < 0.3
+		and str(ctx.region.kind_at(Vector2i(spot))) in ["hills", "mountain"])
+	_chapter("P2. Lie in ambush")
+	gr._on_command("ambush", [])   # the "Lie in ambush" button
+	_check("The company lies in ambush", s.company.stance == "ambush")
+	await _until(func(): return s.encounter.pending != null, 30 * 240)
+	var req: Variant = s.encounter.pending
+	_check("A Roman force walks into the ambush", req != null)
+	if req == null:
+		return _finish()
+	var ground := HybridCampaignAdapter.ground_of(req)
+	_chapter("P3. Encounter: %s, ground %s" % [req.encounter_type, ground])
+	_check("An ambush in the hills is fought on the Mountain Pass", ground == "mountain-pass", str(req.battlefield))
+	await _frames(120)
+	var ids_before: Array = s.company.warriors.map(func(w): return w.id)
+	gr._on_command("fight_hybrid", [])
+	await _frames(60)
+	var b = gr.battle
+	_check("Fight opens the V3 battle on the pass with the company", b is HybridMain
+		and b.sim.fighters.filter(func(f): return f.side == "lus").size() == ids_before.size())
+	if not (b is HybridMain):
+		return _finish()
+	b.hud.mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL)
+	await _frames(45)
+	var sim: HybridSim = b.sim
+	var all: Array = sim.lus_squads.duplicate()
+	all.append(sim.hero_squad)
+	sim.cmd_attack_area(all, sim.rom_squads[0].centroid())
+	_chapter("P4. Fight on the pass")
+	var ended: bool = await _until(func(): return sim.ended, 30 * 300)
+	_check("The battle on the pass ends by itself", ended, "%s after %.0f s" % [str(sim.stats.get("verdict", "")), sim.sim_time])
+	await _frames(150)
+	var eid := str(req.encounter_id)
+	var receipt: Dictionary = s.encounter.receipts.get(eid, {})
+	_check("The result is applied once under its receipt", s.encounter.pending == null and not receipt.is_empty(),
+		str(receipt.get("outcome", "")))
+	b.hud.quit_requested.emit()
+	await _frames(90)
+	_chapter("P5. Back on the map: %s" % str(receipt.get("outcome", "")))
+	var ids_after: Array = s.company.warriors.map(func(w): return w.id)
+	_check("The survivors are the same warriors", gr.battle == null and ids_after.all(func(i): return ids_before.has(i)),
+		"%d -> %d warriors" % [ids_before.size(), ids_after.size()])
+	_key(KEY_F5)
+	await _frames(30)
+	var saved := SaveGame.read(gr.save_path)
+	var digest := TestUtil.digest(saved.state) if saved.ok else ""
+	_key(KEY_F9)
+	_check("F5 then F9 brings back the same world, receipt included",
+		saved.ok and TestUtil.digest(gr.state) == digest and gr.state.encounter.receipts.has(eid))
+	await _frames(60)
+	_finish()
 
 
 func _finish() -> void:
