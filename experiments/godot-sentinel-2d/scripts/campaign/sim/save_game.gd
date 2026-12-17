@@ -46,6 +46,8 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 		if _default_ctx == null:
 			_default_ctx = SimContext.load_from()
 		ctx = _default_ctx
+	if state.get("scenario", "r2h") != ctx.scenario:
+		return {"ok": false, "why": "scenario"}
 	if version < 4:
 		WorldUpgrade.to_v4(state, ctx)   # positions and the explored mask move to the R2-H map first
 	WorldUpgrade.to_v3(state, ctx)   # then fills what the world lacks; a no-op on a current save
@@ -146,7 +148,7 @@ static func _check(state: Dictionary) -> String:
 
 ## Crash-safe write: the new save goes to `<path>.tmp`, is read back and validated, the previous good save becomes
 ## `<path>.bak`, and only then does the new one take the name. A crash at any point leaves a loadable save.
-static func write(path: String, state: Dictionary) -> bool:
+static func write(path: String, state: Dictionary, ctx: SimContext = null) -> bool:
 	var tmp := path + ".tmp"
 	var text := serialize(state)
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -154,7 +156,7 @@ static func write(path: String, state: Dictionary) -> bool:
 		return false
 	f.store_string(text)
 	f.close()
-	if not deserialize(FileAccess.get_file_as_string(tmp)).ok:
+	if not deserialize(FileAccess.get_file_as_string(tmp), ctx).ok:
 		DirAccess.remove_absolute(tmp)
 		return false
 	if FileAccess.file_exists(path):
@@ -163,18 +165,18 @@ static func write(path: String, state: Dictionary) -> bool:
 
 
 ## Reads `path`; if it is missing or corrupt, falls back to the previous good save (`<path>.bak`).
-static func read(path: String) -> Dictionary:
-	var r := _read_one(path)
+static func read(path: String, ctx: SimContext = null) -> Dictionary:
+	var r := _read_one(path, ctx)
 	if r.ok:
 		return r
-	var b := _read_one(path + ".bak")
+	var b := _read_one(path + ".bak", ctx)
 	if b.ok:
 		b["recovered"] = true
 		return b
 	return r
 
 
-static func _read_one(path: String) -> Dictionary:
+static func _read_one(path: String, ctx: SimContext) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "why": "no_file"}
-	return deserialize(FileAccess.get_file_as_string(path))
+	return deserialize(FileAccess.get_file_as_string(path), ctx)

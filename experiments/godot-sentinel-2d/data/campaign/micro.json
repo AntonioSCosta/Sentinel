@@ -1,0 +1,154 @@
+{
+  "name": "Two crossings",
+  "width": 14,
+  "height": 11,
+  "km_per_cell": 1,
+  "legend": {
+    ".": "plain",
+    "=": "road",
+    ":": "track",
+    "f": "forest",
+    "h": "hills",
+    "M": "mountain",
+    "~": "river",
+    "o": "ford",
+    "b": "bridge",
+    "r": "refuge"
+  },
+  "rows": [
+    "MMhhhM~hMMMhff",
+    "Mhhffh~~hMMhhf",
+    "hh:ffff~ffhh..",
+    "ff:::::o:::..f",
+    "fff:fhf~hf:fff",
+    "hf.:..f~~h:ffh",
+    "ff.:fff.~.:.hh",
+    "========b====.",
+    "..ffhh..~.fffh",
+    "hfhhMhf~~ffhhM",
+    "hMMMhff~hfhMMM"
+  ],
+  "sites": [
+    {
+      "id": "penedo",
+      "kind": "castro",
+      "cell": [
+        2,
+        2
+      ],
+      "history": {
+        "category": "fictional"
+      }
+    },
+    {
+      "id": "vau",
+      "kind": "village",
+      "cell": [
+        3,
+        5
+      ],
+      "history": {
+        "category": "fictional"
+      }
+    },
+    {
+      "id": "ribeira",
+      "kind": "village",
+      "cell": [
+        10,
+        3
+      ],
+      "history": {
+        "category": "fictional"
+      }
+    },
+    {
+      "id": "fort_alta",
+      "kind": "fort",
+      "cell": [
+        12,
+        7
+      ],
+      "name": "Castra Alta",
+      "history": {
+        "category": "fictional"
+      }
+    },
+    {
+      "id": "depot",
+      "kind": "depot",
+      "cell": [
+        0,
+        7
+      ],
+      "name": "Via Romana",
+      "history": {
+        "category": "fictional"
+      }
+    }
+  ],
+  "company_start": [
+    3,
+    5
+  ],
+  "routes": {
+    "ford_watch": [
+      [
+        10,
+        3
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        8,
+        3
+      ],
+      [
+        10,
+        5
+      ]
+    ],
+    "road_south": [
+      [
+        9,
+        7
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        2,
+        7
+      ],
+      [
+        6,
+        7
+      ]
+    ]
+  },
+  "patrols": [
+    {
+      "id": "patrol_1",
+      "home": "fort_alta",
+      "route": "ford_watch",
+      "men": 8
+    },
+    {
+      "id": "patrol_2",
+      "home": "fort_alta",
+      "route": "road_south",
+      "men": 8
+    }
+  ],
+  "speeds_hours_per_second": [
+    0,
+    0.07,
+    0.16,
+    0.4,
+    1.0
+  ],
+  "start_food": 15
+}

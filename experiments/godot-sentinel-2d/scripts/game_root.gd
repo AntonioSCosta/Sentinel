@@ -11,6 +11,10 @@ extends Node
 const SAVE_PATH := "user://sentinel_campaign.save"
 const AUTOSAVE_PATH := "user://sentinel_campaign_auto.save"
 
+@export var micro := false
+var _zoom_target := 0.94
+var _pivot := Vector2.ZERO
+var _pan_velocity := Vector2.ZERO
 var ctx: SimContext
 var strings: Strings
 var state: Dictionary
@@ -35,7 +39,14 @@ var autosave_path := AUTOSAVE_PATH
 
 
 func _ready() -> void:
-	ctx = SimContext.load_from()
+	if DisplayServer.get_name() != "headless":
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		get_window().content_scale_size = Vector2i(1600, 900)
+	micro = micro and not _args().has("r2h")
+	ctx = SimContext.micro_valley() if micro else SimContext.load_from()
+	if micro:
+		save_path = "user://micro03.save"
+		autosave_path = "user://micro03_auto.save"
 	strings = Strings.new()
 	test_provider = TestTacticalAdapter.new(ctx.rules)
 	world = Node2D.new()
@@ -44,6 +55,10 @@ func _ready() -> void:
 	map = MapView.new()
 	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
+	if micro:
+		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.3"
+		map.cell_px = 112.0
+		map.scale = Vector2.ONE * _zoom_target
 	world.add_child(map)
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
@@ -60,11 +75,18 @@ func _ready() -> void:
 	map.clicked.connect(_on_map_clicked)
 	hud.command.connect(_on_command)
 	var args := _args()
+	if micro and DisplayServer.get_name() != "headless":
+		var window := get_window()
+		var available := DisplayServer.screen_get_usable_rect(window.current_screen)
+		if window.size.y + 48 > available.size.y or window.size.x > available.size.x:
+			var ratio := minf(available.size.x / 1600.0, (available.size.y - 48) / 900.0)
+			window.size = Vector2i(Vector2(1600, 900) * ratio)
+			window.move_to_center()
 	use_real_battle = not args.has("test-adapter")
 	hud.real_battle = use_real_battle
 	var started := false
 	if args.has("continue"):
-		var r := SaveGame.read(autosave_path)
+		var r := SaveGame.read(autosave_path, ctx)
 		if r.ok:
 			_start(r.state)
 			started = true
@@ -88,6 +110,16 @@ func _args() -> Dictionary:
 
 func _start(s: Dictionary) -> void:
 	state = s
+	if micro:
+		map._motion.clear()
+		map._from.clear()
+		map._last.clear()
+		hud.paused = true
+		_follow = true
+		map.position = VIEW.get_center() - map.to_px(Vision.company_pos(state)) * map.scale.x
+		_clamp_map()
+		selected = "vau" if state.ticks == 0 else ""
+		_stood_at = selected
 	for n in [map, hud]:
 		n.state = state
 		n.ctx = ctx
@@ -103,12 +135,10 @@ func _start(s: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _away():
 		return
-	map.selected = selected
-	hud.selected = selected
 	if not hud.paused and state.encounter.pending == null and state.over == null:
 		var speeds: Array = ctx.rules.speeds_hours_per_second
 		_acc += delta * float(speeds[hud.speed]) / float(ctx.rules.tick_hours)
-		map.step_seconds = clampf(float(ctx.rules.tick_hours) / float(speeds[hud.speed]), 0.05, 0.6)
+		map.step_seconds = clampf(float(ctx.rules.tick_hours) / float(speeds[hud.speed]), 0.05, 4.0 if micro else 0.6)
 		var n := mini(int(_acc), 64)
 		_acc -= n
 		if n > 0:
@@ -116,13 +146,19 @@ func _process(delta: float) -> void:
 	# the frozen request is on disk before anybody fights it: a crash in the battle resumes at the card
 	if state.encounter.pending != null and _saved_pending != str(state.encounter.pending.encounter_id):
 		_saved_pending = str(state.encounter.pending.encounter_id)
-		SaveGame.write(autosave_path, state)
+		SaveGame.write(autosave_path, state, ctx)
 	_camera(delta)
 	if selected != "":
 		var kept := keep_selection(Vision.company_pos(state), state.company.path, ctx.region.site_pos(selected), selected,
 			_stood_at)
 		selected = kept[0]
 		_stood_at = kept[1]
+	map.selected = selected
+	hud.selected = selected
+	if micro and selected != "":
+		var reach := float(ctx.rules.company.scout_km) if ctx.region.sites[selected].kind == "fort" else 1.0
+		if Vision.company_pos(state).distance_to(ctx.region.site_pos(selected)) > reach:
+			hud.selected = ""
 	hud.site_anchor = map.to_global(map.to_px(ctx.region.site_pos(selected))) if selected != "" else Vector2(-1, -1)
 	hud.refresh(delta)
 
@@ -157,13 +193,23 @@ var _follow := true   # the map keeps the company in view until the player pans
 ## the camera leads a little along its path, so the ground ahead is in view.
 func _camera(delta: float) -> void:
 	var pan := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if micro:
+		var z := lerpf(map.scale.x, _zoom_target, 1.0 - exp(-14.0 * delta))
+		if absf(z - _zoom_target) < 0.0005:
+			z = _zoom_target
+		map.position = _pivot - map.to_local(_pivot) * z
+		map.scale = Vector2.ONE * z
+		_pan_velocity = _pan_velocity.lerp(pan, 1.0 - exp(-13.0 * delta))
+		pan = _pan_velocity if _pan_velocity.length() > 0.01 else Vector2.ZERO
 	if pan != Vector2.ZERO:
 		map.position -= pan * 700.0 * delta
 		_follow = false
 	if _follow:
 		var at := Vision.company_pos(state)
 		var path: Array = state.company.path
-		if not path.is_empty():
+		if micro:
+			at = map._between("player", map.to_px(at)) / map.cell_px
+		elif not path.is_empty():
 			var ahead: Array = path[mini(path.size() - 1, 3)]
 			at += (Vector2(ahead[0], ahead[1]) - at).limit_length(LEAD_KM)
 		var want := VIEW.get_center() - map.to_px(at) * map.scale.x
@@ -173,12 +219,20 @@ func _camera(delta: float) -> void:
 
 ## Zooming out stops where the whole world fits the window (never closer than ZOOM_MIN).
 func _zoom_min() -> float:
-	var world := Vector2(ctx.region.width, ctx.region.height) * MapView.CELL
+	var world := Vector2(ctx.region.width, ctx.region.height) * map.cell_px
+	if micro:
+		return minf(VIEW.size.x / world.x, VIEW.size.y / world.y)
 	return minf(ZOOM_MIN, minf(VIEW.size.x / world.x, VIEW.size.y / world.y))
 
 
 ## Zooms by `factor` around a screen point, within the limits.
 func _zoom_at(screen: Vector2, factor: float) -> void:
+	if micro:
+		_pivot = screen
+		_zoom_target = clampf(_zoom_target * factor, _zoom_min(), 2.1)
+		if screen != VIEW.get_center():
+			_follow = false
+		return
 	var before := map.to_local(screen)
 	var z := clampf(map.scale.x * factor, _zoom_min(), ZOOM_MAX)
 	map.scale = Vector2(z, z)
@@ -187,7 +241,7 @@ func _zoom_at(screen: Vector2, factor: float) -> void:
 
 
 func _clamp_map() -> void:
-	var size := Vector2(ctx.region.width, ctx.region.height) * MapView.CELL * map.scale.x
+	var size := Vector2(ctx.region.width, ctx.region.height) * map.cell_px * map.scale.x
 	for a in 2:   # a world smaller than the window (zoomed far out) sits in its middle
 		if size[a] <= VIEW.size[a]:
 			map.position[a] = VIEW.position[a] + (VIEW.size[a] - size[a]) * 0.5
@@ -223,7 +277,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_TAB: hud.toggle_roster()
 		KEY_F5: _on_command("save", [])
 		KEY_F9: _on_command("load", [])
-		KEY_C: _follow = true
+		KEY_C:
+			_pan_velocity = Vector2.ZERO
+			_follow = true
 		KEY_EQUAL, KEY_KP_ADD: _zoom_at(VIEW.get_center(), 1.25)
 		KEY_MINUS, KEY_KP_SUBTRACT: _zoom_at(VIEW.get_center(), 1.0 / 1.25)
 		KEY_F1: hud.toggle_help()
@@ -232,7 +288,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_map_clicked(km: Vector2, button: int) -> void:
-	if _away():
+	if _away() or state.encounter.pending != null:
 		return
 	if button == MOUSE_BUTTON_RIGHT:
 		_on_command("halt", [])
@@ -241,24 +297,43 @@ func _on_map_clicked(km: Vector2, button: int) -> void:
 		return
 	for id in state.intel.known:
 		var k: Dictionary = state.intel.known[id]
-		if float(state.hours) - float(k.h) < 1.0 and km.distance_to(Vector2(k.pos[0], k.pos[1])) < 0.8:
-			_report(Commands.follow(state, ctx, id))
+		var marker := Vector2(k.pos[0], k.pos[1])
+		if micro and float(state.hours) == float(k.h):
+			marker = map._between(id, map.to_px(marker)) / map.cell_px
+		if float(state.hours) - float(k.h) < 1.0 and km.distance_to(marker) < (0.44 if micro else 0.8):
+			var order := Commands.follow(state, ctx, id)
+			_report(order)
+			if micro and order.ok:
+				hud.paused = false
+				selected = ""
 			return
 	selected = ""
 	for id in ctx.region.sites:
-		if km.distance_to(ctx.region.site_pos(id)) < 0.9:
+		if km.distance_to(ctx.region.site_pos(id)) < (0.72 if micro else 0.9):
 			selected = id
 			km = ctx.region.site_pos(id)
-	_report(Commands.move_to(state, ctx, km))
+	if micro and selected != "" and Vision.company_pos(state).distance_to(km) <= 0.1:
+		return
+	var move := Commands.move_to(state, ctx, km)
+	_report(move)
+	if micro and move.ok:
+		hud.paused = false
 
 
 func _on_command(name: String, args: Array) -> void:
 	if _away():
 		return
 	match name:
-		"rest": _report(Commands.rest(state))
+		"rest":
+			_report(Commands.rest(state))
+			if micro:
+				hud.paused = false
 		"halt": _report(Commands.halt(state))
-		"ambush": _report(Commands.ambush(state, ctx))
+		"ambush":
+			var ambush := Commands.ambush(state, ctx)
+			_report(ambush)
+			if micro and ambush.ok:
+				hud.paused = false
 		"scout": _report(Commands.scout(state, ctx, args[0]))
 		"recruit":
 			var r := Commands.recruit(state, ctx, args[0], 3)
@@ -286,6 +361,8 @@ func _on_command(name: String, args: Array) -> void:
 				return
 			var before := ResultStrip.snapshot(state)
 			var r := Interactions.run(state, ctx, args[0], args[1])
+			if micro and r.ok and args[1] in ["rest", "help", "scout"]:
+				hud.paused = false
 			if args[1] == "leave":
 				selected = ""
 			elif r.ok and r.has("visit_id"):
@@ -298,9 +375,9 @@ func _on_command(name: String, args: Array) -> void:
 		"fight_hybrid": fight(true)
 		"withdraw": _report(Encounters.withdraw(state, ctx))
 		"save":
-			hud.toast(strings.t("ui.saved") if SaveGame.write(save_path, state) else strings.t("ui.load_failed", {"why": "write"}))
+			hud.toast(strings.t("ui.saved") if SaveGame.write(save_path, state, ctx) else strings.t("ui.load_failed", {"why": "write"}))
 		"load":
-			var r := SaveGame.read(save_path)
+			var r := SaveGame.read(save_path, ctx)
 			if r.ok:
 				_start(r.state)
 				hud.toast(strings.t("ui.loaded"))
@@ -368,6 +445,8 @@ func _close_battle() -> void:
 	battle = null
 	world.visible = true
 	hud_layer.visible = true
+	if micro:
+		hud.paused = true
 	_fade_in()
 	if _applied_note != "":
 		hud.toast(_applied_note)
@@ -459,7 +538,7 @@ func _note_result(req: Dictionary, result: Dictionary, _out: Dictionary) -> void
 
 
 func _autosave() -> void:
-	SaveGame.write(autosave_path, state)
+	SaveGame.write(autosave_path, state, ctx)
 	_saved_pending = ""
 
 

@@ -179,6 +179,10 @@ func _draw_top() -> void:
 	if Clock.is_night(ctx, state.hours):
 		sky += " · " + strings.t("ui.night")
 	var pace := strings.t("ui.paused") if paused or state.encounter.pending != null else speeds[speed]
+	if ctx.scenario == "micro03":
+		when = when.replace(":00", ":%02d" % int(fmod(state.hours, 1.0) * 60))
+		if paused and state.encounter.pending == null:
+			pace += "   [Space]"
 	_top.text = "%s   ·   %s   ·   %s" % [when, sky, pace]
 	_help.text = strings.t("ui.help") + "\n" + strings.t("ui.atlas_keys")
 	_company.text = status_line()
@@ -190,7 +194,14 @@ func status_line() -> String:
 	var c: Dictionary = state.company
 	var kind := ctx.region.kind_at(Region.cell_of(Vision.company_pos(state)))
 	var days := int(float(c.food) / maxf(Company.food_per_day(state, ctx, kind), 0.1))
-	var parts := PackedStringArray([strings.t("ui.stance." + str(c.stance)),
+	var stance := strings.t("ui.stance." + str(c.stance))
+	if ctx.scenario == "micro03":
+		var remaining := float(c.busy_until) - float(state.hours)
+		if remaining > 0:
+			stance = "Regrouping · %d min" % ceili(remaining * 60)
+		elif c.stance == "march" and c.path.is_empty() and c.target == null:
+			stance = "Standing by"
+	var parts := PackedStringArray([stance,
 		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
 		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
 	var tired := int(c.get("fatigue", 0.0))

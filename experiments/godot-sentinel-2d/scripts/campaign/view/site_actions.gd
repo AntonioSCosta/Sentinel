@@ -20,6 +20,7 @@ var site := ""
 var _key := ""
 var _info := false
 var _box: VBoxContainer
+var _left := false
 var _strings: Strings
 
 
@@ -44,16 +45,28 @@ func show_for(state: Dictionary, ctx: SimContext, strings: Strings, id: String, 
 	if not visible:
 		site = ""
 		return
-	var key := _content_key(state, ctx, strings, id)
+	if site != id:
+		_info = false
+		_left = false
+	var actions := Interactions.available(state, ctx, id)
+	var key := _content_key(state, ctx, strings, id, actions)
 	if key != _key or id != site:
-		if id != site:
-			_info = false
 		site = id
 		_key = key
 		_strings = strings
-		_build(state, ctx)
-	reset_size()
-	position = place_beside(anchor, size, limit)
+		_build(state, ctx, actions)
+		reset_size()
+	# Stay on the current side near the flip threshold while the camera settles.
+	var offset := 44.0 if ctx.scenario == "micro03" else GAP
+	var room := limit.end.x - anchor.x - size.x - offset
+	if room < 0 or room > 24:
+		_left = room < 0
+	var at := place_beside(anchor, size, limit)
+	if _left:
+		at.x = maxf(limit.position.x, anchor.x - offset - size.x)
+	elif ctx.scenario == "micro03":
+		at.x = anchor.x + offset
+	position = at.round()
 
 
 ## Where a panel of `panel_size` goes beside `anchor`: to the right, flipped left at the edge, clamped inside `limit`.
@@ -65,31 +78,39 @@ static func place_beside(anchor: Vector2, panel_size: Vector2, limit: Rect2) -> 
 		clampf(at.y, limit.position.y, maxf(limit.position.y, limit.end.y - panel_size.y)))
 
 
-func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
-	var key := "%s|%d|%s|%s|%s|%s|%s|%d" % [id, int(state.revision), strings.locale, Clock.is_night(ctx, state.hours),
-		_info, state.encounter.pending != null, Exploration.knows(state, id), state.intel.get("rumours", []).size()]
+func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: String, actions: Array) -> String:
+	# Presentation data only. Ordinary commands and repeated sightings must not destroy hovered buttons.
+	var parts := [id, strings.locale, _info, actions, _at(state, ctx, id)]
 	var s := Settlements.by_id(state, id)
 	if not s.is_empty():
-		key += "|%d|%d|%s" % [int(s.food), int(s.volunteers), s.raid != null]
-	else:
-		key += "|%s" % str(state.intel.get("forts", {}).get(id, {}).get("h", -1))
-	return key + "|%s" % _at(state, ctx, id)
+		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families,
+			s.raid.get("kind") if s.raid != null else null])
+		if Settlements.profile(ctx, id).has("smith"):
+			parts.append([Interactions.smith_item(state, ctx, id), Interactions.smith_price(state, ctx, id)])
+	var f: Dictionary = state.intel.get("forts", {}).get(id, {})
+	if not f.is_empty():
+		parts.append([f.garrison, f.food_days, int(float(state.hours) - float(f.h))])
+	if _info or ctx.scenario != "micro03":
+		for r in state.intel.get("rumours", []):
+			if id in [r.args.get("from", ""), r.args.get("about", "")]:
+				parts.append([r.kind, r.args])
+	return str(parts)
 
 
 func _at(state: Dictionary, ctx: SimContext, id: String) -> bool:
 	return Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= 1.0
 
 
-func _build(state: Dictionary, ctx: SimContext) -> void:
+func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	for ch in _box.get_children():
 		_box.remove_child(ch)
 		ch.queue_free()
 	var spec: Dictionary = ctx.region.sites[site]
 	var history: Dictionary = spec.get("history", {})
 	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
-	if not history.is_empty():
+	if not history.is_empty() and (_info or ctx.scenario != "micro03"):
 		_text(_strings.t("history." + str(history.category)), DIM, 11)
-	_actions(state, ctx)
+	_actions(state, ctx, actions)
 	if not Exploration.knows(state, site):
 		_text(_strings.t("ui.rumoured"), DIM)
 	else:
@@ -101,31 +122,45 @@ func _build(state: Dictionary, ctx: SimContext) -> void:
 				_fort(state, ctx)
 			_:
 				_text(_strings.t("ui.here") if at_it else _strings.t("ui.far"), DIM)
-	_heard(state, ctx)
+	if _info or ctx.scenario != "micro03":
+		_heard(state, ctx)
 	if _info:
 		_story(ctx, history)
 
 
 ## The place's actions as a wrapping row of icon buttons, then "?" for its story.
-func _actions(state: Dictionary, ctx: SimContext) -> void:
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 4)
-	row.add_theme_constant_override("v_separation", 4)
+func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
+	# Lay out rows synchronously. A FlowContainer reports one row until its deferred sort.
+	var row := HBoxContainer.new()
 	_box.add_child(row)
-	for a in Interactions.available(state, ctx, site):
-		var b := _button(row, _strings.t("act." + str(a.id)), "act", [site, str(a.id)], a.enabled)
-		b.icon = ActionIcons.texture(str(a.icon))
-		b.tooltip_text = _tip(a, state, ctx)
-	var q := _button(row, "?", "", [], true)
-	q.toggle_mode = true
-	q.button_pressed = _info
-	q.pressed.connect(_toggle_info)
+	var used := 0.0
+	for a in actions + [{"id": "?"}]:
+		if a.id == "enter" and ctx.scenario == "micro03" and not a.enabled:
+			continue
+		var b: Button
+		if a.id == "?":
+			b = _button(row, "?", "", [], true)
+			b.toggle_mode = true
+			b.button_pressed = _info
+			b.pressed.connect(_toggle_info)
+		else:
+			b = _button(row, _strings.t("act." + str(a.id)), "act", [site, str(a.id)], a.enabled)
+			b.icon = ActionIcons.texture(str(a.icon))
+			b.tooltip_text = _tip(a, state, ctx)
+		var width := b.get_combined_minimum_size().x
+		if used + width > WIDTH:
+			row = HBoxContainer.new()
+			_box.add_child(row)
+			b.reparent(row, false)
+			used = 0.0
+		used += width + row.get_theme_constant("separation")
 
 
 func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool) -> void:
 	if s.is_empty():
 		return
-	_identity(ctx, s)
+	if _info or ctx.scenario != "micro03":
+		_identity(ctx, s)
 	_text("%s · %s" % [_strings.t("posture." + str(s.posture)), _strings.t("ui.situation." + str(s.situation))])
 	_text(_strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
 	if int(s.volunteers) > 0:
@@ -209,6 +244,7 @@ func _text(text: String, col: Color = INK, size_px: int = 13) -> Label:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = WIDTH
+	l.size.x = WIDTH
 	l.add_theme_font_size_override("font_size", size_px)
 	l.add_theme_color_override("font_color", col)
 	_box.add_child(l)

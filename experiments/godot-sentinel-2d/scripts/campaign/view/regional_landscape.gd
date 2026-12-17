@@ -8,6 +8,7 @@ extends Node2D
 ##                  a place is discovered or a village burns.
 ## All positions are in regional pixels.
 const CELL := 28.0
+var cell_px := CELL
 const WATER := ["river", "bridge", "ford"]
 const WAY := ["road", "track", "bridge", "ford"]
 const LANDMARKS := {
@@ -39,7 +40,9 @@ var placements := []
 
 
 func site_center(id: String) -> Vector2:
-	return region.site_pos(id) * CELL + OFFSETS.get(id, Vector2.ZERO)
+	if cell_px > CELL:
+		return region.site_pos(id) * cell_px - Vector2(0, 49)
+	return region.site_pos(id) * cell_px + OFFSETS.get(id, Vector2.ZERO)
 
 
 func _tex(key: String) -> Texture2D:
@@ -77,25 +80,35 @@ func _draw() -> void:
 		return
 	placements.clear()
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	var size := Vector2(region.width, region.height) * CELL
+	var size := Vector2(region.width, region.height) * cell_px
 	draw_texture_rect(_tex("meadow"), Rect2(Vector2.ZERO, size), true)
 	var cells := _cells()
 	for y in range(cells.position.y, cells.end.y):
 		for x in range(cells.position.x, cells.end.x):
 			var c := Vector2i(x,y)
-			var p := (Vector2(c)+Vector2(0.5,0.5))*CELL
+			var p := (Vector2(c)+Vector2(0.5,0.5))*cell_px
 			var kind := region.kind_at(c)
 			rng.seed = _seed(c, 14703)
 			if kind in ["mountain","forest","hills"]:
 				_stamp("shadow", p, 78,Color(1,1,1,0.18 if kind == "hills" else 0.37))
-			if kind not in WAY and kind not in WATER:
+			if cell_px > CELL:
+				# Keep the atlas' original prop density. Soften forest edges across cell boundaries.
+				for iy in 4:
+					for ix in 4:
+						var q := p + (Vector2(ix, iy) - Vector2(1.5, 1.5)) * CELL + _jitter(9)
+						var edge := region.kind_at(Region.cell_of((q + _jitter(29)) / cell_px))
+						var biome := edge if edge in ["forest", "hills", "plain"] else kind
+						if kind in WAY or kind in WATER:
+							biome = "plain"
+						_scatter(q, biome)
+			elif kind not in WAY and kind not in WATER:
 				_scatter(p,kind)
 	placements.sort_custom(func(a,b): return a[1].y < b[1].y)
 	for item in placements:
 		_prop.callv(item)
 	_foothills(cells)
 	var sh := shared()
-	var near := bounds.grow(MARGIN * CELL)
+	var near := bounds.grow(MARGIN * cell_px)
 	for path in sh.rivers:
 		_water(path, near)
 	for c in sh.pools:
@@ -114,8 +127,8 @@ func _draw() -> void:
 
 ## Cells this chunk paints: its own and MARGIN around them, clipped to the world.
 func _cells() -> Rect2i:
-	var a := Vector2i((bounds.position / CELL).floor()) - Vector2i(MARGIN, MARGIN)
-	var b := Vector2i((bounds.end / CELL).ceil()) + Vector2i(MARGIN, MARGIN)
+	var a := Vector2i((bounds.position / cell_px).floor()) - Vector2i(MARGIN, MARGIN)
+	var b := Vector2i((bounds.end / cell_px).ceil()) + Vector2i(MARGIN, MARGIN)
 	a = a.clamp(Vector2i.ZERO, Vector2i(region.width, region.height))
 	b = b.clamp(Vector2i.ZERO, Vector2i(region.width, region.height))
 	return Rect2i(a, b - a)
@@ -158,7 +171,7 @@ func _scatter(p: Vector2, kind: String) -> void:
 		"forest":
 			for j in rng.randi_range(2,4):
 				var t: String = ["oak","holm","copper","oak","holm","oak","holm"][rng.randi()%7]
-				if p.x > region.width*CELL*0.705 or p.y > region.height*CELL*0.8:   # pines south and east
+				if p.x > region.width*cell_px*0.705 or p.y > region.height*cell_px*0.8:   # pines south and east
 					t = ["pine","fir","oak","poplar"][rng.randi()%4]
 				var q := p + _jitter(13)
 				placements.append([t,q-Vector2(0,5),rng.randf_range(21,40),Color.WHITE.darkened(rng.randf()*0.22),rng.randf()<0.4])
@@ -205,7 +218,7 @@ func _relief_maps() -> Dictionary:
 ## Mountains follow the real relief: peaks on the crests, ridges on the shoulders, open ground in valleys and passes.
 func _range_stamp(p: Vector2, flip: bool) -> void:
 	var sh := shared()
-	var c := Vector2i((p / CELL).floor())
+	var c := Vector2i((p / cell_px).floor())
 	var i := c.y * region.width + c.x
 	var e: float = float(sh.height[i]) / 255.0
 	var r: float = sh.ridge[i]
@@ -231,7 +244,7 @@ func _foothills(cells: Rect2i) -> void:
 			if kind not in ["mountain","hills"]:
 				continue
 			local.seed = _seed(Vector2i(x,y), 934)
-			var p := Vector2(x+0.5,y+0.5)*CELL
+			var p := Vector2(x+0.5,y+0.5)*cell_px
 			if kind == "mountain" and not shared().height.is_empty():
 				continue   # R2-H: the relief maps place the rocks
 			if kind == "mountain" and local.randf() < 0.52:
@@ -249,7 +262,7 @@ func _farmland() -> void:
 		var p := site_center(id)
 		for d in [Vector2(-48,-14),Vector2(-35,14),Vector2(41,-9),Vector2(18,23)]:
 			var q: Vector2 = p+d
-			if region.kind_at(Region.cell_of(q/CELL)) == "plain":
+			if region.kind_at(Region.cell_of(q/cell_px)) == "plain":
 				_prop("vine" if d.y < 0 else "wheat",q,43,Color.WHITE,d.x>0)
 
 
@@ -333,12 +346,12 @@ func _trace() -> Dictionary:
 			lone = false
 			var a: Vector2i = start
 			var b: Vector2i = other
-			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*CELL])
+			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*cell_px])
 			var pins := [region.kind_at(a) != "river"]   # bridges and fords stay exactly where the simulation has them
 			while not used.has([a,b]):
 				used[[a,b]]=true
 				used[[b,a]]=true
-				path.append((Vector2(b)+Vector2(0.5,0.5))*CELL)
+				path.append((Vector2(b)+Vector2(0.5,0.5))*cell_px)
 				pins.append(region.kind_at(b) != "river")
 				if graph[b].size()!=2:
 					break
@@ -346,6 +359,12 @@ func _trace() -> Dictionary:
 				a=b
 				b=next
 			if path.size()>1:
+				if cell_px > CELL:
+					for end in [0, -1]:
+						if path[end].y < cell_px:
+							path[end].y = -cell_px
+						elif path[end].y > (region.height-1)*cell_px:
+							path[end].y = (region.height+1)*cell_px
 				if region.width >= 280:   # the 1 km raster steps like a staircase: relax the line first, crossings pinned
 					for relax in 4:
 						var soft := path.duplicate()
@@ -353,26 +372,37 @@ func _trace() -> Dictionary:
 							if not pins[i]:
 								soft[i] = (path[i-1] + path[i] * 2.0 + path[i+1]) * 0.25
 						path = soft
-				for pass_index in 2:   # round the cell-to-cell steps
+				for pass_index in (4 if cell_px > CELL else 2):   # round the cell-to-cell steps
 					var smooth := PackedVector2Array([path[0]])
 					for i in range(1,path.size()):
 						smooth.append(path[i-1].lerp(path[i],0.25))
 						smooth.append(path[i-1].lerp(path[i],0.75))
 					smooth.append(path[-1])
 					path=smooth
+				if cell_px > CELL:
+					for i in path.size():
+						var y := path[i].y
+						var bend := sin(y / 53.0) * 21 + sin(y / 23.0) * 6
+						path[i].x += bend * _away_from_crossings(path[i])
 				out.rivers.append(path)
 				out.stream.append_array(path.slice(1))
 				out.pools.append(path[0])
 				out.pools.append(path[-1])
 		if lone or graph[start].size() != 1:
-			out.pools.append((Vector2(start)+Vector2(0.5,0.5))*CELL)
+			out.pools.append((Vector2(start)+Vector2(0.5,0.5))*cell_px)
 	var glints: PackedVector2Array = out.stream
 	rng.seed = 14703
-	for j in int(glints.size()/3):   # reeds, stones and poplars on the banks
+	for j in (glints.size() if cell_px > CELL else int(glints.size()/3)):   # reeds, stones and poplars on the banks
 		var c := glints[rng.randi()%glints.size()]
 		var side := Vector2(rng.randf_range(-1,1),rng.randf_range(-1,1)).normalized()
 		var p := c+side*rng.randf_range(15,20)
-		if region.kind_at(Region.cell_of(p/CELL)) in WATER:
+		if cell_px > CELL:
+			var tangent := glints[mini(j+1, glints.size()-1)] - glints[maxi(j-1, 0)]
+			side = tangent.normalized().orthogonal() * (-1 if rng.randf() < 0.5 else 1)
+			p = glints[j] + side * rng.randf_range(19, 34)
+			if _away_from_crossings(p) < 0.3:
+				continue
+		elif region.kind_at(Region.cell_of(p/cell_px)) in WATER:
 			continue
 		out.banks.append([["reed","rock","rock","scrub","granite","heather"][rng.randi()%6],p,rng.randf_range(5,15)])
 		if j%8==0:
@@ -384,6 +414,13 @@ func _trace() -> Dictionary:
 	return out
 
 
+func _away_from_crossings(p: Vector2) -> float:
+	var cell := Region.cell_of(p / cell_px)
+	if region.kind_at(cell) in ["bridge", "ford"]:
+		return smoothstep(0.0, cell_px * 0.5, p.distance_to((Vector2(cell) + Vector2.ONE * 0.5) * cell_px))
+	return 1.0
+
+
 func _water(path: PackedVector2Array, near: Rect2) -> void:
 	var t := _tex("river")
 	var dist := 0.0
@@ -393,6 +430,8 @@ func _water(path: PackedVector2Array, near: Rect2) -> void:
 		var p := path[i]
 		var v := (path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]).normalized()
 		var w := 17.0 + sin(p.x*0.067+p.y*0.05)*2.4
+		if cell_px > CELL:
+			w += (5 + 4 * sin(dist * 0.024)) * _away_from_crossings(p)
 		if region.width >= 280:   # narrow reaches and slow, wide ones along the same river
 			w = 12.0 + 9.0 * (0.5 + 0.5 * sin(dist * 0.0042 + path[0].x * 0.013)) + sin(p.x*0.067+p.y*0.05) * 1.6
 		var n := v.orthogonal()*w
@@ -437,12 +476,12 @@ func _road_lines() -> Array:
 		for other in graph[start]:
 			var a: Vector2i = start
 			var b: Vector2i = other
-			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*CELL])
+			var path := PackedVector2Array([(Vector2(a)+Vector2(0.5,0.5))*cell_px])
 			var pins := [region.kind_at(a) != "river"]   # bridges and fords stay exactly where the simulation has them
 			while not used.has([a,b]):
 				used[[a,b]]=true
 				used[[b,a]]=true
-				path.append((Vector2(b)+Vector2(0.5,0.5))*CELL)
+				path.append((Vector2(b)+Vector2(0.5,0.5))*cell_px)
 				pins.append(region.kind_at(b) != "river")
 				if graph[b].size()!=2:
 					break
@@ -472,6 +511,9 @@ func _smooth_road(path: PackedVector2Array) -> PackedVector2Array:
 	for i in range(1,path.size()-1):
 		var dir := (path[i+1]-path[i-1]).normalized()
 		var wave := sin(i*0.17)*2.1 + sin(i*0.37)*0.95
+		if cell_px > CELL:
+			var t := minf(1, mini(i, path.size()-1-i) / 5.0)
+			wave += t * _away_from_crossings(path[i]) * (sin(i*0.26)*7 + sin(i*0.14)*6)
 		path[i] += dir.orthogonal()*wave
 	return path
 
@@ -486,7 +528,7 @@ func _ribbon(path: PackedVector2Array, trail: bool, index: int, near: Rect2) -> 
 		var v := (path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]).normalized()
 		var n := v.orthogonal() * ((4.8 if trail else 9.0)+sin(0.08*dist)*1.02)
 		var inside := near.has_point(p)
-		if inside and i%2==1 and region.kind_at(Region.cell_of(p/CELL)) not in WATER:
+		if inside and i%2==1 and region.kind_at(Region.cell_of(p/cell_px)) not in WATER:
 			rng.seed = _seed(Vector2i(index, i), 5711)
 			var sign_x := -1 if rng.randf()<0.5 else 1
 			var edge := p+n*sign_x*rng.randf_range(1.14,1.9)
@@ -506,7 +548,7 @@ func _crossings(cells: Rect2i) -> void:
 	for y in range(cells.position.y, cells.end.y):
 		for x in range(cells.position.x, cells.end.x):
 			var kind := region.kind_at(Vector2i(x,y))
-			var p := Vector2(x+0.5,y+0.5)*CELL
+			var p := Vector2(x+0.5,y+0.5)*cell_px
 			if kind=="ford":
 				_stamp("ford",p,45)
 				for i in 7:
@@ -523,7 +565,7 @@ func _crossings(cells: Rect2i) -> void:
 		var k := 0
 		while k < group.size():
 			for o in bridges:
-				if not done.has(o) and not group.has(o) and o.distance_to(group[k]) <= CELL*1.5:
+				if not done.has(o) and not group.has(o) and o.distance_to(group[k]) <= cell_px*1.5:
 					group.append(o)
 			k += 1
 		var center := Vector2.ZERO
@@ -531,7 +573,7 @@ func _crossings(cells: Rect2i) -> void:
 		for g in group:
 			done[g] = true
 			center += g
-			var c := Region.cell_of(g/CELL)
+			var c := Region.cell_of(g/cell_px)
 			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 				if region.kind_at(c+d) in ["road","track"]:
 					road += Vector2(d) if d.x+d.y > 0 else -Vector2(d)
@@ -555,7 +597,7 @@ func _settlements() -> void:
 			_prop("hut",p+Vector2(26,-4),33,tint)
 		if id == "ribeira":
 			_prop("market",p+Vector2(34,7),41,tint)
-		_prop(key,p,minf(_tex(key).get_width(), 60.0),tint,id in ["souto","penhas"])
+		_prop(key,p,(88.0 if cell_px > CELL else minf(_tex(key).get_width(), 60.0)),tint,id in ["souto","penhas"])
 		if id == "berroes":
 			# Keep the granite markers separate from the offering place at Cabeço.
 			_prop("granite", p + Vector2(17, 7), 15, tint)

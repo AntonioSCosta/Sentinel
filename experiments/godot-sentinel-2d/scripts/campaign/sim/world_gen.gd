@@ -16,6 +16,8 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 		"encounter": {"pending": null, "next_id": 1, "receipts": {}, "cooldowns": {}},
 		"chronicle": [], "over": null,
 	}
+	if ctx.scenario != "r2h":
+		state.scenario = ctx.scenario
 	_settlements(state, ctx)
 	_company(state, ctx)
 	_rome(state, ctx)

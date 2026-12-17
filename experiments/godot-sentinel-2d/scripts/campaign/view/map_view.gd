@@ -12,6 +12,7 @@ const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
 
 const CELL := 28.0
+var cell_px := CELL
 const R2H_GROUND := "res://assets/region/r2h_ground.jpg"
 const CHUNK := Vector2i(40, 26)   ## cells per terrain chunk (1120x728 px): the V2 valley's size
 const POSTURE := {
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	atlas = "--atlas" in OS.get_cmdline_user_args()
 	_grade.shader = LIGHT
+	_relief.cell_px = cell_px
 	_relief.layer = "sites"
 	_relief.material = _grade
 	_relief.z_index = -1
@@ -68,7 +70,7 @@ func _build_chunks(r: Region) -> void:
 			c.queue_free()
 	_chunks.clear()
 	_region = r
-	_extent = Vector2(r.width, r.height) * CELL
+	_extent = Vector2(r.width, r.height) * cell_px
 	_grade.set_shader_parameter("extent", _extent)
 	if r.width == 280 and r.height == 256 and ResourceLoader.exists(R2H_GROUND) and "--ground" in OS.get_cmdline_user_args():
 		# R2-H: one painted ground drawn from the same elevation and layout as region.json (tools/build_region_r2h.py)
@@ -86,12 +88,13 @@ func _build_chunks(r: Region) -> void:
 		for cx in ceili(float(r.width) / CHUNK.x):
 			var cells := Rect2i(Vector2i(cx, cy) * CHUNK, CHUNK)
 			cells.size = cells.size.min(Vector2i(r.width, r.height) - cells.position)
-			var rect := Rect2(Vector2(cells.position) * CELL, Vector2(cells.size) * CELL)
+			var rect := Rect2(Vector2(cells.position) * cell_px, Vector2(cells.size) * cell_px)
 			var view := SubViewport.new()
 			view.disable_3d = true
 			view.size = Vector2i(rect.size)
 			view.render_target_update_mode = SubViewport.UPDATE_ONCE
 			var paint := Relief.new()
+			paint.cell_px = cell_px
 			paint.region = r
 			paint.bounds = rect
 			paint.position = -rect.position
@@ -147,7 +150,7 @@ func _process(delta: float) -> void:
 	_grade.set_shader_parameter("dusk",_night)
 	_grade.set_shader_parameter("amber",0.9*(1.0-smoothstep(0.0,2.4,minf(absf(h-6.7),absf(h-19.3)))))
 	_grade.set_shader_parameter("company",to_px(Vision.company_pos(state)))
-	_grade.set_shader_parameter("sight",Vision.company_sight(state,ctx)*CELL)
+	_grade.set_shader_parameter("sight",Vision.company_sight(state,ctx)*cell_px)
 	_grade.set_shader_parameter("atlas",atlas)
 	_grade.set_shader_parameter("mist",0.42 if state.weather.id=="fog" else (0.13 if state.weather.id=="rain" else 0.0))
 	queue_redraw()
@@ -163,15 +166,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_V: names_visible = not names_visible
 			_: return
 		get_viewport().set_input_as_handled()
-	if event is InputEventMouseButton and event.pressed:
-		var km := to_local(event.position) / CELL
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		var km := to_local(event.position) / cell_px
 		if km.x >= 0 and km.y >= 0 and km.x < ctx.region.width and km.y < ctx.region.height:
 			clicked.emit(km, event.button_index)
 			get_viewport().set_input_as_handled()
 
 
 func to_px(km: Vector2) -> Vector2:
-	return km * CELL
+	return km * cell_px
 
 
 func _draw() -> void:
@@ -180,9 +183,10 @@ func _draw() -> void:
 	_draw_water()
 	_draw_paths()
 	_draw_routes()
-	_draw_traces()
-	_draw_marks()
-	_draw_cues()
+	if cell_px == CELL or scale.x >= 0.9:
+		_draw_traces()
+		_draw_marks()
+		_draw_cues()
 	_draw_sites()
 	_draw_parties()
 	_draw_company()
@@ -200,7 +204,7 @@ func _draw_water() -> void:
 	for i in mini(140, n / 4):
 		var k := int(fmod(i*97+_time*9, n))
 		var p := _relief.stream[k]+Vector2(sin(i*72.4)*7,cos(i*31.1)*5)
-		if ctx.region.kind_at(Region.cell_of(p/CELL))=="river":
+		if ctx.region.kind_at(Region.cell_of(p/cell_px))=="river":
 			draw_line(p,p+Vector2(2+i%4,0),Color(0.78,1,1,(0.18+0.15*sin(_time*2+i))*(1.0-_night*0.75)))
 
 
@@ -223,14 +227,15 @@ func _draw_marks() -> void:
 
 
 func _tag(p: Vector2, label: String, tint: Color, dot := Color.TRANSPARENT) -> void:
-	var w := ceilf(_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x)
+	var font_size := 17 if cell_px > CELL and scale.x < 0.9 else 13
+	var w := ceilf(_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x)
 	var pad := 12 if dot.a else 0
 	var x := clampf(roundf(p.x-w*0.5+pad*0.5),6+pad,_extent.x-w-6)
 	var y := clampf(roundf(p.y),15,_extent.y-6)
-	draw_rect(Rect2(x-5-pad,y-14,w+10+pad,18),Color(0.06,0.055,0.044,0.8*tint.a))
+	draw_rect(Rect2(x-5-pad,y-font_size-1,w+10+pad,font_size+5),Color(0.06,0.055,0.044,0.8*tint.a))
 	if pad:
 		draw_circle(Vector2(x-6,y-5),4,dot)
-	draw_string(_font,Vector2(x,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
+	draw_string(_font,Vector2(x,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tint)
 
 
 func _draw_sites() -> void:
@@ -265,7 +270,7 @@ func _draw_sites() -> void:
 			# the band has taken what was there: a small tick by the place, never a ring a figure could stand in (P4)
 			draw_polyline(PackedVector2Array([p+Vector2(14,-16), p+Vector2(17,-12), p+Vector2(23,-21)]), Color(DIM_INK, 0.85), 1.5)
 		if names_visible or id==selected:
-			_tag(p+Vector2(0,40 if site.kind in ["castro","fort"] else 33),strings.name_of(ctx,id),GOLD if id==selected else Color("fff0cb"),dot)
+			_tag(p+Vector2(0,-38 if cell_px > CELL else (40 if site.kind in ["castro","fort"] else 33)),strings.name_of(ctx,id),GOLD if id==selected else Color("fff0cb"),dot)
 
 
 func _draw_settlement(s: Dictionary,p: Vector2) -> void:
@@ -337,7 +342,12 @@ func _draw_company() -> void:
 		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
 		draw_dashed_line(prev, q, Color(GOLD, 0.55), 1.5, 5.0)
 		prev = q
-	var a := 0.63 if c.stance=="ambush" else 1.0
+	if cell_px > CELL:
+		# A dark backing for the existing gold pennant, including under dense tree cover.
+		draw_texture_rect(_relief._tex("shadow"), Rect2(at-Vector2(42,32), Vector2(84,58)), false)
+		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, Color("201909"), 5.0, true)
+		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, GOLD, 2.0, true)
+	var a := 0.78 if c.stance=="ambush" else 1.0
 	_actor(2,at+Vector2(-23,9) if _weary else at+Vector2(-16,4),0.72,a,moving,_weary)
 	_actor(1,at+Vector2(16,6),0.69,a,moving)
 	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary)
@@ -357,7 +367,7 @@ func _between(id: String,p: Vector2) -> Vector2:
 func _walking(id: String, p: Vector2) -> bool:
 	if _last.has(id) and _last[id]!=p:
 		var prev := _between(id,_last[id])
-		_from[id] = prev if p.distance_to(prev)<CELL*1.35 else p
+		_from[id] = prev if p.distance_to(prev)<cell_px*1.35 else p
 		_motion[id]=_time
 	_last[id]=p
 	return _time-float(_motion.get(id,-1))<step_seconds*1.5
@@ -383,7 +393,7 @@ func _draw_paths() -> void:
 		var h: Dictionary = ctx.region.hidden[c]
 		if not state.intel.paths.has(h.id):
 			continue
-		var ctr := (Vector2(c) + Vector2(0.5, 0.5)) * CELL
+		var ctr := (Vector2(c) + Vector2(0.5, 0.5)) * cell_px
 		for o in [-8.0, 0.0, 8.0]:
 			draw_circle(ctr + Vector2(o, o * 0.4), 2.2, Color("d9c38a"))
 
@@ -396,8 +406,8 @@ func _draw_routes() -> void:
 			continue
 		var pts: Array = ctx.region.routes[p.route]
 		for i in pts.size():
-			var a := (Vector2(pts[i][0], pts[i][1]) + Vector2(0.5, 0.5)) * CELL
-			var b := (Vector2(pts[(i + 1) % pts.size()][0], pts[(i + 1) % pts.size()][1]) + Vector2(0.5, 0.5)) * CELL
+			var a := (Vector2(pts[i][0], pts[i][1]) + Vector2(0.5, 0.5)) * cell_px
+			var b := (Vector2(pts[(i + 1) % pts.size()][0], pts[(i + 1) % pts.size()][1]) + Vector2(0.5, 0.5)) * cell_px
 			draw_dashed_line(a, b, Color(ROMAN, 0.35), 1.5, 7.0)
 
 

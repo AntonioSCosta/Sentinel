@@ -3,6 +3,7 @@ extends RefCounted
 ## Read-only inputs of the simulation: tuning (world_rules.json), the JS campaign rules (campaign_rules.json) and the
 ## region. Passed to every system instead of globals, so tests can build their own.
 
+var scenario := "r2h"
 var rules: Dictionary
 var campaign: Dictionary
 var region: Region
@@ -27,3 +28,25 @@ static func _json(path: String) -> Dictionary:
 	var data: Variant = JSON.parse_string(text)
 	assert(data is Dictionary, "cannot read " + path)
 	return data
+
+
+## A fresh copy of the same campaign rules. Only the opening, local routes and time controls differ.
+static func micro_valley() -> SimContext:
+	var dir := "res://data/campaign/"
+	var g := _json(dir + "micro.json")
+	var r := _json(dir + "world_rules.json")
+	var c := _json(dir + "campaign_rules.json")
+	r.patrols = g.patrols
+	r.convoys = [r.convoys[0]]
+	r.convoys[0].to = "fort_alta"
+	r.praetor.home = "fort_alta"
+	r.exploration.start_known = ["vau", "penedo", "ribeira"]
+	r.exploration.start_rumoured = ["fort_alta", "depot"]
+	for profile in r.settlement_profiles.values():
+		if profile is Dictionary:
+			profile.erase("secret")
+	r.speeds_hours_per_second = g.speeds_hours_per_second
+	c.start.food = g.start_food
+	var valley := SimContext.new(r, c, Region.new(g, r.terrain))
+	valley.scenario = "micro03"
+	return valley
