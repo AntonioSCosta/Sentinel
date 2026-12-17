@@ -29,12 +29,18 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			out.append(_a("trade", price >= 0.0 and Settlements.spare_food(s) >= 1.0, "refuses" if price < 0.0 else "no_spare"))
 			if Settlements.profile(ctx, id).has("smith"):
 				out.append(_a("smith", serves and int(state.company.silver) >= smith_price(state, ctx, id), "no_silver" if serves else "refuses"))
-			out.append(_a("treat", serves and _wounded(state, ctx) > 0 and int(state.company.silver) >= int(ctx.rules.services.treat_silver),
-				"refuses" if not serves else ("no_wounded" if _wounded(state, ctx) == 0 else "no_silver")))
+			if not ctx.rules.has("valley") or site.kind == "village":
+				var wounded := _wounded(state, ctx)
+				var reason := "refuses" if not serves else ("no_wounded" if wounded == 0 else "")
+				if reason == "" and state.company.silver < ctx.rules.services.treat_silver:
+					reason = "no_silver"
+				if reason == "" and ctx.rules.has("valley") and state.company.food < wounded * ctx.rules.valley.care_food:
+					reason = "no_meals"
+				out.append(_a("treat", reason == "", reason))
 			out.append(_a("ask", serves and int(state.company.silver) >= int(ctx.rules.services.ask_silver) and int(s.get("ask_day", -1)) != Clock.day_of(state.hours),
 				"refuses" if not serves else ("asked" if int(s.get("ask_day", -1)) == Clock.day_of(state.hours) else "no_silver")))
 			out.append(_a("help", not gone and int(s.get("help_day", -9)) != Clock.day_of(state.hours), "helped"))
-			if Company._in_haven(state, ctx, ctx.region.site_pos(id)):
+			if Company._in_haven(state, ctx, ctx.region.site_pos(id)) or (ctx.rules.has("valley") and site.kind == "village" and serves):
 				out.append(_a("rest", true, ""))
 			var scene := str(Settlements.profile(ctx, id).get("local_scene", ""))
 			out.append(_a("enter", scene != "", "scene_later"))

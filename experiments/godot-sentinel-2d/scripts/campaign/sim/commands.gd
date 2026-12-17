@@ -252,6 +252,13 @@ static func treat(state: Dictionary, ctx: SimContext, settlement_id: String) -> 
 	if s.is_empty():
 		return _no("not_here")
 	var sv: Dictionary = ctx.rules.services
+	var meals := 0
+	if ctx.rules.has("valley"):
+		if s.kind != "village" or s.situation == "burnt" or s.posture in sv.no_service:
+			return _no("refuses")
+		meals = (state.company.warriors.size() - Company.fit_count(state, ctx)) * int(ctx.rules.valley.care_food)
+		if state.company.food < meals:
+			return _no("no_food")
 	if int(state.company.silver) < int(sv.treat_silver):
 		return _no("no_silver")
 	var n := 0
@@ -261,6 +268,9 @@ static func treat(state: Dictionary, ctx: SimContext, settlement_id: String) -> 
 			n += 1
 	if n == 0:
 		return _no("no_wounded")
+	if meals:
+		state.company.food -= meals
+		rest(state)
 	state.company.silver = int(state.company.silver) - int(sv.treat_silver)
 	Chronicle.add(state, ctx, "treated", {"id": s.id, "n": n})
 	return _ok(state, {"treated": n})

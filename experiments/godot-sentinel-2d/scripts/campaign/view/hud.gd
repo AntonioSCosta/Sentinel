@@ -179,7 +179,7 @@ func _draw_top() -> void:
 	if Clock.is_night(ctx, state.hours):
 		sky += " · " + strings.t("ui.night")
 	var pace := strings.t("ui.paused") if paused or state.encounter.pending != null else speeds[speed]
-	if ctx.scenario == "micro03":
+	if ctx.scenario == "micro04":
 		when = when.replace(":00", ":%02d" % int(fmod(state.hours, 1.0) * 60))
 		if paused and state.encounter.pending == null:
 			pace += "   [Space]"
@@ -195,7 +195,7 @@ func status_line() -> String:
 	var kind := ctx.region.kind_at(Region.cell_of(Vision.company_pos(state)))
 	var days := int(float(c.food) / maxf(Company.food_per_day(state, ctx, kind), 0.1))
 	var stance := strings.t("ui.stance." + str(c.stance))
-	if ctx.scenario == "micro03":
+	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:
 			stance = "Regrouping · %d min" % ceili(remaining * 60)
@@ -204,6 +204,10 @@ func status_line() -> String:
 	var parts := PackedStringArray([stance,
 		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
 		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
+	if ctx.rules.has("valley"):
+		var hurt := Interactions._wounded(state, ctx)
+		if hurt:
+			parts.append("[color=#ffad7b]%d wounded  −%d%% march[/color]" % [hurt, roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))])
 	var tired := int(c.get("fatigue", 0.0))
 	if tired >= 30:
 		parts.append(_warn(strings.t("ui.fatigue", {"n": tired}), tired >= 70, true))
@@ -287,7 +291,14 @@ func _refresh_card() -> void:
 		_text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
 	if them.cargo != null:
 		_text(box, strings.t("ui.enc.cargo", {"food": them.cargo.get("food", 0), "silver": them.cargo.get("silver", 0)}), DIM)
-	if real_battle:
+	if ctx.rules.has("valley") and real_battle:
+		if req.initiative == "prepared":
+			_text(box, "Surprise   ·   −%d Roman morale at contact" % ctx.rules.valley.shock, GOLD, 16)
+		if them.cargo != null:
+			_text(box, "Take the cart to claim its cargo. Expect a crossing guard.", INK, 14)
+		else:
+			_text(box, "Break the patrol. A retreat costs provisions.", INK, 14)
+	elif real_battle:
 		_text(box, strings.t("ui.enc.real"), DIM, 12)
 	else:
 		_text(box, strings.t("ui.enc.adapter"), RED, 12)

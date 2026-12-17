@@ -7,6 +7,7 @@ extends Node2D
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const TRAVELLERS = preload("res://assets/region/travellers.png")
 var _weary := false
+var feedback: Node2D
 const Relief = preload("regional_landscape.gd")
 const LIGHT = preload("regional_light.gdshader")
 signal clicked(world_km: Vector2, button: int)
@@ -58,6 +59,9 @@ func _ready() -> void:
 	_relief.material = _grade
 	_relief.z_index = -1
 	add_child(_relief)
+	if cell_px > CELL:
+		feedback = preload("valley_feedback.gd").new()
+		add_child(feedback)
 
 
 ## Paints the terrain of a world into chunks, once. Each chunk is a SubViewport rendered a single time and shown by a
@@ -185,7 +189,8 @@ func _draw() -> void:
 	_draw_routes()
 	if cell_px == CELL or scale.x >= 0.9:
 		_draw_traces()
-		_draw_marks()
+		if not feedback:
+			_draw_marks()
 		_draw_cues()
 	_draw_sites()
 	_draw_parties()
@@ -202,9 +207,13 @@ func _draw_water() -> void:
 	if n == 0:
 		return
 	for i in mini(140, n / 4):
-		var k := int(fmod(i*97+_time*9, n))
-		var p := _relief.stream[k]+Vector2(sin(i*72.4)*7,cos(i*31.1)*5)
+		var u := fmod(i*97+_time*(3.4 if feedback else 9.0), n)
+		var k := int(u)
+		var p := _relief.stream[k].lerp(_relief.stream[mini(n-1,k+1)], u-k)+Vector2(sin(i*72.4)*7,cos(i*31.1)*5)
 		if ctx.region.kind_at(Region.cell_of(p/cell_px))=="river":
+			if feedback:
+				var flow := (_relief.stream[mini(n-1,k+1)] - _relief.stream[k]).normalized()
+				draw_line(p, p+flow*(5+i%6), Color(0.65,0.96,0.89,0.22+0.12*sin(_time*2+i)), 1.6, true)
 			draw_line(p,p+Vector2(2+i%4,0),Color(0.78,1,1,(0.18+0.15*sin(_time*2+i))*(1.0-_night*0.75)))
 
 
@@ -312,6 +321,8 @@ func _draw_parties() -> void:
 		var moving := _walking(id,at) and fresh
 		if moving:
 			at = _between(id,at)
+			if feedback and k.how == "seen":
+				_dust(id, at)
 		if k.kind=="convoy":
 			_actor(8,at+Vector2(-12,6),0.63,a,moving)
 			_actor(7,at+Vector2(7,6),0.59,a,moving)
@@ -337,6 +348,10 @@ func _draw_company() -> void:
 	var moving := _walking("player",at)
 	if moving:
 		at = _between("player",at)
+	if feedback:
+		_weary = int(c.fatigue) >= 70 or Interactions._wounded(state, ctx) > 0
+		if moving:
+			_dust("player", at)
 	var prev := at
 	for i in c.path.size():
 		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
@@ -347,7 +362,7 @@ func _draw_company() -> void:
 		draw_texture_rect(_relief._tex("shadow"), Rect2(at-Vector2(42,32), Vector2(84,58)), false)
 		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, Color("201909"), 5.0, true)
 		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, GOLD, 2.0, true)
-	var a := 0.78 if c.stance=="ambush" else 1.0
+	var a := 0.51 if c.stance=="ambush" else 1.0
 	_actor(2,at+Vector2(-23,9) if _weary else at+Vector2(-16,4),0.72,a,moving,_weary)
 	_actor(1,at+Vector2(16,6),0.69,a,moving)
 	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary)
@@ -473,3 +488,15 @@ func _draw_cues() -> void:
 				_weary = true
 			"guerrilla_camp":
 				draw_texture_rect(VauArt.tex("fire"),Rect2(p+Vector2(10,-2),Vector2(10,10)),false)
+
+
+func _dust(id: String, p: Vector2) -> void:
+	if state.weather.id == "rain" or not _from.has(id) or _time - _motion[id] >= step_seconds:
+		return
+	if ctx.region.kind_at(Region.cell_of(p / cell_px)) != "road":
+		return
+	var back := Vector2(_last[id]).direction_to(_from[id])
+	for i in 9:
+		var age := fmod(_time * 1.7 + i / 9.0, 1)
+		var trail := p + back * (8 + 34*age) + Vector2(0, sin(i*24.0)*6 - age*6)
+		draw_circle(trail, 2+age*5, Color(0.95, 0.78, 0.49, 0.36*(1-age)*(1-_night*0.85)))

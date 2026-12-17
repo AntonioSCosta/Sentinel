@@ -45,8 +45,8 @@ func _ready() -> void:
 	micro = micro and not _args().has("r2h")
 	ctx = SimContext.micro_valley() if micro else SimContext.load_from()
 	if micro:
-		save_path = "user://micro03.save"
-		autosave_path = "user://micro03_auto.save"
+		save_path = "user://micro04.save"
+		autosave_path = "user://micro04_auto.save"
 	strings = Strings.new()
 	test_provider = TestTacticalAdapter.new(ctx.rules)
 	world = Node2D.new()
@@ -56,7 +56,7 @@ func _ready() -> void:
 	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
 	if micro:
-		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.3"
+		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.4"
 		map.cell_px = 112.0
 		map.scale = Vector2.ONE * _zoom_target
 	world.add_child(map)
@@ -111,6 +111,7 @@ func _args() -> Dictionary:
 func _start(s: Dictionary) -> void:
 	state = s
 	if micro:
+		map.feedback.reset()
 		map._motion.clear()
 		map._from.clear()
 		map._last.clear()
@@ -146,6 +147,8 @@ func _process(delta: float) -> void:
 	# the frozen request is on disk before anybody fights it: a crash in the battle resumes at the card
 	if state.encounter.pending != null and _saved_pending != str(state.encounter.pending.encounter_id):
 		_saved_pending = str(state.encounter.pending.encounter_id)
+		if micro:
+			map.feedback.sound("horn" if state.encounter.pending.initiative == "prepared" else "order_done", 0.91, -8.0)
 		SaveGame.write(autosave_path, state, ctx)
 	_camera(delta)
 	if selected != "":
@@ -290,6 +293,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _on_map_clicked(km: Vector2, button: int) -> void:
 	if _away() or state.encounter.pending != null:
 		return
+	if micro and button == MOUSE_BUTTON_LEFT:
+		map.feedback.sound("order", 1.2)
 	if button == MOUSE_BUTTON_RIGHT:
 		_on_command("halt", [])
 		return
@@ -323,6 +328,8 @@ func _on_map_clicked(km: Vector2, button: int) -> void:
 func _on_command(name: String, args: Array) -> void:
 	if _away():
 		return
+	if micro and name not in ["ambush", "fight", "fight_hybrid"]:
+		map.feedback.sound("order", 1.28)
 	match name:
 		"rest":
 			_report(Commands.rest(state))
@@ -332,8 +339,11 @@ func _on_command(name: String, args: Array) -> void:
 		"ambush":
 			var ambush := Commands.ambush(state, ctx)
 			_report(ambush)
-			if micro and ambush.ok:
-				hud.paused = false
+			if micro:
+				map.feedback.sound("trap_snap" if ambush.ok else "invalid")
+				if ambush.ok:
+					hud.paused = false
+					selected = ""
 		"scout": _report(Commands.scout(state, ctx, args[0]))
 		"recruit":
 			var r := Commands.recruit(state, ctx, args[0], 3)
@@ -361,7 +371,7 @@ func _on_command(name: String, args: Array) -> void:
 				return
 			var before := ResultStrip.snapshot(state)
 			var r := Interactions.run(state, ctx, args[0], args[1])
-			if micro and r.ok and args[1] in ["rest", "help", "scout"]:
+			if micro and r.ok and args[1] in ["rest", "help", "scout", "treat"]:
 				hud.paused = false
 			if args[1] == "leave":
 				selected = ""
@@ -400,6 +410,8 @@ func fight(hybrid := false) -> void:
 		else:
 			_report(out)
 		return
+	if micro:
+		map.feedback.sound("clash", 0.87, -9.0)
 	_open_battle(req, hybrid)
 
 

@@ -57,14 +57,14 @@ func show_for(state: Dictionary, ctx: SimContext, strings: Strings, id: String, 
 		_build(state, ctx, actions)
 		reset_size()
 	# Stay on the current side near the flip threshold while the camera settles.
-	var offset := 44.0 if ctx.scenario == "micro03" else GAP
+	var offset := 44.0 if ctx.scenario == "micro04" else GAP
 	var room := limit.end.x - anchor.x - size.x - offset
 	if room < 0 or room > 24:
 		_left = room < 0
 	var at := place_beside(anchor, size, limit)
 	if _left:
 		at.x = maxf(limit.position.x, anchor.x - offset - size.x)
-	elif ctx.scenario == "micro03":
+	elif ctx.scenario == "micro04":
 		at.x = anchor.x + offset
 	position = at.round()
 
@@ -85,12 +85,14 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families,
 			s.raid.get("kind") if s.raid != null else null])
+		if ctx.rules.has("valley"):
+			parts.append(Interactions._wounded(state, ctx))
 		if Settlements.profile(ctx, id).has("smith"):
 			parts.append([Interactions.smith_item(state, ctx, id), Interactions.smith_price(state, ctx, id)])
 	var f: Dictionary = state.intel.get("forts", {}).get(id, {})
 	if not f.is_empty():
 		parts.append([f.garrison, f.food_days, int(float(state.hours) - float(f.h))])
-	if _info or ctx.scenario != "micro03":
+	if _info or ctx.scenario != "micro04":
 		for r in state.intel.get("rumours", []):
 			if id in [r.args.get("from", ""), r.args.get("about", "")]:
 				parts.append([r.kind, r.args])
@@ -108,7 +110,7 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	var spec: Dictionary = ctx.region.sites[site]
 	var history: Dictionary = spec.get("history", {})
 	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
-	if not history.is_empty() and (_info or ctx.scenario != "micro03"):
+	if not history.is_empty() and (_info or ctx.scenario != "micro04"):
 		_text(_strings.t("history." + str(history.category)), DIM, 11)
 	_actions(state, ctx, actions)
 	if not Exploration.knows(state, site):
@@ -122,7 +124,7 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 				_fort(state, ctx)
 			_:
 				_text(_strings.t("ui.here") if at_it else _strings.t("ui.far"), DIM)
-	if _info or ctx.scenario != "micro03":
+	if _info or ctx.scenario != "micro04":
 		_heard(state, ctx)
 	if _info:
 		_story(ctx, history)
@@ -135,7 +137,7 @@ func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	_box.add_child(row)
 	var used := 0.0
 	for a in actions + [{"id": "?"}]:
-		if a.id == "enter" and ctx.scenario == "micro03" and not a.enabled:
+		if a.id == "enter" and ctx.scenario == "micro04" and not a.enabled:
 			continue
 		var b: Button
 		if a.id == "?":
@@ -159,7 +161,7 @@ func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool) -> void:
 	if s.is_empty():
 		return
-	if _info or ctx.scenario != "micro03":
+	if _info or ctx.scenario != "micro04":
 		_identity(ctx, s)
 	_text("%s · %s" % [_strings.t("posture." + str(s.posture)), _strings.t("ui.situation." + str(s.situation))])
 	_text(_strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
@@ -167,6 +169,8 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 		_text(_strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
 	if s.raid != null:
 		_text(_strings.t("ui.raid", {"kind": _strings.t("raid." + str(s.raid.kind))}), RED)
+	if at_it and ctx.rules.has("valley") and s.kind == "village" and Interactions._wounded(state, ctx) > 0:
+		_text("Rest · 1 food per wounded warrior each hour", GOLD, 12)
 	if not at_it:
 		_text(_strings.t("ui.far"), DIM)
 		return
@@ -282,4 +286,8 @@ func _tip(a: Dictionary, state: Dictionary, ctx: SimContext) -> String:
 			args = {"item": _strings.t("item." + Interactions.smith_item(state, ctx, site)),
 				"silver": Interactions.smith_price(state, ctx, site)}
 	var tip := _strings.t("act.tip." + str(a.id), args)
+	if ctx.rules.has("valley") and a.id == "treat":
+		tip = "Start rest and treat now · %d silver + %d food" % [args.silver, Interactions._wounded(state, ctx)]
+		if a.why == "no_meals":
+			return tip + " · Not enough food"
 	return tip if a.enabled else "%s — %s" % [tip, _strings.t("why." + str(a.why))]

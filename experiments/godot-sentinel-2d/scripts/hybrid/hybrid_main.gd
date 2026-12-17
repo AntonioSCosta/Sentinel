@@ -246,6 +246,20 @@ func _start_battle(p_mode: int, p_seed := 147) -> void:
 	battle_renderer.set_box(false, Rect2())
 
 	sim.start_encounter(current_encounter, p_mode, p_seed)
+	if current_encounter.has("shock"):
+		var notice := Label.new()
+		notice.text = "SURPRISE    /    −%d Roman morale" % current_encounter.shock
+		notice.add_theme_color_override("font_color", Color("ffe199"))
+		notice.add_theme_constant_override("outline_size", 6)
+		notice.add_theme_font_size_override("font_size", 19)
+		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		notice.position = Vector2(560, 60)
+		notice.size = Vector2(480, 36)
+		hud.add_child(notice)
+		var fade := notice.create_tween()
+		fade.tween_interval(2.2)
+		fade.tween_property(notice, "modulate:a", 0.0, 0.6)
+		fade.tween_callback(notice.queue_free)
 	battle_renderer.rebuild_world_nodes()
 	hud.hide_start_picker()
 	hud.set_paused_ui(false)

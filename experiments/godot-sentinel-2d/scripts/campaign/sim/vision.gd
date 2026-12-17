@@ -43,9 +43,14 @@ static func company_sees(state: Dictionary, ctx: SimContext, p: Vector2) -> bool
 
 ## Does an observer with base sight `km` at `from` see the company?
 static func sees_company(state: Dictionary, ctx: SimContext, from: Vector2, km: float) -> bool:
+	return from.distance_to(company_pos(state)) <= detection_reach(state, ctx, from, km)
+
+
+## Same omnidirectional threshold for observation and map telegraphing.
+static func detection_reach(state: Dictionary, ctx: SimContext, from: Vector2, km: float) -> float:
 	var p := company_pos(state)
 	var reach := (km + float(ctx.region.terrain_at(from).sight)) * _conditions(state, ctx) * (1.0 - cover_at(state, ctx, p, true))
-	return from.distance_to(p) <= maxf(0.5, reach)
+	return maxf(0.5, reach)
 
 
 ## Updates what the player knows: explored cells, Roman parties in sight, and news from friendly villages.

@@ -223,7 +223,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	for w in c.warriors:
 		if hungry:
 			w.health = maxf(1.0, float(w.health) + float(ctx.rules.health.starving_day))
-		elif float(w.health) < 100.0:
+		elif float(w.health) < 100.0 and (not ctx.rules.has("valley") or is_fit(ctx, w)):
 			w.health = minf(100.0, float(w.health) + heal)
 		var dm := float(mr.hunger_day) if hungry else 0.0
 		if c.stance == "rest":
@@ -292,3 +292,22 @@ static func gain_xp(state: Dictionary, ctx: SimContext, w: Dictionary, xp: int) 
 	var after: String = rank(ctx, w).id
 	if after != before:
 		Chronicle.add(state, ctx, "promoted", {"warrior": w.id, "name": w.name, "rank": after})
+
+
+## A village rest trades time and provisions for care. One meal per patient, no free healing on the road.
+static func village_care(state: Dictionary, ctx: SimContext, dt: float) -> void:
+	var c: Dictionary = state.company
+	var rules: Dictionary = ctx.rules.valley
+	var village := settlement_here(state, ctx, Vision.company_pos(state))
+	if c.stance != "rest" or village.get("kind") != "village" or village.situation == "burnt" or village.posture in ctx.rules.services.no_service or float(c.food) < float(rules.care_food) or fit_count(state, ctx) == c.warriors.size():
+		c.care_hours = 0.0
+		return
+	c.care_hours = float(c.get("care_hours", 0.0)) + dt
+	if c.care_hours < float(rules.care_hours):
+		return
+	c.care_hours = 0.0
+	for w in c.warriors:
+		if not is_fit(ctx, w) and float(c.food) >= float(rules.care_food):
+			c.food -= float(rules.care_food)
+			w.health = minf(100, float(w.health) + float(rules.care_heal))
+			state.revision += 1

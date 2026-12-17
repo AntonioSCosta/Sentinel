@@ -104,7 +104,17 @@ static func tick(state: Dictionary, ctx: SimContext, dt: float) -> void:
 			"patrol", "praetor":
 				_soldiers(state, ctx, p, dt)
 			"convoy":
+				if ctx.rules.has("valley") and _watching(state, p) and Vision.sees_company(state, ctx, pos_of(p), sight(state, ctx, p)):
+					_spotted(state, ctx, p)
 				_convoy(state, ctx, p, dt)
+
+
+static func _watching(state: Dictionary, p: Dictionary) -> bool:
+	if not p.active or float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours):
+		return false
+	if p.kind == "convoy":
+		return p.goal.kind == "travel" and Vision._loaded(p)
+	return p.goal.kind not in ["rest", "raid"]
 
 
 static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: float) -> void:
@@ -112,8 +122,7 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 	var g: Dictionary = p.goal
 	var r: Dictionary = ctx.rules.patrol
 	# Spotting the company changes the goal (a raid in progress is not abandoned).
-	var calm := float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours)   # just fought: no fresh chase
-	if not calm and g.kind != "raid" and g.kind != "rest" and Vision.sees_company(state, ctx, here, sight(state, ctx, p)):
+	if _watching(state, p) and Vision.sees_company(state, ctx, here, sight(state, ctx, p)):
 		_spotted(state, ctx, p)
 		g = p.goal
 	var h := float(state.hours)

@@ -30,15 +30,20 @@ static func _json(path: String) -> Dictionary:
 	return data
 
 
-## A fresh copy of the same campaign rules. Only the opening, local routes and time controls differ.
+## Isolate Two Crossings tuning and its saves from the full region.
 static func micro_valley() -> SimContext:
 	var dir := "res://data/campaign/"
 	var g := _json(dir + "micro.json")
 	var r := _json(dir + "world_rules.json")
 	var c := _json(dir + "campaign_rules.json")
 	r.patrols = g.patrols
+	r.valley = g.valley
+	r.health.wounded_below = 75
+	r.company.wounded_speed_factor = 0.72
+	c.rome.attention_gain.cobradores = 24
 	r.convoys = [r.convoys[0]]
 	r.convoys[0].to = "fort_alta"
+	r.convoys[0].silver = 40
 	r.praetor.home = "fort_alta"
 	r.exploration.start_known = ["vau", "penedo", "ribeira"]
 	r.exploration.start_rumoured = ["fort_alta", "depot"]
@@ -48,5 +53,5 @@ static func micro_valley() -> SimContext:
 	r.speeds_hours_per_second = g.speeds_hours_per_second
 	c.start.food = g.start_food
 	var valley := SimContext.new(r, c, Region.new(g, r.terrain))
-	valley.scenario = "micro03"
+	valley.scenario = "micro04"
 	return valley

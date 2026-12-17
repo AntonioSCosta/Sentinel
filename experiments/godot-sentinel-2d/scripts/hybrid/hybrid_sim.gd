@@ -384,6 +384,14 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		objectives.append((obj as Dictionary).duplicate(true))
 
 	_spawn_from_encounter(data)
+	# Applied once per encounter initialization. No damage or forced rout.
+	var shock := float(data.get("shock", 0))
+	if shock > 0:
+		for squad in rom_squads:
+			squad.morale = maxf(0, squad.morale - shock)
+		for fighter in fighters:
+			if fighter.side == "rom":
+				fighter.morale = maxf(0, fighter.morale - shock)
 
 	var lus_tot := 0
 	var rom_tot := 0

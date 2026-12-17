@@ -22,6 +22,15 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 	var c: Dictionary = state.company
 	var cp := Vision.company_pos(state)
 	var er: Dictionary = ctx.rules.encounter
+	if ctx.rules.has("valley"):
+		if Company.fit_count(state, ctx) == 0:
+			return
+		if c.stance == "ambush":
+			for observer in state.romans:
+				if Rome._watching(state, observer) and Vision.sees_company(state, ctx, Rome.pos_of(observer), Rome.sight(state, ctx, observer)):
+					c.stance = "march"
+					state.company.exposed_at = state.hours
+					break
 	for p in state.romans:
 		if not p.active or int(p.men) <= 0 and p.kind != "convoy":
 			continue
@@ -226,6 +235,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var cons := []
 	var won: bool = result.outcome == "vitoria"
 	var c: Dictionary = state.company
+	var site := Rome.pos_of(Rome.party(state, req.sides[1].source.id))
 	var mr: Dictionary = ctx.rules.morale
 	var d := Clock.day_of(state.hours)
 	# Warriors: health, XP, the dead remembered by name and mourned by their village.
@@ -327,7 +337,43 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	c.busy_until = float(state.hours) + float(result.elapsed.world_hours)
 	_close(state, ctx, req, {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
 		"elapsed": result.elapsed})
+	if ctx.rules.has("valley"):
+		_aftermath(state, ctx, req, result, site)
 	return {"ok": true, "why": "", "consequences": cons}
+
+
+## The existing receipt is the map record. Only committed battles can consume supplies or divert a patrol.
+static func _aftermath(state: Dictionary, ctx: SimContext, req: Dictionary, result: Dictionary, site: Vector2) -> void:
+	var rules: Dictionary = ctx.rules.valley
+	var receipt: Dictionary = state.encounter.receipts[req.encounter_id]
+	var c: Dictionary = state.company
+	var seized: bool = result.cargo.disposition == "captured"
+	if result.outcome != "vitoria":
+		var cost := float(rules.defeat_food if result.outcome == "derrota" else rules.retreat_food)
+		receipt.lost_food = minf(float(c.food), cost)
+		c.food -= receipt.lost_food
+		c.fatigue = minf(100, float(c.fatigue) + 18.0)
+	if result.outcome != "vitoria" and not seized:
+		return
+	receipt.wreck = "cart" if seized else "patrol"
+	receipt.debris_at = [site.x, site.y]
+	receipt.expires = float(state.hours) + float(rules.wreck_hours)
+	# Retask one existing, available patrol. The camp has no knowledge of the player's next destination.
+	var crossing: Array = rules.crossings[0]
+	var best := INF
+	for xy in rules.crossings:
+		var distance := site.distance_to(Vector2(xy[0], xy[1]))
+		if distance < best:
+			best = distance
+			crossing = xy
+	for unit in state.romans:
+		if unit.id != receipt["with"] and unit.kind == "patrol" and unit.goal.kind == "route" and Rome._watching(state, unit):
+			var until := float(state.hours) + float(rules.guard_hours)
+			Rome.set_goal(unit, {"kind": "investigate", "at": crossing.duplicate(), "until": until, "guard": true})
+			receipt.guard = unit.id
+			receipt.crossing = crossing.duplicate()
+			receipt.guard_until = until
+			break
 
 
 ## Declines the fight (or calls off an ambush). Costs food and fame only when the Romans had the initiative.

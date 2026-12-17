@@ -59,6 +59,8 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 			if hero_w.is_empty() or int(w.xp) > int(hero_w.xp):
 				hero_w = w
 	var enc := base.duplicate(true)
+	if rules.has("valley") and req.initiative == "prepared":
+		enc["shock"] = rules.valley.shock
 	enc["campaign"] = true
 	enc["id"] = str(req.encounter_id)
 	var hero := _member(hero_w, rules)

@@ -264,6 +264,9 @@ func _begin_campaign() -> void:
 	_sim_acc = 0.0
 	_hitstop_t = 0.0
 	sim.start_new(_seed, false, "", adapted["scenario"])
+	if campaign_rules.has("valley") and campaign_request.initiative == "prepared":
+		for group in sim.rom_groups:
+			group.morale = maxf(0, group.morale - float(campaign_rules.valley.shock))
 	map_renderer.set_sky(int(adapted["sky"]))
 	map_renderer.sync_preparations(planner.selected)
 	battle_renderer.clear_battlefield_fx()
@@ -281,6 +284,8 @@ func _begin_ambush() -> void:
 	if sim.mode != "prep": return
 	paused = false
 	sim.begin_battle()
+	if campaign_rules.has("valley") and campaign_request.initiative == "prepared":
+		hud.show_toast("Surprise!   −%d Roman morale" % campaign_rules.valley.shock, 3.0)
 	_play_sfx("horn")
 	cam.add_shake(0.28)
 

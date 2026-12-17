@@ -17,6 +17,8 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		state.ticks = int(state.ticks) + 1
 		var before := _positions(state)
 		_company(state, ctx, dt)
+		if ctx.rules.has("valley"):
+			Company.village_care(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
 		Atmosphere.tick(state, ctx, dt)
 		_fort_watch(state, ctx)

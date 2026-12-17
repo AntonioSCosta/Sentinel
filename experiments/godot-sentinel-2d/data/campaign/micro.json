@@ -1,4 +1,10 @@
 {
+  "valley": {
+    "shock": 20, "guard_hours": 6, "wreck_hours": 30,
+    "crossings": [[7.5, 3.5], [8.5, 7.5]],
+    "care_hours": 1.0, "care_heal": 30, "care_food": 1,
+    "retreat_food": 6, "defeat_food": 12
+  },
   "name": "Two crossings",
   "width": 14,
   "height": 11,
