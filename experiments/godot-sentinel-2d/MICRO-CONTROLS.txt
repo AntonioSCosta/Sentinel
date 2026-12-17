@@ -1,0 +1,41 @@
+SENTINEL • EAGLES' ROAD     /     TWO CROSSINGS     /     V0.3
+Windows x64 • Experimental playtest
+
+Extract the entire ZIP. Keep Sentinel.exe and Sentinel.pck together.
+Launch Sentinel.exe for a fresh valley. The game opens paused at Vau.
+No Godot installation is needed.
+
+At Vau, Recruit draws on local volunteers. Trade buys up to five food.
+Leave closes the panel. Watch the western road and the two crossings.
+March into cover beside a road and press A to wait, follow a Roman
+company directly, or head north to Penedo. Choose your moment.
+
+MAP
+Left click     March, visit a settlement, or follow a recent Roman sighting
+Right click    Halt
+Space / 1–4    Pause or resume / choose speed
+Wheel / + –    Zoom
+Middle drag    Pan, or use arrow keys. C follows your company again.
+A / R / Tab    Lie in ambush / rest / inspect the company
+F5 / F9        Save / load your manual save on the map
+F1             Help
+
+AT CONTACT
+Fight opens the current battle engine. Withdraw is available when allowed.
+Mode A gives tactical command. Select a band with 1–5 or select All.
+Right click to order movement. C attacks at the pointer. X holds ground.
+R orders retreat. Space pauses. F1 shows the battle controls.
+Mode B adds direct control of Viriato. WASD moves. Left click attacks.
+Hold right click to block. E interacts. M switches control mode.
+The optional Previous engine has different controls. Use its own F1 help.
+
+AFTER BATTLE
+Return to the campaign and inspect the result strip. The map is paused.
+If regrouping, let time advance. Rest, return to a friendly settlement
+and use Treat if wounded. A wiped-out company can end the campaign.
+
+Continue.bat       Resume the last micro autosave, or start if none exists.
+Play-Seed-23.bat   Start the same opening as the recorded playthrough.
+Play-R2-H.bat      Launch the original full region with separate saves.
+
+Godot Engine 4.7.2 • https://godotengine.org/license/
