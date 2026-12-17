@@ -448,9 +448,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_Z:
 			sim.cmd_follow_hero(sel); hud.sync(sim); return
 		if kc == KEY_X:
-			sim.cmd_move_or_defend(sel, cur_world, NAN, true); hud.sync(sim); return
+			sim.issue_move(sel, cur_world, NAN, true); hud.sync(sim); return
 		if kc == KEY_C:
-			sim.cmd_attack_area(sel, cur_world); hud.sync(sim); return
+			sim.issue_attack(sel, cur_world); hud.sync(sim); return
+		if kc == KEY_T: _on_quick_order("ambush"); return
+		if kc == KEY_G: _on_quick_order("signal"); return
+		if kc == KEY_Y: _on_quick_order("reserve"); return
 		if kc == KEY_V or kc == KEY_R:
 			sim.cmd_retreat(sel); hud.sync(sim); return
 		if kc == KEY_TAB:
@@ -574,14 +577,14 @@ func _finish_right_order(start_w: Vector2, end_w: Vector2) -> void:
 		for rsq in sim.rom_squads:
 			if rsq.routed or rsq.alive_count() == 0: continue
 			if rsq.centroid().distance_to(start_w) < 44.0:
-				sim.cmd_attack_area(sel, start_w)
+				sim.issue_attack(sel, start_w)
 				hud.sync(sim)
 				return
-		sim.cmd_move_or_defend(sel, start_w, NAN, false)
+		sim.issue_move(sel, start_w, NAN, false)
 	else:
 		var dv := end_w - start_w
 		var h := atan2(dv.y, dv.x)
-		sim.cmd_move_or_defend(sel, start_w, h, true)
+		sim.issue_move(sel, start_w, h, true)
 	hud.sync(sim)
 
 func _pulse_selected() -> void:
@@ -602,6 +605,14 @@ func _use_war_horn() -> void:
 	hud.sync(sim)
 
 func _on_quick_order(kind: String) -> void:
+	if kind == "ambush":
+		sim.ambush_mode = not sim.ambush_mode
+		hud.sync(sim)
+		return
+	if kind == "signal":
+		if sim.give_signal() == 0: _on_sfx("invalid", cam.position)
+		hud.sync(sim)
+		return
 	if kind == "horn":
 		_use_war_horn()
 		return
@@ -612,8 +623,9 @@ func _on_quick_order(kind: String) -> void:
 	var ref_p := sim.hero.pos + sim.hero.aim_dir * 64.0 if sim.hero != null and sim.hero.alive else cam.position
 	match kind:
 		"follow": sim.cmd_follow_hero(sel)
-		"defend": sim.cmd_move_or_defend(sel, ref_p, NAN, true)
+		"defend": sim.issue_move(sel, ref_p, NAN, true)
 		"attack": sim.cmd_attack_nearest(sel)
+		"reserve": sim.set_reserve(sel)
 		"retreat": sim.cmd_retreat(sel)
 		"form": sim.cycle_formation(sel)
 	hud.sync(sim)

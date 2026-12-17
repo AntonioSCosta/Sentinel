@@ -801,11 +801,15 @@ func sync(sim: HybridSim) -> void:
 		var al := sq.alive_count()
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
+		if sq.wait_signal: od = "⏳"
+		elif sq.reserve: od = "R"
 		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, od]
 		var slowed := 0
 		for member in sq.alive_members():
 			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
 		btn.tooltip_text = "%s · %d standing\nOrder: %s · Morale: %d%%" % [sq.name, al, sq.order.capitalize(), roundi(sq.morale)]
+		if sq.wait_signal: btn.tooltip_text += "\nWaiting for signal (G)"
+		elif sq.reserve: btn.tooltip_text += "\nReserve: holds and defends"
 		if slowed > 0:
 			btn.tooltip_text += "\n%d crossing defensive stakes (−35%% speed)" % slowed
 		_style_btn(btn, sq.selected and al > 0)

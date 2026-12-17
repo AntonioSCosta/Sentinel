@@ -168,6 +168,9 @@ class Fighter extends RefCounted:
 
 class Squad extends RefCounted:
 	var id := 0
+	var wait_signal := false     # V0.5C: holds a prepared plan until give_signal()
+	var plan: Dictionary = {}    # {kind: "move"|"attack", dest, heading, defend}
+	var reserve := false         # V0.5C: holds position and defends until a new order
 	var key := 0                 # 1..3 for Lusitanian squads (0 for Viriato solo in Mode A)
 	var name := ""
 	var side := "lus"
@@ -263,6 +266,7 @@ var seed_v := 147
 
 var control_mode := ControlMode.MODE_B_HYBRID
 var ended := false
+var ambush_mode := false   # V0.5C: orders become signal-gated plans
 var sim_time := 0.0
 var tick_count := 0
 var war_horn_cd := 0.0
@@ -894,6 +898,9 @@ func _ack_squads(squads: Array) -> Dictionary:
 
 # A new deliberate order supersedes old pursuit and retreat paths.
 func _reset_order_members(sq: Squad) -> void:
+	sq.wait_signal = false
+	sq.plan = {}
+	sq.reserve = false
 	for m in sq.alive_members():
 		if m.panicking:
 			continue
@@ -936,6 +943,54 @@ func cmd_follow_hero(squads: Array) -> void:
 			"squad_ids": ack["ids"],
 			"origins": ack["origins"],
 		})
+
+
+# --- V0.5C tactical depth: ambush plans (signal-gated) and reserves ------------
+## Holds each squad in place and stores `plan`; it executes on give_signal().
+func _hold_plan(squads: Array, plan: Dictionary) -> bool:
+	if squads.is_empty(): return false
+	for sq: Squad in squads:
+		cmd_move_or_defend([sq], sq.centroid(), sq.heading, true)
+		sq.plan = plan.duplicate()
+		sq.wait_signal = true
+	order_feedback.emit(plan["dest"], "ambush")
+	return true
+
+## Move/defend order that honours ambush_mode (otherwise identical to cmd_move_or_defend).
+func issue_move(squads: Array, dest: Vector2, heading := NAN, is_defend := true) -> bool:
+	if not ambush_mode:
+		return cmd_move_or_defend(squads, dest, heading, is_defend)
+	return _hold_plan(squads, {"kind": "move", "dest": dest, "heading": heading, "defend": is_defend})
+
+## Attack order that honours ambush_mode.
+func issue_attack(squads: Array, at_pos: Vector2) -> bool:
+	if not ambush_mode:
+		return cmd_attack_area(squads, at_pos)
+	return _hold_plan(squads, {"kind": "attack", "dest": at_pos, "heading": NAN, "defend": true})
+
+## Releases every waiting Lusitanian squad; returns how many executed their plan.
+func give_signal() -> int:
+	var n := 0
+	for sq: Squad in lus_squads:
+		if not sq.wait_signal or sq.alive_count() == 0: continue
+		var p := sq.plan
+		if p.get("kind", "") == "attack":
+			cmd_attack_area([sq], p["dest"])
+		else:
+			cmd_move_or_defend([sq], p["dest"], p["heading"], p["defend"])
+		n += 1
+	return n
+
+func waiting_count() -> int:
+	return lus_squads.filter(func(q: Squad) -> bool: return q.wait_signal and q.alive_count() > 0).size()
+
+## Reserve: hold position, defend if engaged, wait for a new order (which clears the flag).
+func set_reserve(squads: Array) -> bool:
+	if squads.is_empty(): return false
+	for sq: Squad in squads:
+		cmd_move_or_defend([sq], sq.centroid(), sq.heading, true)
+		sq.reserve = true
+	return true
 
 func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend := true) -> bool:
 	if squads.is_empty(): return false
