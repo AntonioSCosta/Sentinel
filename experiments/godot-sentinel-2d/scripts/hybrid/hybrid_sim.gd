@@ -612,6 +612,40 @@ func queue_hero_throw() -> void:
 func queue_hero_dodge() -> void:
 	_buf_dodge_t = 0.16
 
+## One optional prepared rockfall per encounter, placed before the first simulation tick.
+func prepare_rockfall(impact: Vector2) -> bool:
+	if ended or tick_count != 0 or hero == null or not hero.alive:
+		return false
+	if not map.passable(impact) or map.elevation_at(impact) >= 2:
+		return false
+	for o in objects:
+		if bool(o.effect.get("prepared", false)):
+			return false
+	var trigger := Vector2.INF
+	var best := INF
+	for i in range(16):
+		var angle := TAU * float(i) / 16.0
+		for distance in [48.0, 72.0, 96.0]:
+			var point := impact + Vector2.from_angle(angle) * float(distance)
+			if not map.passable(point) or map.elevation_at(point) < 2:
+				continue
+			var score := hero.pos.distance_squared_to(point)
+			if score < best and not nav.find_path(hero.pos, point).is_empty():
+				best = score
+				trigger = point
+	if trigger == Vector2.INF:
+		return false
+	var trap := WorldObject.new()
+	trap.id = "prepared_rockfall"
+	trap.kind = "rock_trap"
+	trap.label = "Prepared rockfall"
+	trap.pos = trigger
+	trap.impact_pos = impact
+	trap.radius = 44.0
+	trap.effect = {"prepared": true, "stall_s": 12.0}
+	objects.append(trap)
+	return true
+
 func queue_hero_interact() -> void:
 	_want_interact = true
 
@@ -1282,15 +1316,20 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 		fx_requested.emit({"kind": "rock_avalanche", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.75})
 		sfx_requested.emit("trap_snap", impact_pt)
 		if cart != null and cart.pos.distance_to(impact_pt) < 92.0:
-			cart.stalled_t = float(obj.effect.get("stall_s", 16.0))
+			cart.stalled_t = maxf(cart.stalled_t, float(obj.effect.get("stall_s", 16.0)))
 		for f in fighters:
-			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 88.0:
-				var push := (f.pos - impact_pt).normalized()
-				f.knock_off += push * 20.0
-				f.stagger_t = 1.80
-				f.windup_t = 0.0
-				_shock_morale(f, 22.0)
-				_damage_fighter(f, 34.0, actor, push)
+			if not f.alive or f.extracted or f.pos.distance_to(impact_pt) > 88.0:
+				continue
+			# Prepared rockfalls are indiscriminate; legacy scenario traps retain their contract.
+			if f.side != "rom" and not bool(obj.effect.get("prepared", false)):
+				continue
+			var push := (f.pos - impact_pt).normalized()
+			f.knock_off += push * 20.0
+			f.stagger_t = 1.80
+			f.windup_t = 0.0
+			f.cohesion = 0.0
+			_shock_morale(f, 22.0)
+			_damage_fighter(f, 24.0 if bool(obj.effect.get("prepared", false)) else 34.0, actor, push)
 	elif obj.kind == "brazier":
 		stats["brazier_lit"] = true
 		fx_requested.emit({"kind": "rally_wave", "pos": obj.pos, "dir": Vector2.UP, "scale": 1.65})
