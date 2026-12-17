@@ -11,6 +11,8 @@ signal pause_toggled()
 signal sky_cycled()
 signal squad_clicked(key: int)
 signal quick_order_clicked(kind: String)
+var _btn_ambush: Button
+var _lbl_ambush: Label
 signal replay_requested(mode: int)
 signal scenario_switch_requested()
 signal quit_requested()
@@ -418,6 +420,27 @@ func _build_bottom_dock() -> void:
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
 		orow.add_child(ob)
 
+	_btn_ambush = Button.new()
+	_btn_ambush.text = "T Ambush"
+	_btn_ambush.tooltip_text = "Ambush mode: orders wait for the signal (G)."
+	_btn_ambush.add_theme_font_size_override("font_size", 10)
+	_btn_ambush.pressed.connect(func(): quick_order_clicked.emit("ambush"))
+	orow.add_child(_btn_ambush)
+	for pair in [["G Signal", "signal"], ["Y Reserve", "reserve"]]:
+		var xb := Button.new()
+		xb.text = pair[0]
+		_style_btn(xb, false)
+		xb.add_theme_font_size_override("font_size", 10)
+		var kx: String = pair[1]
+		xb.pressed.connect(func(): quick_order_clicked.emit(kx))
+		orow.add_child(xb)
+	_lbl_ambush = Label.new()
+	_lbl_ambush.add_theme_font_size_override("font_size", 11)
+	_lbl_ambush.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
+	_lbl_ambush.visible = false
+	orow.add_child(_lbl_ambush)
+	_style_btn(_btn_ambush, false)
+
 func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	for ch in _squad_row.get_children():
 		ch.queue_free()
@@ -790,6 +813,11 @@ func sync(sim: HybridSim) -> void:
 			_btn_horn.text = "H Horn READY"
 		_style_btn(_btn_horn, horn_ready)
 
+	if _btn_ambush != null:
+		_style_btn(_btn_ambush, sim.ambush_mode)
+		_btn_ambush.text = "T AMBUSH ON" if sim.ambush_mode else "T Ambush"
+		_lbl_ambush.visible = sim.ambush_mode
+		_lbl_ambush.text = "AMBUSH: orders wait · %d ready · G = signal" % sim.waiting_count()
 	var form_g := ["═", "▸", "∷"]
 	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
 	var card_w := 106.0 if sim.lus_squads.size() >= 5 else 120.0

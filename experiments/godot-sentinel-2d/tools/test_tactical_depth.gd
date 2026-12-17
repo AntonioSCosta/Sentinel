@@ -41,8 +41,19 @@ func _initialize() -> void:
 	sim.cmd_move_or_defend([sq], dest, NAN, false)
 	check(not sq.reserve, "new order clears reserve")
 
+	# Manual order cancels a pending ambush; signal skips dead squads.
+	sim.ambush_mode = true
+	sim.issue_move([sq], dest, NAN, false)
+	sim.cmd_move_or_defend([sq], hold, NAN, false)
+	check(not sq.wait_signal and sim.give_signal() == 0, "manual order cancels pending ambush")
+	sim.ambush_mode = false
+
 	# 4. Normal mode is unchanged.
 	sim.issue_move([sq], hold, NAN, false)
 	check(not sq.wait_signal and sq.order == "move", "issue_move outside ambush mode is a plain order")
+	sim.ambush_mode = true
+	sim.issue_move([sq], dest, NAN, false)
+	for m in sq.members: m.alive = false
+	check(sim.give_signal() == 0 and sim.waiting_count() == 0 and sq.wait_signal, "signal ignores defeated squads")
 	print("tactical depth: %s" % ("OK" if failed == 0 else "%d FAILED" % failed))
 	quit(failed)
