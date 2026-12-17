@@ -28,7 +28,7 @@ const HERO_JAVELIN_STAMINA := 12.0
 const WAR_HORN_RADIUS := 150.0
 const WAR_HORN_COOLDOWN := 22.0
 const WAR_HORN_STAMINA := 12.0
-const ROCKFALL_TRAVEL_S := 1.65
+const ROCKFALL_TRAVEL_S := 2.45
 const ROCKFALL_SETTLE_S := 1.0
 const FIRE_ROLL_TRAVEL_S := 2.1
 const FIRE_ROLL_BURN_S := 6.0
@@ -1147,6 +1147,30 @@ func fire_roll_progress(o: WorldObject, active: float) -> float:
 
 func fire_roll_pos(o: WorldObject) -> Vector2:
 	return o.pos.lerp(o.impact_pos, fire_roll_progress(o, o.active_t)) if o.used else o.pos
+
+## Only immediate, flammable neighbours of the resting ball may catch fire.
+## This deterministic footprint is also used after burnout for scorch marks.
+## No chain propagation; the existing fire-roll contact damage is unchanged.
+func fire_roll_burn_tiles(o: WorldObject) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if o.kind != "fire_roll" or not o.used or fire_roll_progress(o, o.active_t) < 1.0:
+		return result
+	var center := map.world_to_tile(o.impact_pos)
+	var heading := o.pos.direction_to(o.impact_pos)
+	var neighbours: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
+	neighbours.sort_custom(func(a, b): return Vector2(a).dot(heading) > Vector2(b).dot(heading))
+	for offset in neighbours:
+		var tile := center + offset
+		if not map.in_bounds(tile.x, tile.y) or not map.passable_tile(tile.x, tile.y):
+			continue
+		if map.tile_kind(tile.x, tile.y) not in [EaglesRoadMap.TileKind.GRASS, EaglesRoadMap.TileKind.MEADOW, EaglesRoadMap.TileKind.HEATHER, EaglesRoadMap.TileKind.FOREST_FLOOR, EaglesRoadMap.TileKind.HIGH_GRASS]:
+			continue
+		if map.tile_to_world(tile.x, tile.y).distance_to(o.impact_pos) > FIRE_ROLL_CONTACT_R - 5.0:
+			continue
+		result.append(tile)
+		if result.size() == 2:
+			break
+	return result
 
 func rockfall_elapsed(o: WorldObject) -> float:
 	return ROCKFALL_TRAVEL_S + ROCKFALL_SETTLE_S - o.active_t if o.used else 0.0

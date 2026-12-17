@@ -410,18 +410,24 @@ func step_visuals(dt: float) -> void:
 func _draw_under(c: Node2D) -> void:
 	if sim == null: return
 
-	# Scorched trail is environmental evidence, not a unit halo. The existing
-	# rockfall props also stay at their impact point until the encounter ends.
+	# Subtle singed ground follows the path, with no dotted circles. Once the
+	# ball stops, at most two neighbouring vegetation tiles burn in place.
 	for o in sim.objects:
 		if o.kind == "fire_roll" and o.used:
 			var end := sim.fire_roll_pos(o)
-			var length := o.pos.distance_to(end)
-			var marks := maxi(1, ceili(length / 11.0))
 			var lateral := (end - o.pos).normalized().orthogonal()
-			for i in range(marks + 1):
-				var center := o.pos.lerp(end, float(i) / float(marks))
-				center += lateral * (sin(float(i) * 2.3) * 5.0)
-				c.draw_circle(center, 5.0 + 2.0 * absf(sin(float(i) * 1.6)), Color(0.12, 0.095, 0.07, 0.38))
+			if o.pos.distance_to(end) > 2.0:
+				c.draw_line(o.pos, end, Color(0.18, 0.14, 0.09, 0.18), 6.0)
+				c.draw_line(o.pos + lateral * 2.0, end + lateral * 2.0, Color(0.13, 0.10, 0.07, 0.16), 2.0)
+			var tiles := sim.fire_roll_burn_tiles(o)
+			var burn_age := HybridSim.FIRE_ROLL_BURN_S - o.active_t
+			for i in tiles.size():
+				var ignition := 0.35 + i * 0.55
+				if burn_age < ignition: continue
+				var tile := tiles[i]
+				var p := sim.map.tile_to_world(tile.x, tile.y)
+				var strength := minf(clampf((burn_age - ignition) / 0.3, 0.0, 1.0), clampf(o.active_t / 1.7, 0.0, 1.0))
+				_draw_singed_tile(c, p, burn_age, strength, i)
 	# Show discreet thin selection foot-bars ONLY in Mode A or Tactical Pause (never permanent discs under live Mode B!)
 	var show_sel := (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or is_paused_view)
 	var check_squads: Array[HybridSim.Squad] = []
@@ -445,6 +451,18 @@ func _draw_under(c: Node2D) -> void:
 					var a := clampf(m.order_ack_t / 0.48, 0.0, 1.0)
 					var p := m.pos + Vector2(0, 3)
 					c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), Color(0.88, 0.84, 0.72, a * 0.68), 1.4)
+
+## Ground-hugging grass flames, never a campfire sprite or a second ball.
+func _draw_singed_tile(c: Node2D, p: Vector2, age: float, strength: float, index: int) -> void:
+	var outline := PackedVector2Array([p + Vector2(-7, -1), p + Vector2(-4, -5), p + Vector2(3, -4), p + Vector2(7, 0), p + Vector2(5, 5), p + Vector2(-3, 6), p + Vector2(-6, 3)])
+	c.draw_colored_polygon(outline, Color(0.15, 0.12, 0.08, 0.40))
+	if strength <= 0.0: return
+	for j in 3:
+		var base := p + Vector2((j - 1) * 4.0, sin(float(j * 3 + index)) * 2.0 + 1.0)
+		var h := (3.2 + 2.2 * (0.5 + 0.5 * sin(age * 14.0 + j * 2.1 + index))) * strength
+		var tip := base + Vector2(sin(age * 8.0 + j) * 1.5, -h)
+		c.draw_colored_polygon(PackedVector2Array([base + Vector2(-1.6, 1), tip, base + Vector2(1.7, 1)]), Color(0.95, 0.36, 0.07, 0.86 * strength))
+		c.draw_colored_polygon(PackedVector2Array([base + Vector2(-0.7, 1), base.lerp(tip, 0.58), base + Vector2(0.9, 1)]), Color(1.0, 0.75, 0.22, 0.9 * strength))
 
 # ─────────────────────────── Over-Layer (Transient Orders, Active Strikes & Block Only) ───────────────────────────
 

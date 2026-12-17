@@ -58,6 +58,26 @@ func _run() -> void:
 		var a := Visual.stone_ground(0, rock.pos, rock.impact_pos, 0.6)
 		var b := Visual.stone_ground(1, rock.pos, rock.impact_pos, 0.6)
 		check(a.distance_to(b) > 2.0 and not is_equal_approx(Visual.stone_progress(0, 0.6), Visual.stone_progress(1, 0.6)), "Rocks have independent positions and timings")
+		var visual = main.battle_renderer._obj_nodes[rock.id].root
+		check(visual._stones.size() == Visual.ROCK_COUNT and visual.y_sort_enabled, "Each boulder has its own ground-sorted sprite")
+		var stone: Sprite2D = visual._stones[0]
+		check(stone.texture != null and stone.texture.get_width() == Visual.ROCK_CELL * Visual.ROCK_FRAME_COUNT, "Baked rolling atlas loads")
+		var initial_frame := stone.region_rect
+		var initial_ground: Vector2 = visual.position + stone.position
+		rock.used = true
+		rock.active_t = HybridSim.ROCKFALL_TRAVEL_S + HybridSim.ROCKFALL_SETTLE_S - 1.15
+		visual.sync(main.sim, Color.WHITE)
+		check(stone.region_rect != initial_frame and is_zero_approx(stone.rotation) and (visual.position + stone.position).distance_to(initial_ground) > 4.0, "Solid stone changes baked frame and moves without spinning a flat sprite")
+		rock.active_t = HybridSim.ROCKFALL_SETTLE_S
+		visual.sync(main.sim, Color.WHITE)
+		var stopped: Vector2 = visual.position + stone.position
+		var stopped_frame := stone.region_rect
+		rock.active_t = 0.0
+		visual.sync(main.sim, Color.WHITE)
+		check(stopped.is_equal_approx(visual.position + stone.position) and stopped_frame == stone.region_rect, "Boulders stop rotating and translating when landed")
+		rock.used = false
+		rock.active_t = 0.0
+		visual.sync(main.sim, Color.WHITE)
 		main.hud._prep_fire.pressed.emit()
 		_click(main, screen_p, MOUSE_BUTTON_RIGHT)
 		check(main._trap_selection == "" and main.sim.prepared_trap() == rock, "Right click cancels without losing placement")
@@ -83,10 +103,37 @@ func _run() -> void:
 		roll.active_t = HybridSim.FIRE_ROLL_BURN_S + HybridSim.FIRE_ROLL_TRAVEL_S * 0.5
 		main.battle_renderer.step_visuals(0.016)
 		check(main.sim.fire_roll_pos(roll).distance_to(initial_pos) > 10.0, "Roll travels towards confirmed impact")
+		check(main.sim.fire_roll_burn_tiles(roll).is_empty(), "No ground fire while rolling")
 		await process_frame
+		roll.active_t = HybridSim.FIRE_ROLL_BURN_S - 1.0
+		var center := main.map.world_to_tile(roll.impact_pos)
+		var candidates: Array[Vector2i] = [center + Vector2i.RIGHT, center + Vector2i.DOWN, center + Vector2i.LEFT, center + Vector2i.UP]
+		var old_kinds: Array[int] = []
+		var old_costs: Array[float] = []
+		# Controlled four-neighbour fixture independent of the authored terrain.
+		for i in candidates.size():
+			var q := candidates[i]
+			var idx := main.map.idx(q.x, q.y)
+			old_kinds.append(main.map.kind[idx])
+			old_costs.append(main.map.cost[idx])
+			main.map.kind[idx] = [EaglesRoadMap.TileKind.GRASS, EaglesRoadMap.TileKind.HEATHER, EaglesRoadMap.TileKind.ROAD, EaglesRoadMap.TileKind.WATER][i]
+			main.map.cost[idx] = 1.0 if i != 3 else 0.0
+		var burning := main.sim.fire_roll_burn_tiles(roll)
+		check(burning.size() == 2 and candidates[0] in burning and candidates[1] in burning, "Landing lights only the two flammable adjacent tiles")
+		main.map.kind[main.map.idx(candidates[2].x, candidates[2].y)] = EaglesRoadMap.TileKind.GRASS
+		main.map.cost[main.map.idx(candidates[3].x, candidates[3].y)] = 1.0
+		main.map.kind[main.map.idx(candidates[3].x, candidates[3].y)] = EaglesRoadMap.TileKind.GRASS
+		check(main.sim.fire_roll_burn_tiles(roll).size() == 2, "Fire cannot spread beyond two tiles even surrounded by grass")
+		for i in candidates.size():
+			var q := candidates[i]
+			var idx := main.map.idx(q.x, q.y)
+			main.map.kind[idx] = old_kinds[i]
+			main.map.cost[idx] = old_costs[i]
+		var final_tiles := main.sim.fire_roll_burn_tiles(roll)
 		roll.active_t = 0.0
 		main.battle_renderer.step_visuals(0.016)
 		check(main.sim.fire_roll_pos(roll).is_equal_approx(roll.impact_pos), "Burnt ball remains at landing point")
+		check(main.sim.fire_roll_burn_tiles(roll) == final_tiles, "Burnout preserves only the same scorched tile footprint")
 		check(not main.sim.remove_preparation(), "No edit after combat starts")
 		await process_frame
 	# All fixed imported rockfalls have a real launch-to-impact distance.
