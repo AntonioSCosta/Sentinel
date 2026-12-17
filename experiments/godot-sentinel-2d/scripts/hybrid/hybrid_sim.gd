@@ -1593,6 +1593,9 @@ func _ai_tick() -> void:
 					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
+		if rsq.role == "legionario":
+			_roman_line_orders(rsq)
+			continue
 		var rc := rsq.centroid()
 		var near_lus := _nearest_visible_lus_fighter(rc, 165.0)
 		if near_lus != null:
@@ -1657,6 +1660,43 @@ func _ai_tick() -> void:
 			hero.extracted = true
 			stats["lus_extracted"] += 1
 			sfx_requested.emit("order_done", hero.pos)
+
+## Infantry reacts as a unit rather than pursuing individual skirmishers.
+func _roman_line_orders(sq: Squad) -> void:
+	var center := sq.centroid()
+	var threat := Vector2.ZERO
+	var count := 0
+	for enemy in fighters:
+		if enemy.side != "lus" or not enemy.alive or enemy.extracted or enemy.panicking:
+			continue
+		if center.distance_to(enemy.pos) > 165.0 or not nav.clear_line(center, enemy.pos):
+			continue
+		threat += enemy.pos
+		count += 1
+	if count > 0:
+		sq.alerted = true
+		sq.formation = Formation2D.FormationType.LINE
+		sq.order = "defend"
+		var direction := threat / float(count) - center
+		if direction.length_squared() > 64.0:
+			sq.target_heading = direction.angle()
+		# Hold a common anchor; advance only as a coherent line.
+		if sq.repath_cd <= 0.0:
+			sq.path = PackedVector2Array()
+			sq.path_i = 0
+			sq.anchor = center
+			if direction.length() > 65.0 and sq.cohesion >= 0.45:
+				var next := nav.project_passable(center + direction.normalized() * 18.0, center)
+				if nav.clear_line(center, next):
+					sq.anchor = next
+			sq.repath_cd = 0.9
+	elif sq.alerted:
+		sq.order = "defend"
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+		if sq.repath_cd <= 0.0:
+			sq.anchor = center
+			sq.repath_cd = 0.9
 
 func _update_squad_cohesion_and_morale(sq: Squad, ai_dt: float) -> void:
 	var al := sq.alive_members()
@@ -1784,6 +1824,13 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				f.target = foe
 				if foe != null: foe.attackers_count += 1
 
+		# Disciplined infantry can strike nearby foes without leaving its rank.
+		if sq.side == "rom" and sq.role == "legionario" and sq.alerted and sq.order == "defend":
+			var slot := slots[k]
+			f.goal = nav.project_passable(slot, f.pos)
+			f.has_goal = f.pos.distance_to(f.goal) > 5.0
+			f.running = false
+			continue
 		if foe != null and sq.order != "move":
 			var d := f.pos.distance_to(foe.pos)
 			if ranged:
