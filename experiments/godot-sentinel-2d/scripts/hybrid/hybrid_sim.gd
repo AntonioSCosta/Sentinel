@@ -8,7 +8,7 @@ extends RefCounted
 ##     unmistakable Perfect Parry window, physical death-fall timer (`death_t`), stronger Falcata & Spear contrast.
 ##   - Visible systemic morale & panic: isolation/encirclement, casualties, officer death, flanks, ambush strikes,
 ##     and trap impacts visibly crack Roman composure (Steady -> Wavering -> Panicking + dropped shields!).
-##   - Rich guerrilla terrain & traps: Timber Avalanche (`log_trap`), Boulder Drop (`rock_trap`), Javelin Caches,
+##   - Rich guerrilla terrain & traps: Rockfall, Burning Straw, Javelin Caches,
 ##     Ridge War Brazier, Ambush Cover concealment (+40% ambush strike), High Ground (+25% ranged / +15% melee),
 ##     Ford slowdown (0.68x heavy infantry), and Prepared Withdrawal Cairn (`withdrawal_mark`).
 
@@ -28,7 +28,9 @@ const HERO_JAVELIN_STAMINA := 12.0
 const WAR_HORN_RADIUS := 150.0
 const WAR_HORN_COOLDOWN := 22.0
 const WAR_HORN_STAMINA := 12.0
-const FIRE_ROLL_TRAVEL_S := 1.2
+const ROCKFALL_TRAVEL_S := 1.65
+const ROCKFALL_SETTLE_S := 1.0
+const FIRE_ROLL_TRAVEL_S := 2.1
 const FIRE_ROLL_BURN_S := 6.0
 const FIRE_ROLL_CONTACT_R := 30.0
 const PERSONAL_R_FRIEND := 23.0
@@ -228,7 +230,7 @@ class Cart extends RefCounted:
 
 class WorldObject extends RefCounted:
 	var id := ""
-	var kind := ""               # log_trap | rock_trap | fire_roll | javelins | brazier | withdrawal
+	var kind := ""               # rock_trap | fire_roll | javelins | brazier | withdrawal
 	var label := ""
 	var pos := Vector2.ZERO
 	var impact_pos := Vector2.ZERO
@@ -569,6 +571,8 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		ambush_zones.append({"id": str(z.get("id", "")), "pos": z["pos"], "r": float(z.get("r", 54.0))})
 
 	for od: Dictionary in data.get("objects", []):
+		# Obsolete timber traps from older scenario payloads are not playable.
+		if str(od.get("kind", "")) == "log_trap": continue
 		var o := WorldObject.new()
 		o.id = str(od.get("id", ""))
 		o.kind = str(od.get("kind", ""))
@@ -640,12 +644,30 @@ func prepare_rockfall(impact: Vector2) -> bool:
 	return prepare_guerrilla("rock_trap", impact)
 
 func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
+	var trigger := preparation_trigger(kind, impact)
+	if trigger == Vector2.INF:
+		return false
+	if not remove_preparation():
+		return false
+	var trap := WorldObject.new()
+	trap.id = "prepared_rockfall" if kind == "rock_trap" else "prepared_fire_roll"
+	trap.kind = kind
+	trap.label = "Prepared rockfall" if kind == "rock_trap" else "Burning straw"
+	trap.pos = trigger
+	trap.impact_pos = impact
+	trap.radius = 44.0
+	trap.effect = {"prepared": true, "stall_s": 12.0 if kind == "rock_trap" else 6.0}
+	objects.append(trap)
+	return true
+
+## Pure placement query, shared by hover preview and commit.
+func preparation_trigger(kind: String, impact: Vector2) -> Vector2:
 	if ended or tick_count != 0 or hero == null or not hero.alive or hero.extracted:
-		return false
+		return Vector2.INF
 	if kind not in ["rock_trap", "fire_roll"]:
-		return false
+		return Vector2.INF
 	if not map.passable(impact) or not map.reachable(impact) or map.elevation_at(impact) >= 2:
-		return false
+		return Vector2.INF
 	# Find a reachable raised trigger beside the chosen low area. The road in
 	# O Vau and Mountain Pass can be 140–200px from the nearest raised ledge.
 	var trigger := Vector2.INF
@@ -674,23 +696,15 @@ func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
 		if not nav.find_path(hero.pos, point).is_empty():
 			trigger = point
 			break
-	if trigger == Vector2.INF:
-		return false
-	# Keep legacy scenario objects unchanged and replace only our unspent preparation.
+	return trigger
+
+func remove_preparation() -> bool:
+	if ended or tick_count != 0: return false
 	for i in range(objects.size() - 1, -1, -1):
 		if bool(objects[i].effect.get("prepared", false)):
 			if objects[i].used:
 				return false
 			objects.remove_at(i)
-	var trap := WorldObject.new()
-	trap.id = "prepared_rockfall" if kind == "rock_trap" else "prepared_fire_roll"
-	trap.kind = kind
-	trap.label = "Prepared rockfall" if kind == "rock_trap" else "Prepared fire roll"
-	trap.pos = trigger
-	trap.impact_pos = impact
-	trap.radius = 44.0
-	trap.effect = {"prepared": true, "stall_s": 12.0 if kind == "rock_trap" else 6.0}
-	objects.append(trap)
 	return true
 
 func prepared_trap() -> WorldObject:
@@ -1104,6 +1118,8 @@ func step(dt := FIXED_DT) -> void:
 			o.active_t = maxf(0.0, o.active_t - dt)
 			if o.kind == "fire_roll":
 				_step_fire_roll(o, before)
+			elif o.kind == "rock_trap" and before > ROCKFALL_SETTLE_S and o.active_t <= ROCKFALL_SETTLE_S:
+				_impact_rockfall(o)
 
 	if control_mode == ControlMode.MODE_B_HYBRID and hero != null and hero.alive and not hero.extracted:
 		_step_hero_direct(dt)
@@ -1131,6 +1147,28 @@ func fire_roll_progress(o: WorldObject, active: float) -> float:
 
 func fire_roll_pos(o: WorldObject) -> Vector2:
 	return o.pos.lerp(o.impact_pos, fire_roll_progress(o, o.active_t)) if o.used else o.pos
+
+func rockfall_elapsed(o: WorldObject) -> float:
+	return ROCKFALL_TRAVEL_S + ROCKFALL_SETTLE_S - o.active_t if o.used else 0.0
+
+func _impact_rockfall(obj: WorldObject) -> void:
+	var impact_pt := obj.impact_pos
+	fx_requested.emit({"kind": "rock_avalanche", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.75})
+	sfx_requested.emit("trap_snap", impact_pt)
+	if cart != null and cart.pos.distance_to(impact_pt) < 92.0:
+		cart.stalled_t = maxf(cart.stalled_t, float(obj.effect.get("stall_s", 16.0)))
+	for f in fighters:
+		if not f.alive or f.extracted or f.pos.distance_to(impact_pt) > 88.0:
+			continue
+		if f.side != "rom" and not bool(obj.effect.get("prepared", false)):
+			continue
+		var push := (f.pos - impact_pt).normalized()
+		f.knock_off += push * 20.0
+		f.stagger_t = 1.80
+		f.windup_t = 0.0
+		f.cohesion = 0.0
+		_shock_morale(f, 22.0)
+		_damage_fighter(f, 24.0 if bool(obj.effect.get("prepared", false)) else 34.0, null, push)
 
 func _step_fire_roll(o: WorldObject, before: float) -> void:
 	var a := o.pos.lerp(o.impact_pos, fire_roll_progress(o, before))
@@ -1480,6 +1518,7 @@ func _try_hero_interact() -> void:
 		_activate_world_object(obj, hero)
 
 func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
+	if obj.kind == "log_trap": return
 	if obj.kind == "withdrawal":
 		if actor != null and actor.is_hero:
 			actor.extracted = true
@@ -1499,41 +1538,10 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			hero.hp = minf(hero.max_hp, hero.hp + 22.0)
 		fx_requested.emit({"kind": "order_complete", "pos": obj.pos, "dir": Vector2.UP, "scale": 1.15})
 		sfx_requested.emit("loot", obj.pos)
-	elif obj.kind == "log_trap":
-		stats["trap_sprung"] = true
-		var impact_pt := obj.impact_pos
-		fx_requested.emit({"kind": "trap_trigger", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.65})
-		sfx_requested.emit("trap_snap", impact_pt)
-		if cart != null and cart.pos.distance_to(impact_pt) < 88.0:
-			cart.stalled_t = float(obj.effect.get("stall_s", 14.0))
-		for f in fighters:
-			if f.side == "rom" and f.alive and f.pos.distance_to(impact_pt) <= 84.0:
-				var push := (f.pos - impact_pt).normalized()
-				f.knock_off += push * 18.0
-				f.stagger_t = 1.65
-				f.windup_t = 0.0
-				_shock_morale(f, 20.0)
-				_damage_fighter(f, 30.0, actor, push)
 	elif obj.kind == "rock_trap":
 		stats["rock_trap_sprung"] = true
-		var impact_pt := obj.impact_pos
-		fx_requested.emit({"kind": "rock_avalanche", "pos": impact_pt, "dir": Vector2.DOWN, "scale": 1.75})
-		sfx_requested.emit("trap_snap", impact_pt)
-		if cart != null and cart.pos.distance_to(impact_pt) < 92.0:
-			cart.stalled_t = maxf(cart.stalled_t, float(obj.effect.get("stall_s", 16.0)))
-		for f in fighters:
-			if not f.alive or f.extracted or f.pos.distance_to(impact_pt) > 88.0:
-				continue
-			# Prepared rockfalls are indiscriminate; legacy scenario traps retain their contract.
-			if f.side != "rom" and not bool(obj.effect.get("prepared", false)):
-				continue
-			var push := (f.pos - impact_pt).normalized()
-			f.knock_off += push * 20.0
-			f.stagger_t = 1.80
-			f.windup_t = 0.0
-			f.cohesion = 0.0
-			_shock_morale(f, 22.0)
-			_damage_fighter(f, 24.0 if bool(obj.effect.get("prepared", false)) else 34.0, actor, push)
+		obj.active_t = ROCKFALL_TRAVEL_S + ROCKFALL_SETTLE_S
+		sfx_requested.emit("trap_snap", obj.pos)
 	elif obj.kind == "fire_roll":
 		stats["fire_roll_sprung"] = true
 		obj.active_t = FIRE_ROLL_TRAVEL_S + FIRE_ROLL_BURN_S

@@ -61,6 +61,9 @@ var _started := false
 var _paused := false
 var _acc := 0.0
 var _hitstop_t := 0.0
+var _trap_selection := ""
+var _trap_preview_tile := Vector2i(-999, -999)
+var _show_trap_markers := false
 
 var _lmb_down := false
 var _lmb_start := Vector2.ZERO
@@ -81,6 +84,11 @@ func _ready() -> void:
 	hud.mode_chosen.connect(func(mode: int): _start_battle(mode, 147, true))
 	hud.mode_switched.connect(_switch_mode_live)
 	hud.pause_toggled.connect(_toggle_pause)
+	hud.trap_selected.connect(_select_trap)
+	hud.trap_removed.connect(_remove_trap)
+	hud.trap_markers_toggled.connect(func(enabled: bool):
+		_show_trap_markers = enabled
+		if battle_renderer != null: battle_renderer.show_trap_markers = enabled)
 	hud.sky_cycled.connect(_cycle_sky)
 	hud.squad_clicked.connect(_on_squad_btn)
 	hud.quick_order_clicked.connect(_on_quick_order)
@@ -147,6 +155,7 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 		return false
 
 	battle_renderer.setup(sim, map_renderer)
+	battle_renderer.show_trap_markers = _show_trap_markers
 	var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 	var zoom_v := float(current_encounter.get("camera_zoom", 2.05))
 	cam.frame(focus, zoom_v)
@@ -192,6 +201,8 @@ func _on_scenario_preview_selected(sc_id: String) -> void:
 func _open_scenario_picker() -> void:
 	_started = false
 	_paused = false
+	_trap_selection = ""
+	if battle_renderer != null: battle_renderer.trap_preview = {}
 	hud.set_paused_ui(false)
 	hud.show_start_picker()
 
@@ -242,6 +253,9 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	_hitstop_t = 0.0
 	_lmb_down = false
 	_rmb_down = false
+	_trap_selection = ""
+	_trap_preview_tile = Vector2i(-999, -999)
+	battle_renderer.trap_preview = {}
 	battle_renderer.set_preview([])
 	battle_renderer.set_box(false, Rect2())
 
@@ -276,7 +290,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		hud.set_preparation_ui("Choose one trap or skip")
+		_refresh_preparation("Choose a trap, then aim at low ground near a ridge.")
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -306,11 +320,67 @@ func _toggle_pause() -> void:
 	battle_renderer.set_preview([])
 	battle_renderer.set_box(false, Rect2())
 	hud.set_paused_ui(_paused)
+	_trap_selection = ""
+	_trap_preview_tile = Vector2i(-999, -999)
+	battle_renderer.trap_preview = {}
 	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		cam.goal_zoom = 2.55
 	if _paused and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
-		hud.set_preparation_ui("Choose one trap or skip")
+		_refresh_preparation("Choose a trap, then aim at low ground near a ridge.")
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
+
+func _can_prepare() -> bool:
+	return _started and _paused and sim != null and not sim.ended and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args())
+
+func _refresh_preparation(status: String) -> void:
+	var placed := sim.prepared_trap()
+	var name_text := "" if placed == null else ("Rockfall" if placed.kind == "rock_trap" else "Straw ball")
+	hud.set_preparation_ui(status, _trap_selection, name_text)
+
+func _select_trap(kind: String) -> void:
+	if not _can_prepare(): return
+	_trap_selection = kind
+	_trap_preview_tile = Vector2i(-999, -999)
+	battle_renderer.trap_preview = {}
+	_lmb_down = false
+	_rmb_down = false
+	battle_renderer.set_box(false, Rect2())
+	battle_renderer.set_preview([])
+	_refresh_preparation("Move over terrain. Green = valid, red = invalid. Click to place." if kind != "" else "Choose a trap or start battle.")
+
+func _remove_trap() -> void:
+	if not _can_prepare(): return
+	if sim.remove_preparation():
+		battle_renderer.rebuild_world_nodes()
+		_select_trap("")
+
+func _update_trap_preview(screen_point: Vector2) -> void:
+	if not _can_prepare() or _trap_selection == "" or hud.is_overlay_open() or hud.pointer_over_battle_ui(screen_point):
+		battle_renderer.trap_preview = {}
+		_trap_preview_tile = Vector2i(-999, -999)
+		return
+	var world := cam.screen_to_world(screen_point)
+	var tile := map.world_to_tile(world)
+	var in_map := world.x >= 0.0 and world.y >= 0.0 and world.x < EaglesRoadMap.W_PX and world.y < EaglesRoadMap.H_PX
+	if in_map and tile == _trap_preview_tile and not battle_renderer.trap_preview.is_empty(): return
+	var target := map.tile_to_world(tile.x, tile.y) if in_map else world
+	var trigger := sim.preparation_trigger(_trap_selection, target) if in_map else Vector2.INF
+	_trap_preview_tile = tile if in_map else Vector2i(-999, -999)
+	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger}
+	_refresh_preparation("Click to place. E marker = release point; shaded area = danger." if trigger != Vector2.INF else "Cannot place here. Aim at clear low ground near a reachable ridge.")
+
+func _confirm_trap(screen_point: Vector2) -> void:
+	_update_trap_preview(screen_point)
+	var preview := battle_renderer.trap_preview
+	if preview.is_empty() or preview.trigger == Vector2.INF:
+		_on_sfx("invalid", cam.position)
+		return
+	var point: Vector2 = preview.target
+	if sim.prepare_guerrilla(_trap_selection, point):
+		battle_renderer.rebuild_world_nodes()
+		_on_sfx("order", point)
+		_select_trap("")
+		_refresh_preparation("Placed. Choose again to relocate or replace. Approach the marked release point and press E during combat.")
 
 func _cycle_sky() -> void:
 	_sky_idx = (_sky_idx + 1) % 3
@@ -332,6 +402,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.toggle_help()
 			return
 		if kc == KEY_ESCAPE:
+			if _trap_selection != "" and not hud.is_overlay_open():
+				_select_trap("")
+				return
 			hud.close_help()
 			return
 		if not _started or hud.is_overlay_open():
@@ -348,18 +421,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 
 		if kc in [KEY_P, KEY_B] and _paused and sim.tick_count == 0:
-			if not campaign_request.is_empty() and str(campaign_request.get("initiative", "")) not in ["prepared", "player"] and "--prepare-rockfall" not in OS.get_cmdline_user_args():
-				_on_sfx("invalid", cam.position)
-				return
-			var impact := cam.screen_to_world(get_viewport().get_mouse_position())
-			var kind := "rock_trap" if kc == KEY_P else "fire_roll"
-			if sim.prepare_guerrilla(kind, impact):
-				battle_renderer.rebuild_world_nodes()
-				_on_sfx("order", impact)
-				hud.set_preparation_ui("Rockfall ready" if kind == "rock_trap" else "Fire roll ready")
-			else:
-				_on_sfx("invalid", impact)
-				hud.set_preparation_ui("Choose reachable low ground near a ridge")
+			_select_trap("rock_trap" if kc == KEY_P else "fire_roll")
 			return
 		if kc == KEY_H:
 			_use_war_horn()
@@ -412,6 +474,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			if cam.handle_input(ev):
 				return
+		if _can_prepare() and _trap_selection != "" and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if mb.pressed:
+				if mb.button_index == MOUSE_BUTTON_LEFT: _confirm_trap(mb.position)
+				else: _select_trap("")
+			return
+	if _can_prepare() and _trap_selection != "" and ev is InputEventMouseMotion:
+		_update_trap_preview((ev as InputEventMouseMotion).position)
+		return
 
 	if _is_direct_active():
 		if ev is InputEventMouseButton:
@@ -601,6 +671,8 @@ func _process(dt: float) -> void:
 	map_renderer.update_visuals(clamped_dt, unit_pos)
 	battle_renderer.show_interact_prompt = _is_direct_active()
 	battle_renderer.is_paused_view = _paused
+	if _trap_selection != "":
+		_update_trap_preview(get_viewport().get_mouse_position())
 	battle_renderer.step_visuals(clamped_dt)
 	hud.sync(sim)
 

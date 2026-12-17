@@ -50,7 +50,7 @@ func _test_o_vau_regression() -> void:
 			if f.is_officer: off_n += 1
 	_check(lus_n == 13 and sim.lus_squads.size() == 3, "O Vau Lusitanian roster", "Viriato + 12 in 3 squads")
 	_check(rom_n == 20 and sim.rom_squads.size() == 4 and off_n == 1, "O Vau Roman roster", "20 Romans + Centurion")
-	_check(sim.cart != null and sim.objects.size() == 6 and sim.ambush_zones.size() == 3, "O Vau cart, 6 objects & 3 ambush zones")
+	_check(sim.cart != null and sim.objects.size() == 5 and sim.ambush_zones.size() == 3, "O Vau cart, 5 objects & 3 ambush zones")
 
 	# Direct WASD + Sprint + Dodge
 	var p0 := sim.hero.pos
@@ -119,13 +119,9 @@ func _test_o_vau_regression() -> void:
 	_check(int(sim.stats["hero_throws_hit"]) >= 1, "Aimed Javelin throw hits")
 
 	# Traps & Brazier
+	_check(not sim.objects.any(func(o): return o.kind == "log_trap"), "O Vau has no obsolete timber trap")
 	for o in sim.objects:
-		if o.kind == "log_trap":
-			sim.hero.pos = o.pos + Vector2(-8, 0)
-			sim.rom_squads[0].members[2].pos = o.impact_pos
-			sim.queue_hero_interact(); sim.step()
-			_check(bool(sim.stats["trap_sprung"]), "O Vau Timber Trap springs")
-		elif o.kind == "rock_trap":
+		if o.kind == "rock_trap":
 			sim.hero.pos = o.pos
 			sim.rom_squads[1].members[0].pos = o.impact_pos
 			sim.queue_hero_interact(); sim.step()
@@ -261,7 +257,7 @@ func _test_mountain_pass_full() -> void:
 	# Trigger an imported obstruction trap on Mountain Pass
 	var trap_obj: HybridSim.WorldObject = null
 	for o in sim.objects:
-		if o.kind in ["log_trap", "rock_trap"]:
+		if o.kind == "rock_trap":
 			trap_obj = o; break
 	_check(trap_obj != null, "Imported obstruction trap created on Mountain Pass")
 	if trap_obj != null:
@@ -269,7 +265,11 @@ func _test_mountain_pass_full() -> void:
 		sim.rom_squads[3].members[0].pos = trap_obj.impact_pos
 		var rhp := sim.rom_squads[3].members[0].hp
 		sim.queue_hero_interact(); sim.step()
-		_check(trap_obj.used and sim.rom_squads[3].members[0].hp < rhp, "Imported Mountain Pass trap triggers & damages Romans")
+		_check(trap_obj.used and sim.rom_squads[3].members[0].hp == rhp, "Imported Mountain Pass rockfall releases without instant damage")
+		for _t in ceili(HybridSim.ROCKFALL_TRAVEL_S / HybridSim.FIXED_DT) + 2:
+			sim.rom_squads[3].members[0].pos = trap_obj.impact_pos
+			sim.step()
+		_check(sim.rom_squads[3].members[0].hp < rhp, "Imported Mountain Pass rockfall damages Romans on arrival")
 
 	# Run 600 fixed steps of real combat on Mountain Pass & assert anti-blob + morale/panic
 	sim.start_encounter(enc, HybridSim.ControlMode.MODE_A_TACTICAL, 147)
@@ -601,17 +601,17 @@ func _run_visual_captures() -> void:
 	main.start_skirmish_mode(HybridSim.ControlMode.MODE_B_HYBRID, 147, "mountain-pass")
 	sim = main.sim
 	for o in sim.objects:
-		if o.kind in ["log_trap", "rock_trap"]:
+		if o.kind == "rock_trap":
 			sim.hero.pos = o.pos + Vector2(-8, 4)
 			for j in 4:
 				sim.rom_squads[3].members[j].pos = o.impact_pos + Vector2(float(j - 1) * 18.0, float((j % 2) * 10 - 5))
 			sim.queue_hero_interact()
-			for _t in 10: sim.step()
+			for _t in ceili(0.85 / HybridSim.FIXED_DT): sim.step()
 			sim.select_squad_key(1, false)
 			sim.cmd_move_or_defend(sim.selected_squads(), o.impact_pos + Vector2(-42, -16), 0.1, true)
 			sim.select_squad_key(2, false)
 			sim.cmd_attack_area(sim.selected_squads(), o.impact_pos)
-			main.cam.frame(o.impact_pos + Vector2(0, -10), 2.30)
+			main.cam.frame(o.pos.lerp(o.impact_pos, 0.55), 2.0)
 			break
 	main.battle_renderer.step_visuals(0.05)
 	main.hud.sync(sim)
@@ -655,3 +655,4 @@ func _snap(path: String) -> void:
 	await process_frame
 	var img := root.get_texture().get_image()
 	img.save_png(path)
+

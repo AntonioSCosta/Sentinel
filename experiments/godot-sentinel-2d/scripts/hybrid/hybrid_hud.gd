@@ -14,6 +14,9 @@ signal quick_order_clicked(kind: String)
 signal replay_requested(mode: int)
 signal scenario_switch_requested()
 signal quit_requested()
+signal trap_selected(kind: String)
+signal trap_removed()
+signal trap_markers_toggled(enabled: bool)
 
 const C_BG := Color(0.06, 0.065, 0.07, 0.86)
 const C_BG_SEL := Color(0.14, 0.13, 0.11, 0.94)
@@ -67,6 +70,14 @@ var _btn_help: Button
 
 var _pause_badge: PanelContainer
 var _pause_label: Label
+var _prep_panel: PanelContainer
+var _prep_status: Label
+var _prep_slot: Label
+var _prep_rock: Button
+var _prep_fire: Button
+var _prep_remove: Button
+var _prep_cancel: Button
+var _btn_traps: Button
 var _btn_horn: Button
 var _bottom_dock: VBoxContainer
 var _hp_fill: ColorRect
@@ -111,6 +122,7 @@ func _ready() -> void:
 	_sb_pressed = _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
 	_build_top_bar()
 	_build_pause_badge()
+	_build_preparation_panel()
 	_build_bottom_dock()
 	_build_start_overlay()
 	_build_help_overlay()
@@ -219,6 +231,16 @@ func _build_top_bar() -> void:
 	_btn_sky.pressed.connect(func(): sky_cycled.emit())
 	hb.add_child(_btn_sky)
 
+	_btn_traps = Button.new()
+	_btn_traps.text = "Traps"
+	_btn_traps.tooltip_text = "Show armed traps and their impact routes"
+	_btn_traps.toggle_mode = true
+	_style_btn(_btn_traps)
+	_btn_traps.toggled.connect(func(enabled: bool):
+		_style_btn(_btn_traps, enabled)
+		trap_markers_toggled.emit(enabled))
+	hb.add_child(_btn_traps)
+
 	_btn_help = Button.new()
 	_btn_help.text = "?"
 	_style_btn(_btn_help)
@@ -243,6 +265,75 @@ func _build_pause_badge() -> void:
 	_pause_label.add_theme_color_override("font_color", C_ACCENT)
 	_pause_label.add_theme_font_size_override("font_size", 11)
 	_pause_badge.add_child(_pause_label)
+
+func _build_preparation_panel() -> void:
+	_prep_panel = PanelContainer.new()
+	_prep_panel.position = Vector2(12, 79)
+	_prep_panel.custom_minimum_size.x = 236
+	_prep_panel.add_theme_stylebox_override("panel", _style_panel(Color(0.06, 0.065, 0.07, 0.96), C_BORDER, 1, 5))
+	add_child(_prep_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 7)
+	_prep_panel.add_child(col)
+	var title := Label.new()
+	title.text = "AMBUSH PREPARATION"
+	title.add_theme_color_override("font_color", C_ACCENT)
+	title.add_theme_font_size_override("font_size", 15)
+	col.add_child(title)
+	_prep_slot = Label.new()
+	_prep_slot.add_theme_color_override("font_color", C_BONE)
+	_prep_slot.add_theme_font_size_override("font_size", 12)
+	col.add_child(_prep_slot)
+	_prep_rock = Button.new()
+	_prep_rock.text = "Rockfall   [P]\nWide impact · falling boulders"
+	_prep_rock.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prep_rock.icon = VauArt.tex("rock")
+	_prep_rock.add_theme_constant_override("icon_max_width", 30)
+	_prep_rock.custom_minimum_size = Vector2(218, 48)
+	_style_btn(_prep_rock)
+	_prep_rock.add_theme_font_size_override("font_size", 13)
+	_prep_rock.pressed.connect(func(): trap_selected.emit("rock_trap"))
+	col.add_child(_prep_rock)
+	_prep_fire = Button.new()
+	_prep_fire.text = "Burning straw ball   [B]\nRolling fire · burning trail"
+	_prep_fire.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prep_fire.icon = preload("res://scripts/hybrid/trap_visual.gd").straw_icon()
+	_prep_fire.add_theme_constant_override("icon_max_width", 30)
+	_prep_fire.custom_minimum_size = Vector2(218, 48)
+	_style_btn(_prep_fire)
+	_prep_fire.add_theme_font_size_override("font_size", 13)
+	_prep_fire.pressed.connect(func(): trap_selected.emit("fire_roll"))
+	col.add_child(_prep_fire)
+	_prep_status = Label.new()
+	_prep_status.custom_minimum_size = Vector2(218, 54)
+	_prep_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prep_status.add_theme_font_size_override("font_size", 12)
+	_prep_status.add_theme_color_override("font_color", C_BONE)
+	col.add_child(_prep_status)
+	var row := HBoxContainer.new()
+	col.add_child(row)
+	_prep_cancel = Button.new()
+	_prep_cancel.text = "Cancel"
+	_prep_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_prep_cancel)
+	_prep_cancel.pressed.connect(func(): trap_selected.emit(""))
+	row.add_child(_prep_cancel)
+	_prep_remove = Button.new()
+	_prep_remove.text = "Remove placed"
+	_prep_remove.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_prep_remove)
+	_prep_remove.pressed.connect(func(): trap_removed.emit())
+	row.add_child(_prep_remove)
+	var begin := Button.new()
+	begin.text = "START BATTLE  [SPACE]"
+	begin.custom_minimum_size.y = 34
+	_style_btn(begin, true)
+	begin.pressed.connect(func(): pause_toggled.emit())
+	col.add_child(begin)
+	_prep_panel.hide()
+
+func pointer_over_battle_ui(p: Vector2) -> bool:
+	return (_prep_panel.visible and _prep_panel.get_global_rect().has_point(p)) or (_top_bar.visible and _top_bar.get_global_rect().has_point(p)) or (_bottom_dock.visible and _bottom_dock.get_global_rect().has_point(p))
 
 func _build_bottom_dock() -> void:
 	_bottom_dock = VBoxContainer.new()
@@ -495,7 +586,9 @@ MODE A — Pure Tactical
   E / V / Tab        Squad Trap Interact / Retreat / Formation
 
 PREPARATION (optional, before combat)
-  P / B              Prepare rockfall / fire roll at cursor (one choice)
+  P / B              Select rockfall / burning straw ball
+  Left click         Confirm green placement preview (one choice)
+  Right click        Cancel placement
   Space              Begin combat; E triggers a trap when nearby
 SHARED
   M   Switch Mode A <-> B   |   N   Mist / Rain / Night   |   F1   Close"""
@@ -591,6 +684,7 @@ func set_campaign(lus_n: int, rom_n: int, ground: String) -> void:
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
 	_bottom_dock.visible = v
+	if not v: _prep_panel.hide()
 
 func show_start_picker() -> void:
 	_start_overlay.visible = true
@@ -614,11 +708,19 @@ func close_help() -> void:
 func set_paused_ui(paused: bool) -> void:
 	_pause_label.text = "PAUSED"
 	_pause_badge.visible = paused
+	_prep_panel.hide()
 	_btn_pause.text = "▶" if paused else "❚❚"
 	_style_btn(_btn_pause, paused)
 
-func set_preparation_ui(status: String) -> void:
-	_pause_label.text = "PREPARATION  ·  P Rockfall / B Fire roll at cursor  ·  SPACE Begin   |   " + status
+func set_preparation_ui(status: String, selected := "", placed := "") -> void:
+	_pause_label.text = "PREPARATION  ·  Select a trap and click the terrain"
+	_prep_panel.show()
+	_prep_status.text = status
+	_prep_slot.text = "0 / 1 prepared" if placed == "" else "1 / 1  ·  " + placed
+	_style_btn(_prep_rock, selected == "rock_trap")
+	_style_btn(_prep_fire, selected == "fire_roll")
+	_prep_cancel.disabled = selected == ""
+	_prep_remove.disabled = placed == ""
 
 func set_sky_name(nm: String) -> void:
 	_btn_sky.text = nm

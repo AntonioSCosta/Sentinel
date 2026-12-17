@@ -8,6 +8,7 @@ extends Node2D
 ##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
 
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
+const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
 
 class _Layer extends Node2D:
@@ -31,6 +32,8 @@ var _obj_nodes := {}
 var _fx: Array[Dictionary] = []
 var _order_fx: Array[Dictionary] = []
 var _preview: Array[Dictionary] = []
+var trap_preview: Dictionary = {}
+var show_trap_markers := false
 var _box_rect := Rect2()
 var _box_active := false
 var show_interact_prompt := false
@@ -64,48 +67,17 @@ func rebuild_world_nodes() -> void:
 
 	# 1. Interactive guerrilla props (pure Astra O Vau sprites — zero artificial shadow discs!)
 	for o in sim.objects:
+		if o.kind in ["rock_trap", "fire_roll"]:
+			var visual := TrapVisual.new()
+			visual.setup(o)
+			_depth.add_child(visual)
+			visual.sync(sim, VauArt.SKY_TINT[map_renderer.sky])
+			_obj_nodes[o.id] = {"root": visual, "kind": o.kind}
+			continue
 		var root := Node2D.new()
 		root.position = o.pos
 		var entry := {"root": root, "sprites": [], "glow": null, "kind": o.kind}
-		if o.kind == "log_trap":
-			for off in [Vector2(-12, 2), Vector2(12, 3), Vector2(0, -3)]:
-				var lg := Sprite2D.new()
-				lg.texture = VauArt.tex("logs")
-				lg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				lg.position = off
-				lg.scale = Vector2(0.92, 0.92)
-				root.add_child(lg)
-				entry["sprites"].append(lg)
-			var fnc := Sprite2D.new()
-			fnc.texture = VauArt.tex("fence")
-			fnc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			fnc.position = Vector2(0, 7)
-			root.add_child(fnc)
-			entry["sprites"].append(fnc)
-		elif o.kind == "rock_trap":
-			for pair in [["granite", Vector2(0, -3), 0.72], ["rock", Vector2(-13, 3), 0.68], ["rock", Vector2(13, 2), 0.62]]:
-				var rk := Sprite2D.new()
-				rk.texture = VauArt.tex(pair[0])
-				rk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				rk.position = pair[1]
-				rk.scale = Vector2(float(pair[2]), float(pair[2]))
-				root.add_child(rk)
-				entry["sprites"].append(rk)
-		elif o.kind == "fire_roll":
-			var roll := Sprite2D.new()
-			roll.texture = VauArt.tex("logs")
-			roll.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			roll.scale = Vector2(0.82, 0.82)
-			root.add_child(roll)
-			entry["sprites"].append(roll)
-			var flames := Sprite2D.new()
-			flames.texture = VauArt.tex("fire")
-			flames.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			flames.position = Vector2(0, -6)
-			flames.visible = false
-			root.add_child(flames)
-			entry["sprites"].append(flames)
-		elif o.kind == "javelins":
+		if o.kind == "javelins":
 			var bsk := Sprite2D.new()
 			bsk.texture = VauArt.tex("basket")
 			bsk.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -239,24 +211,12 @@ func step_visuals(dt: float) -> void:
 	if sim == null: return
 	var sky_tint: Color = VauArt.SKY_TINT[map_renderer.sky] if map_renderer != null else Color.WHITE
 
-	# 1. Sync interactive objects (tumbling logs, falling granite boulders, lit war brazier)
+	# 1. Sync animated trap visuals and interactive props.
 	for o in sim.objects:
 		if not _obj_nodes.has(o.id): continue
 		var entry: Dictionary = _obj_nodes[o.id]
-		if o.kind in ["log_trap", "rock_trap"]:
-			entry["root"].modulate = Color(0.68, 0.66, 0.64, 0.78) if o.used else sky_tint
-			if o.used:
-				var u := clampf((1.0 - o.active_t / 2.0) * 3.8, 0.0, 1.0)
-				entry["root"].position = o.pos.lerp(o.impact_pos, u)
-		elif o.kind == "fire_roll":
-			var sprs: Array = entry["sprites"]
-			var roll: Sprite2D = sprs[0]
-			var flames: Sprite2D = sprs[1]
-			entry["root"].position = sim.fire_roll_pos(o)
-			flames.visible = o.used and o.active_t > 0.0
-			flames.scale = Vector2(1.0 + sin(_t * 14.0) * 0.08, 1.0 + cos(_t * 17.0) * 0.1)
-			roll.rotation = sim.fire_roll_progress(o, o.active_t) * TAU * 1.6 if o.used else 0.0
-			roll.modulate = Color(0.38, 0.30, 0.24, 0.8) if o.used and o.active_t <= 0.0 else sky_tint
+		if o.kind in ["rock_trap", "fire_roll"]:
+			entry["root"].sync(sim, sky_tint)
 		elif o.kind == "javelins":
 			entry["root"].visible = not o.used
 		elif o.kind == "brazier":
@@ -491,15 +451,27 @@ func _draw_under(c: Node2D) -> void:
 func _draw_over(c: Node2D) -> void:
 	if sim == null: return
 
-	# Tactical preparation explicitly shows the path and target before combat.
-	if is_paused_view and sim.tick_count == 0:
-		var prepared := sim.prepared_trap()
-		if prepared != null and not prepared.used:
-			var col := Color(0.96, 0.74, 0.43, 0.86)
-			c.draw_dashed_line(prepared.pos, prepared.impact_pos, col, 1.7, 7.0)
-			var r := 88.0 if prepared.kind == "rock_trap" else HybridSim.FIRE_ROLL_CONTACT_R
-			c.draw_arc(prepared.impact_pos, r, 0.0, TAU, 48, col, 1.2)
-			c.draw_string(_font, prepared.impact_pos + Vector2(6, -8), prepared.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	# Armed traps remain discoverable. Full routes are shown in preparation
+	# and optionally in battle; otherwise only subdued trigger markers remain.
+	for trap in sim.objects:
+		if trap.used or trap.kind not in ["rock_trap", "fire_roll"]: continue
+		var col := Color(0.96, 0.76, 0.45, 0.94)
+		var planning := is_paused_view and sim.tick_count == 0
+		if planning or show_trap_markers:
+			_draw_trap_route(c, trap.pos, trap.impact_pos, trap.kind, col, "Placed" if bool(trap.effect.get("prepared", false)) else "Existing")
+		else:
+			var p := trap.pos + Vector2(0, -24)
+			c.draw_circle(p, 7.0, Color(0.10, 0.09, 0.07, 0.86))
+			_draw_interact_glyph(c, trap.kind, p)
+	if not trap_preview.is_empty() and is_paused_view and sim.tick_count == 0:
+		var target: Vector2 = trap_preview.target
+		var trigger: Vector2 = trap_preview.trigger
+		if trigger != Vector2.INF:
+			_draw_trap_route(c, trigger, target, str(trap_preview.kind), Color(0.53, 0.91, 0.57, 0.96), "Click to place")
+		else:
+			c.draw_arc(target, 15, 0, TAU, 32, Color(0.96, 0.31, 0.24), 1.8)
+			c.draw_line(target - Vector2(7, 7), target + Vector2(7, 7), Color(0.96, 0.31, 0.24), 2)
+			c.draw_line(target + Vector2(-7, 7), target + Vector2(7, -7), Color(0.96, 0.31, 0.24), 2)
 	# 1. Brief, discreet diegetic order confirmations (temporary, never permanent!)
 	for o in _order_fx:
 		_draw_order_confirmation(c, o)
@@ -715,12 +687,27 @@ func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 		c.draw_line(pos + Vector2(-6, 0), pos + Vector2(6, 0), col, 1.6)
 		c.draw_line(pos + Vector2(0, -6), pos + Vector2(0, 6), col, 1.6)
 
+func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String, col: Color, status: String) -> void:
+	var r := 88.0 if kind == "rock_trap" else HybridSim.FIRE_ROLL_CONTACT_R
+	c.draw_circle(target, r, Color(col.r, col.g, col.b, 0.08))
+	c.draw_arc(target, r, 0.0, TAU, 48, col, 1.25)
+	c.draw_dashed_line(trigger, target, col, 2.0, 7.0)
+	var dir := trigger.direction_to(target)
+	var tip := target - dir * 4.0
+	c.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 12.0 + dir.orthogonal() * 5.0, tip - dir * 12.0 - dir.orthogonal() * 5.0]), col)
+	if kind == "fire_roll":
+		var lateral := dir.orthogonal() * r
+		c.draw_dashed_line(trigger + lateral, target + lateral, Color(col.r, col.g, col.b, 0.40), 1.0, 8.0)
+		c.draw_dashed_line(trigger - lateral, target - lateral, Color(col.r, col.g, col.b, 0.40), 1.0, 8.0)
+	c.draw_circle(trigger, 10.0, Color(0.09, 0.08, 0.06, 0.90))
+	c.draw_arc(trigger, 10.0, 0, TAU, 24, col, 1.7)
+	_draw_interact_glyph(c, kind, trigger)
+	c.draw_string(_font, trigger + Vector2(14, -5), "E  " + ("Rockfall" if kind == "rock_trap" else "Straw ball"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	c.draw_string(_font, target + Vector2(7, -6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
 func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 	var col := Color(0.90, 0.84, 0.70, 0.95)
-	if kind == "log_trap":
-		c.draw_line(p + Vector2(-5, -3), p + Vector2(5, 3), col, 1.8)
-		c.draw_line(p + Vector2(-5, 3), p + Vector2(5, -3), col, 1.8)
-	elif kind == "rock_trap":
+	if kind == "rock_trap":
 		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 3), p + Vector2(-5, 3)]), col)
 	elif kind == "javelins":
 		c.draw_line(p + Vector2(-5, 4), p + Vector2(5, -4), col, 1.6)
