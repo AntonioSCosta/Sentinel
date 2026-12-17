@@ -1,14 +1,13 @@
-SENTINEL • EAGLES' ROAD     /     TWO CROSSINGS     /     V0.3
+SENTINEL • EAGLES' ROAD     /     TWO CROSSINGS     /     V0.4
 Windows x64 • Experimental playtest
 
 Extract the entire ZIP. Keep Sentinel.exe and Sentinel.pck together.
-Launch Sentinel.exe for a fresh valley. The game opens paused at Vau.
-No Godot installation is needed.
+Launch Sentinel.exe for a fresh valley. No Godot install is needed.
+Play-Seed-147.bat reproduces the recording's starting conditions.
 
-At Vau, Recruit draws on local volunteers. Trade buys up to five food.
-Leave closes the panel. Watch the western road and the two crossings.
-March into cover beside a road and press A to wait, follow a Roman
-company directly, or head north to Penedo. Choose your moment.
+AT VAU
+Start paused. Recruit draws on local volunteers. Trade buys up to five
+food. Leave closes the panel. Watch the western road and the two crossings.
 
 MAP
 Left click     March, visit a settlement, or follow a recent Roman sighting
@@ -20,22 +19,28 @@ A / R / Tab    Lie in ambush / rest / inspect the company
 F5 / F9        Save / load your manual save on the map
 F1             Help
 
+LAY AN AMBUSH
+Try the trees southeast of Vau, just north of the main road. Press A in
+cover near the road. Gold marks your ambush reach. Red shows how close a
+visible patrol or escort must get to see you in your CURRENT cover.
+Darkness, weather and vigilance matter. A sighting can spoil the surprise.
+
 AT CONTACT
-Fight opens the current battle engine. Withdraw is available when allowed.
+Choose Fight or withdraw if allowed. A prepared ambush opens with
+−20 Roman morale. Break the escort and secure the cart for its cargo.
 Mode A gives tactical command. Select a band with 1–5 or select All.
 Right click to order movement. C attacks at the pointer. X holds ground.
 R orders retreat. Space pauses. F1 shows the battle controls.
 Mode B adds direct control of Viriato. WASD moves. Left click attacks.
 Hold right click to block. E interacts. M switches control mode.
-The optional Previous engine has different controls. Use its own F1 help.
+The optional Previous engine uses its own controls. See F1.
 
 AFTER BATTLE
-Return to the campaign and inspect the result strip. The map is paused.
-If regrouping, let time advance. Rest, return to a friendly settlement
-and use Treat if wounded. A wiped-out company can end the campaign.
+Inspect the spoils and the crossing watch. The campaign pauses on return.
+Queue your march while regrouping. Wounded warriors slow the whole band.
+Rest at Vau or Ribeira. Each hour uses one food per patient. Treat buys
+immediate care with silver and food and starts rest. Watch for patrols.
 
-Continue.bat       Resume the last micro autosave, or start if none exists.
-Play-Seed-23.bat   Start the same opening as the recorded playthrough.
+Continue.bat       Resume the last V0.4 autosave, or start if none exists.
 Play-R2-H.bat      Launch the original full region with separate saves.
-
 Godot Engine 4.7.2 • https://godotengine.org/license/
