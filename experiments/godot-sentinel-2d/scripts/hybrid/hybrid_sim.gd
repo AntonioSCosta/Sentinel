@@ -8,7 +8,7 @@ extends RefCounted
 ##     unmistakable Perfect Parry window, physical death-fall timer (`death_t`), stronger Falcata & Spear contrast.
 ##   - Visible systemic morale & panic: isolation/encirclement, casualties, officer death, flanks, ambush strikes,
 ##     and trap impacts visibly crack Roman composure (Steady -> Wavering -> Panicking + dropped shields!).
-##   - Rich guerrilla terrain & traps: Rockfall, Burning Straw, Javelin Caches,
+##   - Rich guerrilla terrain & traps: Defensive Stakes, Burning Straw, Javelin Caches,
 ##     Ridge War Brazier, Ambush Cover concealment (+40% ambush strike), High Ground (+25% ranged / +15% melee),
 ##     Ford slowdown (0.68x heavy infantry), and Prepared Withdrawal Cairn (`withdrawal_mark`).
 
@@ -230,7 +230,7 @@ class Cart extends RefCounted:
 
 class WorldObject extends RefCounted:
 	var id := ""
-	var kind := ""               # rock_trap | fire_roll | javelins | brazier | withdrawal
+	var kind := ""               # stakes | fire_roll | javelins | brazier | withdrawal
 	var label := ""
 	var pos := Vector2.ZERO
 	var impact_pos := Vector2.ZERO
@@ -571,8 +571,8 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		ambush_zones.append({"id": str(z.get("id", "")), "pos": z["pos"], "r": float(z.get("r", 54.0))})
 
 	for od: Dictionary in data.get("objects", []):
-		# Obsolete timber traps from older scenario payloads are not playable.
-		if str(od.get("kind", "")) == "log_trap": continue
+		# Retired traps from older scenario payloads are not playable.
+		if str(od.get("kind", "")) in ["log_trap", "rock_trap"]: continue
 		var o := WorldObject.new()
 		o.id = str(od.get("id", ""))
 		o.kind = str(od.get("kind", ""))
@@ -640,6 +640,10 @@ func queue_hero_dodge() -> void:
 
 ## One optional preparation per encounter. A valid new placement replaces the
 ## previous choice; invalid placements never spend the slot.
+const STAKE_HALF_LENGTH := 32.0
+const STAKE_ZONE_RADIUS := 10.0
+const STAKE_SPEED_FACTOR := 0.65
+
 func prepare_rockfall(impact: Vector2) -> bool:
 	return prepare_guerrilla("rock_trap", impact)
 
@@ -650,13 +654,16 @@ func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
 	if not remove_preparation():
 		return false
 	var trap := WorldObject.new()
-	trap.id = "prepared_rockfall" if kind == "rock_trap" else "prepared_fire_roll"
+	trap.id = "prepared_stakes" if kind == "stakes" else "prepared_fire_roll"
 	trap.kind = kind
-	trap.label = "Prepared rockfall" if kind == "rock_trap" else "Burning straw"
+	trap.label = "Defensive stakes" if kind == "stakes" else "Burning straw"
 	trap.pos = trigger
 	trap.impact_pos = impact
 	trap.radius = 44.0
-	trap.effect = {"prepared": true, "stall_s": 12.0 if kind == "rock_trap" else 6.0}
+	trap.effect = {"prepared": true, "stall_s": 6.0}
+	if kind == "stakes":
+		trap.radius = STAKE_ZONE_RADIUS
+		trap.effect["axis"] = stake_axis(impact)
 	objects.append(trap)
 	return true
 
@@ -664,8 +671,19 @@ func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
 func preparation_trigger(kind: String, impact: Vector2) -> Vector2:
 	if ended or tick_count != 0 or hero == null or not hero.alive or hero.extracted:
 		return Vector2.INF
-	if kind not in ["rock_trap", "fire_roll"]:
+	if kind not in ["stakes", "fire_roll"]:
 		return Vector2.INF
+	if kind == "stakes":
+		if not map.reachable(impact): return Vector2.INF
+		var axis := stake_axis(impact)
+		for i in range(-4, 5):
+			var p := impact + axis * i * (STAKE_HALF_LENGTH / 4.0)
+			if not map.reachable(p) or map.elevation_at(p) != map.elevation_at(impact):
+				return Vector2.INF
+			for o in objects:
+				if not bool(o.effect.get("prepared", false)) and p.distance_to(o.pos) < o.radius + STAKE_ZONE_RADIUS:
+					return Vector2.INF
+		return impact
 	if not map.passable(impact) or not map.reachable(impact) or map.elevation_at(impact) >= 2:
 		return Vector2.INF
 	# Find a reachable raised trigger beside the chosen low area. The road in
@@ -697,6 +715,30 @@ func preparation_trigger(kind: String, impact: Vector2) -> Vector2:
 			trigger = point
 			break
 	return trigger
+
+## The stakes span across the nearest road direction; the preview uses the same axis.
+func stake_axis(p: Vector2) -> Vector2:
+	var axis := Vector2.DOWN
+	var best := INF
+	for i in range(1, map.road_waypoints.size()):
+		var a: Vector2 = map.road_waypoints[i - 1]
+		var b: Vector2 = map.road_waypoints[i]
+		if a.is_equal_approx(b): continue
+		var d := p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, a, b))
+		if d < best:
+			best = d
+			axis = a.direction_to(b).orthogonal()
+	return axis
+
+## A passive, symmetric movement penalty: no damage, no pathfinding obstruction.
+func stake_speed_factor(p: Vector2) -> float:
+	for o in objects:
+		if o.kind != "stakes": continue
+		var axis: Vector2 = o.effect.get("axis", Vector2.DOWN)
+		var offset := axis * STAKE_HALF_LENGTH
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, o.pos - offset, o.pos + offset)) <= STAKE_ZONE_RADIUS * STAKE_ZONE_RADIUS:
+			return STAKE_SPEED_FACTOR
+	return 1.0
 
 func remove_preparation() -> bool:
 	if ended or tick_count != 0: return false
@@ -776,6 +818,7 @@ func toggle_hero_weapon() -> int:
 func nearest_interactable_for_hero() -> Dictionary:
 	if hero == null or not hero.alive or hero.extracted: return {}
 	for o in objects:
+		if o.kind in ["stakes", "rock_trap", "log_trap"]: continue
 		if o.kind == "withdrawal":
 			var can_extract := bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
 			if hero.pos.distance_to(o.pos) <= o.radius and (can_extract or campaign):   # a campaign band may always break away
@@ -794,7 +837,7 @@ func try_squad_interact(squads: Array) -> bool:
 		if sq.alive_count() == 0: continue
 		var sc := sq.centroid()
 		for o in objects:
-			if o.used or o.kind == "withdrawal": continue
+			if o.used or o.kind in ["withdrawal", "stakes", "rock_trap", "log_trap"]: continue
 			if sc.distance_to(o.pos) <= o.radius + 16.0:
 				_activate_world_object(o, sq.alive_members()[0])
 				return true
@@ -1118,8 +1161,6 @@ func step(dt := FIXED_DT) -> void:
 			o.active_t = maxf(0.0, o.active_t - dt)
 			if o.kind == "fire_roll":
 				_step_fire_roll(o, before)
-			elif o.kind == "rock_trap" and before > ROCKFALL_SETTLE_S and o.active_t <= ROCKFALL_SETTLE_S:
-				_impact_rockfall(o)
 
 	if control_mode == ControlMode.MODE_B_HYBRID and hero != null and hero.alive and not hero.extracted:
 		_step_hero_direct(dt)
@@ -1391,7 +1432,7 @@ func _step_hero_direct(dt: float) -> void:
 			h.running = false
 			_recover_stamina(h, (10.0 if h.blocking else 22.0) * dt)
 
-	h.vel = h.vel.lerp(desired_v, 1.0 - exp(-dt * 20.0))
+	h.vel = h.vel.lerp(desired_v * stake_speed_factor(h.pos), 1.0 - exp(-dt * 20.0))
 	var np := _slide_passable(h.pos, h.pos + h.vel * dt)
 	var displacement := np - h.pos
 	var moved := displacement.length()
@@ -1542,7 +1583,7 @@ func _try_hero_interact() -> void:
 		_activate_world_object(obj, hero)
 
 func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
-	if obj.kind == "log_trap": return
+	if obj.kind in ["log_trap", "rock_trap", "stakes"]: return
 	if obj.kind == "withdrawal":
 		if actor != null and actor.is_hero:
 			actor.extracted = true
@@ -1562,10 +1603,6 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			hero.hp = minf(hero.max_hp, hero.hp + 22.0)
 		fx_requested.emit({"kind": "order_complete", "pos": obj.pos, "dir": Vector2.UP, "scale": 1.15})
 		sfx_requested.emit("loot", obj.pos)
-	elif obj.kind == "rock_trap":
-		stats["rock_trap_sprung"] = true
-		obj.active_t = ROCKFALL_TRAVEL_S + ROCKFALL_SETTLE_S
-		sfx_requested.emit("trap_snap", obj.pos)
 	elif obj.kind == "fire_roll":
 		stats["fire_roll_sprung"] = true
 		obj.active_t = FIRE_ROLL_TRAVEL_S + FIRE_ROLL_BURN_S
@@ -2065,8 +2102,9 @@ func _step_cart(dt: float) -> void:
 			rom_fighting = true; break
 	cart.moving = (lus_near == 0 and not rom_fighting)
 	if cart.moving:
-		cart.road_dist += 9.0 * dt
-		cart.anim_t += dt * 2.5
+		var factor := stake_speed_factor(cart.pos)
+		cart.road_dist += 9.0 * dt * factor
+		cart.anim_t += dt * 2.5 * factor
 		var sr := sample_road(cart.road_dist)
 		cart.pos = sr["pos"]; cart.heading = float(sr["heading"])
 		if cart.road_dist >= _road_len - 16.0:
@@ -2321,7 +2359,7 @@ func _step_fighters(dt: float) -> void:
 		var max_sp := _fighter_speed(f) * 1.28
 		if desired.length() > max_sp:
 			desired = desired.normalized() * max_sp
-		f.vel = f.vel.lerp(desired, 1.0 - exp(-dt * 12.0))
+		f.vel = f.vel.lerp(desired * stake_speed_factor(f.pos), 1.0 - exp(-dt * 12.0))
 
 		var np := _slide_passable(f.pos, f.pos + f.vel * dt)
 		var displacement := np - f.pos

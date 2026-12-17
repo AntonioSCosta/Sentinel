@@ -19,8 +19,8 @@ static func load_imported_scenario(path: String, map: EaglesRoadMap) -> Dictiona
 	return {"ok": true, "errors": [], "encounter": enc, "map_report": report}
 
 ## Builds a HybridSim encounter dictionary from an already-applied `sentinel.godot2d.scenario/1` dataset.
-## Preserves authored deployments/exit positions verbatim. Obstruction anchors
-## explicitly become ridge rockfalls, not the retired timber props.
+## Preserves authored deployments/exit positions verbatim. Retired obstruction
+## anchors are intentionally ignored by the hybrid battle runtime.
 static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictionary:
 	var battle: Dictionary = data.get("battle", {})
 	var spawns: Array = data.get("spawns", [])
@@ -103,20 +103,7 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 		var pos: Vector2 = a["pos"]
 		var rad := float(a.get("radius", 42.0))
 		var eff: Dictionary = (a.get("effect", {}) as Dictionary).duplicate(true)
-		if kind == "obstruction":
-			var impact := _nearest_road_point(map, pos)
-			var release := _ridge_release(map, impact, objects)
-			if release == Vector2.INF: continue
-			objects.append({
-				"id": str(a["id"]),
-				"kind": "rock_trap",
-				"label": "Rockfall",
-				"pos": release,
-				"impact_pos": impact,
-				"radius": maxf(rad, 42.0),
-				"effect": eff,
-			})
-		elif kind == "screen":
+		if kind == "screen":
 			ambush_zones.append({
 				"id": str(a["id"]),
 				"pos": pos,
@@ -209,7 +196,6 @@ static func o_vau_encounter(map: EaglesRoadMap) -> Dictionary:
 		],
 		"cart": {"road_dist": 475.0, "bundles": 3},
 		"objects": [
-			{"id": "rock_trap", "kind": "rock_trap", "label": "BOULDERS", "pos": map.tile_to_world(37, 15), "impact_pos": map.tile_to_world(36, 20), "radius": 48.0, "effect": {"stall_s": 16.0}},
 			{"id": "javelins_west", "kind": "javelins", "label": "JAVELINS", "pos": map.tile_to_world(21, 15), "impact_pos": map.tile_to_world(21, 15), "radius": 38.0, "effect": {}},
 			{"id": "brazier_ridge", "kind": "brazier", "label": "BRAZIER", "pos": map.tile_to_world(25, 8), "impact_pos": map.tile_to_world(25, 8), "radius": 44.0, "effect": {}},
 			{"id": "javelins_south", "kind": "javelins", "label": "JAVELINS", "pos": map.tile_to_world(26, 26), "impact_pos": map.tile_to_world(26, 26), "radius": 38.0, "effect": {}},
@@ -286,38 +272,6 @@ static func _check_point(errors: Array[String], label: String, p: Vector2, map: 
 	elif not map.reachable(p):
 		var t := map.world_to_tile(p)
 		errors.append("Unreachable point [%s] at %s (tile %s)" % [label, str(p), str(t)])
-
-static func _nearest_road_point(map: EaglesRoadMap, p: Vector2) -> Vector2:
-	var best := p
-	var bd2 := 1e12
-	for i in range(1, map.road_waypoints.size()):
-		var wp := Geometry2D.get_closest_point_to_segment(p, map.road_waypoints[i - 1], map.road_waypoints[i])
-		var d2 := p.distance_squared_to(wp)
-		if d2 < bd2:
-			bd2 = d2; best = wp
-	return best
-
-## Converting obsolete roadside props to actual rockfalls requires height and
-## travel distance. Omit anchors without a reachable ridge instead of drawing
-## boulders sliding a few pixels on flat road.
-static func _ridge_release(map: EaglesRoadMap, target: Vector2, existing: Array[Dictionary]) -> Vector2:
-	if not map.reachable(target): return Vector2.INF
-	var best := Vector2.INF
-	var score := INF
-	for y in range(EaglesRoadMap.H_TILES):
-		for x in range(EaglesRoadMap.W_TILES):
-			var p := map.tile_to_world(x, y)
-			var d := p.distance_to(target)
-			if d < 48.0 or d > 220.0 or d >= score or not map.reachable(p) or map.elevation_at(p) < 2: continue
-			var occupied := false
-			for other in existing:
-				if p.distance_to(other.pos) < float(other.radius) + 32.0:
-					occupied = true
-					break
-			if not occupied:
-				best = p
-				score = d
-	return best
 
 static func _resolve_roman_exit(map: EaglesRoadMap) -> Vector2:
 	if map.road_waypoints.is_empty():

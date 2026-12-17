@@ -73,7 +73,7 @@ var _pause_label: Label
 var _prep_panel: PanelContainer
 var _prep_status: Label
 var _prep_slot: Label
-var _prep_rock: Button
+var _prep_stakes: Button
 var _prep_fire: Button
 var _prep_remove: Button
 var _prep_cancel: Button
@@ -233,7 +233,7 @@ func _build_top_bar() -> void:
 
 	_btn_traps = Button.new()
 	_btn_traps.text = "Traps"
-	_btn_traps.tooltip_text = "Show armed traps and their impact routes"
+	_btn_traps.tooltip_text = "Show trap routes and defensive stake footprints"
 	_btn_traps.toggle_mode = true
 	_style_btn(_btn_traps)
 	_btn_traps.toggled.connect(func(enabled: bool):
@@ -284,16 +284,16 @@ func _build_preparation_panel() -> void:
 	_prep_slot.add_theme_color_override("font_color", C_BONE)
 	_prep_slot.add_theme_font_size_override("font_size", 12)
 	col.add_child(_prep_slot)
-	_prep_rock = Button.new()
-	_prep_rock.text = "Rockfall   [P]\nWide impact · falling boulders"
-	_prep_rock.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_prep_rock.icon = VauArt.tex("rock")
-	_prep_rock.add_theme_constant_override("icon_max_width", 30)
-	_prep_rock.custom_minimum_size = Vector2(218, 48)
-	_style_btn(_prep_rock)
-	_prep_rock.add_theme_font_size_override("font_size", 13)
-	_prep_rock.pressed.connect(func(): trap_selected.emit("rock_trap"))
-	col.add_child(_prep_rock)
+	_prep_stakes = Button.new()
+	_prep_stakes.text = "Defensive stakes   [P]\nPassive · slows both sides"
+	_prep_stakes.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prep_stakes.icon = VauArt.tex("fence")
+	_prep_stakes.add_theme_constant_override("icon_max_width", 30)
+	_prep_stakes.custom_minimum_size = Vector2(218, 48)
+	_style_btn(_prep_stakes)
+	_prep_stakes.add_theme_font_size_override("font_size", 13)
+	_prep_stakes.pressed.connect(func(): trap_selected.emit("stakes"))
+	col.add_child(_prep_stakes)
 	_prep_fire = Button.new()
 	_prep_fire.text = "Burning straw ball   [B]\nRolling fire · burning trail"
 	_prep_fire.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -586,7 +586,7 @@ MODE A — Pure Tactical
   E / V / Tab        Squad Trap Interact / Retreat / Formation
 
 PREPARATION (optional, before combat)
-  P / B              Select rockfall / burning straw ball
+  P / B              Select stakes / burning straw ball
   Left click         Confirm green placement preview (one choice)
   Right click        Cancel placement
   Space              Begin combat; E triggers a trap when nearby
@@ -717,7 +717,7 @@ func set_preparation_ui(status: String, selected := "", placed := "") -> void:
 	_prep_panel.show()
 	_prep_status.text = status
 	_prep_slot.text = "0 / 1 prepared" if placed == "" else "1 / 1  ·  " + placed
-	_style_btn(_prep_rock, selected == "rock_trap")
+	_style_btn(_prep_stakes, selected == "stakes")
 	_style_btn(_prep_fire, selected == "fire_roll")
 	_prep_cancel.disabled = selected == ""
 	_prep_remove.disabled = placed == ""
@@ -802,6 +802,12 @@ func sync(sim: HybridSim) -> void:
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
 		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, od]
+		var slowed := 0
+		for member in sq.alive_members():
+			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
+		btn.tooltip_text = "%s · %d standing\nOrder: %s · Morale: %d%%" % [sq.name, al, sq.order.capitalize(), roundi(sq.morale)]
+		if slowed > 0:
+			btn.tooltip_text += "\n%d crossing defensive stakes (−35%% speed)" % slowed
 		_style_btn(btn, sq.selected and al > 0)
 		btn.disabled = (al == 0)
 		var mf: ColorRect = _squad_morale_bars[sq.key]

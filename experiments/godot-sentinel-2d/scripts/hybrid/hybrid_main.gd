@@ -290,7 +290,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		_refresh_preparation("Choose a trap, then aim at low ground near a ridge.")
+		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -326,7 +326,7 @@ func _toggle_pause() -> void:
 	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		cam.goal_zoom = 2.55
 	if _paused and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
-		_refresh_preparation("Choose a trap, then aim at low ground near a ridge.")
+		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
 func _can_prepare() -> bool:
@@ -334,7 +334,7 @@ func _can_prepare() -> bool:
 
 func _refresh_preparation(status: String) -> void:
 	var placed := sim.prepared_trap()
-	var name_text := "" if placed == null else ("Rockfall" if placed.kind == "rock_trap" else "Straw ball")
+	var name_text := "" if placed == null else ("Stakes" if placed.kind == "stakes" else "Straw ball")
 	hud.set_preparation_ui(status, _trap_selection, name_text)
 
 func _select_trap(kind: String) -> void:
@@ -367,7 +367,10 @@ func _update_trap_preview(screen_point: Vector2) -> void:
 	var trigger := sim.preparation_trigger(_trap_selection, target) if in_map else Vector2.INF
 	_trap_preview_tile = tile if in_map else Vector2i(-999, -999)
 	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger}
-	_refresh_preparation("Click to place. E marker = release point; shaded area = danger." if trigger != Vector2.INF else "Cannot place here. Aim at clear low ground near a reachable ridge.")
+	if _trap_selection == "stakes":
+		_refresh_preparation("Click to place. Slows movement by 35% across the marked strip. No activation." if trigger != Vector2.INF else "Cannot place here. The whole row needs clear, reachable ground at the same height.")
+	else:
+		_refresh_preparation("Click to place. E marker = release point; shaded area = danger." if trigger != Vector2.INF else "Cannot place here. Aim at clear low ground near a reachable ridge.")
 
 func _confirm_trap(screen_point: Vector2) -> void:
 	_update_trap_preview(screen_point)
@@ -380,7 +383,7 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", point)
 		_select_trap("")
-		_refresh_preparation("Placed. Choose again to relocate or replace. Approach the marked release point and press E during combat.")
+		_refresh_preparation("Stakes placed. Passive; slows both sides. Choose again to relocate or replace." if sim.prepared_trap().kind == "stakes" else "Placed. Choose again to relocate or replace. Approach the marked release point and press E during combat.")
 
 func _cycle_sky() -> void:
 	_sky_idx = (_sky_idx + 1) % 3
@@ -421,7 +424,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 
 		if kc in [KEY_P, KEY_B] and _paused and sim.tick_count == 0:
-			_select_trap("rock_trap" if kc == KEY_P else "fire_roll")
+			_select_trap("stakes" if kc == KEY_P else "fire_roll")
 			return
 		if kc == KEY_H:
 			_use_war_horn()

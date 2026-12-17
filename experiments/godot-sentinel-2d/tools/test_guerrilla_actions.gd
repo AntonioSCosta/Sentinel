@@ -80,15 +80,33 @@ func _initialize() -> void:
 		for ty in range(17, 24):
 			map.elev[map.idx(tx, ty)] = 2
 	var impact := Vector2(420, 320)
-	check(sim.prepare_rockfall(impact), "Rockfall can be prepared at reachable low ground")
+	check(not sim.prepare_rockfall(impact), "Retired rockfall cannot be prepared")
+	check(sim.prepare_guerrilla("stakes", impact), "Stakes can be placed on reachable clear ground")
 	var initial := sim.prepared_trap()
+	check(initial != null and sim.stake_speed_factor(impact) == HybridSim.STAKE_SPEED_FACTOR and sim.stake_speed_factor(impact + Vector2(100, 100)) == 1.0, "Passive stakes slow only within the marked footprint")
+	sim.hero.pos = impact
+	check(sim.nearest_interactable_for_hero().is_empty(), "Stakes cannot be triggered with E")
+	sim._activate_world_object(initial, sim.hero)
+	check(not initial.used, "Stakes remain passive")
+	sim.input_move = Vector2.RIGHT
+	sim.hero.vel = Vector2.ZERO
+	sim._step_hero_direct(HybridSim.FIXED_DT)
+	var slowed_distance := sim.hero.pos.distance_to(impact)
+	sim.hero.pos = impact + Vector2(0, 100)
+	var clear_start := sim.hero.pos
+	sim.hero.vel = Vector2.ZERO
+	sim._step_hero_direct(HybridSim.FIXED_DT)
+	check(slowed_distance < sim.hero.pos.distance_to(clear_start) * 0.75, "Viriato actually moves slower across stakes")
+	sim.input_move = Vector2.ZERO
+	sim.hero.vel = Vector2.ZERO
+	sim.hero.pos = Vector2(300, 320)
 	check(not sim.prepare_guerrilla("fire_roll", Vector2(-50, -50)) and sim.prepared_trap() == initial, "Invalid placement preserves the previous preparation")
 	check(sim.prepare_guerrilla("fire_roll", impact) and sim.prepared_trap().kind == "fire_roll", "Fire roll is a valid alternative")
 	var prep_count := 0
 	for o in sim.objects:
 		if bool(o.effect.get("prepared", false)):
 			prep_count += 1
-	check(prep_count == 1, "One-slot preparation budget: replacement does not duplicate traps")
+	check(prep_count == 1 and sim.stake_speed_factor(impact) == 1.0, "One-slot replacement removes the old stakes and slowdown")
 	var roll := sim.prepared_trap()
 	var target_ally := sim.lus_squads[0].members[0]
 	var target_enemy := sim.rom_squads[0].members[0]
@@ -114,7 +132,7 @@ func _initialize() -> void:
 	sim._activate_world_object(roll, sim.hero)
 	check(target_enemy.hp == hp_after and roll.active_t == HybridSim.FIRE_ROLL_BURN_S, "Each fighter is hit once; trap cannot activate twice")
 	sim.tick_count = 1
-	check(not sim.prepare_rockfall(impact), "No placements after battle begins")
+	check(not sim.prepare_guerrilla("stakes", impact), "No placements after battle begins")
 	sim.dispose()
 
 	# Check that both preparation choices actually fit the authored maps near a road,
@@ -130,7 +148,7 @@ func _initialize() -> void:
 				for y in [-32, 0, 32]:
 					points.append(road + Vector2(x, y))
 		points.sort_custom(func(a, b): return a.distance_squared_to(battle.hero.pos) < b.distance_squared_to(battle.hero.pos))
-		for kind in ["rock_trap", "fire_roll"]:
+		for kind in ["stakes", "fire_roll"]:
 			var legal := false
 			for point in points:
 				if battle.prepare_guerrilla(kind, point):

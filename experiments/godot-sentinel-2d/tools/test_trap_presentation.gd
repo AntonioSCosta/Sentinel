@@ -40,11 +40,11 @@ func _run() -> void:
 		main.hud.mode_chosen.emit(HybridSim.ControlMode.MODE_B_HYBRID)
 		await process_frame
 		check(main._paused and main.sim.tick_count == 0 and main.hud._prep_panel.visible, scenario + ": preparation panel opens")
-		check(not main.sim.objects.any(func(o): return o.kind == "log_trap"), scenario + ": no timber")
-		main.hud._prep_rock.pressed.emit()
-		check(main._trap_selection == "rock_trap", "Rockfall button selects without placing")
-		var p := _valid_point(main, "rock_trap")
-		check(p != Vector2.INF, scenario + ": legal rockfall target")
+		check(not main.sim.objects.any(func(o): return o.kind in ["log_trap", "rock_trap"]), scenario + ": no retired traps")
+		main.hud._prep_stakes.pressed.emit()
+		check(main._trap_selection == "stakes", "Stakes button selects without placing")
+		var p := _valid_point(main, "stakes")
+		check(p != Vector2.INF, scenario + ": legal stakes target")
 		if p == Vector2.INF: continue
 		main.cam.frame(p, 1.45)
 		var screen_p := main.cam.world_to_screen(p)
@@ -52,37 +52,19 @@ func _run() -> void:
 		var preview := main.battle_renderer.trap_preview
 		check(not preview.is_empty() and preview.trigger != Vector2.INF and main.sim.prepared_trap() == null, "Hover preview is legal and nonmutating")
 		_click(main, screen_p)
-		var rock := main.sim.prepared_trap()
-		check(rock != null and rock.kind == "rock_trap" and rock.impact_pos.is_equal_approx(p), "Left click places exactly the previewed rockfall")
-		if rock == null: continue
-		var a := Visual.stone_ground(0, rock.pos, rock.impact_pos, 0.6)
-		var b := Visual.stone_ground(1, rock.pos, rock.impact_pos, 0.6)
-		check(a.distance_to(b) > 2.0 and not is_equal_approx(Visual.stone_progress(0, 0.6), Visual.stone_progress(1, 0.6)), "Rocks have independent positions and timings")
-		var visual = main.battle_renderer._obj_nodes[rock.id].root
-		check(visual._stones.size() == Visual.ROCK_COUNT and visual.y_sort_enabled, "Each boulder has its own ground-sorted sprite")
-		var stone: Sprite2D = visual._stones[0]
-		check(stone.texture != null and stone.texture.get_width() == Visual.ROCK_CELL * Visual.ROCK_FRAME_COUNT, "Baked rolling atlas loads")
-		var initial_frame := stone.region_rect
-		var initial_ground: Vector2 = visual.position + stone.position
-		rock.used = true
-		rock.active_t = HybridSim.ROCKFALL_TRAVEL_S + HybridSim.ROCKFALL_SETTLE_S - 1.15
-		visual.sync(main.sim, Color.WHITE)
-		check(stone.region_rect != initial_frame and is_zero_approx(stone.rotation) and (visual.position + stone.position).distance_to(initial_ground) > 4.0, "Solid stone changes baked frame and moves without spinning a flat sprite")
-		rock.active_t = HybridSim.ROCKFALL_SETTLE_S
-		visual.sync(main.sim, Color.WHITE)
-		var stopped: Vector2 = visual.position + stone.position
-		var stopped_frame := stone.region_rect
-		rock.active_t = 0.0
-		visual.sync(main.sim, Color.WHITE)
-		check(stopped.is_equal_approx(visual.position + stone.position) and stopped_frame == stone.region_rect, "Boulders stop rotating and translating when landed")
-		rock.used = false
-		rock.active_t = 0.0
-		visual.sync(main.sim, Color.WHITE)
+		var stakes := main.sim.prepared_trap()
+		check(stakes != null and stakes.kind == "stakes" and stakes.pos.is_equal_approx(p), "Left click places exactly the previewed stakes")
+		if stakes == null: continue
+		var posts: Array = main.battle_renderer._obj_nodes[stakes.id].posts
+		check(posts.size() == 9 and posts.front().position.distance_to(posts.back().position) > 60.0, "Static stakes appear as a ground-sorted row")
+		check(main.sim.stake_speed_factor(p) < 1.0, "Placed row applies passive movement penalty")
 		main.hud._prep_fire.pressed.emit()
 		_click(main, screen_p, MOUSE_BUTTON_RIGHT)
-		check(main._trap_selection == "" and main.sim.prepared_trap() == rock, "Right click cancels without losing placement")
+		check(main._trap_selection == "" and main.sim.prepared_trap() == stakes, "Right click cancels without losing placement")
 		main.hud._prep_remove.pressed.emit()
-		check(main.sim.prepared_trap() == null, "Remove restores preparation slot")
+		check(main.sim.prepared_trap() == null and main.sim.stake_speed_factor(p) == 1.0, "Remove restores preparation slot and movement")
+		await process_frame
+		check(not is_instance_valid(posts.front()) and not is_instance_valid(posts.back()), "Removal frees all stake visuals")
 		main.hud._prep_fire.pressed.emit()
 		p = _valid_point(main, "fire_roll")
 		check(p != Vector2.INF, scenario + ": legal straw ball target")
@@ -136,10 +118,6 @@ func _run() -> void:
 		check(main.sim.fire_roll_burn_tiles(roll) == final_tiles, "Burnout preserves only the same scorched tile footprint")
 		check(not main.sim.remove_preparation(), "No edit after combat starts")
 		await process_frame
-	# All fixed imported rockfalls have a real launch-to-impact distance.
-	for trap in main.sim.objects:
-		if trap.kind == "rock_trap":
-			check(trap.pos.distance_to(trap.impact_pos) >= 48.0 and main.map.elevation_at(trap.pos) >= 2, "Imported rockfall launches from actual ridge")
 	main.queue_free()
 	await process_frame
 	print("=== Trap presentation: %d checks, %d failed ===" % [checks, failures])

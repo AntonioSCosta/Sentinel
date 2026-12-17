@@ -67,7 +67,18 @@ func rebuild_world_nodes() -> void:
 
 	# 1. Interactive guerrilla props (pure Astra O Vau sprites — zero artificial shadow discs!)
 	for o in sim.objects:
-		if o.kind in ["rock_trap", "fire_roll"]:
+		if o.kind == "stakes":
+			var axis: Vector2 = o.effect.get("axis", Vector2.DOWN)
+			var posts: Array[Node2D] = []
+			for i in range(-4, 5):
+				var post := _Layer.new()
+				post.position = o.pos + axis * i * (HybridSim.STAKE_HALF_LENGTH / 4.0)
+				post.cb = _draw_stake
+				_depth.add_child(post)
+				posts.append(post)
+			_obj_nodes[o.id] = {"root": posts[4], "kind": o.kind, "posts": posts}
+			continue
+		if o.kind == "fire_roll":
 			var visual := TrapVisual.new()
 			visual.setup(o)
 			_depth.add_child(visual)
@@ -160,8 +171,9 @@ func _clear_depth_nodes() -> void:
 		if is_instance_valid(r): r.queue_free()
 	_nodes.clear()
 	for k in _obj_nodes:
-		var r: Node2D = _obj_nodes[k]["root"]
-		if is_instance_valid(r): r.queue_free()
+		var entry: Dictionary = _obj_nodes[k]
+		for r in entry.get("posts", [entry["root"]]):
+			if is_instance_valid(r): r.queue_free()
 	_obj_nodes.clear()
 	if is_instance_valid(_cart_root):
 		_cart_root.queue_free()
@@ -215,7 +227,7 @@ func step_visuals(dt: float) -> void:
 	for o in sim.objects:
 		if not _obj_nodes.has(o.id): continue
 		var entry: Dictionary = _obj_nodes[o.id]
-		if o.kind in ["rock_trap", "fire_roll"]:
+		if o.kind == "fire_roll":
 			entry["root"].sync(sim, sky_tint)
 		elif o.kind == "javelins":
 			entry["root"].visible = not o.used
@@ -472,12 +484,12 @@ func _draw_over(c: Node2D) -> void:
 	# Armed traps remain discoverable. Full routes are shown in preparation
 	# and optionally in battle; otherwise only subdued trigger markers remain.
 	for trap in sim.objects:
-		if trap.used or trap.kind not in ["rock_trap", "fire_roll"]: continue
+		if trap.used or trap.kind not in ["stakes", "fire_roll"]: continue
 		var col := Color(0.96, 0.76, 0.45, 0.94)
 		var planning := is_paused_view and sim.tick_count == 0
 		if planning or show_trap_markers:
 			_draw_trap_route(c, trap.pos, trap.impact_pos, trap.kind, col, "Placed" if bool(trap.effect.get("prepared", false)) else "Existing")
-		else:
+		elif trap.kind == "fire_roll":
 			var p := trap.pos + Vector2(0, -24)
 			c.draw_circle(p, 7.0, Color(0.10, 0.09, 0.07, 0.86))
 			_draw_interact_glyph(c, trap.kind, p)
@@ -705,8 +717,30 @@ func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 		c.draw_line(pos + Vector2(-6, 0), pos + Vector2(6, 0), col, 1.6)
 		c.draw_line(pos + Vector2(0, -6), pos + Vector2(0, 6), col, 1.6)
 
+func _draw_stake(c: Node2D) -> void:
+	# Two short pointed timbers, based at the exact ground position.
+	c.draw_line(Vector2(-5, 2), Vector2(6, 3), Color(0.13, 0.11, 0.08, 0.40), 2.5)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(-4, 1), Vector2(-1, -12), Vector2(2, -15), Vector2(2, 1)]), Color("#725136"))
+	c.draw_line(Vector2(-1, -12), Vector2(1, -3), Color("#bc925c"), 1.5)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(1, 2), Vector2(5, -10), Vector2(8, -12), Vector2(6, 2)]), Color("#89704a"))
+	c.draw_line(Vector2(5, -10), Vector2(5, -2), Color("#d0ad73"), 1.0)
+
 func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String, col: Color, status: String) -> void:
-	var r := 88.0 if kind == "rock_trap" else HybridSim.FIRE_ROLL_CONTACT_R
+	if kind == "stakes":
+		var axis := sim.stake_axis(target)
+		var offset := axis * HybridSim.STAKE_HALF_LENGTH
+		var normal := axis.orthogonal() * HybridSim.STAKE_ZONE_RADIUS
+		var corners := PackedVector2Array([target - offset - normal, target + offset - normal, target + offset + normal, target - offset + normal])
+		c.draw_colored_polygon(corners, Color(col.r, col.g, col.b, 0.16))
+		for end in [target - offset, target + offset]:
+			c.draw_arc(end, HybridSim.STAKE_ZONE_RADIUS, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.35), 1.0)
+		c.draw_line(target - offset, target + offset, col, 2.0)
+		for i in range(-4, 5):
+			var p := target + axis * i * (HybridSim.STAKE_HALF_LENGTH / 4.0)
+			c.draw_line(p - normal, p + normal, col, 1.2)
+		c.draw_string(_font, target + Vector2(10, -20), "Stakes · -35% speed · " + status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		return
+	var r := HybridSim.FIRE_ROLL_CONTACT_R
 	c.draw_circle(target, r, Color(col.r, col.g, col.b, 0.08))
 	c.draw_arc(target, r, 0.0, TAU, 48, col, 1.25)
 	c.draw_dashed_line(trigger, target, col, 2.0, 7.0)
@@ -720,14 +754,12 @@ func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String
 	c.draw_circle(trigger, 10.0, Color(0.09, 0.08, 0.06, 0.90))
 	c.draw_arc(trigger, 10.0, 0, TAU, 24, col, 1.7)
 	_draw_interact_glyph(c, kind, trigger)
-	c.draw_string(_font, trigger + Vector2(14, -5), "E  " + ("Rockfall" if kind == "rock_trap" else "Straw ball"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	c.draw_string(_font, trigger + Vector2(14, -5), "E  Straw ball", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 	c.draw_string(_font, target + Vector2(7, -6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 
 func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 	var col := Color(0.90, 0.84, 0.70, 0.95)
-	if kind == "rock_trap":
-		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 3), p + Vector2(-5, 3)]), col)
-	elif kind == "javelins":
+	if kind == "javelins":
 		c.draw_line(p + Vector2(-5, 4), p + Vector2(5, -4), col, 1.6)
 		c.draw_circle(p + Vector2(5, -4), 1.6, col)
 	elif kind in ["brazier", "fire_roll"]:
