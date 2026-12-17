@@ -270,6 +270,10 @@ func _start_battle(p_mode: int, p_seed := 147) -> void:
 	else:
 		var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
+	# Opt-in review mode keeps the existing campaign and automated starts unchanged.
+	if "--prepare-rockfall" in OS.get_cmdline_user_args() and not sim.ended:
+		_toggle_pause()
+		print("Preparation: hover over low ground near a ridge, press P to place one rockfall. Space starts battle. E triggers it near the marked object.")
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -333,6 +337,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_M:
 			var nxt := HybridSim.ControlMode.MODE_A_TACTICAL if sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID else HybridSim.ControlMode.MODE_B_HYBRID
 			_switch_mode_live(nxt)
+			return
+
+		if kc == KEY_P and _paused and sim.tick_count == 0:
+			var impact := cam.screen_to_world(get_viewport().get_mouse_position())
+			if sim.prepare_rockfall(impact):
+				battle_renderer.rebuild_world_nodes()
+				_on_sfx("order", impact)
+				print("Rockfall prepared.")
+			else:
+				_on_sfx("invalid", impact)
+				print("Rockfall unavailable: choose low passable ground near a reachable ridge; one per battle.")
 			return
 
 		var additive := Input.is_key_pressed(KEY_SHIFT)
