@@ -1673,6 +1673,14 @@ func _roman_line_orders(sq: Squad) -> void:
 			continue
 		threat += enemy.pos
 		count += 1
+	var escort := cart != null and not cart.captured and not cart.escaped
+	var escort_pos := center
+	if escort:
+		var index := rom_squads.find(sq)
+		var offset := 52.0 if index % 2 == 0 else -52.0
+		offset += float(index / 2) * (24.0 if offset > 0.0 else -24.0)
+		var road := sample_road(cart.road_dist + offset)
+		escort_pos = nav.project_passable(road["pos"], center)
 	if count > 0:
 		sq.alerted = true
 		sq.formation = Formation2D.FormationType.LINE
@@ -1680,16 +1688,24 @@ func _roman_line_orders(sq: Squad) -> void:
 		var direction := threat / float(count) - center
 		if direction.length_squared() > 64.0:
 			sq.target_heading = direction.angle()
-		# Hold a common anchor; advance only as a coherent line.
 		if sq.repath_cd <= 0.0:
 			sq.path = PackedVector2Array()
 			sq.path_i = 0
 			sq.anchor = center
-			if direction.length() > 65.0 and sq.cohesion >= 0.45:
+			if direction.length() > 40.0 and sq.cohesion >= 0.35:
 				var next := nav.project_passable(center + direction.normalized() * 18.0, center)
-				if nav.clear_line(center, next):
+				if nav.clear_line(center, next) and (not escort or next.distance_to(cart.pos) <= 120.0):
 					sq.anchor = next
 			sq.repath_cd = 0.9
+	elif escort:
+		sq.alerted = false
+		sq.formation = Formation2D.FormationType.COLUMN
+		if sq.repath_cd <= 0.0:
+			sq.order = "move"
+			sq.goal_anchor = escort_pos
+			sq.path = nav.find_path(center, escort_pos)
+			sq.path_i = 0
+			sq.repath_cd = 1.0
 	elif sq.alerted:
 		sq.order = "defend"
 		sq.path = PackedVector2Array()
@@ -2257,6 +2273,12 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 	if attacker != null:
 		dmg *= attacker.dmg_mult
 	dmg *= t.guard_mult
+	# Experimental pacing: preserve directional advantage, avoid instant melee collapse.
+	if attacker != null:
+		dmg *= 0.72
+		if t.side == "rom" and t.role == "legionario" and t.group != null and t.group.order == "defend" and t.cohesion >= 0.55:
+			if _classify_arc(t, dir) == "front":
+				dmg *= 0.80
 	t.hp -= dmg
 	t.hit_flash_t = 0.14
 	t.hit_recoil_t = 0.20
