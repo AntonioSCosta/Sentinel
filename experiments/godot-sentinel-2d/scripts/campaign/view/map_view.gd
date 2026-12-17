@@ -5,6 +5,7 @@ extends Node2D
 ## separate light layer redrawn only when a place is discovered or a village burns; everything on top (sites, Romans
 ## at their last report, traces, cues, the company) is drawn each frame from the state.
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
+const March = preload("res://scripts/campaign/view/march_presentation.gd")
 const TRAVELLERS = preload("res://assets/region/travellers.png")
 var _weary := false
 var feedback: Node2D
@@ -44,9 +45,7 @@ var _extent := Vector2.ZERO
 var _grade := ShaderMaterial.new()
 var _fog: ImageTexture
 var _explored := ""
-var _last := {}
-var _motion := {}
-var _from := {}
+var _march := {}
 var step_seconds := 0.12   ## real seconds between two simulation ticks at the current speed (GameRoot sets it)
 
 
@@ -129,6 +128,7 @@ func _process(delta: float) -> void:
 		if Exploration.knows(state, id):
 			known[id] = true
 	if _region != ctx.region:
+		reset_march()
 		_build_chunks(ctx.region)
 	if _relief.region != ctx.region or _relief.damage != damage or _relief.known != known:
 		_relief.region = ctx.region
@@ -318,25 +318,28 @@ func _draw_parties() -> void:
 		var at := to_px(Vector2(k.pos[0], k.pos[1]))
 		var a := 1.0 if age < 0.01 else clampf(0.75 - age / 64.0, 0.25, 0.75)
 		var fresh := age < 0.01
-		var moving := _walking(id,at) and fresh
-		if moving:
-			at = _between(id,at)
-			if feedback and k.how == "seen":
-				_dust(id, at)
+		var motion := _march_sample(id, at, fresh)
+		at = motion.pos
+		var moving: bool = motion.moving
+		var left: bool = motion.left
+		var phase: float = motion.phase
+		var direction := -1.0 if left else 1.0
+		if moving and feedback and k.how == "seen":
+			_dust(at, motion.back)
 		if k.kind=="convoy":
-			_actor(8,at+Vector2(-12,6),0.63,a,moving)
-			_actor(7,at+Vector2(7,6),0.59,a,moving)
-			_actor(4,at+Vector2(-7,12),0.48,a,moving)
+			_actor(8,at+Vector2(-12*direction,6),0.63,a,moving,false,left,phase)
+			_actor(7,at+Vector2(7*direction,6),0.59,a,moving,false,left,phase)
+			_actor(4,at+Vector2(-7*direction,12),0.48,a,moving,false,left,phase)
 			if k.get("loaded", false):
-				draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-18,-16),Vector2(12,12)),false,Color(1,1,1,a))
+				draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-12*direction-6,-16),Vector2(12,12)),false,Color(1,1,1,a))
 		elif k.kind == "patrol":
-			_actor(5,at+Vector2(-7,1),0.58,a,moving)
-			_actor(4,at+Vector2(7,8),0.59,a,moving)
+			_actor(5,at+Vector2(-7*direction,1),0.58,a,moving,false,left,phase)
+			_actor(4,at+Vector2(7*direction,8),0.59,a,moving,false,left,phase)
 		else:
-			_actor(4,at+Vector2(-15,3),0.52,a,moving)
-			_actor(9,at+Vector2(-4,0),0.68,a,false)
-			_actor(4,at+Vector2(9,6),0.57,a,moving)
-			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6,10),0.67,a,moving)
+			_actor(4,at+Vector2(-15*direction,3),0.52,a,moving,false,left,phase)
+			_actor(9,at+Vector2(-4*direction,0),0.68,a,false,false,left,phase)
+			_actor(4,at+Vector2(9*direction,6),0.57,a,moving,false,left,phase)
+			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6*direction,10),0.67,a,moving,false,left,phase)
 		# a party on our trail: its count blinks red (P4: no ring around the figures)
 		var hunting: bool = k.goal in ["investigate", "pursue", "hunt"] and age < 0.01
 		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
@@ -345,13 +348,15 @@ func _draw_parties() -> void:
 func _draw_company() -> void:
 	var c: Dictionary = state.company
 	var at := to_px(Vision.company_pos(state))
-	var moving := _walking("player",at)
-	if moving:
-		at = _between("player",at)
+	var motion := _march_sample("player", at, true)
+	at = motion.pos
+	var moving: bool = motion.moving
+	var left: bool = motion.left
+	var phase: float = motion.phase
 	if feedback:
 		_weary = int(c.fatigue) >= 70 or Interactions._wounded(state, ctx) > 0
 		if moving:
-			_dust("player", at)
+			_dust(at, motion.back)
 	var prev := at
 	for i in c.path.size():
 		var q := to_px(Vector2(c.path[i][0], c.path[i][1]))
@@ -363,43 +368,47 @@ func _draw_company() -> void:
 		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, Color("201909"), 5.0, true)
 		draw_arc(at + Vector2(0, 2), 28, 0.3, PI-0.3, 24, GOLD, 2.0, true)
 	var a := 0.51 if c.stance=="ambush" else 1.0
-	_actor(2,at+Vector2(-23,9) if _weary else at+Vector2(-16,4),0.72,a,moving,_weary)
-	_actor(1,at+Vector2(16,6),0.69,a,moving)
-	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary)
+	_actor(2,at+Vector2(-23,9) if _weary else at+Vector2(-16,4),0.72,a,moving,_weary,left,phase)
+	_actor(1,at+Vector2(16,6),0.69,a,moving,false,left,phase)
+	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary,left,phase)
 	draw_line(at+Vector2(-4,-10),at+Vector2(-4,-36),Color("543728"),2)
 	draw_colored_polygon(PackedVector2Array([at+Vector2(-3,-36),at+Vector2(13,-32+sin(_time*5)),at+Vector2(-3,-27)]),Color(GOLD,a))
 	if c.stance=="rest":
 		draw_texture_rect(VauArt.tex("fire"),Rect2(at+Vector2(17,1),Vector2(15,15)),false)
 
 
-# Ease only between adjacent observations, over the time until the next tick so a column walks instead of hopping.
-# Never extrapolate, read hidden coordinates, or interpolate across a long jump on load / reacquisition.
-func _between(id: String,p: Vector2) -> Vector2:
-	var weight := clampf((_time-float(_motion.get(id,-1)))/step_seconds,0,1)
-	return Vector2(_from.get(id,p)).lerp(p,weight)
+func reset_march() -> void:
+	_march.clear()
 
 
-func _walking(id: String, p: Vector2) -> bool:
-	if _last.has(id) and _last[id]!=p:
-		var prev := _between(id,_last[id])
-		_from[id] = prev if p.distance_to(prev)<cell_px*1.35 else p
-		_motion[id]=_time
-	_last[id]=p
-	return _time-float(_motion.get(id,-1))<step_seconds*1.5
+func _between(id: String, p: Vector2) -> Vector2:
+	if not _march.has(id):
+		return p
+	return _march[id].position_at(p, _time, cell_px * 1.35)
 
 
-func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false) -> void:
-	var frame := (int(_time*10)+role)%8 if moving else VauArt.FRAME_IDLE
+# Track direction and gait from the actual displayed displacement, even at slow speeds.
+func _march_sample(id: String, p: Vector2, fresh: bool) -> Dictionary:
+	if not _march.has(id):
+		_march[id] = March.new()
+	return _march[id].sample(p, _time, step_seconds, cell_px * 1.35, fresh)
+
+
+func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false,left := false,phase := 0.0) -> void:
+	var frame := (int(phase)+role)%8 if moving else VauArt.FRAME_IDLE
 	var src := Rect2(Vector2(frame*72,role*4*56),Vector2(72,56))
-	var dst := Rect2((p-Vector2(36,53)*s).round(),(Vector2(72,56)*s).round())
+	var dst := Rect2((-Vector2(36,53)*s).round(),(Vector2(72,56)*s).round())
 	var sheet := VauArt.sheet(32)
 	if role in [0,2,4]:
 		var id := "viriato" if role == 0 else ("lanceiro" if role == 2 else "legionario")
 		var clip := "walk" if moving else "ready"
-		var col := (int(_time * (6 if weary else 10)) + role) % 8 if moving else (2 if weary else int(_time / .35 + role) % 4)
+		var col := (int(phase) + role) % 8 if moving else (2 if weary else int(_time / .35 + role) % 4)
 		src.position = Vector2(col * 72, Motion.TABLE.clips[clip].row * 56)
 		sheet = Motion.SHEETS[id]
+	# The art faces right by default. Mirror around the feet, not the map origin.
+	draw_set_transform(p.round(), 0.0, Vector2(-1.0 if left else 1.0, 1.0))
 	draw_texture_rect_region(sheet,dst,src,Color(.84,.80,.74,a) if weary else Color(1,1,1,a))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Hidden ways the band has found: a dotted track over the mountain or river cells they cross.
@@ -490,13 +499,13 @@ func _draw_cues() -> void:
 				draw_texture_rect(VauArt.tex("fire"),Rect2(p+Vector2(10,-2),Vector2(10,10)),false)
 
 
-func _dust(id: String, p: Vector2) -> void:
-	if state.weather.id == "rain" or not _from.has(id) or _time - _motion[id] >= step_seconds:
+func _dust(p: Vector2, back: Vector2) -> void:
+	if state.weather.id == "rain" or back.is_zero_approx():
 		return
 	if ctx.region.kind_at(Region.cell_of(p / cell_px)) != "road":
 		return
-	var back := Vector2(_last[id]).direction_to(_from[id])
 	for i in 9:
 		var age := fmod(_time * 1.7 + i / 9.0, 1)
 		var trail := p + back * (8 + 34*age) + Vector2(0, sin(i*24.0)*6 - age*6)
 		draw_circle(trail, 2+age*5, Color(0.95, 0.78, 0.49, 0.36*(1-age)*(1-_night*0.85)))
+

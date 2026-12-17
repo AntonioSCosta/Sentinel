@@ -433,10 +433,14 @@ func set_control_mode(p_mode: int) -> void:
 	if hero != null and hero.alive:
 		hero.blocking = false
 		hero.vel = Vector2.ZERO
-		if p_mode == ControlMode.MODE_A_TACTICAL:
-			hero_squad.anchor = hero.pos
-			hero_squad.goal_anchor = hero.pos
-			hero_squad.order = "defend"
+		hero_squad.selected = false
+		hero_squad.path = PackedVector2Array()
+		hero_squad.path_i = 0
+		hero_squad.target_squad = null
+		_reset_order_members(hero_squad)
+		hero_squad.anchor = hero.pos
+		hero_squad.goal_anchor = hero.pos
+		hero_squad.order = "defend"
 
 func _spawn_from_encounter(data: Dictionary) -> void:
 	var hdata: Dictionary = data["hero"]
@@ -701,19 +705,24 @@ func select_all() -> void:
 		hero_squad.selected = true
 
 func select_squad_key(k: int, additive: bool) -> void:
+	if k < 0:
+		select_all()
+		return
+	var candidate: Squad = null
+	if k == 0 and control_mode == ControlMode.MODE_A_TACTICAL:
+		candidate = hero_squad
+	else:
+		for sq in lus_squads:
+			if sq.key == k:
+				candidate = sq
+				break
+	# Invalid/empty keys must not erase the current command selection.
+	if candidate == null or candidate.alive_count() == 0:
+		return
 	if not additive:
 		for sq in lus_squads: sq.selected = false
 		if hero_squad != null: hero_squad.selected = false
-	if k < 0 or (k == 4 and lus_squads.size() == 3):
-		select_all()
-		return
-	if k == 0 and control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
-		hero_squad.selected = not hero_squad.selected if additive else true
-		return
-	for sq in lus_squads:
-		if sq.key == k:
-			sq.selected = not sq.selected if additive else true
-			return
+	candidate.selected = not candidate.selected if additive else true
 
 func _ack_squads(squads: Array) -> Dictionary:
 	var ids: Array[int] = []
@@ -727,6 +736,25 @@ func _ack_squads(squads: Array) -> Dictionary:
 			m.order_ack_t = 0.48
 	return {"ids": ids, "origins": origins}
 
+# A new deliberate order supersedes old pursuit and retreat paths.
+func _reset_order_members(sq: Squad) -> void:
+	for m in sq.alive_members():
+		if m.panicking:
+			continue
+		if m.target != null:
+			m.target.attackers_count = maxi(0, m.target.attackers_count - 1)
+		m.target = null
+		m.detour_pt = Vector2.INF
+		m.detour_cd = 0.0
+		m.flee_path = PackedVector2Array()
+		m.flee_i = 0
+		m.retreating = false
+		m.has_goal = false
+		m.windup_t = 0.0
+		m.throw_windup_t = 0.0
+		m.throwing = false
+		m.guard_pause_t = 0.0
+
 func cmd_follow_hero(squads: Array) -> void:
 	if hero == null or not hero.alive: return
 	var active: Array[Squad] = []
@@ -734,6 +762,12 @@ func cmd_follow_hero(squads: Array) -> void:
 		if sq == hero_squad or sq.alive_count() == 0: continue
 		sq.order = "follow"
 		sq.target_squad = null
+		sq.anchor = sq.centroid()
+		sq.goal_anchor = sq.anchor
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+		sq.repath_cd = 0.0
+		_reset_order_members(sq)
 		active.append(sq)
 	if not active.is_empty():
 		var ack := _ack_squads(active)
@@ -775,9 +809,7 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 		sq.path_i = 0
 		sq.target_squad = null
 		sq.order = "defend" if is_defend else "move"
-		for m in sq.alive_members():
-			m.target = null
-			m.retreating = false
+		_reset_order_members(sq)
 		ok_squads.append(sq)
 		dest_pts.append(chk["point"])
 	if not ok_squads.is_empty():
@@ -802,17 +834,39 @@ func cmd_attack_area(squads: Array, at_pos: Vector2) -> bool:
 	var tgt := _nearest_roman_squad(at_pos, 320.0)
 	if tgt == null:
 		return cmd_move_or_defend(squads, at_pos, NAN, false)
+	return _cmd_attack_squad(squads, tgt)
+
+# HUD Attack has no world cursor: choose an enemy relative to the selected troops,
+# not the direction Viriato happened to be aiming when the button was clicked.
+func cmd_attack_nearest(squads: Array) -> bool:
+	if squads.is_empty():
+		return false
+	var center := Vector2.ZERO
+	for sq: Squad in squads:
+		center += sq.centroid()
+	var tgt := _nearest_roman_squad(center / float(squads.size()), INF)
+	return _cmd_attack_squad(squads, tgt) if tgt != null else false
+
+func _cmd_attack_squad(squads: Array, tgt: Squad) -> bool:
 	var active: Array[Squad] = []
 	for sq: Squad in squads:
 		if sq.alive_count() == 0: continue
+		var point := _attack_destination(tgt, sq.centroid())
+		var route := nav.find_path(sq.centroid(), point)
+		if route.is_empty():
+			continue
 		sq.order = "attack"
 		sq.target_squad = tgt
-		sq.goal_anchor = tgt.centroid()
-		sq.path = nav.find_path(sq.centroid(), tgt.centroid())
+		sq.anchor = sq.centroid()
+		sq.goal_anchor = point
+		sq.path = route
 		sq.path_i = 0
-		for m in sq.alive_members():
-			m.retreating = false
+		sq.repath_cd = 0.75
+		_reset_order_members(sq)
 		active.append(sq)
+	if active.is_empty():
+		sfx_requested.emit("invalid", tgt.centroid())
+		return false
 	var ack := _ack_squads(active)
 	var tc := tgt.centroid()
 	sfx_requested.emit("horn", tc)
@@ -825,6 +879,20 @@ func cmd_attack_area(squads: Array, at_pos: Vector2) -> bool:
 		"origins": ack["origins"],
 	})
 	return true
+
+func _attack_destination(tgt: Squad, from: Vector2) -> Vector2:
+	# A centroid can lie in an obstacle when its members straddle it.
+	var center := tgt.centroid()
+	if map.passable(center) and map.reachable(center):
+		return center
+	var best := center
+	var best_d := INF
+	for m in tgt.alive_members():
+		var d := from.distance_squared_to(m.pos)
+		if map.passable(m.pos) and map.reachable(m.pos) and d < best_d:
+			best = m.pos
+			best_d = d
+	return best
 
 func _nearest_exit_for(p: Vector2) -> Vector2:
 	if exits.is_empty(): return withdrawal_pos
@@ -861,13 +929,10 @@ func cmd_retreat(squads: Array) -> void:
 		sq.anchor = sc
 		sq.path = nav.find_path(sc, ex_pt)
 		sq.path_i = 0
+		_reset_order_members(sq)
 		for m in sq.alive_members():
-			m.target = null
+			if m.panicking: continue
 			m.retreating = true
-			m.windup_t = 0.0
-			m.throw_windup_t = 0.0
-			m.throwing = false
-			m.guard_pause_t = 0.0
 			m.flee_path = nav.find_path(m.pos, ex_pt)
 			m.flee_i = 0
 			anim_event.emit({"type": "disengage", "id": m.id, "side": m.side, "pos": m.pos, "dir": (ex_pt - m.pos).normalized()})
@@ -1129,10 +1194,12 @@ func _step_hero_direct(dt: float) -> void:
 
 	h.vel = h.vel.lerp(desired_v, 1.0 - exp(-dt * 20.0))
 	var np := _slide_passable(h.pos, h.pos + h.vel * dt)
-	var moved := h.pos.distance_to(np)
+	var displacement := np - h.pos
+	var moved := displacement.length()
+	h.vel = displacement / dt
 	h.pos = np
-	if moved > 0.12:
-		h.anim_t += dt * (9.8 if h.running else 6.6)
+	if moved > 0.08:
+		h.anim_t += moved / (16.8 if h.running else 17.3)
 		if h.in_ford and int(h.anim_t * 3.0) % 7 == 0 and h.foot_dust_t <= 0.0:
 			fx_requested.emit({"kind": "splash", "pos": h.pos, "dir": -h.vel.normalized(), "scale": 0.55})
 
@@ -1533,6 +1600,8 @@ func _ai_tick() -> void:
 	for sq in lus_squads:
 		if sq.morale_cd_t > 0.0: sq.morale_cd_t = maxf(0.0, sq.morale_cd_t - AI_DT)
 		if sq.repath_cd > 0.0: sq.repath_cd = maxf(0.0, sq.repath_cd - AI_DT)
+	if hero_squad != null and hero_squad.repath_cd > 0.0:
+		hero_squad.repath_cd = maxf(0.0, hero_squad.repath_cd - AI_DT)
 	for rsq in rom_squads:
 		if rsq.morale_cd_t > 0.0: rsq.morale_cd_t = maxf(0.0, rsq.morale_cd_t - AI_DT)
 		if rsq.repath_cd > 0.0: rsq.repath_cd = maxf(0.0, rsq.repath_cd - AI_DT)
@@ -1661,16 +1730,48 @@ func _ai_tick() -> void:
 					rsq.path_i = 0
 					rsq.repath_cd = 1.05
 
+	# Explicit attack orders follow the moving enemy formation, rather than its old spawn.
+	var commanded: Array[Squad] = lus_squads.duplicate()
+	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
+		commanded.append(hero_squad)
+	for sq in commanded:
+		if sq.order != "attack" or sq.target_squad == null or sq.alive_count() == 0:
+			continue
+		if sq.target_squad.alive_count() == 0 or sq.target_squad.routed:
+			sq.order = "defend"
+			sq.target_squad = null
+			sq.anchor = sq.centroid()
+			sq.goal_anchor = sq.anchor
+			sq.path = PackedVector2Array()
+			sq.path_i = 0
+			_reset_order_members(sq)
+		elif sq.repath_cd <= 0.0:
+			var point := _attack_destination(sq.target_squad, sq.centroid())
+			if point.distance_to(sq.goal_anchor) > 24.0 or sq.path_i >= sq.path.size():
+				var route := nav.find_path(sq.centroid(), point)
+				if not route.is_empty():
+					sq.goal_anchor = point
+					sq.path = route
+					sq.path_i = 0
+			sq.repath_cd = 0.75
+
 	# Lusitanian squad follow-hero updates
 	if hero != null and hero.alive and not hero.extracted:
 		var f_idx := 0
 		for sq in lus_squads:
 			if sq.alive_count() == 0 or sq.order != "follow": continue
-			var side_off := Vector2(-hero.aim_dir.y, hero.aim_dir.x) * (46.0 if f_idx % 2 == 0 else -46.0)
-			var back_off := -hero.aim_dir * (38.0 + float(f_idx / 2) * 32.0)
-			sq.anchor = nav.project_passable(hero.pos + side_off + back_off, hero.pos)
-			sq.goal_anchor = sq.anchor
-			sq.target_heading = hero.heading
+			var forward := hero.vel.normalized() if hero.vel.length_squared() > 25.0 else hero.aim_dir
+			var side_off := Vector2(-forward.y, forward.x) * (46.0 if f_idx % 2 == 0 else -46.0)
+			var back_off := -forward * (38.0 + float(f_idx / 2) * 32.0)
+			var point := nav.project_passable(hero.pos + side_off + back_off, hero.pos)
+			if sq.repath_cd <= 0.0 and (point.distance_to(sq.goal_anchor) > 16.0 or sq.path_i >= sq.path.size()):
+				var route := nav.find_path(sq.centroid(), point)
+				if not route.is_empty():
+					sq.goal_anchor = point
+					sq.path = route
+					sq.path_i = 0
+				sq.repath_cd = 0.45
+			sq.target_heading = forward.angle()
 			f_idx += 1
 
 	# Squad cart capture & automatic withdrawal extraction at authored exits
@@ -1801,22 +1902,23 @@ func _step_squad(sq: Squad, dt: float) -> void:
 	var al := sq.alive_members()
 	if al.is_empty(): return
 
-	if sq.order in ["move", "defend", "attack", "retreat"] and sq.path_i < sq.path.size():
-		var tgt := sq.path[sq.path_i]
+	if sq.order in ["move", "defend", "attack", "follow", "retreat"] and sq.path_i < sq.path.size():
 		var c := sq.centroid()
-		var sp := 84.0 if sq.side == "lus" else 56.0
-		var step_v := (tgt - c)
-		if step_v.length() < 20.0:
+		# Advance waypoints from the actual formation, not from a phantom anchor.
+		while sq.path_i < sq.path.size() and c.distance_to(sq.path[sq.path_i]) < 20.0:
 			sq.path_i += 1
-			if sq.path_i >= sq.path.size():
-				sq.anchor = tgt
-				if sq.order == "retreat" and sq.side == "rom":
-					for m in al: m.extracted = true
-				elif sq.order == "move":
-					sq.order = "defend"
+		if sq.path_i >= sq.path.size():
+			sq.anchor = sq.path[sq.path.size() - 1]
+			if sq.order == "move":
+				sq.order = "defend"
 		else:
-			sq.anchor = c + step_v.normalized() * minf(sp * dt * 2.2, step_v.length())
-			sq.heading = lerp_angle(sq.heading, atan2(step_v.y, step_v.x), 1.0 - exp(-dt * 5.0))
+			var tgt := sq.path[sq.path_i]
+			var step_v := tgt - c
+			# A per-frame 2–3 px lookahead was below the fighter's 5 px
+			# slot tolerance, leaving whole formations stationary.
+			var lead := minf(38.0, step_v.length())
+			sq.anchor = nav.project_passable(c + step_v.normalized() * lead, c)
+			sq.heading = lerp_angle(sq.heading, step_v.angle(), 1.0 - exp(-dt * 5.0))
 	elif sq.order == "defend" or sq.order == "follow":
 		sq.heading = lerp_angle(sq.heading, sq.target_heading, 1.0 - exp(-dt * 5.0))
 
@@ -1847,7 +1949,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
-			if (f.side == "lus" and _inside_any_exit(f.pos)) or f.pos.distance_to(exit_pt) < 34.0 or f.flee_i >= f.flee_path.size():
+			if (f.side == "lus" and _inside_any_exit(f.pos)) or f.pos.distance_to(exit_pt) < 34.0:
 				f.extracted = true
 				if f.side == "lus": stats["lus_routed"] = int(stats.get("lus_routed", 0)) + 1
 			continue
@@ -1863,10 +1965,21 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
-			if sq.side == "rom" and (f.pos.distance_to(ex_pt) < 38.0 or f.flee_i >= f.flee_path.size()):
+			if sq.side == "rom" and f.pos.distance_to(ex_pt) < 38.0:
 				f.extracted = true   # V3.1: a fleeing Roman who reached the exit has left the field
 			continue
 		f.retreating = false
+
+		# Moving to an ordered hold position takes priority over opportunistic duels.
+		var marching := sq.order == "move" or (sq.order in ["defend", "follow"] and sq.path_i < sq.path.size())
+		if marching:
+			if f.target != null:
+				f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
+			f.target = null
+			f.goal = slots[k]
+			f.has_goal = f.pos.distance_to(f.goal) > 5.0
+			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
+			continue
 
 		var ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
 		var search_r := (225.0 if f.on_high_ground else 200.0) if ranged else engage_r
@@ -2035,7 +2148,9 @@ func _step_fighters(dt: float) -> void:
 		f.vel = f.vel.lerp(desired, 1.0 - exp(-dt * 12.0))
 
 		var np := _slide_passable(f.pos, f.pos + f.vel * dt)
-		var moved := f.pos.distance_to(np)
+		var displacement := np - f.pos
+		var moved := displacement.length()
+		f.vel = displacement / dt
 		f.pos = np
 
 		# Individual AI stamina consumption & recovery
@@ -2066,25 +2181,29 @@ func _step_fighters(dt: float) -> void:
 			f.block_hold_t = 0.0
 
 		if moved > 0.08:
-			var fat_cad := 0.78 if f.fatigue_tier == 2 else (0.90 if f.fatigue_tier == 1 else 1.0)
-			var cadence := (11.5 if f.panicking else (8.4 if f.running else 6.0)) * fat_cad
-			f.anim_t += dt * cadence
+			# Animation advances with actual travel, including slow terrain, not wall-clock time.
+			f.anim_t += moved / (8.0 if f.panicking else 9.5)
 			if (f.panicking or f.retreating or f.in_ford):
 				f.foot_dust_t += dt
 				if f.foot_dust_t >= (0.20 if f.panicking else 0.34):
 					f.foot_dust_t = 0.0
 					fx_requested.emit({"kind": "splash" if f.in_ford else "dust", "pos": f.pos, "dir": -f.vel.normalized(), "scale": 0.68 if f.panicking else 0.55})
 
-		if f.panicking and f.vel.length_squared() > 25.0:
-			f.heading = atan2(f.vel.y, f.vel.x)
-		elif f.target != null and f.target.alive and f.pos.distance_squared_to(f.target.pos) < 160.0 * 160.0:
-			var tv := f.target.pos - f.pos
-			f.heading = lerp_angle(f.heading, atan2(tv.y, tv.x), 1.0 - exp(-dt * 10.0))
-		elif f.vel.length_squared() > 25.0:
-			f.heading = lerp_angle(f.heading, atan2(f.vel.y, f.vel.x), 1.0 - exp(-dt * 8.0))
+		var moving := f.vel.length_squared() > 25.0
+		var combat_facing := not f.panicking and not f.retreating and (f.blocking or f.windup_t > 0.0 or f.throw_windup_t > 0.0 or f.strike_anim_t > 0.0)
+		if combat_facing and f.target != null and f.target.alive:
+			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), 1.0 - exp(-dt * 10.0))
+		elif moving:
+			f.heading = lerp_angle(f.heading, f.vel.angle(), 1.0 - exp(-dt * 10.0))
+		elif f.target != null and f.target.alive:
+			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), 1.0 - exp(-dt * 10.0))
 		elif f.group != null:
 			f.heading = lerp_angle(f.heading, f.group.heading, 1.0 - exp(-dt * 6.0))
-		f.facing_left = cos(f.heading) < 0.0
+		if moving and not combat_facing:
+			if absf(f.vel.x) > 4.0:
+				f.facing_left = f.vel.x < 0.0
+		else:
+			f.facing_left = cos(f.heading) < 0.0
 
 		if f.target != null and f.target.alive and not f.target.extracted and not f.panicking and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.cooldown_t <= 0.0 and f.guard_pause_t <= 0.0:
 			_try_start_ai_attack(f)
@@ -2470,9 +2589,16 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int) -
 			var c := i % cols
 			var r := i / cols
 			local = Vector2(12.0 - float(r) * 28.0, (float(c) - float(cols - 1) * 0.5) * 28.0)
+		out.append(local)
+	var center := Vector2.ZERO
+	for local in out:
+		center += local
+	if n > 0:
+		center /= float(n)
+	for i in out.size():
+		var local := out[i] - center
 		var cand := anchor + fwd * local.x + right * local.y
-		var wp := cand if map.passable(cand) else nav.project_passable(cand, anchor)
-		out.append(wp)
+		out[i] = cand if map.passable(cand) else nav.project_passable(cand, anchor)
 	return out
 
 func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
@@ -2541,3 +2667,4 @@ func _nearest_roman_squad(p: Vector2, max_d: float) -> Squad:
 		var d := rsq.centroid().distance_to(p)
 		if d < bd: bd = d; best = rsq
 	return best
+

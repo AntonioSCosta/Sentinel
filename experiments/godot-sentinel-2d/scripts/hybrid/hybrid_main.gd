@@ -506,13 +506,13 @@ func _on_squad_btn(k: int) -> void:
 func _on_quick_order(kind: String) -> void:
 	var sel := sim.selected_squads()
 	if sel.is_empty():
-		sim.select_all()
-		sel = sim.selected_squads()
+		_on_sfx("invalid", cam.position)
+		return
 	var ref_p := sim.hero.pos + sim.hero.aim_dir * 64.0 if sim.hero != null and sim.hero.alive else cam.position
 	match kind:
 		"follow": sim.cmd_follow_hero(sel)
 		"defend": sim.cmd_move_or_defend(sel, ref_p, NAN, true)
-		"attack": sim.cmd_attack_area(sel, ref_p)
+		"attack": sim.cmd_attack_nearest(sel)
 		"retreat": sim.cmd_retreat(sel)
 		"form": sim.cycle_formation(sel)
 	hud.sync(sim)
@@ -611,3 +611,4 @@ func _on_sfx(kind: String, _pos: Vector2) -> void:
 	p.stream = _sfx_streams[kind]
 	p.pitch_scale = randf_range(0.92, 1.08)
 	p.play()
+

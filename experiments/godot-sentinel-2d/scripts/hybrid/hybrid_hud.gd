@@ -312,6 +312,8 @@ func _build_bottom_dock() -> void:
 		_style_btn(ob, false)
 		ob.add_theme_font_size_override("font_size", 10)
 		var kind_s: String = pair[1]
+		if kind_s == "attack":
+			ob.tooltip_text = "Attack the nearest enemy to the selected squads. Press C over the battlefield to target an area."
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
 		orow.add_child(ob)
 
@@ -676,3 +678,4 @@ func sync(sim: HybridSim) -> void:
 		var mf: ColorRect = _squad_morale_bars[sq.key]
 		mf.size.x = card_w * clampf(sq.morale / 100.0, 0.0, 1.0)
 		mf.color = C_ROM if sq.wavering else C_ACCENT
+

@@ -276,11 +276,16 @@ func step_visuals(dt: float) -> void:
 			continue
 		root.visible = true
 		root.position = (f.pos + f.lunge_off + f.knock_off).round()
-		sp.flip_h = f.facing_left
+		# Free movement uses real travel direction. Aim remains independent for
+		# Viriato's attacks, throws, shields and dodges.
+		var face_left := f.facing_left
+		if f.alive and absf(f.vel.x) > 4.0 and not f.blocking and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.dodge_t <= 0.0:
+			face_left = f.vel.x < 0.0
+		sp.flip_h = face_left
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint)
 			continue
-		var face_sgn := -1.0 if f.facing_left else 1.0
+		var face_sgn := -1.0 if face_left else 1.0
 
 		# Physical Death Collapse (0.30s tumble before settling cleanly on the ground)
 		if not f.alive:
@@ -675,3 +680,4 @@ func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 		c.draw_polyline(PackedVector2Array([p + Vector2(3, -4), p + Vector2(-3, 0), p + Vector2(3, 4)]), Color(0.76, 0.84, 0.88), 1.7)
 	else:
 		c.draw_rect(Rect2(p + Vector2(-5, -4), Vector2(10, 7)), col, false, 1.4)
+

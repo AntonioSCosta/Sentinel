@@ -110,11 +110,9 @@ func _args() -> Dictionary:
 
 func _start(s: Dictionary) -> void:
 	state = s
+	map.reset_march()
 	if micro:
 		map.feedback.reset()
-		map._motion.clear()
-		map._from.clear()
-		map._last.clear()
 		hud.paused = true
 		_follow = true
 		map.position = VIEW.get_center() - map.to_px(Vision.company_pos(state)) * map.scale.x
@@ -559,3 +557,4 @@ func _report(r: Dictionary, ok_text: String = "") -> void:
 		hud.toast(strings.t("err." + str(r.why)))
 	elif ok_text != "":
 		hud.toast(ok_text)
+
