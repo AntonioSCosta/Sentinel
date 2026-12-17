@@ -78,13 +78,13 @@ func _ready() -> void:
 	hud.name = "HybridHud"
 	add_child(hud)
 	hud.scenario_chosen.connect(_on_scenario_preview_selected)
-	hud.mode_chosen.connect(_start_battle)
+	hud.mode_chosen.connect(func(mode: int): _start_battle(mode, 147, true))
 	hud.mode_switched.connect(_switch_mode_live)
 	hud.pause_toggled.connect(_toggle_pause)
 	hud.sky_cycled.connect(_cycle_sky)
 	hud.squad_clicked.connect(_on_squad_btn)
 	hud.quick_order_clicked.connect(_on_quick_order)
-	hud.replay_requested.connect(_start_battle)
+	hud.replay_requested.connect(func(mode: int): _start_battle(mode, 147, true))
 	hud.scenario_switch_requested.connect(_open_scenario_picker)
 	hud.quit_requested.connect(func() -> void:
 		if campaign_request.is_empty():
@@ -233,7 +233,7 @@ func start_skirmish_mode(p_mode: int, p_seed := 147, scenario_id := "") -> void:
 		load_scenario(scenario_id, p_mode, p_seed)
 	_start_battle(p_mode, p_seed)
 
-func _start_battle(p_mode: int, p_seed := 147) -> void:
+func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	if _campaign_seed > 0:
 		p_seed = _campaign_seed     # the campaign's seed, never the experiment's fixed one
 	_started = true
@@ -270,10 +270,13 @@ func _start_battle(p_mode: int, p_seed := 147) -> void:
 	else:
 		var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
-	# Opt-in review mode keeps the existing campaign and automated starts unchanged.
-	if "--prepare-rockfall" in OS.get_cmdline_user_args() and not sim.ended:
+	# Free play and player-initiated campaign ambushes start with an optional plan.
+	# Scripted/headless starts keep their previous no-pause behaviour.
+	var can_prepare := campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
+	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
-		print("Preparation: hover over low ground near a ridge, press P to place one rockfall. Space starts battle. E triggers it near the marked object.")
+		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
+		hud.set_preparation_ui("Choose one trap or skip")
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -296,12 +299,17 @@ func _switch_mode_live(p_mode: int) -> void:
 
 func _toggle_pause() -> void:
 	if not _started or sim.ended: return
+	var leaving_preparation := _paused and sim.tick_count == 0
 	_paused = not _paused
 	_lmb_down = false
 	_rmb_down = false
 	battle_renderer.set_preview([])
 	battle_renderer.set_box(false, Rect2())
 	hud.set_paused_ui(_paused)
+	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
+		cam.goal_zoom = 2.55
+	if _paused and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
+		hud.set_preparation_ui("Choose one trap or skip")
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
 func _cycle_sky() -> void:
@@ -339,15 +347,25 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_switch_mode_live(nxt)
 			return
 
-		if kc == KEY_P and _paused and sim.tick_count == 0:
+		if kc in [KEY_P, KEY_B] and _paused and sim.tick_count == 0:
+			if not campaign_request.is_empty() and str(campaign_request.get("initiative", "")) not in ["prepared", "player"] and "--prepare-rockfall" not in OS.get_cmdline_user_args():
+				_on_sfx("invalid", cam.position)
+				return
 			var impact := cam.screen_to_world(get_viewport().get_mouse_position())
-			if sim.prepare_rockfall(impact):
+			var kind := "rock_trap" if kc == KEY_P else "fire_roll"
+			if sim.prepare_guerrilla(kind, impact):
 				battle_renderer.rebuild_world_nodes()
 				_on_sfx("order", impact)
-				print("Rockfall prepared.")
+				hud.set_preparation_ui("Rockfall ready" if kind == "rock_trap" else "Fire roll ready")
 			else:
 				_on_sfx("invalid", impact)
-				print("Rockfall unavailable: choose low passable ground near a reachable ridge; one per battle.")
+				hud.set_preparation_ui("Choose reachable low ground near a ridge")
+			return
+		if kc == KEY_H:
+			_use_war_horn()
+			return
+		if kc == KEY_E and _paused and sim.tick_count == 0:
+			_on_sfx("invalid", cam.position)
 			return
 
 		var additive := Input.is_key_pressed(KEY_SHIFT)
@@ -503,7 +521,17 @@ func _on_squad_btn(k: int) -> void:
 	_pulse_selected()
 	hud.sync(sim)
 
+func _use_war_horn() -> void:
+	if not _started or _paused or sim.ended or hud.is_overlay_open():
+		return
+	if not sim.try_war_horn():
+		_on_sfx("invalid", cam.position)
+	hud.sync(sim)
+
 func _on_quick_order(kind: String) -> void:
+	if kind == "horn":
+		_use_war_horn()
+		return
 	var sel := sim.selected_squads()
 	if sel.is_empty():
 		_on_sfx("invalid", cam.position)

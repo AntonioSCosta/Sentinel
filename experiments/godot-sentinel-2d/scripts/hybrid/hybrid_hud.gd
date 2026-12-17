@@ -66,6 +66,8 @@ var _btn_sky: Button
 var _btn_help: Button
 
 var _pause_badge: PanelContainer
+var _pause_label: Label
+var _btn_horn: Button
 var _bottom_dock: VBoxContainer
 var _hp_fill: ColorRect
 var _sta_fill: ColorRect
@@ -236,11 +238,11 @@ func _build_pause_badge() -> void:
 	_pause_badge.visible = false
 	wrap.add_child(_pause_badge)
 
-	var l := Label.new()
-	l.text = "PAUSED"
-	l.add_theme_color_override("font_color", C_ACCENT)
-	l.add_theme_font_size_override("font_size", 11)
-	_pause_badge.add_child(l)
+	_pause_label = Label.new()
+	_pause_label.text = "PAUSED"
+	_pause_label.add_theme_color_override("font_color", C_ACCENT)
+	_pause_label.add_theme_font_size_override("font_size", 11)
+	_pause_badge.add_child(_pause_label)
 
 func _build_bottom_dock() -> void:
 	_bottom_dock = VBoxContainer.new()
@@ -296,6 +298,14 @@ func _build_bottom_dock() -> void:
 	_hero_glyph = _HeroGlyph.new()
 	_hero_glyph.custom_minimum_size = Vector2(92, 18)
 	hrow.add_child(_hero_glyph)
+
+	_btn_horn = Button.new()
+	_btn_horn.text = "H Horn"
+	_btn_horn.custom_minimum_size = Vector2(114, 22)
+	_btn_horn.tooltip_text = "Inspire nearby allies: restores morale and stamina, not health. 22-second cooldown."
+	_style_btn(_btn_horn)
+	_btn_horn.pressed.connect(func(): quick_order_clicked.emit("horn"))
+	hrow.add_child(_btn_horn)
 
 	_squad_row = HBoxContainer.new()
 	_squad_row.add_theme_constant_override("separation", 5)
@@ -474,6 +484,7 @@ func _build_help_overlay() -> void:
   LMB                Strike (Falcata 3-hit / Spear thrust)
   RMB                Caetra Block  (timed = Perfect Parry)
   Q / F / E          Swap Weapon / Javelin / Interact (Traps, Exits, Cart)
+  H                  War Horn (inspire nearby allies)
   1-5 / ` (All)      Select Squads
   Z / X / C / V      Follow / Hold / Attack / Retreat
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
@@ -483,6 +494,9 @@ MODE A — Pure Tactical
   RMB Click / Drag   Move, Hold & Orient (or Attack enemy)
   E / V / Tab        Squad Trap Interact / Retreat / Formation
 
+PREPARATION (optional, before combat)
+  P / B              Prepare rockfall / fire roll at cursor (one choice)
+  Space              Begin combat; E triggers a trap when nearby
 SHARED
   M   Switch Mode A <-> B   |   N   Mist / Rain / Night   |   F1   Close"""
 	body.add_theme_color_override("font_color", C_BONE)
@@ -598,9 +612,13 @@ func close_help() -> void:
 	_help_overlay.visible = false
 
 func set_paused_ui(paused: bool) -> void:
+	_pause_label.text = "PAUSED"
 	_pause_badge.visible = paused
 	_btn_pause.text = "▶" if paused else "❚❚"
 	_style_btn(_btn_pause, paused)
+
+func set_preparation_ui(status: String) -> void:
+	_pause_label.text = "PREPARATION  ·  P Rockfall / B Fire roll at cursor  ·  SPACE Begin   |   " + status
 
 func set_sky_name(nm: String) -> void:
 	_btn_sky.text = nm
@@ -660,6 +678,15 @@ func sync(sim: HybridSim) -> void:
 		_hero_glyph.concealed = h.concealed
 		_hero_glyph.on_high = h.on_high_ground
 		_hero_glyph.queue_redraw()
+		var horn_ready := sim.can_use_war_horn() and not _pause_badge.visible
+		_btn_horn.disabled = not horn_ready
+		if sim.war_horn_cd > 0.0:
+			_btn_horn.text = "H Horn %ds" % ceili(sim.war_horn_cd)
+		elif sim.horn_nearby_count() == 0:
+			_btn_horn.text = "H Horn (alone)"
+		else:
+			_btn_horn.text = "H Horn READY"
+		_style_btn(_btn_horn, horn_ready)
 
 	var form_g := ["═", "▸", "∷"]
 	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}

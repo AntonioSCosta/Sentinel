@@ -91,6 +91,20 @@ func rebuild_world_nodes() -> void:
 				rk.scale = Vector2(float(pair[2]), float(pair[2]))
 				root.add_child(rk)
 				entry["sprites"].append(rk)
+		elif o.kind == "fire_roll":
+			var roll := Sprite2D.new()
+			roll.texture = VauArt.tex("logs")
+			roll.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			roll.scale = Vector2(0.82, 0.82)
+			root.add_child(roll)
+			entry["sprites"].append(roll)
+			var flames := Sprite2D.new()
+			flames.texture = VauArt.tex("fire")
+			flames.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			flames.position = Vector2(0, -6)
+			flames.visible = false
+			root.add_child(flames)
+			entry["sprites"].append(flames)
 		elif o.kind == "javelins":
 			var bsk := Sprite2D.new()
 			bsk.texture = VauArt.tex("basket")
@@ -212,6 +226,7 @@ func add_fx(ev: Dictionary) -> void:
 	if kind in ["hero_slash", "hero_heavy", "hero_spear"]: dur = 0.22
 	elif kind == "parry": dur = 0.34
 	elif kind in ["trap_trigger", "rock_avalanche"]: dur = 0.45
+	elif kind == "horn_inspired": dur = 0.72
 	elif kind == "kill": dur = 0.36
 	elif kind in ["dust", "splash"]: dur = 0.30
 	var e := ev.duplicate()
@@ -230,9 +245,18 @@ func step_visuals(dt: float) -> void:
 		var entry: Dictionary = _obj_nodes[o.id]
 		if o.kind in ["log_trap", "rock_trap"]:
 			entry["root"].modulate = Color(0.68, 0.66, 0.64, 0.78) if o.used else sky_tint
-			if o.used and o.active_t > 0.0:
+			if o.used:
 				var u := clampf((1.0 - o.active_t / 2.0) * 3.8, 0.0, 1.0)
 				entry["root"].position = o.pos.lerp(o.impact_pos, u)
+		elif o.kind == "fire_roll":
+			var sprs: Array = entry["sprites"]
+			var roll: Sprite2D = sprs[0]
+			var flames: Sprite2D = sprs[1]
+			entry["root"].position = sim.fire_roll_pos(o)
+			flames.visible = o.used and o.active_t > 0.0
+			flames.scale = Vector2(1.0 + sin(_t * 14.0) * 0.08, 1.0 + cos(_t * 17.0) * 0.1)
+			roll.rotation = sim.fire_roll_progress(o, o.active_t) * TAU * 1.6 if o.used else 0.0
+			roll.modulate = Color(0.38, 0.30, 0.24, 0.8) if o.used and o.active_t <= 0.0 else sky_tint
 		elif o.kind == "javelins":
 			entry["root"].visible = not o.used
 		elif o.kind == "brazier":
@@ -426,6 +450,18 @@ func step_visuals(dt: float) -> void:
 func _draw_under(c: Node2D) -> void:
 	if sim == null: return
 
+	# Scorched trail is environmental evidence, not a unit halo. The existing
+	# rockfall props also stay at their impact point until the encounter ends.
+	for o in sim.objects:
+		if o.kind == "fire_roll" and o.used:
+			var end := sim.fire_roll_pos(o)
+			var length := o.pos.distance_to(end)
+			var marks := maxi(1, ceili(length / 11.0))
+			var lateral := (end - o.pos).normalized().orthogonal()
+			for i in range(marks + 1):
+				var center := o.pos.lerp(end, float(i) / float(marks))
+				center += lateral * (sin(float(i) * 2.3) * 5.0)
+				c.draw_circle(center, 5.0 + 2.0 * absf(sin(float(i) * 1.6)), Color(0.12, 0.095, 0.07, 0.38))
 	# Show discreet thin selection foot-bars ONLY in Mode A or Tactical Pause (never permanent discs under live Mode B!)
 	var show_sel := (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or is_paused_view)
 	var check_squads: Array[HybridSim.Squad] = []
@@ -455,6 +491,15 @@ func _draw_under(c: Node2D) -> void:
 func _draw_over(c: Node2D) -> void:
 	if sim == null: return
 
+	# Tactical preparation explicitly shows the path and target before combat.
+	if is_paused_view and sim.tick_count == 0:
+		var prepared := sim.prepared_trap()
+		if prepared != null and not prepared.used:
+			var col := Color(0.96, 0.74, 0.43, 0.86)
+			c.draw_dashed_line(prepared.pos, prepared.impact_pos, col, 1.7, 7.0)
+			var r := 88.0 if prepared.kind == "rock_trap" else HybridSim.FIRE_ROLL_CONTACT_R
+			c.draw_arc(prepared.impact_pos, r, 0.0, TAU, 48, col, 1.2)
+			c.draw_string(_font, prepared.impact_pos + Vector2(6, -8), prepared.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 	# 1. Brief, discreet diegetic order confirmations (temporary, never permanent!)
 	for o in _order_fx:
 		_draw_order_confirmation(c, o)
@@ -577,6 +622,12 @@ func _draw_over(c: Node2D) -> void:
 				var sa := -PI * 0.5 + (float(k) - 1.0) * 0.72
 				var sd := Vector2(cos(sa), sin(sa))
 				c.draw_circle(center + sd * (3.0 + u * 9.0), 1.6 * a + 0.5, Color(0.76, 0.86, 0.92, a * 0.65))
+		elif kind == "horn_inspired":
+			# Brief gold upward chevrons by inspired soldiers, no large area halo.
+			var center := pos + Vector2(0, -22 - 12 * u)
+			var col := Color(1.0, 0.83, 0.43, a * 0.95)
+			c.draw_polyline(PackedVector2Array([center + Vector2(-4, 3), center + Vector2(0, -1), center + Vector2(4, 3)]), col, 1.5)
+			c.draw_polyline(PackedVector2Array([center + Vector2(-4, -2), center + Vector2(0, -6), center + Vector2(4, -2)]), col, 1.5)
 		elif kind in ["trap_trigger", "rock_avalanche"]:
 			# Dust & splinter bursts ONLY (no giant artificial circle!)
 			for k in 7:
@@ -674,7 +725,7 @@ func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 	elif kind == "javelins":
 		c.draw_line(p + Vector2(-5, 4), p + Vector2(5, -4), col, 1.6)
 		c.draw_circle(p + Vector2(5, -4), 1.6, col)
-	elif kind == "brazier":
+	elif kind in ["brazier", "fire_roll"]:
 		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(4, 3), p + Vector2(0, 1), p + Vector2(-4, 3)]), Color(0.96, 0.58, 0.22))
 	elif kind == "withdrawal":
 		c.draw_polyline(PackedVector2Array([p + Vector2(3, -4), p + Vector2(-3, 0), p + Vector2(3, 4)]), Color(0.76, 0.84, 0.88), 1.7)

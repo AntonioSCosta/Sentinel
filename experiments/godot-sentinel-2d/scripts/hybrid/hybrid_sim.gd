@@ -20,6 +20,17 @@ signal order_issued(ev: Dictionary)
 signal anim_event(ev: Dictionary)
 
 const FIXED_DT := 1.0 / 60.0
+# V0.5B.2 playtest tuning: precise missile openings rather than a rapid-fire hero.
+const HERO_JAVELIN_DAMAGE := 34.0
+const HERO_JAVELIN_HIGH_DAMAGE := 40.0
+const HERO_JAVELIN_COOLDOWN := 1.05
+const HERO_JAVELIN_STAMINA := 12.0
+const WAR_HORN_RADIUS := 150.0
+const WAR_HORN_COOLDOWN := 22.0
+const WAR_HORN_STAMINA := 12.0
+const FIRE_ROLL_TRAVEL_S := 1.2
+const FIRE_ROLL_BURN_S := 6.0
+const FIRE_ROLL_CONTACT_R := 30.0
 const PERSONAL_R_FRIEND := 23.0
 const PERSONAL_R_ENEMY := 25.0
 const HARD_MIN_DIST := 17.5
@@ -217,7 +228,7 @@ class Cart extends RefCounted:
 
 class WorldObject extends RefCounted:
 	var id := ""
-	var kind := ""               # log_trap | rock_trap | javelins | brazier | withdrawal
+	var kind := ""               # log_trap | rock_trap | fire_roll | javelins | brazier | withdrawal
 	var label := ""
 	var pos := Vector2.ZERO
 	var impact_pos := Vector2.ZERO
@@ -225,6 +236,8 @@ class WorldObject extends RefCounted:
 	var effect := {}
 	var used := false
 	var active_t := 0.0
+	var contacted := {}       # fire-roll contact is limited to one hit per fighter
+	var cart_contact := false
 
 class Projectile extends RefCounted:
 	var from := Vector2.ZERO
@@ -250,6 +263,7 @@ var control_mode := ControlMode.MODE_B_HYBRID
 var ended := false
 var sim_time := 0.0
 var tick_count := 0
+var war_horn_cd := 0.0
 
 var hero: Fighter = null
 var hero_squad: Squad = null
@@ -362,6 +376,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	ended = false
 	sim_time = 0.0
 	tick_count = 0
+	war_horn_cd = 0.0
 	_ai_acc = 0.0
 	_buf_attack_t = 0.0
 	_buf_throw_t = 0.0
@@ -415,6 +430,9 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		"hero_kills": 0,
 		"hero_parries": 0,
 		"hero_throws_hit": 0,
+		"war_horns": 0,
+		"horn_allies_inspired": 0,
+		"fire_roll_sprung": false,
 		"ambush_strikes": 0,
 		"cart_captured": false,
 		"trap_sprung": false,
@@ -616,38 +634,119 @@ func queue_hero_throw() -> void:
 func queue_hero_dodge() -> void:
 	_buf_dodge_t = 0.16
 
-## One optional prepared rockfall per encounter, placed before the first simulation tick.
+## One optional preparation per encounter. A valid new placement replaces the
+## previous choice; invalid placements never spend the slot.
 func prepare_rockfall(impact: Vector2) -> bool:
-	if ended or tick_count != 0 or hero == null or not hero.alive:
+	return prepare_guerrilla("rock_trap", impact)
+
+func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
+	if ended or tick_count != 0 or hero == null or not hero.alive or hero.extracted:
 		return false
-	if not map.passable(impact) or map.elevation_at(impact) >= 2:
+	if kind not in ["rock_trap", "fire_roll"]:
 		return false
-	for o in objects:
-		if bool(o.effect.get("prepared", false)):
-			return false
+	if not map.passable(impact) or not map.reachable(impact) or map.elevation_at(impact) >= 2:
+		return false
+	# Find a reachable raised trigger beside the chosen low area. The road in
+	# O Vau and Mountain Pass can be 140–200px from the nearest raised ledge.
 	var trigger := Vector2.INF
-	var best := INF
-	for i in range(16):
-		var angle := TAU * float(i) / 16.0
-		for distance in [48.0, 72.0, 96.0]:
-			var point := impact + Vector2.from_angle(angle) * float(distance)
-			if not map.passable(point) or map.elevation_at(point) < 2:
+	var candidates: Array[Dictionary] = []
+	var lo := map.world_to_tile(impact - Vector2(220, 220))
+	var hi := map.world_to_tile(impact + Vector2(220, 220))
+	for ty in range(lo.y, hi.y + 1):
+		for tx in range(lo.x, hi.x + 1):
+			var point := map.tile_to_world(tx, ty)
+			var distance := point.distance_to(impact)
+			if distance < 48.0 or distance > 220.0 or not map.reachable(point) or map.elevation_at(point) < 2:
 				continue
-			var score := hero.pos.distance_squared_to(point)
-			if score < best and not nav.find_path(hero.pos, point).is_empty():
-				best = score
-				trigger = point
+			if kind == "fire_roll" and not nav.clear_line(point, impact):
+				continue
+			var occupied := false
+			for o in objects:
+				if not bool(o.effect.get("prepared", false)) and point.distance_to(o.pos) < o.radius + 12.0:
+					occupied = true
+					break
+			if occupied:
+				continue
+			candidates.append({"point": point, "score": hero.pos.distance_to(point) + 0.75 * distance})
+	candidates.sort_custom(func(a, b): return a.score < b.score)
+	for candidate in candidates:
+		var point: Vector2 = candidate.point
+		if not nav.find_path(hero.pos, point).is_empty():
+			trigger = point
+			break
 	if trigger == Vector2.INF:
 		return false
+	# Keep legacy scenario objects unchanged and replace only our unspent preparation.
+	for i in range(objects.size() - 1, -1, -1):
+		if bool(objects[i].effect.get("prepared", false)):
+			if objects[i].used:
+				return false
+			objects.remove_at(i)
 	var trap := WorldObject.new()
-	trap.id = "prepared_rockfall"
-	trap.kind = "rock_trap"
-	trap.label = "Prepared rockfall"
+	trap.id = "prepared_rockfall" if kind == "rock_trap" else "prepared_fire_roll"
+	trap.kind = kind
+	trap.label = "Prepared rockfall" if kind == "rock_trap" else "Prepared fire roll"
 	trap.pos = trigger
 	trap.impact_pos = impact
 	trap.radius = 44.0
-	trap.effect = {"prepared": true, "stall_s": 12.0}
+	trap.effect = {"prepared": true, "stall_s": 12.0 if kind == "rock_trap" else 6.0}
 	objects.append(trap)
+	return true
+
+func prepared_trap() -> WorldObject:
+	for o in objects:
+		if bool(o.effect.get("prepared", false)):
+			return o
+	return null
+
+func horn_nearby_count() -> int:
+	if hero == null or not hero.alive or hero.extracted:
+		return 0
+	var count := 0
+	for f in fighters:
+		if f.side == "lus" and not f.is_hero and f.alive and not f.extracted and f.pos.distance_squared_to(hero.pos) <= WAR_HORN_RADIUS * WAR_HORN_RADIUS:
+			count += 1
+	return count
+
+func can_use_war_horn() -> bool:
+	if ended or tick_count == 0 or hero == null or not hero.alive or hero.extracted or war_horn_cd > 0.0:
+		return false
+	if hero.stamina < WAR_HORN_STAMINA or hero.stagger_t > 0.0 or hero.windup_t > 0.0 or hero.throw_windup_t > 0.0 or hero.dodge_t > 0.0:
+		return false
+	return horn_nearby_count() > 0
+
+## Leadership action: morale and stamina, never healing or extra attack damage.
+## Rally uses the existing safe rejoin rules (one recovery per fighter).
+func try_war_horn() -> bool:
+	if not can_use_war_horn():
+		return false
+	war_horn_cd = WAR_HORN_COOLDOWN
+	_consume_stamina(hero, WAR_HORN_STAMINA)
+	hero.cooldown_t = maxf(hero.cooldown_t, 0.5)
+	var affected := 0
+	for sq in lus_squads:
+		var eligible: Array[Fighter] = []
+		for f in sq.alive_members():
+			if f.pos.distance_squared_to(hero.pos) <= WAR_HORN_RADIUS * WAR_HORN_RADIUS:
+				eligible.append(f)
+		if eligible.is_empty():
+			continue
+		sq.morale = minf(100.0, sq.morale + 14.0 * float(eligible.size()) / float(sq.alive_count()))
+		sq.wavering = sq.morale < 42.0
+		for f in eligible:
+			f.morale = minf(100.0, f.morale + 22.0)
+			_recover_stamina(f, 18.0)
+			# Check current threats; a rally is not an instant get-out-of-combat button.
+			f.foes_near = _count_side_near(f.pos, 56.0, "rom")
+			_try_rally_fighter(f)
+			_evaluate_fighter_composure(f)
+			f.order_ack_t = 0.48
+			fx_requested.emit({"kind": "horn_inspired", "pos": f.pos, "dir": Vector2.UP, "scale": 1.0})
+			affected += 1
+	stats["war_horns"] += 1
+	stats["horn_allies_inspired"] += affected
+	sfx_requested.emit("rally", hero.pos)
+	fx_requested.emit({"kind": "horn_inspired", "pos": hero.pos, "dir": Vector2.UP, "scale": 1.5})
 	return true
 
 func queue_hero_interact() -> void:
@@ -997,10 +1096,14 @@ func step(dt := FIXED_DT) -> void:
 	if ended: return
 	sim_time += dt
 	tick_count += 1
+	war_horn_cd = maxf(0.0, war_horn_cd - dt)
 
 	for o in objects:
 		if o.active_t > 0.0:
+			var before := o.active_t
 			o.active_t = maxf(0.0, o.active_t - dt)
+			if o.kind == "fire_roll":
+				_step_fire_roll(o, before)
 
 	if control_mode == ControlMode.MODE_B_HYBRID and hero != null and hero.alive and not hero.extracted:
 		_step_hero_direct(dt)
@@ -1022,6 +1125,40 @@ func step(dt := FIXED_DT) -> void:
 	_step_fighters(dt)
 	_step_projectiles(dt)
 	_check_end()
+
+func fire_roll_progress(o: WorldObject, active: float) -> float:
+	return clampf((FIRE_ROLL_TRAVEL_S + FIRE_ROLL_BURN_S - active) / FIRE_ROLL_TRAVEL_S, 0.0, 1.0)
+
+func fire_roll_pos(o: WorldObject) -> Vector2:
+	return o.pos.lerp(o.impact_pos, fire_roll_progress(o, o.active_t)) if o.used else o.pos
+
+func _step_fire_roll(o: WorldObject, before: float) -> void:
+	var a := o.pos.lerp(o.impact_pos, fire_roll_progress(o, before))
+	var b := fire_roll_pos(o)
+	# Swept contact for the moving hazard; after the roll stops, the end patch
+	# remains dangerous for a few seconds. Allies and enemies obey the same rule.
+	for f in fighters:
+		if not f.alive or f.extracted or o.contacted.has(f.id):
+			continue
+		var closest := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(f.pos, a, b)
+		if f.pos.distance_to(closest) > FIRE_ROLL_CONTACT_R:
+			continue
+		o.contacted[f.id] = true
+		var dir := (f.pos - closest).normalized()
+		f.knock_off += dir * 8.0
+		f.stagger_t = maxf(f.stagger_t, 0.8)
+		f.windup_t = 0.0
+		f.throw_windup_t = 0.0
+		f.throwing = false
+		_shock_morale(f, 14.0)
+		# Environmental damage is not a weapon strike or a kill for the hero.
+		_damage_fighter(f, 17.0, null, dir)
+		fx_requested.emit({"kind": "trap_trigger", "pos": f.pos, "dir": dir, "scale": 0.65})
+	if cart != null and not o.cart_contact and not cart.escaped and not cart.captured:
+		var closest := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(cart.pos, a, b)
+		if cart.pos.distance_to(closest) <= FIRE_ROLL_CONTACT_R + 14.0:
+			o.cart_contact = true
+			cart.stalled_t = maxf(cart.stalled_t, float(o.effect.get("stall_s", 6.0)))
 
 func _update_terrain_flags() -> void:
 	for f in fighters:
@@ -1143,14 +1280,14 @@ func _step_hero_direct(dt: float) -> void:
 				_execute_hero_melee()
 
 	# Earlier throw anticipation window (Astra V0.5 frames 0..3 before ammo decrement on release!)
-	if _buf_throw_t > 0.0 and h.ammo > 0 and h.cooldown_t <= 0.0 and h.windup_t <= 0.0 and h.throw_windup_t <= 0.0 and h.stagger_t <= 0.0 and h.dodge_t <= 0.0:
+	if _buf_throw_t > 0.0 and h.ammo > 0 and h.stamina >= HERO_JAVELIN_STAMINA and h.cooldown_t <= 0.0 and h.windup_t <= 0.0 and h.throw_windup_t <= 0.0 and h.stagger_t <= 0.0 and h.dodge_t <= 0.0:
 		_buf_throw_t = 0.0
 		h.blocking = false
 		h.throw_dir = h.aim_dir
 		h.throw_windup_max = THROW_WINDUP_HERO_S
 		h.throw_windup_t = h.throw_windup_max
 		h.throwing = true
-		_consume_stamina(h, 8.0)
+		_consume_stamina(h, HERO_JAVELIN_STAMINA)
 		anim_event.emit({"type": "throw_windup", "id": h.id, "side": h.side, "role": h.role, "kind": "javelin", "pos": h.pos, "dir": h.throw_dir, "dur": h.throw_windup_max, "ammo": h.ammo})
 
 	if h.throw_windup_t > 0.0:
@@ -1209,7 +1346,7 @@ func _release_hero_throw() -> void:
 	if h == null or not h.alive or h.ammo <= 0: return
 	var dir := h.throw_dir
 	h.ammo -= 1
-	h.cooldown_t = 0.44 * (1.22 if h.fatigue_tier == 2 else 1.0)
+	h.cooldown_t = HERO_JAVELIN_COOLDOWN * (1.22 if h.fatigue_tier == 2 else 1.0)
 	h.strike_anim_t = 0.24
 	h.strike_dir = dir
 	h.lunge_off = dir * 6.0
@@ -1221,7 +1358,7 @@ func _release_hero_throw() -> void:
 	p.vel = dir * (470.0 if h.on_high_ground else 425.0)
 	p.side = "lus"
 	p.kind = "javelin"
-	p.dmg = (62.0 if h.on_high_ground else 54.0) * (1.30 if is_ambush else 1.0)
+	p.dmg = (HERO_JAVELIN_HIGH_DAMAGE if h.on_high_ground else HERO_JAVELIN_DAMAGE) * (1.30 if is_ambush else 1.0)
 	p.high_ground = h.on_high_ground
 	p.ambush_shot = is_ambush
 	p.max_t = 0.78 if h.on_high_ground else 0.65
@@ -1397,6 +1534,13 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 			f.cohesion = 0.0
 			_shock_morale(f, 22.0)
 			_damage_fighter(f, 24.0 if bool(obj.effect.get("prepared", false)) else 34.0, actor, push)
+	elif obj.kind == "fire_roll":
+		stats["fire_roll_sprung"] = true
+		obj.active_t = FIRE_ROLL_TRAVEL_S + FIRE_ROLL_BURN_S
+		obj.contacted.clear()
+		obj.cart_contact = false
+		sfx_requested.emit("trap_snap", obj.pos)
+		fx_requested.emit({"kind": "trap_trigger", "pos": obj.pos, "dir": (obj.impact_pos - obj.pos).normalized(), "scale": 1.1})
 	elif obj.kind == "brazier":
 		stats["brazier_lit"] = true
 		fx_requested.emit({"kind": "rally_wave", "pos": obj.pos, "dir": Vector2.UP, "scale": 1.65})
@@ -1889,7 +2033,7 @@ func _step_cart(dt: float) -> void:
 			rom_fighting = true; break
 	cart.moving = (lus_near == 0 and not rom_fighting)
 	if cart.moving:
-		cart.road_dist += 11.0 * dt
+		cart.road_dist += 9.0 * dt
 		cart.anim_t += dt * 2.5
 		var sr := sample_road(cart.road_dist)
 		cart.pos = sr["pos"]; cart.heading = float(sr["heading"])
@@ -2454,7 +2598,7 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 		t.blocking = false
 		t.knock_off = dir * 14.0
 		t.pos = _slide_passable(t.pos, t.pos + dir * 7.0)
-		if attacker != null:
+		if attacker != null and attacker.side != t.side:
 			attacker.kills += 1
 			if attacker.is_hero:
 				stats["hero_kills"] += 1
