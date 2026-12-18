@@ -723,10 +723,11 @@ func _build_end_overlay() -> void:
 	brow.add_child(bq)
 
 ## Campaign battle: the chosen ground and real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
-func set_campaign(lus_n: int, rom_n: int, ground: String) -> void:
+func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "") -> void:
 	_campaign = true
 	_start_title.text = ground.to_upper()
 	_start_sub.text = "%d Lusitanians  ·  %d Romans  ·  [M] Switch Mode" % [lus_n, rom_n]
+	if not briefing.is_empty(): _start_sub.text += "\n" + briefing
 	_scenarios_container.visible = false   # the campaign chose the ground; no other map from here
 	_btn_map.visible = false
 	_btn_replay.visible = false

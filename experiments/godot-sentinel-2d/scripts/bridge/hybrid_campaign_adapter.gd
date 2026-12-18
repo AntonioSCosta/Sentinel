@@ -7,7 +7,7 @@ extends RefCounted
 ## The ground is the request's `battlefield` (docs/BATTLEFIELD-CONTRACT-V06.md): O Vau or Mountain Pass, loaded with its
 ## own authored positions (HybridEncounterAdapter). Only the people change: the company is the campaign's own (one
 ## fighter per warrior, same ids, health, rank and kit), the Romans are the request's numbers on the ground's posts.
-## Combat rules and tuning are V3's, untouched.
+## Compatible V0.6 requests opt into objective rules below; all other campaign contacts keep their legacy rules.
 ##
 ## Translations made here and nowhere else:
 ## - campaign groups take the ground's squad posts in order (O Vau has 3, Mountain Pass 5); more groups than posts fold;
@@ -38,6 +38,17 @@ static func ground_of(req: Dictionary) -> String:
 	return str(GROUNDS.get(str((bf as Dictionary).get("id", "")), ""))
 
 
+## Select a mission from the frozen request, not from free-play options or mutable world state.
+static func mission_for(req: Dictionary) -> String:
+	if ground_of(req) == "o-vau" and req.encounter_type == "assalto-coluna" and req.sides[1].cargo != null:
+		return "raid_extract"
+	if ground_of(req) == "mountain-pass" and req.encounter_type == "campo-aberto" and req.initiative == "roman":
+		return "hold_zone"
+	return ""
+
+static func mission_requirement(req: Dictionary) -> int:
+	return mini(5, req.sides[0].warriors.size())
+
 ## Returns {ok, errors, encounter}: `base` (the ground's own encounter from HybridEncounterAdapter) with the campaign's
 ## people in it. `base` is not modified.
 static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -> Dictionary:
@@ -63,6 +74,20 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		enc["shock"] = rules.valley.shock
 	enc["campaign"] = true
 	enc["id"] = str(req.encounter_id)
+	# Only compatible campaign requests opt into the new mission. Preserve original map and rosters.
+	var mission := mission_for(req)
+	enc.erase("mission_kind")
+	if mission == "raid_extract":
+		enc.title = "O Vau — Supply Raid"
+		enc.mission_kind = mission
+		enc.mission_required = mission_requirement(req)
+		enc.time_limit_s = 240.0
+	elif mission == "hold_zone":
+		var trial := HybridEncounterAdapter.mountain_hold_encounter(enc)
+		for k in ["title", "mission_kind", "mission_zone", "mission_radius", "mission_hold_s"]:
+			enc[k] = trial[k]
+		enc.mission_required = mission_requirement(req)
+		enc.time_limit_s = 240.0
 	var hero := _member(hero_w, rules)
 	if hero_w.archetype == "chefe":
 		hero.role = "viriato"
@@ -96,7 +121,13 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		for i in int(g.men):
 			left["legionario" if g.role == "legionario" else "velite"].append(str(g.id))
 	var romans := []
-	for r in base.romans:
+	var roman_posts: Array = base.romans.duplicate()
+	if mission == "hold_zone":
+		# A smaller attacking patrol must fill the forward posts first rather than
+		# approach from the very back of a full-size demonstration column.
+		var zone: Vector2 = enc.mission_zone
+		roman_posts.sort_custom(func(a, b): return (a.pos as Vector2).distance_squared_to(zone) < (b.pos as Vector2).distance_squared_to(zone))
+	for r in roman_posts:
 		var role := str(r.roles[0])
 		var queue: Array = left.get(role, [])
 		var n := mini((r.roles as Array).size(), queue.size())
@@ -162,8 +193,16 @@ static func map_outcome(stats: Dictionary, type: String, cart_captured: bool) ->
 ## A finished (or abandoned) HybridSim -> the canonical result. `rules` is world_rules.json (xp, health).
 static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dictionary:
 	var type: String = req.encounter_type
-	var captured := sim.cart != null and sim.cart.captured
+	var seized := sim.cart != null and sim.cart.captured
+	# A tactical claim is not a campaign delivery. Failed extraction earns no cargo.
+	var captured := seized
+	if sim.mission_kind == "raid_extract":
+		captured = sim.ended and sim.stats.verdict == "VICTORY" and sim.raid_supplies_recovered()
 	var outcome := map_outcome(sim.stats, type, captured)
+	if sim.mission_kind != "" and outcome != "vitoria":
+		# Routed and withdrawn warriors still live; only annihilation is a total defeat.
+		var survivors := sim.fighters.any(func(f): return f.side == "lus" and f.alive)
+		outcome = ("escapou" if type == "assalto-coluna" else "retirada") if survivors else "derrota"
 	var won := outcome == "vitoria"
 	var xp_rules: Dictionary = rules.xp
 	var wounded_below := float(rules.health.wounded_below)
@@ -212,7 +251,14 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		var met := won
 		if o.code == "capture-cargo":
 			met = captured
+		elif o.code == "break-enemy" and sim.mission_kind == "hold_zone":
+			met = int(sim.stats.get("rom_alive", 0)) == 0
 		evidence.append({"code": o.code, "met": met})
+	var mission: Dictionary = {}
+	if sim.mission_kind != "":
+		mission = {"kind": sim.mission_kind, "completed": won,
+			"progress": sim.raid_extracted if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
+			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
 	return {
 		"contract": "sentinel.encounter.result", "contract_version": 1,
 		"campaign_id": req.campaign_id, "encounter_id": req.encounter_id, "snapshot_revision": req.snapshot_revision,
@@ -222,5 +268,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0))},
+			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission},
 	}
+

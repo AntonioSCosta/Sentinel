@@ -68,6 +68,14 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 		if rc == null:
 			return []
 		out.append({"key": "outcome." + str(rc.outcome), "args": {}, "good": rc.outcome == "vitoria"})
+		var task: Dictionary = rc.get("mission", {})
+		if not task.is_empty():
+			var key := "ui.res.raid" if task.kind == "raid_extract" else "ui.res.hold"
+			out.append({"key": key, "args": {"n": floori(float(task.progress)), "required": floori(float(task.required))}, "good": task.completed})
+			if int(task.get("wounded", 0)) > 0:
+				out.append({"key": "ui.res.wounded", "args": {"n": task.wounded}, "good": false})
+			if int(task.get("xp_gained", 0)) > 0:
+				out.append({"key": "ui.res.xp", "args": {"n": task.xp_gained}, "good": true})
 	var food := int(round(float(c.food) - float(before.food)))
 	if food != 0:
 		out.append({"key": "ui.res.food", "args": {"n": "%+d" % food}, "good": food > 0})
@@ -177,3 +185,4 @@ func tick(delta: float) -> void:
 		modulate.a = clampf(_left, 0.0, 1.0)
 		if _left <= 0.0:
 			visible = false
+

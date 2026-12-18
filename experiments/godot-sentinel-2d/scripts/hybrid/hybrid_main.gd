@@ -181,9 +181,12 @@ func _start_campaign() -> void:
 		return
 	current_encounter = adapted.encounter
 	_campaign_seed = int(campaign_request.seed)
-	sim.start_encounter(current_encounter, HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed)
+	var started := sim.start_encounter(current_encounter, HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed)
+	if not started.ok:
+		encounter_failed.emit.call_deferred(started.errors)
+		return
 	battle_renderer.rebuild_world_nodes()
-	hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive), str(current_encounter.get("title", ground)))
+	hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing())
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
 	hud.show_start_picker()
@@ -299,7 +302,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
 	if sim.control_mode == p_mode: return
-	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and (sim.hero == null or not sim.hero.alive):
+	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and (sim.hero == null or not sim.hero.alive or sim.hero.extracted):
 		_on_sfx("invalid", Vector2.ZERO)
 		return
 	_lmb_down = false

@@ -291,11 +291,17 @@ func _refresh_card() -> void:
 		_text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
 	if them.cargo != null:
 		_text(box, strings.t("ui.enc.cargo", {"food": them.cargo.get("food", 0), "silver": them.cargo.get("silver", 0)}), DIM)
+	if real_battle:
+		var mission := HybridCampaignAdapter.mission_for(req)
+		if mission == "raid_extract":
+			_text(box, strings.t("ui.enc.raid_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
+		elif mission == "hold_zone":
+			_text(box, strings.t("ui.enc.hold_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 	if ctx.rules.has("valley") and real_battle:
 		if req.initiative == "prepared":
 			_text(box, "Surprise   ·   −%d Roman morale at contact" % ctx.rules.valley.shock, GOLD, 16)
 		if them.cargo != null:
-			_text(box, "Take the cart to claim its cargo. Expect a crossing guard.", INK, 14)
+			_text(box, "Expect a crossing guard.", INK, 14)
 		else:
 			_text(box, "Break the patrol. A retreat costs provisions.", INK, 14)
 	elif real_battle:
@@ -343,3 +349,4 @@ func _refresh_strip(delta: float) -> void:
 		_snap = {}
 	_strip.relocalize(strings, ctx)
 	_strip.tick(delta)
+

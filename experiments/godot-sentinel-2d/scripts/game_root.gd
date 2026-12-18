@@ -433,6 +433,8 @@ func _open_battle(req: Dictionary, hybrid := false) -> void:
 
 
 func _on_encounter_finished(result: Dictionary) -> void:
+	if state.encounter.pending == null:
+		return  # A committed receipt cannot be applied a second time.
 	var req: Dictionary = state.encounter.pending
 	var out := Encounters.apply(state, ctx, result)
 	if out.ok:

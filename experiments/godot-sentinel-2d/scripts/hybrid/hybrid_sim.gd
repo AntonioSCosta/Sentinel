@@ -304,6 +304,8 @@ var mission_hold_progress := 0.0
 var mission_lus_in_zone := 0
 var mission_rom_in_zone := 0
 var mission_outcome := ""
+var raid_extracted := 0  # orderly withdrawals AFTER the cart was seized
+var raid_leader_extracted := false
 var encounter_id := ""
 var encounter_title := ""
 var last_validation := {"ok": true, "errors": []}
@@ -413,8 +415,8 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	allow_extract_victory = bool(data.get("allow_extract_victory", true))
 	campaign = bool(data.get("campaign", false))
 	time_limit_s = float(data.get("time_limit_s", 240.0))
-	# New missions are free-play variants; never change campaign win rules.
-	mission_kind = "" if campaign else str(data.get("mission_kind", ""))
+	# Mission rules are selected by the encounter adapter, never inferred from the map.
+	mission_kind = str(data.get("mission_kind", ""))
 	mission_zone = data.get("mission_zone", Vector2.ZERO)
 	mission_radius = float(data.get("mission_radius", 72.0))
 	mission_required = int(data.get("mission_required", 5))
@@ -423,6 +425,8 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	mission_lus_in_zone = 0
 	mission_rom_in_zone = 0
 	mission_outcome = ""
+	raid_extracted = 0
+	raid_leader_extracted = false
 
 	exits.clear()
 	for ex in data.get("exits", []):
@@ -511,7 +515,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 	var hhead := float(hdata.get("heading", 0.0))
 
 	hero_squad = Squad.new()
-	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = "Viriato"; hero_squad.side = "lus"; hero_squad.role = "viriato"
+	hero_squad.id = 0; hero_squad.key = 0; hero_squad.name = str(hdata.get("name", "Viriato")); hero_squad.side = "lus"; hero_squad.role = "viriato"
 	hero_squad.anchor = hpos
 	hero_squad.goal_anchor = hpos
 	hero_squad.heading = hhead; hero_squad.target_heading = hhead
@@ -872,7 +876,7 @@ func nearest_interactable_for_hero() -> Dictionary:
 		if o.kind == "withdrawal":
 			var can_extract := bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
 			if mission_kind == "raid_extract": can_extract = cart != null and cart.captured
-			if hero.pos.distance_to(o.pos) <= o.radius and (can_extract or campaign):   # a campaign band may always break away
+			if not hero.panicking and hero.pos.distance_to(o.pos) <= o.radius and (can_extract or campaign):   # a campaign band may always break away
 				return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
 			continue
 		if not o.used and hero.pos.distance_to(o.pos) <= o.radius:
@@ -1676,9 +1680,8 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 	if obj.kind in ["log_trap", "rock_trap", "stakes"]: return
 	if obj.kind == "withdrawal":
 		if actor != null and actor.is_hero:
-			actor.extracted = true
-			stats["lus_extracted"] += 1
-			if mission_kind == "raid_extract" and control_mode == ControlMode.MODE_B_HYBRID:
+			_extract_orderly(actor)
+			if (campaign or mission_kind == "raid_extract") and control_mode == ControlMode.MODE_B_HYBRID:
 				set_control_mode(ControlMode.MODE_A_TACTICAL)
 			sfx_requested.emit("disengage", obj.pos)
 			order_issued.emit({"kind": "interact", "subkind": "withdrawal", "pos": obj.pos, "heading": PI, "squad_ids": [], "origins": [actor.pos]})
@@ -2092,7 +2095,7 @@ func _ai_tick() -> void:
 		sq.wavering = sq.morale < 42.0
 		var sc := sq.centroid()
 		if cart != null and not cart.captured and not cart.escaped and sc.distance_to(cart.pos) < 42.0:
-			if _count_side_near(cart.pos, 52.0, "rom") < 2:
+			if _count_side_near(cart.pos, 52.0, "rom") < 2 and _count_side_near(cart.pos, 60.0, "lus") > 0:
 				cart.captured = true
 				cart.moving = false
 				stats["cart_captured"] = true
@@ -2101,16 +2104,21 @@ func _ai_tick() -> void:
 		if sq.order == "retreat":
 			var any_ext := false
 			for m in sq.alive_members():
-				if _inside_any_exit(m.pos):
-					m.extracted = true
-					stats["lus_extracted"] += 1
+				if not m.panicking and _inside_any_exit(m.pos):
+					_extract_orderly(m)
 					any_ext = true
 			if any_ext:
 				sfx_requested.emit("order_done", sc)
 	if hero_squad != null and hero != null and hero.alive and not hero.extracted:
-		if hero_squad.order == "retreat" and _inside_any_exit(hero.pos) and (mission_kind != "raid_extract" or (cart != null and cart.captured)):
-			hero.extracted = true
-			stats["lus_extracted"] += 1
+		# A lone campaign leader can take a cart in Mode A too.
+		if mission_kind == "raid_extract" and control_mode == ControlMode.MODE_A_TACTICAL and not hero.panicking and cart != null and not cart.captured and not cart.escaped and hero.pos.distance_to(cart.pos) < 42.0 and _count_side_near(cart.pos, 52.0, "rom") < 2:
+			cart.captured = true
+			cart.moving = false
+			stats["cart_captured"] = true
+			fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
+			sfx_requested.emit("loot", cart.pos)
+		if hero_squad.order == "retreat" and not hero.panicking and _inside_any_exit(hero.pos) and (campaign or mission_kind != "raid_extract" or (cart != null and cart.captured)):
+			_extract_orderly(hero)
 			sfx_requested.emit("order_done", hero.pos)
 
 ## In the defense trial the Roman column is an assault force, not an idle patrol.
@@ -3020,6 +3028,26 @@ func _step_projectiles(dt: float) -> void:
 			keep.append(p)
 	projectiles = keep
 
+## Panicked fugitives and troops withdrawn before seizure escape alive but carry no supplies.
+func _extract_orderly(f: Fighter) -> void:
+	if not f.alive or f.extracted or f.panicking: return
+	f.extracted = true
+	stats["lus_extracted"] += 1
+	if mission_kind == "raid_extract" and cart != null and cart.captured:
+		raid_extracted += 1
+		if f.is_hero: raid_leader_extracted = true
+
+func raid_supplies_recovered() -> bool:
+	return mission_kind == "raid_extract" and cart != null and cart.captured and hero != null and hero.alive and raid_leader_extracted and raid_extracted >= mission_required
+
+func mission_briefing() -> String:
+	if mission_kind == "raid_extract":
+		if mission_required == 1: return "Seize the cart, then withdraw %s." % hero_squad.name
+		return "Seize the cart, then withdraw %s and %d companions." % [hero_squad.name, mission_required - 1]
+	if mission_kind == "hold_zone":
+		return "Hold the neck with %d steady warriors for %ds." % [mission_required, ceili(mission_hold_s)]
+	return ""
+
 func _update_mission(dt: float) -> void:
 	if mission_kind != "hold_zone": return
 	mission_lus_in_zone = 0
@@ -3035,7 +3063,8 @@ func mission_status_text() -> String:
 	var remaining := ceili(maxf(0.0, time_limit_s - sim_time))
 	if mission_kind == "raid_extract":
 		var secured := cart != null and cart.captured
-		return "%s · Withdraw %d/%d · Viriato %s · %ds" % ["Supplies secured" if secured else "Seize supplies", int(stats.get("lus_extracted", 0)), mission_required, "safe" if hero != null and hero.extracted else "in field", remaining]
+		var leader_status := "safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field")
+		return "%s · Withdraw %d/%d · Leader %s · %ds" % ["Supplies secured" if secured else "Seize supplies", raid_extracted, mission_required, leader_status, remaining]
 	if mission_kind == "hold_zone":
 		var status := "Contested" if mission_rom_in_zone > 0 else ("Holding" if mission_lus_in_zone >= mission_required else "Need defenders")
 		return "Hold %d/%ds · %d/%d in zone · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, status, remaining]
@@ -3046,6 +3075,8 @@ func _finish_mission(verdict: String, reason: String) -> void:
 	stats["mission_kind"] = mission_kind
 	stats["mission_outcome"] = mission_outcome
 	stats["hold_seconds"] = snappedf(mission_hold_progress, 0.1)
+	stats["raid_extracted"] = raid_extracted
+	stats["mission_required"] = mission_required
 	_finish(verdict)
 
 func _check_end() -> void:
@@ -3061,11 +3092,10 @@ func _check_end() -> void:
 	stats["rom_alive"] = rom_n
 
 	if mission_kind == "raid_extract":
-		var withdrawn := int(stats.get("lus_extracted", 0))
-		if cart != null and cart.captured and hero != null and hero.alive and hero.extracted and withdrawn >= mission_required:
+		if raid_supplies_recovered():
 			_finish_mission("VICTORY", "Supplies secured and the raiding party withdrawn.")
 		elif hero == null or not hero.alive:
-			_finish_mission("DEFEAT", "Viriato fell during the raid.")
+			_finish_mission("DEFEAT", "%s fell during the raid." % hero_squad.name)
 		elif cart == null or cart.escaped:
 			_finish_mission("DEFEAT", "The Roman supplies escaped.")
 		elif lus_n == 0:

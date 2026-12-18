@@ -223,6 +223,7 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 			return "roman_group:" + str(g.get("id"))
 		if int(g.dead) + int(g.fled) + int(g.alive_on_field) != men[g.id]:
 			return "conservation:" + str(g.id)
+		men.erase(g.id)
 	return ""
 
 
@@ -335,8 +336,17 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	c.fame = maxf(0.0, float(c.fame) + fame)
 	cons.append({"code": "fame", "delta": fame})
 	c.busy_until = float(state.hours) + float(result.elapsed.world_hours)
-	_close(state, ctx, req, {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
-		"elapsed": result.elapsed})
+	var receipt := {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
+		"elapsed": result.elapsed}
+	var mission: Dictionary = result.get("telemetry", {}).get("mission", {})
+	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone"]:
+		receipt["mission"] = mission.duplicate(true)
+		receipt["mission"]["wounded"] = result.warriors.filter(func(w): return w.status == "wounded").size()
+		var experience := 0
+		for w in result.warriors:
+			experience += int(w.xp_gained)
+		receipt["mission"]["xp_gained"] = experience
+	_close(state, ctx, req, receipt)
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
 	return {"ok": true, "why": "", "consequences": cons}
@@ -424,3 +434,4 @@ static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt:
 	state.revision = int(state.revision) + 1
 	Chronicle.add(state, ctx, "encounter_closed", {"encounter": req.encounter_id, "outcome": receipt.outcome,
 		"type": req.encounter_type, "with": receipt["with"]})
+
