@@ -148,6 +148,7 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 	sim.battle_ended.connect(_on_battle_ended)
 
 	map_renderer = MapRenderer2D.new()
+	map_renderer.battle_lighting = true
 	map_renderer.name = "MapRenderer2D"
 	add_child(map_renderer)
 	move_child(map_renderer, 0)
@@ -176,6 +177,10 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 ## Campaign battle: the ground the request names, with the company and the request's Romans on its posts. A ground
 ## this provider cannot play, or a request it cannot read, fails the encounter: it is never fought elsewhere.
 func _start_campaign() -> void:
+	var time: Dictionary = campaign_request.get("world_time", {})
+	var weather: Dictionary = campaign_request.get("weather", {})
+	_sky_idx = 2 if bool(time.get("night", false)) else (1 if weather.get("id", "") == "rain" else 0)
+	_atmo_mat.set_shader_parameter("mood", _sky_idx)
 	var ground := HybridCampaignAdapter.ground_of(campaign_request)
 	if ground == "" or not load_scenario(ground):
 		encounter_failed.emit.call_deferred(["battlefield"])
@@ -205,6 +210,7 @@ func _teardown_world() -> void:
 		battle_renderer.queue_free()
 		battle_renderer = null
 	if is_instance_valid(map_renderer):
+		map_renderer.hide()
 		map_renderer.queue_free()
 		map_renderer = null
 
@@ -536,6 +542,9 @@ func _handle_tactical_mouse(ev: InputEvent) -> void:
 			if mb.pressed:
 				_rmb_down = true
 				_rmb_start = w
+				var sel := sim.selected_squads()
+				if not sel.is_empty():
+					battle_renderer.set_preview(sim.preview_formation(sel, w, sel[0].heading))
 			elif _rmb_down:
 				_rmb_down = false
 				battle_renderer.set_preview([])
@@ -699,7 +708,12 @@ func _process(dt: float) -> void:
 func _on_fx(ev: Dictionary) -> void:
 	battle_renderer.add_fx(ev)
 	var k := str(ev.get("kind", ""))
-	if k == "parry":
+	if k in ["flank_crit", "charge"]:
+		var p: Vector2 = ev.get("pos", cam.position)
+		var distance := cam.position.distance_to(p)
+		if distance <= 300.0:
+			cam.shake((0.20 if k == "flank_crit" else 0.30) * (1.0 - distance / 450.0), 0.14 if k == "flank_crit" else 0.23)
+	elif k == "parry":
 		_hitstop_t = 0.065
 		cam.add_shake(0.36)
 	elif k == "hero_heavy":

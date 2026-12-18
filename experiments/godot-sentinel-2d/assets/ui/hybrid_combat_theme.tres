@@ -1,0 +1,91 @@
+[gd_resource type="Theme" load_steps=7 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/iron_bronze_9patch.png" id="1"]
+
+[sub_resource type="StyleBoxTexture" id="Panel"]
+texture = ExtResource("1")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+modulate_color = Color(0.82, 0.81, 0.78, 0.96)
+
+[sub_resource type="StyleBoxTexture" id="Normal"]
+texture = ExtResource("1")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+modulate_color = Color(1, 0.97, 0.91, 1)
+
+[sub_resource type="StyleBoxTexture" id="Active"]
+texture = ExtResource("1")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+modulate_color = Color(1.48, 1.28, 0.86, 1)
+
+[sub_resource type="StyleBoxTexture" id="Hover"]
+texture = ExtResource("1")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+modulate_color = Color(1.25, 1.19, 1, 1)
+
+[sub_resource type="StyleBoxTexture" id="Disabled"]
+texture = ExtResource("1")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+modulate_color = Color(0.68, 0.66, 0.63, 0.75)
+
+[resource]
+default_font_size = 12
+Button/colors/font_color = Color(0.89, 0.85, 0.77, 1)
+Button/colors/font_hover_color = Color(0.98, 0.92, 0.79, 1)
+Button/colors/font_pressed_color = Color(1, 0.84, 0.55, 1)
+Button/colors/font_disabled_color = Color(0.55, 0.53, 0.48, 1)
+Button/font_sizes/font_size = 11
+Button/styles/normal = SubResource("Normal")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Active")
+Button/styles/disabled = SubResource("Disabled")
+PanelContainer/styles/panel = SubResource("Panel")
+Panel/styles/panel = SubResource("Panel")
+SelectedButton/base_type = &"Button"
+SelectedButton/colors/font_color = Color(1, 0.85, 0.55, 1)
+SelectedButton/styles/normal = SubResource("Active")
+Label/colors/font_color = Color(0.89, 0.85, 0.77, 1)

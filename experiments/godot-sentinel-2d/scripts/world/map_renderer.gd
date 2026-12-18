@@ -71,6 +71,10 @@ var _ruin_hearths: Array = []
 var _authored_ground: Texture2D
 var _o3_ruins := false
 var _roman_camp := false
+var battle_lighting := false
+var _ambient: CanvasModulate
+var _battle_lights: Array[Dictionary] = []
+const BATTLE_AMBIENT := [Color(1.0, 0.94, 0.87), Color(0.91, 0.95, 1.0), Color(0.79, 0.85, 0.96)]
 var _o3_wall_shadows: Array = []
 var _ruin_occluders: Array = []
 
@@ -117,6 +121,11 @@ func setup(p_map: EaglesRoadMap) -> void:
 	depth.y_sort_enabled = true
 	add_child(depth)
 
+	if battle_lighting:
+		_ambient = CanvasModulate.new()
+		_ambient.name = "BattleAmbient"
+		_ambient.color = BATTLE_AMBIENT[sky]
+		add_child(_ambient)
 	_scan_terrain()
 	_build_scenery()
 
@@ -137,6 +146,9 @@ func setup(p_map: EaglesRoadMap) -> void:
 func set_sky(value: int) -> void:
 	sky = clampi(value, 0, 2)
 	grade.set_shader_parameter("sky", sky)
+	if is_instance_valid(_ambient):
+		_ambient.color = BATTLE_AMBIENT[sky]
+	_update_battle_lights()
 	for g in _glows:
 		var gl: Sprite2D = g[0]
 		var on_day: float = [0.17, 0.43, 0.98][sky]
@@ -440,6 +452,21 @@ func _camp_sprite(p: Dictionary, tone: float) -> void:
 	sp.offset.y = -float(sp.texture.get_height()) * 0.5
 	sp.modulate = Color(0.94 + tone * 0.06, 0.93 + tone * 0.07, 0.86 + tone * 0.08)
 	depth.add_child(sp)
+	if battle_lighting and p.kind != "camp_wall":
+		# Footprint-only silhouettes keep shadows grounded. Limit occluders to
+		# the actual built structures; no expensive per-soldier shadow meshes.
+		if model != "hearth" and model != "supplies":
+			var occluder := LightOccluder2D.new()
+			occluder.position = pos + Vector2(0, -2)
+			var polygon := OccluderPolygon2D.new()
+			var w := width * 0.36
+			var h := maxf(4.0, width * 0.13)
+			polygon.polygon = PackedVector2Array([Vector2(-w,-h), Vector2(w,-h),Vector2(w,h),Vector2(-w,h)])
+			occluder.occluder = polygon
+			depth.add_child(occluder)
+		if model == "command" or model.begins_with("gate"):
+			# Low-energy reflected torch light on standards, not a glowing flag.
+			_add_battle_light(pos + Vector2(0, 5), 0.50, 0.36, false)
 	if model == "hearth":
 		var fire := _prop("fire", pos + Vector2(0, 6), 0.34)
 		fire.set_meta("fire", true)
@@ -642,12 +669,35 @@ func _build_wall(f: Dictionary) -> void:
 		left += span
 
 func _glow(p: Vector2, k: float, index: int) -> void:
+	if battle_lighting:
+		_add_battle_light(p, maxf(0.75, k * 1.35), 1.0, true)
+		return
 	var sp := _sprite(fx if fx != null else self, "light", p, k)
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	sp.material = mat
 	sp.set_meta("index", index)
 	_glows.append([sp, index])
+
+func _add_battle_light(p: Vector2, size: float, power: float, fire: bool) -> void:
+	var light := PointLight2D.new()
+	light.name = "HearthLight" if fire else "StandardLight"
+	light.texture = LIGHT
+	light.texture_scale = size
+	light.position = p
+	light.color = Color(1.0, 0.83, 0.65)
+	light.shadow_enabled = fire and _roman_camp
+	light.shadow_filter = Light2D.SHADOW_FILTER_PCF5
+	light.shadow_filter_smooth = 2.0
+	add_child(light)
+	_battle_lights.append({"node": light, "power": power, "fire": fire, "phase": float(_battle_lights.size()) * 1.7})
+
+func _update_battle_lights() -> void:
+	for entry in _battle_lights:
+		var light: PointLight2D = entry.node
+		var strength: float = [0.19, 0.43, 0.95][sky]
+		var flicker := 1.0 + (sin(_t * 13.0 + entry.phase) * 0.09 if entry.fire else 0.0)
+		light.energy = strength * float(entry.power) * flicker
 
 # ───────────────────────────── preparations ─────────────────────────────
 
@@ -742,6 +792,7 @@ func _paint_ruins(c: CanvasItem) -> void:
 func update_visuals(dt: float, unit_positions: Array) -> void:
 	_t += dt
 	grade.set_shader_parameter("time", _t)
+	_update_battle_lights()
 	for item in _wind:
 		var sp: Sprite2D = item[0]
 		sp.skew = sin(_t * 1.7 + float(item[1])) * float(item[2]) * (2.1 if sky == VauArt.SKY_RAIN else 1.0)

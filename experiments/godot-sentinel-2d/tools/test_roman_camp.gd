@@ -103,6 +103,7 @@ func _run():
 	await process_frame
 	sim = main.sim
 	check(sim.last_validation.ok and sim.campaign and sim.mission_kind == "camp_assault" and sim.stats.rom_total == req.sides[1].at_start and sim.stats.lus_total == req.sides[0].at_start, "Campaign roster and general's army conserved")
+	check(main.map_renderer.sky == 2 and main.map_renderer._ambient.color == MapRenderer2D.BATTLE_AMBIENT[2], "Campaign night starts with the actual night illumination")
 	# Controlled victory results: no invented troops or cargo, returned exactly once.
 	for f in sim.fighters:
 		if f.side == "lus": f.pos = sim.mission_zone

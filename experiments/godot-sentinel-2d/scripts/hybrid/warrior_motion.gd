@@ -74,8 +74,7 @@ static func sync(d: Dictionary, f: HybridSim.Fighter, t: float, tint: Color) -> 
 		col = int(f.anim_t) % int(TABLE.clips[clip].count)
 	if f.concealed:
 		tint *= Color(0.68, 0.72, 0.74, 0.84)
-	if f.hit_flash_t > 0.0:
-		tint *= Color(1.12, 0.72, 0.63)
 	d.root.z_index = 0 if f.alive else -1
 	d.sp.modulate = tint
 	pose(d.sp, d.role, int(spear) if f.is_hero else d.look, clip, col)
+

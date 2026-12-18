@@ -1,5 +1,5 @@
 shader_type canvas_item;
-render_mode unshaded;
+// Canvas lights may illuminate the existing grade.
 uniform int sky;
 uniform float time;
 uniform bool ruin_grade = false;

@@ -182,6 +182,12 @@ class Fighter extends RefCounted:
 	var detour_cd := 0.0
 	var flee_path := PackedVector2Array()
 	var flee_i := 0
+	# Individually routed destinations for fortified assault orders.
+	var camp_goal := Vector2.INF
+	var camp_route := PackedVector2Array()
+	var camp_route_i := 0
+	var camp_repath := 0.0
+	var combat_angle := NAN
 
 class Squad extends RefCounted:
 	var id := 0
@@ -205,6 +211,7 @@ class Squad extends RefCounted:
 	var anchor := Vector2.ZERO
 	var goal_anchor := Vector2.ZERO
 	var camp_post := Vector2.ZERO
+	var camp_march := false
 	var heading := 0.0
 	var target_heading := 0.0
 	var path := PackedVector2Array()
@@ -988,6 +995,7 @@ func _ack_squads(squads: Array) -> Dictionary:
 
 # A new deliberate order supersedes old pursuit and retreat paths.
 func _reset_order_members(sq: Squad) -> void:
+	sq.camp_march = false
 	for m in sq.alive_members():
 		if m.panicking:
 			continue
@@ -996,6 +1004,11 @@ func _reset_order_members(sq: Squad) -> void:
 		m.target = null
 		m.detour_pt = Vector2.INF
 		m.detour_cd = 0.0
+		m.camp_goal = Vector2.INF
+		m.camp_route.clear()
+		m.camp_route_i = 0
+		m.camp_repath = 0.0
+		m.combat_angle = NAN
 		m.flee_path = PackedVector2Array()
 		m.flee_i = 0
 		m.retreating = false
@@ -1060,6 +1073,21 @@ func cmd_follow_hero(squads: Array) -> void:
 			"origins": ack["origins"],
 		})
 
+# In a built camp a legal squad offset can land in a tent or stockpile.
+# Search the nearby walkable ground instead of silently abandoning that squad.
+# Real off-map clicks still fail, and the preview uses precisely this resolver.
+func _check_order_destination(from: Vector2, desired: Vector2, center: Vector2) -> Dictionary:
+	var chk := nav.validate_destination(from, desired)
+	if chk.valid: return chk
+	if mission_kind == "camp_assault" and map.in_bounds(map.world_to_tile(center).x, map.world_to_tile(center).y) and center.x >= 10 and center.y >= 10 and center.x <= map.width_px - 10 and center.y <= map.height_px - 10:
+		for r: float in [10.0, 20.0, 30.0, 42.0]:
+			for k in 12:
+				var p := desired + Vector2.from_angle(k * TAU / 12.0) * r
+				if not map.passable(p) or not map.reachable(p): continue
+				chk = nav.validate_destination(from, p)
+				if chk.valid: return chk
+	return nav.validate_destination(from, center)
+
 func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend := true) -> bool:
 	if squads.is_empty(): return false
 	var h := heading
@@ -1072,14 +1100,13 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 	var right := Vector2(-sin(h), cos(h))
 	var ok_squads: Array[Squad] = []
 	var dest_pts: Array[Vector2] = []
+	var reserved: Array[Vector2] = []
 	for idx in squads.size():
 		var sq: Squad = squads[idx]
 		if sq.alive_count() == 0: continue
 		var lat := (float(idx) - float(squads.size() - 1) * 0.5) * 66.0
 		var pt := dest + right * lat
-		var chk := nav.validate_destination(sq.centroid(), pt)
-		if not chk["valid"]:
-			chk = nav.validate_destination(sq.centroid(), dest)
+		var chk := _check_order_destination(sq.centroid(), pt, dest)
 		if not chk["valid"]: continue
 		sq.anchor = chk["point"] if chk["path"].is_empty() else sq.centroid()
 		sq.goal_anchor = chk["point"]
@@ -1089,6 +1116,8 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 		sq.target_squad = null
 		sq.order = "defend" if is_defend else "move"
 		_reset_order_members(sq)
+		if mission_kind == "camp_assault":
+			_assign_camp_routes(sq, reserved, h)
 		ok_squads.append(sq)
 		dest_pts.append(chk["point"])
 	if not ok_squads.is_empty():
@@ -1235,11 +1264,25 @@ func cycle_formation(squads: Array) -> int:
 	var nxt := (int(squads[0].formation) + 1) % 3
 	var all_slots := PackedVector2Array()
 	var active: Array[Squad] = []
+	var reserved: Array[Vector2] = []
+	if mission_kind == "camp_assault":
+		for f in fighters:
+			if f.alive and not f.extracted and f.camp_goal != Vector2.INF and not squads.has(f.group):
+				reserved.append(f.camp_goal)
 	for sq: Squad in squads:
 		if sq.alive_count() == 0: continue
 		sq.formation = nxt
-		var sl := _compute_spaced_slots(sq.alive_count(), sq.centroid(), sq.heading, nxt)
-		for p in sl: all_slots.append(p)
+		if mission_kind == "camp_assault" and sq.order in ["move", "defend"] and sq.alive_members().any(func(f): return f.camp_goal != Vector2.INF):
+			# A formation change must replace the reserved slots as well.
+			# Keep the original travel destination while marching.
+			if not sq.camp_march:
+				sq.goal_anchor = sq.centroid()
+				sq.target_heading = sq.heading
+			_assign_camp_routes(sq, reserved, sq.target_heading)
+			for f in sq.alive_members(): all_slots.append(f.camp_goal)
+		else:
+			var sl := _compute_spaced_slots(sq.alive_count(), sq.centroid(), sq.heading, nxt)
+			for p in sl: all_slots.append(p)
 		active.append(sq)
 	if not active.is_empty():
 		var ack := _ack_squads(active)
@@ -1262,12 +1305,14 @@ func preview_formation(squads: Array, dest: Vector2, heading: float) -> Array[Di
 	for idx in squads.size():
 		var sq: Squad = squads[idx]
 		var lat := (float(idx) - float(squads.size() - 1) * 0.5) * 66.0
-		var chk := nav.validate_destination(sq.centroid(), dest + right * lat)
+		var chk := _check_order_destination(sq.centroid(), dest + right * lat, dest)
 		var pt: Vector2 = chk["point"] if chk["valid"] else (dest + right * lat)
 		out.append({
 			"valid": chk["valid"],
 			"anchor": pt,
 			"heading": heading,
+			"origin": sq.centroid(),
+			"path": chk["path"],
 			"slots": _compute_spaced_slots(maxi(sq.alive_count(), 1), pt, heading, sq.formation),
 		})
 	return out
@@ -1551,10 +1596,6 @@ func _step_hero_direct(dt: float) -> void:
 			h.running = sprinting
 			if sprinting:
 				_consume_stamina(h, 16.0 * dt)
-				h.foot_dust_t += dt
-				if h.foot_dust_t >= 0.15:
-					h.foot_dust_t = 0.0
-					fx_requested.emit({"kind": "splash" if h.in_ford else "dust", "pos": h.pos, "dir": -mv, "scale": 0.72})
 			else:
 				_recover_stamina(h, 13.0 * dt)
 		else:
@@ -1569,8 +1610,11 @@ func _step_hero_direct(dt: float) -> void:
 	h.pos = np
 	if moved > 0.08:
 		h.anim_t += moved / (16.8 if h.running else 17.3)
-		if h.in_ford and int(h.anim_t * 3.0) % 7 == 0 and h.foot_dust_t <= 0.0:
-			fx_requested.emit({"kind": "splash", "pos": h.pos, "dir": -h.vel.normalized(), "scale": 0.55})
+		if h.vel.length_squared() > 144.0:
+			h.foot_dust_t += dt
+			if h.foot_dust_t >= (0.18 if h.running else 0.40):
+				h.foot_dust_t = 0.0
+				fx_requested.emit({"kind": "splash" if h.in_ford else "dust", "pos": h.pos, "dir": -h.vel.normalized(), "scale": 0.72 if h.running else 0.55})
 
 func _release_hero_throw() -> void:
 	var h := hero
@@ -2428,13 +2472,77 @@ func _step_cart(dt: float) -> void:
 		if cart.road_dist >= _road_len - 16.0:
 			cart.escaped = true
 
+# The grid owns navigation, not physics nodes. Reserve real, unique final
+# positions and use each warrior's own path through entrances. Do not finish
+# the movement order simply because the squad centroid has passed the gate.
+func _assign_camp_routes(sq: Squad, reserved: Array[Vector2], heading: float) -> void:
+	var members := sq.alive_members()
+	var slots := _compute_spaced_slots(members.size(), sq.goal_anchor, heading, sq.formation)
+	for i in members.size():
+		var f := members[i]
+		var point := slots[i]
+		var route := PackedVector2Array()
+		for r: float in [0.0, 14.0, 28.0, 42.0, 56.0, 80.0, 112.0]:
+			for k in (1 if r == 0.0 else 16):
+				var cand := point + Vector2.from_angle(heading + k * TAU / 16.0) * r
+				if not map.passable(cand) or not map.reachable(cand) or not nav.clear_line(sq.goal_anchor, cand): continue
+				if reserved.any(func(q: Vector2): return q.distance_squared_to(cand) < 21.0 * 21.0): continue
+				route = nav.find_path(f.pos, cand)
+				if route.is_empty(): continue
+				point = cand
+				break
+			if not route.is_empty(): break
+		if route.is_empty():
+			point = nav.project_passable(slots[i], sq.goal_anchor)
+			route = nav.find_path(f.pos, point)
+		f.camp_goal = point
+		f.camp_route = route
+		f.camp_route_i = 0
+		f.camp_repath = 0.0
+		reserved.append(point)
+	sq.camp_march = true
+
+func _camp_step_route(f: Fighter, dt: float) -> void:
+	var dist := f.pos.distance_to(f.camp_goal)
+	if dist <= 7.0:
+		f.has_goal = false
+		f.running = false
+		return
+	f.camp_repath = maxf(0.0, f.camp_repath - dt)
+	if f.camp_repath <= 0.0:
+		# Reacquire from the real position if crowd separation moved the
+		# warrior away from the segment. Stagger repaths across the squad.
+		if nav.clear_line(f.pos, f.camp_goal):
+			f.camp_route = PackedVector2Array([f.camp_goal])
+			f.camp_route_i = 0
+		elif f.camp_route_i >= f.camp_route.size() or not nav.clear_line(f.pos, f.camp_route[f.camp_route_i]):
+			f.camp_route = nav.find_path(f.pos, f.camp_goal)
+			f.camp_route_i = 0
+		f.camp_repath = 0.45 + float(f.id % 7) * 0.035
+	while f.camp_route_i + 1 < f.camp_route.size() and f.pos.distance_to(f.camp_route[f.camp_route_i]) <= 12.0 and nav.clear_line(f.pos, f.camp_route[f.camp_route_i + 1]):
+		f.camp_route_i += 1
+	f.goal = f.camp_route[f.camp_route_i] if f.camp_route_i < f.camp_route.size() else f.camp_goal
+	f.has_goal = true
+	f.running = dist > 42.0 and f.fatigue_tier < 2
+
 func _step_squad(sq: Squad, dt: float) -> void:
 	if sq.order_pulse_t > 0.0:
 		sq.order_pulse_t = maxf(0.0, sq.order_pulse_t - dt)
 	var al := sq.alive_members()
 	if al.is_empty(): return
 
-	if sq.order in ["move", "defend", "attack", "follow", "retreat"] and sq.path_i < sq.path.size():
+	if sq.camp_march:
+		var arrived := true
+		for f in al:
+			if not f.panicking and f.camp_goal != Vector2.INF and f.pos.distance_to(f.camp_goal) > 10.0:
+				arrived = false
+				break
+		if arrived:
+			sq.camp_march = false
+			sq.path_i = sq.path.size()
+			sq.anchor = sq.goal_anchor
+			if sq.order == "move": sq.order = "defend"
+	elif sq.order in ["move", "defend", "attack", "follow", "retreat"] and sq.path_i < sq.path.size():
 		var c := sq.centroid()
 		# Advance waypoints from the actual formation, not from a phantom anchor.
 		while sq.path_i < sq.path.size() and c.distance_to(sq.path[sq.path_i]) < 20.0:
@@ -2501,6 +2609,26 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				f.extracted = true   # V3.1: a fleeing Roman who reached the exit has left the field
 			continue
 		f.retreating = false
+		if sq.camp_march and f.camp_goal != Vector2.INF:
+			# Do not leave an attacker helpless when a guard actually blocks
+			# the gate. Fight only within melee reach, then resume the order.
+			var reach := 38.0 if f.weapon == WeaponKind.SPEAR else 28.0
+			var close_foe := _pick_duel_target(f, reach, null)
+			if close_foe != null and not nav.clear_line(f.pos, close_foe.pos):
+				close_foe = null
+			if f.target != close_foe:
+				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
+				f.target = close_foe
+				if close_foe != null: close_foe.attackers_count += 1
+			if close_foe != null:
+				f.has_goal = false
+				f.running = false
+			else:
+				_camp_step_route(f, dt)
+			continue
+		# After arrival keep the reserved formation, rather than snapping
+		# back to another projected slot on the far side of the palisade.
+		var assigned_slot := f.camp_goal if sq.order == "defend" and f.camp_goal != Vector2.INF else slots[k]
 
 		# Moving to an ordered hold position takes priority over opportunistic duels.
 		var marching := sq.order == "move" or (sq.order in ["defend", "follow"] and sq.path_i < sq.path.size())
@@ -2508,7 +2636,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			if f.target != null:
 				f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
 			f.target = null
-			f.goal = slots[k]
+			f.goal = assigned_slot
 			f.has_goal = f.pos.distance_to(f.goal) > 5.0
 			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
 			continue
@@ -2523,7 +2651,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
 				f.target = threat
 				if threat != null: threat.attackers_count += 1
-			f.goal = slots[k]
+			f.goal = assigned_slot
 			f.has_goal = threat == null and f.pos.distance_to(f.goal) > 5.0
 			f.running = false
 			continue
@@ -2535,13 +2663,14 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		if not keep or ((tick_count + f.id) & 7) == 0:
 			foe = _pick_duel_target(f, search_r, sq.target_squad)
 			if foe != f.target:
+				f.combat_angle = NAN
 				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
 				f.target = foe
 				if foe != null: foe.attackers_count += 1
 
 		# Disciplined infantry can strike nearby foes without leaving its rank.
 		if sq.side == "rom" and sq.role == "legionario" and sq.alerted and sq.order == "defend":
-			var slot := slots[k]
+			var slot := assigned_slot
 			f.goal = nav.project_passable(slot, f.pos)
 			f.has_goal = f.pos.distance_to(f.goal) > 5.0
 			f.running = false
@@ -2568,7 +2697,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 					ideal_d += 1.5
 				if sq.order == "defend" and sq.formation == Formation2D.FormationType.LINE and d > 76.0:
 					# Disciplined defensive LINE holds its ground until foes close in!
-					f.goal = slots[k]
+					f.goal = assigned_slot
 					f.has_goal = f.pos.distance_to(f.goal) > 5.0
 					f.running = false
 				elif d > ideal_d + 4.0:
@@ -2585,7 +2714,10 @@ func _step_squad(sq: Squad, dt: float) -> void:
 						else:
 							f.detour_pt = Vector2.INF
 							f.detour_cd = 0.45
-					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else (foe.pos + dir_from_foe * ideal_d + lat)
+					var approach := foe.pos + dir_from_foe * ideal_d + lat
+					if mission_kind == "camp_assault" and sq.order == "attack":
+						approach = _camp_combat_slot(f, foe, ideal_d)
+					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else approach
 					f.has_goal = true
 					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
@@ -2594,10 +2726,37 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				else:
 					f.has_goal = false
 		else:
-			f.goal = slots[k]
+			f.goal = assigned_slot
 			var dist_slot := f.pos.distance_to(f.goal)
 			f.has_goal = dist_slot > 5.0
 			f.running = (dist_slot > 42.0 or sq.order == "attack") and f.fatigue_tier < 2
+
+# Stable approach angles are selected by distance and occupancy, not random
+# jitter. Adjacent fighters cannot reserve the same angular position.
+func _camp_combat_slot(f: Fighter, foe: Fighter, radius: float) -> Vector2:
+	if not is_nan(f.combat_angle):
+		var current := foe.pos + Vector2.from_angle(f.combat_angle) * radius
+		if map.passable(current) and nav.clear_line(current, foe.pos):
+			return current
+	var best := f.pos
+	var score := INF
+	var angle := NAN
+	for k in 12:
+		var a := k * TAU / 12.0
+		var candidate := foe.pos + Vector2.from_angle(a) * radius
+		if not map.passable(candidate) or not nav.clear_line(candidate, foe.pos): continue
+		var value := f.pos.distance_squared_to(candidate)
+		for ally in fighters:
+			if ally == f or ally.side != f.side or not ally.alive or ally.extracted or ally.target != foe or is_nan(ally.combat_angle): continue
+			if absf(angle_difference(ally.combat_angle, a)) < 0.54:
+				value += 100000.0
+		if not nav.clear_line(f.pos, candidate): value += 15000.0
+		if value < score:
+			score = value
+			best = candidate
+			angle = a
+	f.combat_angle = angle
+	return best
 
 func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 	var best: Fighter = null
@@ -2697,6 +2856,8 @@ func _step_fighters(dt: float) -> void:
 
 		var sep := _separation_vec(f, i)
 		var desired := seek + sep
+		if mission_kind == "camp_assault" and seek.length_squared() > 25.0:
+			desired += _camp_avoidance(f, seek)
 		var max_sp := _fighter_speed(f) * 1.28
 		if desired.length() > max_sp:
 			desired = desired.normalized() * max_sp
@@ -2753,9 +2914,9 @@ func _step_fighters(dt: float) -> void:
 		if moved > 0.08:
 			# Animation advances with actual travel, including slow terrain, not wall-clock time.
 			f.anim_t += moved / (8.0 if f.panicking else 9.5)
-			if (f.panicking or f.retreating or f.in_ford):
+			if f.vel.length_squared() > 144.0:
 				f.foot_dust_t += dt
-				if f.foot_dust_t >= (0.20 if f.panicking else 0.34):
+				if f.foot_dust_t >= (0.20 if f.panicking else (0.28 if f.running else 0.45 + float(f.id % 5) * 0.025)):
 					f.foot_dust_t = 0.0
 					fx_requested.emit({"kind": "splash" if f.in_ford else "dust", "pos": f.pos, "dir": -f.vel.normalized(), "scale": 0.68 if f.panicking else 0.55})
 
@@ -2787,9 +2948,11 @@ func _step_fighters(dt: float) -> void:
 			if not b.alive or b.extracted: continue
 			var diff := b.pos - a.pos
 			var d2 := diff.length_squared()
-			if d2 < HARD_MIN_DIST * HARD_MIN_DIST and d2 > 0.0001:
+			if d2 < HARD_MIN_DIST * HARD_MIN_DIST and (d2 > 0.0001 or mission_kind == "camp_assault"):
+				if mission_kind == "camp_assault" and not nav.clear_line(a.pos, b.pos): continue
 				var d := sqrt(d2)
-				var push := (diff / d) * ((HARD_MIN_DIST - d) * 0.52)
+				var axis := diff / d if d > 0.01 else Vector2.from_angle(float(a.id % 8) * TAU / 8.0)
+				var push := axis * ((HARD_MIN_DIST - d) * 0.52)
 				if not (a.is_hero and control_mode == ControlMode.MODE_B_HYBRID):
 					a.pos = _slide_passable(a.pos, a.pos - push)
 				if not (b.is_hero and control_mode == ControlMode.MODE_B_HYBRID):
@@ -2817,6 +2980,8 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
 
+	if mission_kind == "camp_assault" and not nav.clear_line(f.pos, t.pos):
+		return # no melee through the stockade
 	var ready_charge := cavalry_can_charge(f)
 	var reach := 58.0 if ready_charge else (40.0 if f.weapon == WeaponKind.SPEAR else 29.0)
 	if d <= reach:
@@ -2838,6 +3003,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 		f.windup_t = f.windup_max
 		if f.charge_windup:
 			stats["cavalry_charge_started"] += 1
+			fx_requested.emit({"kind": "charge", "pos": f.pos, "dir": atk_dir, "scale": 1.0})
 			f.charge_cd = CAVALRY_CHARGE_CD
 			f.charge_run = 0.0
 			fx_requested.emit({"kind": "dust", "pos": f.pos, "dir": -atk_dir, "scale": 1.3})
@@ -3032,6 +3198,8 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 			if _classify_arc(t, dir) == "front":
 				dmg *= 0.80
 	t.hp -= dmg
+	if dmg > 0.0:
+		fx_requested.emit({"kind": "damage", "id": t.id, "pos": t.pos, "dir": dir, "scale": clampf(dmg / 22.0, 0.6, 1.4)})
 	t.hit_flash_t = 0.14
 	t.hit_recoil_t = 0.20
 	t.hit_dir = dir
@@ -3320,6 +3488,27 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int) -
 		out[i] = cand if map.passable(cand) else nav.project_passable(cand, anchor)
 	return out
 
+# Small reciprocal right-hand sidestep on actual predicted congested
+# approaches. Keep the existing hard separation and grid obstacle checks.
+func _camp_avoidance(f: Fighter, seek: Vector2) -> Vector2:
+	var forward := seek.normalized()
+	var lateral := forward.orthogonal()
+	var pressure := 0.0
+	for other in fighters:
+		if other == f or not other.alive or other.extracted or other.side != f.side: continue
+		var delta := other.pos - f.pos
+		var ahead := delta.dot(forward)
+		if ahead <= 0.0 or ahead >= 32.0 or absf(delta.dot(lateral)) > 15.0: continue
+		var closing := (seek - other.vel).dot(forward)
+		if closing <= 3.0: continue
+		pressure = maxf(pressure, (1.0 - ahead / 32.0) * 22.0)
+	if pressure <= 0.0: return Vector2.ZERO
+	if nav.clear_line(f.pos, f.pos + lateral * 11.0 + forward * 5.0):
+		return lateral * pressure
+	if nav.clear_line(f.pos, f.pos - lateral * 11.0 + forward * 5.0):
+		return -lateral * pressure
+	return Vector2.ZERO
+
 func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 	var push := Vector2.ZERO
 	for j in fighters.size():
@@ -3330,6 +3519,7 @@ func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 		var d2 := diff.length_squared()
 		var r := PERSONAL_R_FRIEND if o.side == f.side else PERSONAL_R_ENEMY
 		if d2 >= r * r or d2 < 0.0004: continue
+		if mission_kind == "camp_assault" and not nav.clear_line(f.pos, o.pos): continue
 		var d := sqrt(d2)
 		var strength := (r - d) * 3.8 + maxf(0.0, 14.0 - d) * 4.5
 		push += (diff / d) * strength

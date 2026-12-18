@@ -10,6 +10,7 @@ extends Node2D
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
+const DAMAGE_SHADER := preload("res://scripts/hybrid/damage_flash.gdshader")
 
 class _Layer extends Node2D:
 	var cb: Callable
@@ -40,11 +41,17 @@ var show_interact_prompt := false
 var is_paused_view := false
 var _font: Font = ThemeDB.fallback_font
 var _t := 0.0
+var _particles: HybridCombatParticles
+var _dash: Texture2D
+var _capture_border: Line2D
+var _capture_progress: Line2D
+var _preview_lines: Array[Line2D] = []
 
 func setup(p_sim: HybridSim, p_map_renderer: MapRenderer2D) -> void:
 	sim = p_sim
 	map_renderer = p_map_renderer
 	_depth = map_renderer.depth
+	_depth.y_sort_enabled = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	_under = _Layer.new()
@@ -58,7 +65,10 @@ func setup(p_sim: HybridSim, p_map_renderer: MapRenderer2D) -> void:
 	_over.z_index = 14
 	_over.cb = _draw_over
 	add_child(_over)
-
+	_particles = HybridCombatParticles.new()
+	_particles.name = "CombatParticlePool"
+	add_child(_particles)
+	_build_ground_lines()
 	rebuild_world_nodes()
 
 func rebuild_world_nodes() -> void:
@@ -160,6 +170,10 @@ func rebuild_world_nodes() -> void:
 		var sp := VauArt.make_person(visual_role, look, 32)
 		var base_sc := 1.08 if f.is_hero else (1.05 if f.is_officer else 1.0)
 		sp.scale = Vector2(base_sc, base_sc)
+		var material := ShaderMaterial.new()
+		material.shader = DAMAGE_SHADER
+		material.set_shader_parameter("flash_modifier", 0.0)
+		sp.material = material
 		root.add_child(sp)
 		_depth.add_child(root)
 		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
@@ -182,9 +196,66 @@ func _clear_depth_nodes() -> void:
 	_ox_sp = null
 	_fx.clear()
 	_order_fx.clear()
+	if is_instance_valid(_particles): _particles.clear()
+
+func _build_ground_lines() -> void:
+	var image := Image.create(12, 2, false, Image.FORMAT_RGBA8)
+	image.fill(Color(1,1,1,0))
+	image.fill_rect(Rect2i(0, 0, 7, 2), Color.WHITE)
+	_dash = ImageTexture.create_from_image(image)
+	_capture_border = _ground_line("CapturePerimeter", true, 1.8)
+	_capture_progress = _ground_line("CaptureProgress", false, 2.8)
+	_capture_border.visible = false
+	_capture_progress.visible = false
+
+func _ground_line(label: String, dashed: bool, width: float) -> Line2D:
+	var line := Line2D.new()
+	line.name = label
+	line.width = width
+	line.antialiased = true
+	line.default_color = Color(0.95,0.83,0.49,0.85)
+	if dashed:
+		line.texture = _dash
+		line.texture_mode = Line2D.LINE_TEXTURE_TILE
+		line.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_under.add_child(line)
+	return line
+
+func _sync_capture_lines() -> void:
+	var visible_zone := sim.mission_kind in ["hold_zone", "camp_assault"]
+	_capture_border.visible = visible_zone
+	_capture_progress.visible = visible_zone
+	if not visible_zone: return
+	var contested := sim.mission_rom_in_zone > 0
+	var secured := sim.mission_hold_progress >= sim.mission_hold_s
+	var color := Color(0.90,0.47,0.29,0.9) if contested else (Color(0.49,0.78,0.43,0.9) if secured else Color(0.91,0.80,0.52,0.84))
+	_capture_border.default_color = color
+	_capture_progress.default_color = color
+	if _capture_border.points.is_empty():
+		var perimeter := PackedVector2Array()
+		for i in 65:
+			perimeter.append(sim.mission_zone + Vector2.from_angle(i * TAU / 64.0) * sim.mission_radius)
+		_capture_border.points = perimeter
+	var progress := clampf(sim.mission_hold_progress / maxf(sim.mission_hold_s, 0.1),0.0,1.0)
+	var pts := PackedVector2Array()
+	if progress > 0.0:
+		for i in 33:
+			pts.append(sim.mission_zone + Vector2.from_angle(-PI*0.5 + float(i) / 32.0 * TAU * progress) * sim.mission_radius)
+	_capture_progress.points = pts
 
 func set_preview(p: Array[Dictionary]) -> void:
 	_preview = p
+	if not is_instance_valid(_under): return
+	while _preview_lines.size() < p.size():
+		_preview_lines.append(_ground_line("OrderRoute", true, 1.7))
+	for i in _preview_lines.size():
+		var line := _preview_lines[i]
+		line.visible = i < p.size() and bool(p[i].valid)
+		if not line.visible: continue
+		var points := PackedVector2Array([p[i].origin])
+		points.append_array(p[i].path)
+		line.points = points
+		line.default_color = Color(0.93,0.82,0.52,0.76)
 
 func set_box(active: bool, rect: Rect2) -> void:
 	_box_active = active
@@ -203,6 +274,32 @@ func add_order_pulse(pos: Vector2, kind: String) -> void:
 
 func add_fx(ev: Dictionary) -> void:
 	var kind := str(ev.get("kind", "slash"))
+	var pos: Vector2 = ev.get("pos", Vector2.ZERO)
+	var dir: Vector2 = ev.get("dir", Vector2.RIGHT)
+	if kind == "damage":
+		var fid := int(ev.get("id", -1))
+		if _nodes.has(fid):
+			var d: Dictionary = _nodes[fid]
+			var sprite: Sprite2D = d.sp
+			var material := sprite.material as ShaderMaterial
+			if d.has("flash_tween") and d.flash_tween.is_valid():
+				d.flash_tween.kill()
+			material.set_shader_parameter("flash_modifier", 1.0)
+			var tween := sprite.create_tween()
+			tween.tween_property(material, "shader_parameter/flash_modifier", 0.0, 0.10)
+			d["flash_tween"] = tween
+		_particles.burst("impact", pos + Vector2(0,-12), dir)
+		return
+	if kind == "dust":
+		_particles.burst("dust", pos + Vector2(0,2), dir)
+		return
+	if kind == "shield_block" or kind == "parry":
+		_particles.burst("spark", pos + Vector2(0,-12), -dir)
+		if kind == "shield_block": return
+	if kind in ["kill","charge"]:
+		# Actual damage has already emitted the impact. Charge uses the dust pool.
+		if kind == "charge": _particles.burst("dust", pos, -dir)
+		return
 	# Ignore permanent ground blobs / giant radial rings — let animation, dust & sparks carry impacts!
 	if kind in ["shield_drop", "bleed_drop", "morale_break", "rally_wave", "order_complete"]:
 		return
@@ -221,6 +318,7 @@ func add_fx(ev: Dictionary) -> void:
 func step_visuals(dt: float) -> void:
 	_t += dt
 	if sim == null: return
+	_sync_capture_lines()
 	var sky_tint: Color = VauArt.SKY_TINT[map_renderer.sky] if map_renderer != null else Color.WHITE
 
 	# 1. Sync animated trap visuals and interactive props.
@@ -271,7 +369,8 @@ func step_visuals(dt: float) -> void:
 			root.visible = false
 			continue
 		root.visible = true
-		root.position = (f.pos + f.lunge_off + f.knock_off).round()
+		root.position = f.pos.round()
+		var action_offset := f.lunge_off + f.knock_off
 		# Free movement uses real travel direction. Aim remains independent for
 		# Viriato's attacks, throws, shields and dodges.
 		var face_left := f.facing_left
@@ -287,13 +386,14 @@ func step_visuals(dt: float) -> void:
 			elif f.vel.length_squared() > 24.0: frame = int(f.anim_t) % 8
 			VauArt.set_frame(sp, frame)
 			sp.rotation = 0.0
-			sp.position = Vector2.ZERO
+			sp.position = action_offset
 			sp.scale = Vector2.ONE
-			sp.modulate = sky_tint * (Color(0.95, 0.65, 0.60) if f.hit_flash_t > 0.0 else (Color(0.78, 0.76, 0.72) if not f.alive else Color.WHITE))
+			sp.modulate = sky_tint * (Color(0.78, 0.76, 0.72) if not f.alive else Color.WHITE)
 			root.z_index = -1 if not f.alive else 0
 			continue
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint)
+			sp.position = action_offset
 			continue
 		var face_sgn := -1.0 if face_left else 1.0
 
@@ -304,7 +404,7 @@ func step_visuals(dt: float) -> void:
 				VauArt.set_frame(sp, VauArt.FRAME_FALLEN if u > 0.52 else VauArt.FRAME_WIND)
 				var fall_sgn := -1.0 if f.death_dir.x < 0.0 else 1.0
 				sp.rotation = fall_sgn * (0.62 * (1.0 - u) if u <= 0.52 else 0.0)
-				sp.position = Vector2(0.0, -sin(u * PI) * 4.5)
+				sp.position = action_offset + Vector2(0.0, -sin(u * PI) * 4.5)
 				sp.scale = Vector2(bsc * (1.0 + u * 0.06), bsc * (1.0 - u * 0.12))
 				sp.skew = fall_sgn * 0.22 * (1.0 - u)
 				sp.modulate = Color(1.12, 0.58, 0.52, 0.95).lerp(sky_tint * Color(0.80, 0.76, 0.74, 0.88), u)
@@ -312,7 +412,7 @@ func step_visuals(dt: float) -> void:
 				VauArt.set_frame(sp, VauArt.FRAME_FALLEN)
 				sp.rotation = 0.0
 				sp.skew = 0.0
-				sp.position = Vector2.ZERO
+				sp.position = action_offset
 				sp.scale = Vector2(bsc, bsc)
 				sp.modulate = sky_tint * Color(0.80, 0.76, 0.74, 0.86)
 			root.z_index = -1
@@ -399,12 +499,10 @@ func step_visuals(dt: float) -> void:
 
 		sp.scale = Vector2(sx, sy)
 		sp.skew = sk
-		sp.position = Vector2(ox, oy)
+		sp.position = action_offset + Vector2(ox, oy)
 
 		var tint := sky_tint
-		if f.hit_flash_t > 0.0:
-			tint = Color(1.38, 0.62, 0.56, 1.0)
-		elif f.parry_flash_t > 0.0:
+		if f.parry_flash_t > 0.0:
 			tint = Color(1.25, 1.20, 1.02, 1.0)
 		elif f.concealed:
 			tint = sky_tint * Color(0.68, 0.72, 0.74, 0.84)
@@ -437,11 +535,8 @@ func _draw_under(c: Node2D) -> void:
 	if sim == null: return
 
 	if sim.mission_kind in ["hold_zone", "camp_assault"]:
-		var col := Color(0.91, 0.57, 0.35, 0.84) if sim.mission_rom_in_zone > 0 else Color(0.76, 0.83, 0.48, 0.82)
-		c.draw_circle(sim.mission_zone, sim.mission_radius, Color(col.r, col.g, col.b, 0.05))
-		c.draw_arc(sim.mission_zone, sim.mission_radius, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.3), 1.2)
-		c.draw_arc(sim.mission_zone, sim.mission_radius, -PI * 0.5, -PI * 0.5 + TAU * sim.mission_hold_progress / maxf(sim.mission_hold_s, 0.1), 64, col, 2.8)
-		c.draw_string(_font, sim.mission_zone + Vector2(-32, -sim.mission_radius - 7), ("COMMAND COURTYARD" if sim.mission_kind == "camp_assault" else "HOLD THE NECK"), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		var col := Color(0.91, 0.57, 0.35, 0.06) if sim.mission_rom_in_zone > 0 else Color(0.76, 0.83, 0.48, 0.035)
+		c.draw_circle(sim.mission_zone, sim.mission_radius, col)
 	if sim.mission_kind == "raid_extract" and sim.cart != null:
 		var mark_pos := sim.withdrawal_pos if sim.cart.captured else sim.cart.pos
 		var text_label := "WITHDRAW" if sim.cart.captured else "SEIZE SUPPLIES"
@@ -621,10 +716,6 @@ func _draw_over(c: Node2D) -> void:
 			var col := Color(0.88, 0.30, 0.22, a * 0.72) if crit else Color(0.88, 0.90, 0.88, a * 0.48)
 			var center := pos - dir * (r * 0.35) + Vector2(0, -12.0)
 			c.draw_arc(center, r, ang - 0.48, ang + 0.48, 8, col, (1.8 if crit else 1.3) * a + 0.4)
-			for k in (3 if crit else 2):
-				var sa := ang + (float(k) - (1.0 if crit else 0.5)) * 0.42
-				var sd := Vector2(cos(sa), sin(sa))
-				c.draw_line(pos + Vector2(0, -12) + sd * (u * 4.0), pos + Vector2(0, -12) + sd * (5.0 + u * 10.0), Color(0.72, 0.10, 0.08, a * 0.76), 1.3)
 		elif kind in ["hero_spear", "thrust"]:
 			var len_s := (36.0 if kind == "hero_spear" else 21.0) * sc
 			var p0 := pos - dir * (len_s * 0.45) + Vector2(0, -13.0)
@@ -634,25 +725,6 @@ func _draw_over(c: Node2D) -> void:
 			# Sharp directional steel deflection sparks + brief crescent (no giant disc!)
 			var center := pos + Vector2(0, -12.0)
 			c.draw_arc(center, lerpf(12.0, 24.0, u), ang - 1.15, ang + 1.15, 14, Color(0.98, 0.92, 0.66, a * 0.92), 2.8 * a + 0.6)
-			for k in 6:
-				var sa := ang + (float(k) - 2.5) * 0.48
-				var sd := Vector2(cos(sa), sin(sa))
-				c.draw_line(center + sd * (6.0 + u * 8.0), center + sd * (14.0 + u * 20.0), Color(1.0, 0.96, 0.80, a * 0.90), 1.5)
-		elif kind == "shield_block":
-			var center := pos + Vector2(0, -12.0)
-			for k in 4:
-				var sa := ang + PI + (float(k) - 1.5) * 0.45
-				var sd := Vector2(cos(sa), sin(sa))
-				c.draw_line(center + sd * (u * 4.0), center + sd * (5.0 + u * 13.0), Color(0.94, 0.86, 0.62, a * 0.86), 1.5)
-		elif kind == "kill":
-			var center := pos + Vector2(0, -10.0)
-			for k in 6:
-				var sa := ang + (float(k) - 2.5) * 0.40
-				var sd := Vector2(cos(sa), sin(sa))
-				c.draw_line(center + sd * (u * 4.0), center + sd * (5.0 + u * 16.0 * sc), Color(0.64, 0.08, 0.07, a * 0.88), 1.8)
-		elif kind == "dust":
-			var center := pos + dir * (u * 10.0) + Vector2(0, 2.0)
-			c.draw_circle(center, (2.6 + u * 4.8) * sc, Color(0.62, 0.58, 0.50, a * 0.28))
 		elif kind == "splash":
 			var center := pos + Vector2(0, 1.0)
 			for k in 3:

@@ -17,6 +17,9 @@ var terrain_apron := 0  # exploration only: a continuous ground border is availa
 var _dragging := false
 var _drag_last := Vector2.ZERO
 var _shake := 0.0
+var _shake_left := 0.0
+var _shake_duration := 0.0
+var _shake_clock := 0.0
 
 func _ready() -> void:
 	position = goal_pos
@@ -62,7 +65,12 @@ func is_dragging() -> bool:
 	return _dragging
 
 func add_shake(amount: float) -> void:
-	_shake = minf(1.0, _shake + amount)
+	shake(amount, 0.20)
+
+func shake(intensity: float, duration: float) -> void:
+	_shake = clampf(maxf(_shake * 0.7, intensity), 0.0, 0.85)
+	_shake_duration = maxf(0.03, duration)
+	_shake_left = _shake_duration
 
 func handle_input(ev: InputEvent) -> bool:
 	if ev is InputEventMouseButton:
@@ -111,19 +119,22 @@ func step(dt: float, move_dir: Vector2, fast: bool) -> void:
 		# visible rectangle too, not only its destination.
 		position = _clamp_pos(position, z)
 	zoom = Vector2(z, z)
-	if _shake > 0.01:
-		offset = Vector2(sin(_shake * 67.0), cos(_shake * 53.0)) * _shake * 4.5
-		_shake = maxf(0.0, _shake - dt * 3.2)
+	_shake_clock += dt
+	_shake_left = maxf(0.0, _shake_left - dt)
+	if _shake_left > 0.0:
+		var envelope := _shake_left / maxf(_shake_duration, 0.03)
+		offset = Vector2(sin(_shake_clock * 67.0), cos(_shake_clock * 53.0)) * _shake * envelope * 4.5
 	else:
+		_shake = 0.0
 		offset = Vector2.ZERO
 
 func screen_to_world(screen_pos: Vector2) -> Vector2:
 	var vp := get_viewport_rect().size
-	return position + (screen_pos - vp * 0.5) / zoom.x
+	return position + offset + (screen_pos - vp * 0.5) / zoom.x
 
 func world_to_screen(world_pos: Vector2) -> Vector2:
 	var vp := get_viewport_rect().size
-	return (world_pos - position) * zoom.x + vp * 0.5
+	return (world_pos - position - offset) * zoom.x + vp * 0.5
 
 func _clamp_pos(p: Vector2, z: float) -> Vector2:
 	var vp := get_viewport_rect().size

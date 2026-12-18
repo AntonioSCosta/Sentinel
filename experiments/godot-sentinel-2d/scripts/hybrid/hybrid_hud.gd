@@ -114,21 +114,11 @@ var _btn_switch_end: Button
 var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
 var _cur_scenario := "o-vau"
 
-# V3.1: button styles made once. sync() restyles buttons every frame, and new StyleBoxes each time cost ~8 ms/frame.
-var _sb_normal: StyleBoxFlat
-var _sb_active: StyleBoxFlat
-var _sb_hover: StyleBoxFlat
-var _sb_pressed: StyleBoxFlat
-var _sb_empty := StyleBoxEmpty.new()
-var _btn_active_state := {}
+const COMBAT_THEME := preload("res://assets/ui/hybrid_combat_theme.tres")
 var _order_row: HBoxContainer
 
 func _ready() -> void:
 	layer = 10
-	_sb_normal = _style_panel(Color(0.08, 0.085, 0.09, 0.88), C_BORDER, 1, 3)
-	_sb_active = _style_panel(C_BG_SEL, C_ACCENT, 1, 3)
-	_sb_hover = _style_panel(Color(0.16, 0.15, 0.13, 0.94), C_ACCENT, 1, 3)
-	_sb_pressed = _style_panel(Color(0.22, 0.20, 0.16, 0.96), C_ACCENT, 1, 3)
 	_build_top_bar()
 	_build_pause_badge()
 	_build_preparation_panel()
@@ -136,36 +126,18 @@ func _ready() -> void:
 	_build_start_overlay()
 	_build_help_overlay()
 	_build_end_overlay()
+	# CanvasLayer is not a Control; each root inherits the same Theme.
+	# Dynamically rebuilt squad buttons inherit it from their container.
+	for child in get_children():
+		if child is Control:
+			child.theme = COMBAT_THEME
 	set_in_game_visible(false)
 
-func _style_panel(bg := C_BG, border := C_BORDER, bw := 1, rad := 3) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(rad)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	return sb
-
 func _style_btn(btn: Button, active := false) -> void:
-	var bid := btn.get_instance_id()
-	if _btn_active_state.has(bid) and bool(_btn_active_state[bid]) == active:
-		return   # unchanged: no override, so no theme invalidation
-	var first := not _btn_active_state.has(bid)
-	_btn_active_state[bid] = active
-	btn.add_theme_stylebox_override("normal", _sb_active if active else _sb_normal)
-	btn.add_theme_color_override("font_color", C_ACCENT if active else C_BONE)
-	if first:
-		btn.add_theme_stylebox_override("hover", _sb_hover)
-		btn.add_theme_stylebox_override("pressed", _sb_pressed)
-		btn.add_theme_stylebox_override("focus", _sb_empty)
-		btn.add_theme_color_override("font_hover_color", C_BONE)
-		btn.add_theme_color_override("font_pressed_color", C_ACCENT)
-		btn.add_theme_font_size_override("font_size", 11)
-		btn.focus_mode = Control.FOCUS_NONE
+	var variation := &"SelectedButton" if active else &"Button"
+	if btn.theme_type_variation != variation:
+		btn.theme_type_variation = variation
+	btn.focus_mode = Control.FOCUS_NONE
 
 func _build_top_bar() -> void:
 	var wrap := CenterContainer.new()
@@ -176,7 +148,6 @@ func _build_top_bar() -> void:
 	add_child(wrap)
 
 	_top_bar = PanelContainer.new()
-	_top_bar.add_theme_stylebox_override("panel", _style_panel(C_BG, C_BORDER, 1, 3))
 	wrap.add_child(_top_bar)
 
 	var hb := HBoxContainer.new()
@@ -269,7 +240,6 @@ func _build_pause_badge() -> void:
 	add_child(wrap)
 
 	_pause_badge = PanelContainer.new()
-	_pause_badge.add_theme_stylebox_override("panel", _style_panel(Color(0.08, 0.085, 0.09, 0.90), C_ACCENT, 1, 2))
 	_pause_badge.visible = false
 	wrap.add_child(_pause_badge)
 
@@ -283,7 +253,6 @@ func _build_preparation_panel() -> void:
 	_prep_panel = PanelContainer.new()
 	_prep_panel.position = Vector2(12, 79)
 	_prep_panel.custom_minimum_size.x = 236
-	_prep_panel.add_theme_stylebox_override("panel", _style_panel(Color(0.06, 0.065, 0.07, 0.96), C_BORDER, 1, 5))
 	add_child(_prep_panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 7)
@@ -363,7 +332,6 @@ func _build_bottom_dock() -> void:
 
 	var hero_p := PanelContainer.new()
 	hero_p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	hero_p.add_theme_stylebox_override("panel", _style_panel(C_BG, C_BORDER, 1, 3))
 	_bottom_dock.add_child(hero_p)
 
 	var hrow := HBoxContainer.new()
@@ -487,7 +455,6 @@ func _build_start_overlay() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(560, 0)
-	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.95), C_BORDER, 1, 4))
 	cc.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -622,7 +589,6 @@ func _build_help_overlay() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(580, 0)
-	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.96), C_ACCENT, 1, 4))
 	cc.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -684,7 +650,6 @@ func _build_end_overlay() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(480, 0)
-	card.add_theme_stylebox_override("panel", _style_panel(Color(0.065, 0.07, 0.075, 0.96), C_ACCENT, 1, 4))
 	cc.add_child(card)
 
 	var vb := VBoxContainer.new()
