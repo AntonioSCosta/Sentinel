@@ -92,6 +92,8 @@ var _btn_replay: Button
 var _btn_quit: Button
 var _squad_morale_bars: Dictionary = {}
 var _built_squad_count := -1
+var _built_squad_keys: Array = []
+var _hero_name_label: Label
 
 var _start_overlay: Control
 var _start_title: Label
@@ -368,6 +370,7 @@ func _build_bottom_dock() -> void:
 	hero_p.add_child(hrow)
 
 	var vlbl := Label.new()
+	_hero_name_label = vlbl
 	vlbl.text = "VIRIATO"
 	vlbl.add_theme_color_override("font_color", C_BONE)
 	vlbl.add_theme_font_size_override("font_size", 11)
@@ -438,6 +441,7 @@ func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	_squad_btns.clear()
 	_squad_morale_bars.clear()
 	_built_squad_count = squads.size()
+	_built_squad_keys = squads.map(func(q): return q.key)
 	_squad_row.visible = not squads.is_empty()   # V3.1: a company of one (the hero alone) has no squads to order
 	_order_row.visible = not squads.is_empty()
 
@@ -785,7 +789,7 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
-	_end_body.text = "%s  ·  %s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\nViriato %d kills · %d parries · %d javelins · %d ambush strikes" % [
+	_end_body.text = "%s  ·  %s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes" % [
 		str(res.get("encounter_id", _cur_scenario)),
 		str(res.get("mode", "")),
 		float(res.get("duration_s", 0.0)),
@@ -793,6 +797,7 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		int(res.get("lus_extracted", 0)),
 		int(res.get("rom_dead", 0)),
 		int(res.get("rom_panicked", 0)),
+		str(res.get("hero_name", "Viriato")),
 		int(res.get("hero_kills", 0)),
 		int(res.get("hero_parries", 0)),
 		int(res.get("hero_throws_hit", 0)),
@@ -804,8 +809,10 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 
 func sync(sim: HybridSim) -> void:
 	if sim == null: return
-	if _built_squad_count != sim.lus_squads.size():
+	if _built_squad_count != sim.lus_squads.size() or _built_squad_keys != sim.lus_squads.map(func(q): return q.key):
 		_rebuild_squad_row(sim.lus_squads)
+	if sim.hero_squad != null:
+		_hero_name_label.text = sim.hero_squad.name.to_upper()
 	_cur_mode = sim.control_mode
 	var is_b := (sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID)
 	_style_btn(_btn_mode_a, not is_b)
@@ -865,10 +872,19 @@ func sync(sim: HybridSim) -> void:
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
 		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, "◇" if sq.ambush_hold else od]
+		if sim.campaign and sq.training_tier > 0:
+			btn.text += " " + ("I" if sq.training_tier == 1 else "II")
 		var slowed := 0
 		for member in sq.alive_members():
 			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
 		btn.tooltip_text = "%s · %d standing\nOrder: %s · Morale: %d%%" % [sq.name, al, sq.order.capitalize(), roundi(sq.morale)]
+		if sim.campaign:
+			var tier: String = ["New band", "Drilled", "Seasoned"][clampi(sq.training_tier, 0, 2)]
+			var role: String = {"mixed": "Mixed", "spears": "Spear wall", "raiders": "Raiders", "slingers": "Slingers"}.get(sq.specialty, "Mixed")
+			btn.tooltip_text += "\n%s · %s · %.1f/4 training · %d veterans" % [role, tier, sq.service_average, sq.veterans]
+			if sq.specialty == "spears": btn.tooltip_text += "\nTrained spears: defend in LINE for frontal protection."
+			elif sq.specialty == "raiders": btn.tooltip_text += "\nTrained swords: attack in WEDGE for lower strike stamina."
+			elif sq.specialty == "slingers": btn.tooltip_text += "\nTrained slingers: use high ground for lower throw stamina."
 		if sq.ambush_hold:
 			btn.tooltip_text += "\nAmbush hold · no pursuit or missiles"
 		if slowed > 0:

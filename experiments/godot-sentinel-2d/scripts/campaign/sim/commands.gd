@@ -357,10 +357,15 @@ static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_i
 
 
 static func set_group(state: Dictionary, ctx: SimContext, warrior_id: String, group: int) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
 	var w := Company.warrior(state, warrior_id)
 	if w.is_empty() or group < 1 or group > int(ctx.rules.company.max_groups):
 		return _no("invalid")
+	if int(w.group) == group:
+		return {"ok": true, "why": ""}
 	w.group = group
+	w["group_service"] = 0  # keep personal XP, relearn teamwork in the new band
 	return _ok(state)
 
 
@@ -373,3 +378,4 @@ static func fight(state: Dictionary, ctx: SimContext, provider: TacticalProvider
 	var out := Encounters.apply(state, ctx, result)
 	out["result"] = result
 	return out
+

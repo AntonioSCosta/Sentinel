@@ -3,6 +3,79 @@ extends RefCounted
 ## Viriato's company: named warriors with archetype, rank, health, equipment, morale and one trait; its food, silver,
 ## fame and spare equipment. Few numbers, each with a consequence on the map or in the encounter contract.
 
+const GROUP_NAMES := ["Wolves", "Bears", "Lynx"]
+const GROUP_SERVICE_CAP := 4
+
+static func group_name(group: int) -> String:
+	return GROUP_NAMES[group - 1] if group >= 1 and group <= GROUP_NAMES.size() else "Band %d" % group
+
+static func group_service(w: Dictionary) -> int:
+	# Old saves and frozen pre-V0.7 requests have no service field.
+	return clampi(int(w.get("group_service", 0)), 0, GROUP_SERVICE_CAP)
+
+## Same acting leader in the roster preview and in the frozen-request adapter.
+static func field_leader(fit: Array) -> Dictionary:
+	var best: Dictionary = {}
+	for w in fit:
+		if w.archetype == "chefe": return w
+		if best.is_empty() or int(w.xp) > int(best.xp): best = w
+	return best
+
+static func training_tier(n: int, average: float) -> int:
+	if n < 2: return 0
+	return 2 if average >= 3.2 else (1 if average >= 2.0 else 0)
+
+## Pure profile of deployed non-leader warriors. It is not a second XP pool:
+## replacing or reassigning individuals naturally changes the group's training.
+static func group_profile(members: Array, rules: Dictionary) -> Dictionary:
+	var counts := {"spears": 0, "raiders": 0, "slingers": 0}
+	var total_service := 0
+	var veterans := 0
+	var veteran_xp := int(rules.xp.ranks[-1].xp)
+	for w in members:
+		match str(w.archetype):
+			"lanceiro", "batedor": counts.spears += 1
+			"espadeiro": counts.raiders += 1
+			"fundeiro": counts.slingers += 1
+		total_service += group_service(w)
+		if int(w.xp) >= veteran_xp: veterans += 1
+	var n := members.size()
+	var average := float(total_service) / maxf(1.0, float(n))
+	var tier := training_tier(n, average)
+	var specialty := "mixed"
+	if n >= 2:
+		for kind in counts:
+			if int(counts[kind]) >= 2 and float(counts[kind]) / float(n) >= 0.6:
+				specialty = kind
+	return {"specialty": specialty, "tier": tier, "service": average, "veterans": veterans, "count": n}
+
+## The existing once-only encounter transaction calls this after actual casualties.
+## At least two survivors from the SAME frozen band must have qualified.
+static func award_group_service(state: Dictionary, req: Dictionary, result: Dictionary) -> Array:
+	var earned := {}
+	var requested := {}
+	for w in req.sides[0].warriors: requested[w.id] = w
+	for r in result.warriors:
+		if r.status == "dead" or not bool(r.get("group_service_earned", false)) or not requested.has(r.id): continue
+		var original: Dictionary = requested[r.id]
+		var w := warrior(state, r.id)
+		if w.is_empty() or int(w.group) != int(original.group) or original.archetype == "chefe": continue
+		var g := int(w.group)
+		if not earned.has(g): earned[g] = []
+		earned[g].append(w)
+	var consequences := []
+	for g in earned:
+		var members: Array = earned[g]
+		if members.size() < 2: continue
+		var advanced := 0
+		for w in members:
+			var before := group_service(w)
+			w["group_service"] = mini(GROUP_SERVICE_CAP, before + 1)
+			if int(w.group_service) > before: advanced += 1
+		if advanced > 0:
+			consequences.append({"code": "group_service", "group": g, "n": advanced})
+	return consequences
+
 
 ## A new warrior with persistent id, kit items created in the company inventory and equipped.
 static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, origin: String, name: String = "",
@@ -15,7 +88,7 @@ static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, 
 	var w := {
 		"id": id, "name": name, "archetype": archetype, "origin": origin, "xp": 0, "health": 100.0,
 		"morale": float(ctx.rules.morale.start) + SimRng.range_f(state, -1.0, 1.0) * float(ctx.rules.morale.jitter),
-		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": 1,
+		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": 1, "group_service": 0,
 		"equipment": {"weapon": "", "shield": "", "armor": ""}, "low_days": 0, "joined_day": Clock.day_of(state.hours),
 	}
 	var kit: Array = ctx.rules.archetypes[archetype].kit if with_kit else []
@@ -311,3 +384,4 @@ static func village_care(state: Dictionary, ctx: SimContext, dt: float) -> void:
 			c.food -= float(rules.care_food)
 			w.health = minf(100, float(w.health) + float(rules.care_heal))
 			state.revision += 1
+

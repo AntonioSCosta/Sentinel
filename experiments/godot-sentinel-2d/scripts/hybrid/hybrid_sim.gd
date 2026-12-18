@@ -73,6 +73,9 @@ enum ControlMode {
 	MODE_B_HYBRID,
 }
 
+const GROUP_COMBAT_SECONDS := 3.0
+const GROUP_SUPPORT_RADIUS := 64.0
+
 class Fighter extends RefCounted:
 	var id := 0
 	var side := "lus"            # lus | rom
@@ -105,6 +108,7 @@ class Fighter extends RefCounted:
 	var extracted := false
 	var wounded := false
 	var morale := 100.0
+	var morale_anchor := 100.0
 	var morale_cd_t := 0.0       # Anti-cascade contagion cooldown
 	var wavering := false
 	var panicking := false
@@ -162,6 +166,9 @@ class Fighter extends RefCounted:
 	var ammo := 0
 	var kills := 0
 	var foot_dust_t := 0.0
+	var shared_support := false
+	var shared_combat_s := 0.0
+	var service_marks := 0
 	var warrior_id := ""         # campaign warrior this fighter stands for ("" in the free skirmish)
 	var roman_group_id := ""     # campaign Roman group this legionary or velite belongs to ("" in the free skirmish)
 	var dmg_mult := 1.0          # campaign weapon power (1.0 in the free skirmish)
@@ -183,6 +190,11 @@ class Squad extends RefCounted:
 	var side := "lus"
 	var role := "espadeiro"
 	var members: Array[Fighter] = []
+	var specialty := "mixed"
+	var training_tier := 0
+	var training_cap := 0
+	var service_average := 0.0
+	var veterans := 0
 	var selected := false
 	var formation := Formation2D.FormationType.LINE
 	var order := "defend"        # follow | defend | move | attack | retreat | patrol
@@ -198,6 +210,7 @@ class Squad extends RefCounted:
 	var path_i := 0
 	var target_squad: Squad = null
 	var morale := 100.0
+	var morale_anchor := 100.0
 	var morale_cd_t := 0.0
 	var repath_cd := 0.0
 	var cohesion := 0.0
@@ -466,6 +479,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		"rom_dead": 0,
 		"rom_routed": 0,
 		"rom_panicked": 0,
+		"hero_name": hero_squad.name,
 		"hero_kills": 0,
 		"hero_parries": 0,
 		"hero_throws_hit": 0,
@@ -529,6 +543,8 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 	hero.experience = clampi(int(hdata.get("experience", hero.experience)), 0, 3)
 	_apply_campaign_warrior(hero, hdata)
 	hero_squad.members.append(hero)
+	hero_squad.morale = hero.morale
+	hero_squad.morale_anchor = hero.morale
 	fighters.append(hero)
 
 	var uid := 2
@@ -540,6 +556,12 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.id = int(d.get("id", lus_squads.size() + 1))
 		sq.key = int(d.get("key", lus_squads.size() + 1))
 		sq.name = str(d.get("name", "Squad %d" % sq.key))
+		var profile: Dictionary = d.get("profile", {})
+		sq.specialty = str(profile.get("specialty", "mixed"))
+		sq.training_tier = int(profile.get("tier", 0))
+		sq.training_cap = sq.training_tier
+		sq.service_average = float(profile.get("service", 0.0))
+		sq.veterans = int(profile.get("veterans", 0))
 		sq.side = "lus"
 		sq.role = _norm_role(str(roles[0]))
 		sq.anchor = d["pos"]
@@ -565,7 +587,16 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 			sq.members.append(f)
 			fighters.append(f)
 			uid += 1
+		if campaign and not sq.members.is_empty():
+			var total_morale := 0.0
+			for member in sq.members: total_morale += member.morale
+			sq.morale = total_morale / float(sq.members.size())
+			sq.morale_anchor = sq.morale
 		lus_squads.append(sq)
+
+	# If Wolves have no fit warriors, choose the first surviving band by default.
+	if campaign and not lus_squads.is_empty() and not lus_squads.any(func(q): return q.selected):
+		lus_squads[0].selected = true
 
 	var cdata: Dictionary = data.get("cart", {})
 	if not cdata.is_empty() and _road_len > 10.0:
@@ -638,6 +669,11 @@ func _apply_campaign_warrior(f: Fighter, w: Dictionary) -> void:
 	if not w.has("warrior_id"):
 		return
 	f.warrior_id = str(w.warrior_id)
+	# A bounded conversion retains the campaign's morale differences without
+	# turning a recently hungry band into an automatic rout at deployment.
+	f.morale = lerpf(75.0, 100.0, clampf(float(w.get("morale", 100.0)) / 100.0, 0.0, 1.0))
+	f.morale_anchor = f.morale
+	f.service_marks = Company.group_service(w)
 	f.max_hp *= 1.0 + float(w.get("armor", 0.0))
 	f.hp = maxf(1.0, f.max_hp * clampf(float(w.get("health", 100.0)) / 100.0, 0.0, 1.0))
 	f.wounded = f.hp < f.max_hp * 0.42
@@ -844,7 +880,8 @@ func try_war_horn() -> bool:
 		sq.morale = minf(100.0, sq.morale + 14.0 * float(eligible.size()) / float(sq.alive_count()))
 		sq.wavering = sq.morale < 42.0
 		for f in eligible:
-			f.morale = minf(100.0, f.morale + 22.0)
+			var bonus := 2.0 * float(sq.training_tier) if campaign and _has_steady_groupmate(f) else 0.0
+			f.morale = minf(100.0, f.morale + 22.0 + bonus)
 			_recover_stamina(f, 18.0)
 			# Check current threats; a rally is not an instant get-out-of-combat button.
 			f.foes_near = _count_side_near(f.pos, 56.0, "rom")
@@ -1784,6 +1821,55 @@ func _classify_arc(defender: Fighter, attack_dir: Vector2) -> String:
 		return "flank"
 	return "rear"
 
+## Familiarity is local: neither an isolated fighter nor a routed/withdrawing
+## member gets group advantages. The underlying rank and damage stay unchanged.
+## Quiet recovery does not erase poor campaign morale on the march to contact.
+## Leadership near the fighter raises the ceiling. Deliberate rally actions can
+## exceed it, and passive recovery never drains morale that was earned.
+func _recover_passive_morale(f: Fighter, amount: float, leader_near: bool) -> void:
+	var ceiling := 100.0
+	if campaign and f.side == "lus":
+		ceiling = minf(100.0, f.morale_anchor + (14.0 if leader_near else 6.0))
+	if f.morale < ceiling:
+		f.morale = minf(ceiling, f.morale + amount)
+
+func _has_steady_groupmate(f: Fighter) -> bool:
+	if f == null or f.group == null or f.is_hero or f.panicking or f.extracted: return false
+	var radius2 := GROUP_SUPPORT_RADIUS * GROUP_SUPPORT_RADIUS
+	for mate in f.group.members:
+		if mate != f and mate.alive and not mate.extracted and not mate.panicking and not mate.wavering and mate.pos.distance_squared_to(f.pos) <= radius2:
+			return true
+	return false
+
+func _group_skill_active(f: Fighter) -> bool:
+	return campaign and f.alive and not f.extracted and not f.panicking and not f.wavering and f.group != null and f.group.training_tier > 0 and f.group.order != "retreat" and _has_steady_groupmate(f)
+
+func _specialist_stamina_factor(f: Fighter, action: String) -> float:
+	if not _group_skill_active(f): return 1.0
+	if action == "melee" and f.role == "espadeiro" and f.group.specialty == "raiders" and f.group.formation == Formation2D.FormationType.WEDGE and f.group.order == "attack":
+		return 1.0 - 0.05 * float(f.group.training_tier)
+	if action == "throw" and f.role == "fundeiro" and f.group.specialty == "slingers" and f.on_high_ground and not f.running:
+		return 1.0 - 0.06 * float(f.group.training_tier)
+	return 1.0
+
+func _spear_wall_bonus(f: Fighter, arc: String) -> float:
+	if arc == "front" and f.role == "lanceiro" and _group_skill_active(f) and not f.running and f.group.specialty == "spears" and f.group.formation == Formation2D.FormationType.LINE and f.group.order == "defend":
+		return 0.025 * float(f.group.training_tier)
+	return 0.0
+
+func _refresh_group_training(sq: Squad) -> void:
+	var total := 0
+	var n := 0
+	var veterans := 0
+	for f in sq.members:
+		if not f.alive or f.extracted or f.panicking: continue
+		total += f.service_marks
+		n += 1
+		if f.experience >= 2: veterans += 1
+	sq.service_average = float(total) / maxf(1.0, float(n))
+	sq.training_tier = mini(sq.training_cap, Company.training_tier(n, sq.service_average))
+	sq.veterans = veterans
+
 func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is_spear: bool) -> float:
 	if defender.panicking or defender.stagger_t > 0.0 or defender.shield_dropped or defender.stamina < 5.0:
 		return 0.0
@@ -1800,7 +1886,7 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		_: base = 0.0
 	if base <= 0.0:
 		return 0.0
-	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28
+	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28 + _spear_wall_bonus(defender, arc)
 	if defender.guard_pause_t > 0.0 or defender.blocking:
 		ch += 0.10
 	if defender.block_recoil_t > 0.0 and defender.cohesion >= 0.30 and arc == "front":
@@ -1919,6 +2005,9 @@ func _ai_tick() -> void:
 		if f.alive and not f.extracted and not f.is_hero and f.target != null and f.target.alive and not f.target.extracted:
 			f.target.attackers_count += 1
 
+	# Veteran losses and routed/withdrawn members can reduce current training.
+	if campaign:
+		for sq in lus_squads: _refresh_group_training(sq)
 	# Compute individual cohesion, mutual shield support, isolation pressure & morale recovery/rally
 	for f in fighters:
 		if not f.alive or f.extracted: continue
@@ -1927,6 +2016,9 @@ func _ai_tick() -> void:
 		var foes_close := _count_side_near(f.pos, 56.0, foe_side)
 		f.support_allies = maxi(0, allies_close)
 		f.foes_near = foes_close
+		f.shared_support = campaign and f.side == "lus" and _has_steady_groupmate(f)
+		if f.shared_support and f.group.order != "retreat" and (foes_close > 0 or f.windup_t > 0.0 or f.throw_windup_t > 0.0 or f.strike_anim_t > 0.0):
+			f.shared_combat_s += AI_DT
 
 		# Formation cohesion (0..1): disciplined LINE + mutual support vs isolated/running/wavering
 		if f.panicking or f.wavering or f.support_allies == 0:
@@ -1940,6 +2032,8 @@ func _ai_tick() -> void:
 					coh += 0.10
 				if f.group.order == "defend":
 					coh += 0.15
+				if f.shared_support and not f.running and f.group.order != "retreat":
+					coh += 0.04 * float(f.group.training_tier)
 			if f.running or f.in_ford:
 				coh -= 0.24
 			if f.fatigue_tier == 2:
@@ -1952,9 +2046,9 @@ func _ai_tick() -> void:
 		if f.panicking:
 			if foes_close == 0:
 				var rec := 4.8 * AI_DT
-				if _has_leader_near(f.pos, f.side, 105.0):
-					rec += 3.2 * AI_DT
-				f.morale = minf(100.0, f.morale + rec)
+				var leader_near := _has_leader_near(f.pos, f.side, 105.0)
+				if leader_near: rec += 3.2 * AI_DT
+				_recover_passive_morale(f, rec, leader_near)
 				_try_rally_fighter(f)
 			continue
 
@@ -1965,14 +2059,14 @@ func _ai_tick() -> void:
 			f.morale = maxf(0.0, f.morale - 1.1 * _exp_morale_mult(f.experience))
 		elif foes_close == 0:
 			var rec := 4.2 * AI_DT
-			if _has_leader_near(f.pos, f.side, 98.0):
-				rec += 2.6 * AI_DT
+			var leader_near := _has_leader_near(f.pos, f.side, 98.0)
+			if leader_near: rec += 2.6 * AI_DT
 			if f.cohesion >= 0.45:
 				rec += 1.6 * AI_DT
-			f.morale = minf(100.0, f.morale + rec)
+			_recover_passive_morale(f, rec, leader_near)
 		elif f.cohesion >= 0.45 and _has_leader_near(f.pos, f.side, 105.0):
 			# Disciplined shield wall under leader holds steady under pressure
-			f.morale = minf(100.0, f.morale + 1.8 * AI_DT)
+			_recover_passive_morale(f, 1.8 * AI_DT, true)
 		_evaluate_fighter_composure(f)
 
 	# Update squad cohesion & morale recovery
@@ -2266,7 +2360,9 @@ func _update_squad_cohesion_and_morale(sq: Squad, ai_dt: float) -> void:
 		if m.foes_near > 0: engaged = true
 	sq.cohesion = sum_c / float(al.size())
 	if not engaged and not sq.routed:
-		sq.morale = minf(100.0, sq.morale + (3.2 + sq.cohesion * 2.0) * ai_dt)
+		var ceiling := minf(100.0, sq.morale_anchor + 10.0) if campaign and sq.side == "lus" else 100.0
+		if sq.morale < ceiling:
+			sq.morale = minf(ceiling, sq.morale + (3.2 + sq.cohesion * 2.0) * ai_dt)
 
 func _has_leader_near(p: Vector2, side: String, r: float) -> bool:
 	var r2 := r * r
@@ -2681,7 +2777,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			f.throw_target = t
 			f.heading = atan2(dir.y, dir.x)
 			f.facing_left = dir.x < 0.0
-			_consume_stamina(f, 7.5)
+			_consume_stamina(f, 7.5 * _specialist_stamina_factor(f, "throw"))
 			var pkind := "sling" if f.role == "fundeiro" else "javelin"
 			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
@@ -2716,7 +2812,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 		f.windup_dir = atk_dir
 		f.heading = atan2(f.windup_dir.y, f.windup_dir.x)
 		f.facing_left = f.windup_dir.x < 0.0
-		_consume_stamina(f, 9.0)
+		_consume_stamina(f, 9.0 * _specialist_stamina_factor(f, "melee"))
 		anim_event.emit({"type": "attack_windup", "id": f.id, "side": f.side, "role": f.role, "weapon": f.windup_weapon, "heavy": false, "pos": f.pos, "dir": f.windup_dir, "dur": f.windup_max})
 
 func _release_ai_throw(f: Fighter) -> void:

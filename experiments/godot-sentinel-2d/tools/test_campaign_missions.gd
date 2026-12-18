@@ -89,6 +89,21 @@ func _run() -> void:
 			if r.status == "wounded": wounded += 1
 			health_xp_ok = health_xp_ok and is_equal_approx(float(w.health), float(r.health_after)) and int(w.xp) == int(old.xp) + int(r.xp_gained)
 	check(health_xp_ok and dead > 0, "Actual casualties, health and warrior XP persist by identity (%d fallen, %d wounded)" % [dead, wounded])
+	var qualifications := {}
+	for r in result.warriors:
+		if bool(r.get("group_service_earned", false)) and r.status != "dead":
+			var old: Dictionary = req.sides[0].warriors.filter(func(w): return w.id == r.id)[0]
+			qualifications[old.group] = int(qualifications.get(old.group, 0)) + 1
+	var trained_count := 0
+	var training_ok := true
+	for r in result.warriors:
+		if r.status == "dead": continue
+		var old: Dictionary = req.sides[0].warriors.filter(func(w): return w.id == r.id)[0]
+		var expected := 1 if bool(r.get("group_service_earned", false)) and int(qualifications.get(old.group, 0)) >= 2 else 0
+		var actual := Company.group_service(Company.warrior(state, r.id))
+		training_ok = training_ok and actual == expected
+		trained_count += actual
+	check(training_ok and trained_count > 0, "Real player-order raid earns group training for %d qualifying survivors only" % trained_count)
 	var roman_survivors := 0
 	for row in result.roman_groups: roman_survivors += int(row.fled) + int(row.alive_on_field)
 	check(convoy.men == roman_survivors, "Campaign escort headcount reflects the battle")
@@ -96,6 +111,7 @@ func _run() -> void:
 	check(record.mission.completed and record.mission.progress >= 5 and record.mission.xp_gained > 0, "Receipt records objective and experience")
 	var chips := ResultStrip.summarize(snapshot, state, ctx)
 	check(chips.any(func(ch): return ch.key == "ui.res.raid") and chips.any(func(ch): return ch.key == "ui.res.xp") and chips.any(func(ch): return ch.key == "ui.res.food"), "Campaign result ribbon exposes objective, XP and spoils")
+	check(chips.any(func(ch): return ch.key == "ui.res.group_service"), "Group training earned is visible in the campaign result ribbon")
 	var strings := Strings.new()
 	check(strings.has("ui.res.raid") and strings.has("ui.enc.hold_objective"), "English mission strings resolve")
 	map_hud.refresh(0.0)

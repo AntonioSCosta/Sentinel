@@ -10,7 +10,7 @@ extends RefCounted
 ## Compatible V0.6 requests opt into objective rules below; all other campaign contacts keep their legacy rules.
 ##
 ## Translations made here and nowhere else:
-## - campaign groups take the ground's squad posts in order (O Vau has 3, Mountain Pass 5); more groups than posts fold;
+## - campaign groups keep their persistent key and authored post (O Vau has 3, Mountain Pass 5); empty groups are omitted;
 ## - the hero is the chief (Viriato) when he is fit, otherwise the most experienced warrior;
 ## - rank -> V3 experience: recruta 0 (levy), guerreiro 1, veterano 2; the chief 3;
 ## - kit power from world_rules.items: weapon -> damage dealt x(1+p), shield -> damage taken x(1-p), armour -> max hp x(1+p);
@@ -61,14 +61,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 	var by_id := {}
 	for w in side.warriors:
 		by_id[w.id] = w
-	var hero_w: Dictionary = {}
-	for w in side.warriors:
-		if w.archetype == "chefe":
-			hero_w = w
-	if hero_w.is_empty():
-		for w in side.warriors:
-			if hero_w.is_empty() or int(w.xp) > int(hero_w.xp):
-				hero_w = w
+	var hero_w := Company.field_leader(side.warriors)
 	var enc := base.duplicate(true)
 	if rules.has("valley") and req.initiative == "prepared":
 		enc["shock"] = rules.valley.shock
@@ -97,24 +90,33 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		hd[k] = hero[k]
 	var posts: Array = base.squads
 	var squads := []
+	var assigned := {}
 	for grp in side.groups:
-		var members := []
+		var sources := []
 		for wid in grp.warrior_ids:
-			if wid != hero_w.id:
-				members.append(_member(by_id[wid], rules))
-		if members.is_empty():
+			if wid != hero_w.id and by_id.has(wid):
+				if assigned.has(wid):
+					errors.append("duplicate_group_member:" + str(wid))
+				assigned[wid] = true
+				sources.append(by_id[wid])
+		if sources.is_empty(): continue
+		var group_num := int(str(grp.id).trim_prefix("g"))
+		if group_num < 1 or group_num > posts.size() or squads.any(func(q): return q.key == group_num):
+			errors.append("unsupported_group:" + str(grp.id))
 			continue
-		if squads.size() < posts.size():
-			var sq: Dictionary = (posts[squads.size()] as Dictionary).duplicate(true)
-			sq["members"] = members
-			sq["name"] = "Band %d" % (squads.size() + 1)   # the ground's name ("Blades") would not fit any company
-			squads.append(sq)
-		else:
-			(squads[squads.size() % posts.size()].members as Array).append_array(members)
-	for sq in squads:
+		# Group 2 remains Bears/key 2 even if Group 1 has no fit warriors.
+		var sq: Dictionary = (posts[group_num - 1] as Dictionary).duplicate(true)
+		sq.id = group_num
+		sq.key = group_num
+		sq.name = Company.group_name(group_num)
+		sq.members = sources.map(func(w): return _member(w, rules))
 		sq.roles = sq.members.map(func(m: Dictionary) -> String: return str(m.role))
+		sq.profile = Company.group_profile(sources, rules)
 		sq.erase("exp_levels")
 		sq.erase("experience")
+		squads.append(sq)
+	if assigned.size() != side.warriors.size() - 1:
+		errors.append("incomplete_group_membership")
 	enc.squads = squads
 	var left := {"legionario": [], "velite": []}   # role -> the request group id of each man still to place
 	for g in req.sides[1].groups:
@@ -165,7 +167,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 static func _member(w: Dictionary, rules: Dictionary) -> Dictionary:
 	var m := {"warrior_id": w.id, "name": w.name, "health": float(w.health),
 		"role": BattleRequestAdapter.ARCHETYPE_ROLE[w.archetype], "experience": int(EXPERIENCE.get(str(w.get("rank", "")), 1)),
-		"weapon_power": 0.0, "shield": 0.0, "armor": 0.0}
+		"weapon_power": 0.0, "shield": 0.0, "armor": 0.0, "morale": float(w.get("morale", 100.0)), "group_service": Company.group_service(w)}
 	var eq: Dictionary = w.get("equipment", {})
 	for slot in eq:
 		var it: Variant = eq[slot]
@@ -223,7 +225,8 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			hp = clampf(snappedf(f.hp / maxf(f.max_hp, 1.0) * 100.0, 0.1), 1.0, 100.0)
 			status = "fit" if hp >= wounded_below else "wounded"
 			xp = int(xp_rules.fight) + (int(xp_rules.victory) if won else 0) + (int(xp_rules.survive_wounded) if status == "wounded" else 0)
-		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills})
+		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills,
+			"group_service_earned": f.alive and not f.is_hero and f.shared_combat_s >= HybridSim.GROUP_COMBAT_SECONDS})
 	var groups := {}
 	for g in req.sides[1].groups:
 		groups[g.id] = {"id": g.id, "dead": 0, "fled": 0, "alive_on_field": 0, "men": int(g.men), "role": g.role}

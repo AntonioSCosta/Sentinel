@@ -94,8 +94,19 @@ func _column(n: int, groups: int, compact: bool, spare: Array) -> Control:
 	var morale := 0.0
 	for w in men:
 		morale += float(w.morale)
-	_label(v, strings.t("ui.co.group", {"n": n, "fit": fit, "all": men.size(),
+	_label(v, strings.t("ui.co.named_group", {"n": n, "name": Company.group_name(n), "fit": fit, "all": men.size(),
 		"morale": int(morale / maxf(1.0, men.size()))}), GOLD, 14)
+	var all_fit: Array = state.company.warriors.filter(func(w): return Company.is_fit(ctx, w))
+	var leader := Company.field_leader(all_fit)
+	var deployed := men.filter(func(w): return Company.is_fit(ctx, w) and w.id != leader.get("id", ""))
+	var profile := Company.group_profile(deployed, ctx.rules)
+	var summary := strings.t("ui.co.band_profile", {
+		"specialty": strings.t("ui.co.spec." + profile.specialty),
+		"tier": strings.t("ui.co.tier." + str(profile.tier)),
+		"service": "%.1f" % float(profile.service),
+		"veterans": profile.veterans})
+	var profile_label := _label(v, summary if profile.count > 0 else strings.t("ui.co.no_band"), DIM, 11)
+	profile_label.tooltip_text = strings.t("ui.co.band_tip")
 	# Dropping a card anywhere on the column (cards included) moves the warrior here.
 	var can_drop := func(_at, data): return data is Dictionary and data.has("wid")
 	var drop := func(_at, data): command.emit("group", [data.wid, n])
@@ -260,3 +271,4 @@ func _label(parent: Control, text: String, col: Color, size_px: int) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	parent.add_child(l)
 	return l
+

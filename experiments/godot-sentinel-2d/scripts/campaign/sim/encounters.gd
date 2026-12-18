@@ -116,7 +116,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 			eq[slot] = null if it.is_empty() else {"id": it.id, "kind": it.kind}
 		warriors.append({"id": w.id, "name": w.name, "archetype": w.archetype, "rank": Company.rank(ctx, w).id,
 			"xp": w.xp, "health": w.health, "morale": snappedf(float(w.morale), 0.1), "trait": w.trait, "group": w.group,
-			"origin": w.origin, "equipment": eq})
+			"origin": w.origin, "equipment": eq, "group_service": Company.group_service(w)})
 		var gid := "g%d" % int(w.group)
 		if not groups.has(gid):
 			groups[gid] = []
@@ -259,6 +259,10 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			home.away = maxi(0, int(home.away) - 1)
 			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
 		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
+	# Only the real Hybrid provider measures joint combat exposure; other providers
+	# and old result contracts must not invent training.
+	if result.provider.get("id", "") == "hybrid_combat_v3":
+		cons.append_array(Company.award_group_service(state, req, result))
 	for w in c.warriors:
 		var dm := float(mr.victory) if won else float(mr.defeat)
 		Company.set_morale(ctx, w, float(w.morale) + dm)
