@@ -413,7 +413,7 @@ func fight(hybrid := false) -> void:
 		return
 	if micro:
 		map.feedback.sound("clash", 0.87, -9.0)
-	_open_battle(req, hybrid)
+	_open_battle(req, hybrid or req.encounter_type == "assalto-acampamento")
 
 
 func _open_battle(req: Dictionary, hybrid := false) -> void:

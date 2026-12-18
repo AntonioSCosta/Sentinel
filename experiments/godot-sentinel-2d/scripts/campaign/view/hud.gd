@@ -297,12 +297,14 @@ func _refresh_card() -> void:
 			_text(box, strings.t("ui.enc.raid_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 		elif mission == "hold_zone":
 			_text(box, strings.t("ui.enc.hold_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
+		elif mission == "camp_assault":
+			_text(box, strings.t("ui.enc.camp_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 	if ctx.rules.has("valley") and real_battle:
 		if req.initiative == "prepared":
 			_text(box, "Surprise   ·   −%d Roman morale at contact" % ctx.rules.valley.shock, GOLD, 16)
 		if them.cargo != null:
 			_text(box, "Expect a crossing guard.", INK, 14)
-		else:
+		elif req.encounter_type != "assalto-acampamento":
 			_text(box, "Break the patrol. A retreat costs provisions.", INK, 14)
 	elif real_battle:
 		_text(box, strings.t("ui.enc.real"), DIM, 12)
@@ -313,7 +315,8 @@ func _refresh_card() -> void:
 	if real_battle:
 		# V0.7: Hybrid Combat V3 on the chosen ground; the previous engine stays as a labelled regression fallback.
 		_button(row, strings.t("ui.enc.fight_real"), "fight_hybrid", [], HybridCampaignAdapter.ground_of(req) != "")
-		_button(row, strings.t("ui.enc.fight_legacy"), "fight")
+		if req.encounter_type != "assalto-acampamento":
+			_button(row, strings.t("ui.enc.fight_legacy"), "fight")
 	else:
 		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed

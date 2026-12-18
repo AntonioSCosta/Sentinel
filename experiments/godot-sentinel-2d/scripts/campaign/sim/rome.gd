@@ -114,18 +114,32 @@ static func _watching(state: Dictionary, p: Dictionary) -> bool:
 		return false
 	if p.kind == "convoy":
 		return p.goal.kind == "travel" and Vision._loaded(p)
-	return p.goal.kind not in ["rest", "raid"]
+	return p.goal.kind not in ["rest", "raid", "camp"]
 
 
 static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: float) -> void:
 	var here := pos_of(p)
 	var g: Dictionary = p.goal
 	var r: Dictionary = ctx.rules.patrol
+	var h := float(state.hours)
+	# A field general bivouacs once per night, away from the home fort.
+	# Save the previous strategic order; do not interrupt raids or active pursuit.
+	if p.kind == "praetor" and g.kind == "camp":
+		if h >= float(g.until):
+			set_goal(p, g.resume.duplicate(true))
+		return
+	if p.kind == "praetor" and g.kind in ["hunt", "return"] and Clock.is_night(ctx, h) and not Vision._loaded(p):
+		var night_day := Clock.day_of(h - float(ctx.rules.night.to))
+		if int(p.get("camp_night", -999)) != night_day and here.distance_to(ctx.region.site_pos(p.home)) > 1.0:
+			p.camp_night = night_day
+			var dawn := float((night_day + 1) * 24) + float(ctx.rules.night.to)
+			set_goal(p, {"kind": "camp", "until": dawn, "resume": g.duplicate(true)})
+			Exploration.leave_trace(state, ctx, "campfire", here, {"id": p.id})
+			return
 	# Spotting the company changes the goal (a raid in progress is not abandoned).
 	if _watching(state, p) and Vision.sees_company(state, ctx, here, sight(state, ctx, p)):
 		_spotted(state, ctx, p)
 		g = p.goal
-	var h := float(state.hours)
 	match g.kind:
 		"route":
 			var route: Array = ctx.region.routes[p.route]
@@ -456,3 +470,4 @@ static func _praetor(state: Dictionary, ctx: SimContext) -> void:
 		state.rome.praetor_until = d + int(ctx.rules.praetor.sortie_days)
 		set_goal(p, {"kind": "hunt", "until_day": state.rome.praetor_until})
 		Chronicle.add(state, ctx, "praetor_out", {})
+

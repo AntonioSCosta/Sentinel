@@ -65,8 +65,9 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 
 	map.width_tiles = width
 	map.height_tiles = height
-	map.ground_texture_path = str(data.get("metadata", {}).get("ground_texture", "")) if exploration else ""
-	map.ground_padding = clampi(int(data.get("metadata", {}).get("ground_padding", 0)), 0, 256) if exploration else 0
+	var authored_camp: bool = str(data.get("metadata", {}).get("battlefield_art", "")) == "roman_camp"
+	map.ground_texture_path = str(data.get("metadata", {}).get("ground_texture", "")) if exploration or authored_camp else ""
+	map.ground_padding = clampi(int(data.get("metadata", {}).get("ground_padding", 0)), 0, 256) if exploration or authored_camp else 0
 	map.authored_stream.clear()
 	map.authored_ford_y = -1000.0
 	if exploration:

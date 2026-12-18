@@ -318,6 +318,11 @@ func _draw_parties() -> void:
 		var at := to_px(Vector2(k.pos[0], k.pos[1]))
 		var a := 1.0 if age < 0.01 else clampf(0.75 - age / 64.0, 0.25, 0.75)
 		var fresh := age < 0.01
+		if k.kind == "praetor" and k.goal == "camp":
+			var icon := RomanCampArt.tex("command")
+			draw_texture_rect(icon, Rect2(at - Vector2(24, 34), Vector2(48, 38)), false, Color(1,1,1,a))
+			_tag(at + Vector2(32,-19), "Camp · " + str(k.men) + ("" if fresh else " ?"), Color(1,0.85,0.8,a))
+			continue
 		var motion := _march_sample(id, at, fresh)
 		at = motion.pos
 		var moving: bool = motion.moving

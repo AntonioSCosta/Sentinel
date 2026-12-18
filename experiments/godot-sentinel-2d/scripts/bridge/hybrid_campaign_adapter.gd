@@ -21,7 +21,7 @@ extends RefCounted
 
 const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
-const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass"}   ## campaign battlefield id -> hybrid scenario id
+const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp"}   ## campaign battlefield id -> hybrid scenario id
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 
 
@@ -40,6 +40,8 @@ static func ground_of(req: Dictionary) -> String:
 
 ## Select a mission from the frozen request, not from free-play options or mutable world state.
 static func mission_for(req: Dictionary) -> String:
+	if ground_of(req) == "roman-camp" and req.encounter_type == "assalto-acampamento":
+		return "camp_assault"
 	if ground_of(req) == "o-vau" and req.encounter_type == "assalto-coluna" and req.sides[1].cargo != null:
 		return "raid_extract"
 	if ground_of(req) == "mountain-pass" and req.encounter_type == "campo-aberto" and req.initiative == "roman":
@@ -47,7 +49,7 @@ static func mission_for(req: Dictionary) -> String:
 	return ""
 
 static func mission_requirement(req: Dictionary) -> int:
-	return mini(5, req.sides[0].warriors.size())
+	return mini(3 if mission_for(req) == "camp_assault" else 5, req.sides[0].warriors.size())
 
 ## Returns {ok, errors, encounter}: `base` (the ground's own encounter from HybridEncounterAdapter) with the campaign's
 ## people in it. `base` is not modified.
@@ -75,6 +77,10 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		enc.mission_kind = mission
 		enc.mission_required = mission_requirement(req)
 		enc.time_limit_s = 240.0
+	elif mission == "camp_assault":
+		enc.mission_kind = mission
+		enc.mission_required = mission_requirement(req)
+		enc.time_limit_s = 420.0
 	elif mission == "hold_zone":
 		var trial := HybridEncounterAdapter.mountain_hold_encounter(enc)
 		for k in ["title", "mission_kind", "mission_zone", "mission_radius", "mission_hold_s"]:

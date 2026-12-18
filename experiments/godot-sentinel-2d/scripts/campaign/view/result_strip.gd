@@ -70,7 +70,7 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 		out.append({"key": "outcome." + str(rc.outcome), "args": {}, "good": rc.outcome == "vitoria"})
 		var task: Dictionary = rc.get("mission", {})
 		if not task.is_empty():
-			var key := "ui.res.raid" if task.kind == "raid_extract" else "ui.res.hold"
+			var key := "ui.res.raid" if task.kind == "raid_extract" else ("ui.res.camp" if task.kind == "camp_assault" else "ui.res.hold")
 			out.append({"key": key, "args": {"n": floori(float(task.progress)), "required": floori(float(task.required))}, "good": task.completed})
 			if int(task.get("wounded", 0)) > 0:
 				out.append({"key": "ui.res.wounded", "args": {"n": task.wounded}, "good": false})

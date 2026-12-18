@@ -204,6 +204,7 @@ class Squad extends RefCounted:
 	var cavalry_flanking := false
 	var anchor := Vector2.ZERO
 	var goal_anchor := Vector2.ZERO
+	var camp_post := Vector2.ZERO
 	var heading := 0.0
 	var target_heading := 0.0
 	var path := PackedVector2Array()
@@ -617,6 +618,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.role = _norm_role(str(roles[0]))
 		sq.anchor = rd["pos"]
 		sq.goal_anchor = sq.anchor
+		sq.camp_post = sq.anchor
 		sq.heading = float(rd.get("heading", PI)); sq.target_heading = sq.heading
 		sq.formation = int(rd.get("formation", Formation2D.FormationType.LINE))
 		sq.order = str(rd.get("order", "patrol"))
@@ -2104,6 +2106,9 @@ func _ai_tick() -> void:
 					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
+		if mission_kind == "camp_assault":
+			_camp_defense_orders(rsq)
+			continue
 		if mission_kind == "hold_zone":
 			_mission_assault_orders(rsq)
 			continue
@@ -2216,6 +2221,36 @@ func _ai_tick() -> void:
 			sfx_requested.emit("order_done", hero.pos)
 
 ## In the defense trial the Roman column is an assault force, not an idle patrol.
+# Garrison defends its own post, not the road. It sorties only against a nearby
+# intruder, and returns to the post if the player withdraws. Once HQ falls, regroup on it.
+func _camp_defense_orders(sq: Squad) -> void:
+	var center := sq.centroid()
+	var secured := mission_hold_progress >= mission_hold_s
+	var threat := _nearest_visible_lus_fighter(center, 155.0)
+	var goal := mission_zone if secured else sq.camp_post
+	if threat != null and (secured or threat.pos.distance_to(sq.camp_post) < 138.0):
+		sq.alerted = true
+		if sq.role == "legionario":
+			_roman_line_orders(sq)
+		else:
+			sq.order = "attack"
+			sq.anchor = threat.pos
+			sq.target_heading = (threat.pos - center).angle()
+		return
+	if center.distance_to(goal) <= 23.0:
+		sq.order = "defend"
+		sq.anchor = goal
+		sq.goal_anchor = goal
+		sq.path.clear()
+		sq.path_i = 0
+		return
+	if sq.repath_cd <= 0.0:
+		sq.order = "move"
+		sq.goal_anchor = goal
+		sq.path = nav.find_path(center, goal)
+		sq.path_i = 0
+		sq.repath_cd = 0.9
+
 func _mission_assault_orders(sq: Squad) -> void:
 	var center := sq.centroid()
 	var offset := Vector2(0, (float(rom_squads.find(sq)) - 1.5) * 18.0)
@@ -3140,12 +3175,14 @@ func mission_briefing() -> String:
 	if mission_kind == "raid_extract":
 		if mission_required == 1: return "Seize the cart, then withdraw %s." % hero_squad.name
 		return "Seize the cart, then withdraw %s and %d companions." % [hero_squad.name, mission_required - 1]
+	if mission_kind == "camp_assault":
+		return "Seize the command courtyard with %d warriors for %ds, then defeat the garrison." % [mission_required, ceili(mission_hold_s)]
 	if mission_kind == "hold_zone":
 		return "Hold the neck with %d steady warriors for %ds." % [mission_required, ceili(mission_hold_s)]
 	return ""
 
 func _update_mission(dt: float) -> void:
-	if mission_kind != "hold_zone": return
+	if mission_kind not in ["hold_zone", "camp_assault"]: return
 	mission_lus_in_zone = 0
 	mission_rom_in_zone = 0
 	for f in fighters:
@@ -3163,6 +3200,10 @@ func mission_status_text() -> String:
 		var secured := cart != null and cart.captured
 		var leader_status := "safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field")
 		return "%s · Withdraw %d/%d · Leader %s · %ds" % ["Supplies secured" if secured else "Seize supplies", raid_extracted, mission_required, leader_status, remaining]
+	if mission_kind == "camp_assault":
+		if mission_hold_progress >= mission_hold_s:
+			return "Command courtyard secured · Defeat the remaining garrison"
+		return "Courtyard %d/%ds · %d/%d warriors · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, "Contested" if mission_rom_in_zone > 0 else "Secure the courtyard", remaining]
 	if mission_kind == "hold_zone":
 		if mission_hold_progress >= mission_hold_s:
 			return "Position held · Withdraw or defeat Romans"
@@ -3205,6 +3246,14 @@ func _check_end() -> void:
 			_finish_mission("DEFEAT", "Not enough warriors withdrew with the supplies.")
 		elif sim_time >= time_limit_s:
 			_finish_mission("DEFEAT", "Time expired before extraction.")
+		return
+	if mission_kind == "camp_assault":
+		if lus_n == 0:
+			_finish_mission("DEFEAT", "The assault force was lost or withdrew.")
+		elif rom_n == 0 and mission_hold_progress >= mission_hold_s:
+			_finish_mission("VICTORY", "Command courtyard captured and garrison defeated.")
+		elif sim_time >= time_limit_s and mission_hold_progress < mission_hold_s:
+			_finish_mission("DEFEAT", "The assault failed to secure the camp in time.")
 		return
 	if mission_kind == "hold_zone":
 		if mission_hold_progress >= mission_hold_s:

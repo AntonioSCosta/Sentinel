@@ -4,6 +4,7 @@ extends RefCounted
 ## encounter dictionary consumed by `HybridSim.start_encounter(data, mode, seed)`.
 ## Strict authoring discipline: NEVER silently relocates invalid deployment positions or interaction points.
 
+const ROMAN_CAMP_PATH := "res://data/scenarios/roman-camp.json"
 const MOUNTAIN_PASS_PATH := "res://data/scenarios/mountain-pass-ambush.json"
 
 ## Loads an imported `sentinel.godot2d.scenario/1` file into `map` via `ScenarioMapLoader` and returns
@@ -78,12 +79,12 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 			"id": int(r.get("id", 101 + romans.size())),
 			"name": str(r.get("name", "Cohort")),
 			"pos": ScenarioSource2D.vec2(r["px"]),
-			"heading": PI,
+			"heading": float(r.get("heading", PI)),
 			"formation": Formation2D.FormationType.LINE,
 			"roles": r_roles,
 			"officer": bool(r.get("officer", false)),
 			"scout": bool(r.get("scout", false)),
-			"order": "patrol",
+			"order": str(r.get("order", "patrol")),
 		}
 		if r.has("experience"): rom_dict["experience"] = int(r["experience"])
 		if r.has("exp_levels"): rom_dict["exp_levels"] = r["exp_levels"]
@@ -142,7 +143,7 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 	var cam_focus := ScenarioSource2D.vec2(battle.get("camera_focus", [EaglesRoadMap.W_PX * 0.5, EaglesRoadMap.H_PX * 0.5]))
 	var rom_exit := _resolve_roman_exit(map)
 
-	return {
+	var enc := {
 		"id": str(data.get("id", "imported-scenario")),
 		"title": str(battle.get("title", data.get("title", "Imported Scenario"))),
 		"subtitle": str(battle.get("subtitle", "")),
@@ -161,6 +162,14 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 		"roman_exit": rom_exit,
 		"objectives": objectives,
 	}
+
+	if battle.get("type") == "camp_assault":
+		enc.mission_kind = "camp_assault"
+		enc.mission_zone = ScenarioSource2D.vec2(battle.mission_zone)
+		enc.mission_radius = float(battle.mission_radius)
+		enc.mission_required = 3
+		enc.mission_hold_s = float(battle.mission_hold_s)
+	return enc
 
 ## Canonical O Vau demonstration encounter (preserves the original O Vau regression test as pure data!).
 static func o_vau_encounter(map: EaglesRoadMap) -> Dictionary:
@@ -286,7 +295,7 @@ static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) 
 
 	if enc.has("roman_exit"):
 		_check_point(errors, "roman_exit", enc["roman_exit"], map)
-	if str(enc.get("mission_kind", "")) == "hold_zone":
+	if str(enc.get("mission_kind", "")) in ["hold_zone", "camp_assault"]:
 		_check_point(errors, "mission_zone", enc.get("mission_zone", Vector2.INF), map)
 	if str(enc.get("mission_kind", "")) == "raid_extract" and (enc.get("cart", {}) as Dictionary).is_empty():
 		errors.append("Supply raid requires a cart")

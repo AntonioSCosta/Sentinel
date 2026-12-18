@@ -101,6 +101,7 @@ var _start_sub: Label
 var _btn_sc_ovau: Button
 var _btn_sc_pass: Button
 var _btn_sc_equites: Button
+var _btn_sc_camp: Button
 var _btn_sc_raid: Button
 var _btn_sc_hold: Button
 var _scenarios_container: VBoxContainer
@@ -527,7 +528,17 @@ func _build_start_overlay() -> void:
 	_btn_sc_equites.text = "O Vau — Equites  ·  13 vs 24"
 	_style_btn(_btn_sc_equites, false)
 	_btn_sc_equites.pressed.connect(func(): set_selected_scenario("o-vau-equites"); scenario_chosen.emit("o-vau-equites"))
-	_scenarios_container.add_child(_btn_sc_equites)
+	var assault_row := HBoxContainer.new()
+	assault_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	assault_row.add_theme_constant_override("separation", 10)
+	_scenarios_container.add_child(assault_row)
+	assault_row.add_child(_btn_sc_equites)
+	_btn_sc_camp = Button.new()
+	_btn_sc_camp.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_camp.text = "Roman Camp — Assault"
+	_style_btn(_btn_sc_camp, false)
+	_btn_sc_camp.pressed.connect(func(): set_selected_scenario("roman-camp"); scenario_chosen.emit("roman-camp"))
+	assault_row.add_child(_btn_sc_camp)
 
 	var mission_row := HBoxContainer.new()
 	mission_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -580,17 +591,19 @@ func _build_start_overlay() -> void:
 
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
-	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck"}
+	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck", "roman-camp": "Roman Camp — Assault"}
 	var descriptions := {
 		"o-vau": "O Vau Gorge  ·  [M] Switch Mode",
 		"mountain-pass": "Mountain Pass Ambush  ·  [M] Switch Mode",
 		"o-vau-equites": "Mounted flanks — hold spear lines, use rough ground or stakes",
 		"o-vau-raid": "Seize the cart and withdraw Viriato + four companions within 180s",
 		"mountain-hold": "Hold the marked neck with 5 warriors for 40 uncontested seconds",
+		"roman-camp": "Breach the gates, hold the command courtyard and defeat the garrison",
 	}
 	_style_btn(_btn_sc_ovau, sc_id == "o-vau")
 	_style_btn(_btn_sc_pass, sc_id == "mountain-pass")
 	_style_btn(_btn_sc_equites, sc_id == "o-vau-equites")
+	_style_btn(_btn_sc_camp, sc_id == "roman-camp")
 	_style_btn(_btn_sc_raid, sc_id == "o-vau-raid")
 	_style_btn(_btn_sc_hold, sc_id == "mountain-hold")
 	_btn_map.text = str(titles.get(sc_id, "O Vau"))

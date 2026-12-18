@@ -117,11 +117,17 @@ func _ready() -> void:
 
 ## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp"] else "o-vau"
 	_teardown_world()
 
 	map = EaglesRoadMap.new()
-	if current_scenario_id in ["mountain-pass", "mountain-hold"]:
+	if current_scenario_id == "roman-camp":
+		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.ROMAN_CAMP_PATH, map)
+		if not bool(loaded.get("ok", false)):
+			push_error("Failed to load Roman camp: %s" % str(loaded.get("errors", [])))
+			return false
+		current_encounter = loaded["encounter"]
+	elif current_scenario_id in ["mountain-pass", "mountain-hold"]:
 		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map)
 		if not bool(loaded.get("ok", false)):
 			push_error("Failed to load Mountain Pass: %s" % str(loaded.get("errors", [])))

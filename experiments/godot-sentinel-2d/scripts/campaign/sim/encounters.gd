@@ -41,7 +41,10 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 		var d := closest_approach(before.get("company", cp), cp, before.get(p.id, Rome.pos_of(p)), Rome.pos_of(p))
 		var initiative := ""
 		var following: bool = c.target != null and c.target.get("party", "") == p.id
-		if c.stance == "ambush" and d <= float(ctx.rules.company.ambush_road_km) and p.goal.kind != "pursue":
+		if p.goal.kind == "camp":
+			if following and d <= float(er.contact_km):
+				initiative = "player"
+		elif c.stance == "ambush" and d <= float(ctx.rules.company.ambush_road_km) and p.goal.kind != "pursue":
 			initiative = "prepared"
 		elif d <= float(er.contact_km):
 			if following:
@@ -65,6 +68,8 @@ static func closest_approach(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2)
 
 
 static func _type(state: Dictionary, p: Dictionary, initiative: String) -> String:
+	if p.kind == "praetor" and p.goal.kind == "camp":
+		return "assalto-acampamento"
 	if p.kind == "convoy" or Vision._loaded(p):   # tribute collectors carrying a village's food are a column too
 		return "assalto-coluna"
 	if p.goal.kind == "raid":
@@ -133,6 +138,8 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	var settlement: Variant = p.goal.get("village") if p.goal.kind == "raid" else null
 	var objectives := []
 	match type:
+		"assalto-acampamento":
+			objectives.append({"code": "capture-camp", "target_ref": {"kind": p.kind, "id": p.id}})
 		"assalto-coluna":
 			objectives.append({"code": "capture-cargo", "target_ref": {"kind": "convoy", "id": p.id}})
 		"defesa-aldeia":
@@ -343,7 +350,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var receipt := {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
 		"elapsed": result.elapsed}
 	var mission: Dictionary = result.get("telemetry", {}).get("mission", {})
-	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone"]:
+	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone", "camp_assault"]:
 		receipt["mission"] = mission.duplicate(true)
 		receipt["mission"]["wounded"] = result.warriors.filter(func(w): return w.status == "wounded").size()
 		var experience := 0

@@ -70,6 +70,7 @@ var _ruin_footings: Array = []
 var _ruin_hearths: Array = []
 var _authored_ground: Texture2D
 var _o3_ruins := false
+var _roman_camp := false
 var _o3_wall_shadows: Array = []
 var _ruin_occluders: Array = []
 
@@ -82,6 +83,7 @@ func setup(p_map: EaglesRoadMap) -> void:
 	if not map.ground_texture_path.is_empty() and ResourceLoader.exists(map.ground_texture_path):
 		_authored_ground = load(map.ground_texture_path) as Texture2D
 	_o3_ruins = map.ground_texture_path.ends_with("/oxthraca-o3-ground.jpg")
+	_roman_camp = map.ground_texture_path.ends_with("/roman-camp-ground.jpg")
 	_rng.seed = profile.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grade.shader = GRADE
@@ -404,6 +406,45 @@ func _build_o3_ruin(p: Dictionary, h: float) -> void:
 	elif kind == "ruin_cart":
 		_ruin_sprite("cart", pos + Vector2(0,10), 46.0, h, false, true)
 
+func _camp_sprite(p: Dictionary, tone: float) -> void:
+	var model: String = p.model
+	var pos: Vector2 = p.pos
+	var width: float = p.length
+	var sp := Sprite2D.new()
+	sp.name = "Camp_" + model
+	sp.set_meta("camp_prop", true)
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.material = grade
+	if p.kind == "camp_wall":
+		# Upright timber remains upright on both sides of the perspective.
+		var side := absf(float(p.rot)) > 1.0
+		model = "palisade_front"
+		sp.texture = RomanCampArt.tex(model)
+		var region := (sp.texture as AtlasTexture).region
+		# Use a continuous subsection of the textured stockade rather than squeezing all stakes into 16 px.
+		var strip := AtlasTexture.new()
+		strip.atlas = RomanCampArt.ATLAS
+		strip.region = Rect2(region.position + Vector2(region.size.x * (0.44 if side else 0.30), 0), Vector2(region.size.x * (0.25 if side else 0.39), region.size.y))
+		strip.filter_clip = true
+		sp.texture = strip
+		sp.scale = Vector2((13.0 if side else 18.0) / strip.get_width(), (34.0 if side else 29.0) / strip.get_height())
+		sp.flip_h = side and pos.x > map.width_px * 0.5
+	else:
+		sp.texture = RomanCampArt.tex(model)
+		sp.scale = Vector2.ONE * (width / sp.texture.get_width())
+		sp.flip_h = model.begins_with("tent") and tone > 0.5
+		var shade := _sprite(ground, "shadow", pos - Vector2(0, width * 0.12))
+		shade.scale = Vector2(width / 128.0, width * 0.4 / 64.0)
+		shade.modulate.a = 0.58
+	sp.position = pos + Vector2(0, 7)
+	sp.offset.y = -float(sp.texture.get_height()) * 0.5
+	sp.modulate = Color(0.94 + tone * 0.06, 0.93 + tone * 0.07, 0.86 + tone * 0.08)
+	depth.add_child(sp)
+	if model == "hearth":
+		var fire := _prop("fire", pos + Vector2(0, 6), 0.34)
+		fire.set_meta("fire", true)
+		_glow(pos, 0.38, -1)
+
 func _build_scenery() -> void:
 	# 1) everything the simulation knows about
 	for p: Dictionary in map.props:
@@ -411,7 +452,9 @@ func _build_scenery() -> void:
 		var pos: Vector2 = p["pos"]
 		var tile: Vector2i = p["tile"]
 		var h := map._hash(tile.x, tile.y, 5)
-		if _o3_ruins and kind.begins_with("ruin_"):
+		if _roman_camp and kind.begins_with("camp_"):
+			_camp_sprite(p, h)
+		elif _o3_ruins and kind.begins_with("ruin_"):
 			_build_o3_ruin(p, h)
 		elif TREE_KINDS.has(kind):
 			var ids: Array = TREE_KINDS[kind]
@@ -478,6 +521,8 @@ func _build_scenery() -> void:
 			_prop("basket", pos + Vector2(9, 8), 0.55)
 		elif kind == "ruin_hearth":
 			_ruin_hearths.append([pos + Vector2(0, 6), 12.0])
+	if _roman_camp:
+		return # the authored terrain and props completely describe the camp
 	# 2) cliff walls
 	for f: Dictionary in _faces:
 		_build_wall(f)

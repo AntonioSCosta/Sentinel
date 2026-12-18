@@ -9,7 +9,7 @@ extends RefCounted
 
 const ARCHETYPE_ROLE := {"chefe": "viriato", "espadeiro": "espadeiro", "lanceiro": "lanceiro", "fundeiro": "fundeiro",
 	"batedor": "lanceiro"}   # no javelin skirmisher in the tactical roster: the scout fights as a spearman
-const TYPES := ["assalto-coluna", "defesa-aldeia", "emboscada", "campo-aberto"]
+const TYPES := ["assalto-coluna", "defesa-aldeia", "emboscada", "campo-aberto", "assalto-acampamento"]
 const LOADS_PER_CART := 3
 ## Squad anchors of the base scenarios, by what the squad is made of (Wolves, Bears, Lynx, Hawks, Stags).
 const SPAWN_PREFERENCE := {"viriato": [0, 2], "fundeiro": [3, 1], "lanceiro": [1, 4, 2], "espadeiro": [2, 0, 1]}
@@ -21,6 +21,8 @@ static func to_scenario(req: Dictionary, map: EaglesRoadMap) -> Dictionary:
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors}
 	var type: String = req.encounter_type
+	if type == "assalto-acampamento":
+		return {"ok": false, "errors": ["Roman camp requires Hybrid Combat"]}
 	var village := type == "defesa-aldeia"
 	var sc := ScenarioConfig2D.get_scenario("village_defense" if village else "convoy_ambush", map)
 	var lus_sides: Dictionary = req.sides[0]
@@ -267,3 +269,4 @@ static func _raiders(base: Array, legio: int, vel: int) -> Array:
 	for g in out:
 		g["wave_t"] = float(g["wave_t"]) - t0     # the first wave that exists arrives at once
 	return out
+
