@@ -28,11 +28,73 @@ func _initialize() -> void:
 	sim.hero.throw_dir = Vector2.RIGHT
 	var ammo := sim.hero.ammo
 	sim._release_hero_throw()
-	check(sim.hero.ammo == ammo - 1 and is_equal_approx(sim.projectiles.back().dmg, 34.0), "Direct javelin base damage 34 (formerly 54)")
-	check(sim.hero.cooldown_t >= 1.05, "Javelin cannot be spammed")
+	check(sim.hero.ammo == ammo - 1 and is_equal_approx(sim.projectiles.back().dmg, 24.0), "Direct javelin base damage reduced to 24 (formerly 34)")
+	var normal: HybridSim.Projectile = sim.projectiles.back()
+	check(is_equal_approx(normal.vel.length(), 350.0) and normal.vel.length() * normal.max_t < 220.0, "Level-ground javelin travels slower and has a shorter flight range")
+	check(sim.hero.cooldown_t >= 1.30, "Javelin recovery prevents rapid fire")
 	sim.hero.on_high_ground = true
 	sim._release_hero_throw()
-	check(is_equal_approx(sim.projectiles.back().dmg, 40.0), "High ground remains advantageous (40 damage)")
+	var high: HybridSim.Projectile = sim.projectiles.back()
+	check(is_equal_approx(high.dmg, 29.0) and high.vel.length() * high.max_t > normal.vel.length() * normal.max_t and high.vel.length() * high.max_t < 280.0, "High ground remains advantageous without excessive reach")
+	sim.hero.on_high_ground = false
+	sim.hero.stamina = 20.0
+	sim._update_fatigue_tier(sim.hero)
+	sim._release_hero_throw()
+	check(is_equal_approx(sim.projectiles.back().dmg, 19.2), "Exhaustion weakens a javelin like melee attacks")
+
+	# Two overlapping target circles in reverse encounter order; only the first
+	# physically intercepted soldier must take damage, with non-critical feedback.
+	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
+	flat_map(map)
+	for f in sim.fighters:
+		f.pos = Vector2(850, 550)
+	var farther := sim.rom_squads[0].members[0]
+	var nearer := sim.rom_squads[0].members[1]
+	farther.pos = Vector2(332, 320)
+	nearer.pos = Vector2(320, 320)
+	nearer.heading = PI
+	nearer.shield_dropped = true
+	var farther_hp := farther.hp
+	var nearer_hp := nearer.hp
+	sim.hero.pos = Vector2(292, 320)
+	sim.hero.on_high_ground = false
+	sim.hero.ambush_ready = false
+	sim.hero.throw_dir = Vector2.RIGHT
+	var effect_kinds: Array[String] = []
+	var collect_fx := func(ev: Dictionary): effect_kinds.append(str(ev.get("kind", "")))
+	sim.fx_requested.connect(collect_fx)
+	sim._release_hero_throw()
+	effect_kinds.clear()
+	sim._step_projectiles(0.05)
+	check(nearer.hp < nearer_hp and farther.hp == farther_hp and sim.projectiles.is_empty(), "Javelin strikes the first intercepted enemy, independent of array order")
+	check("thrust" in effect_kinds and not "flank_crit" in effect_kinds, "Normal frontal javelin hit is not presented as a critical")
+	check(is_equal_approx(nearer.stagger_t, 0.18) and is_equal_approx(nearer.knock_off.length(), 5.0), "Viriato missile causes restrained stagger and recoil")
+	sim.fx_requested.disconnect(collect_fx)
+	check(sim._projectile_blocked(Vector2(-1, 200)) and sim._projectile_blocked(Vector2(EaglesRoadMap.W_PX, 200)), "Projectiles stop at actual arena bounds")
+	var cliff := map.world_to_tile(Vector2(400, 320))
+	map.kind[map.idx(cliff.x, cliff.y)] = EaglesRoadMap.TileKind.CLIFF_FACE
+	check(sim._projectile_blocked(Vector2(400, 320)), "Cliffs still intercept missiles")
+
+	# Switching input modes clears buffered direct actions; a dodge cancels windup.
+	sim.hero.cooldown_t = 0.0
+	sim.queue_hero_throw()
+	sim.set_control_mode(HybridSim.ControlMode.MODE_A_TACTICAL)
+	sim.set_control_mode(HybridSim.ControlMode.MODE_B_HYBRID)
+	sim._step_hero_direct(HybridSim.FIXED_DT)
+	check(sim.hero.throw_windup_t <= 0.0 and sim.projectiles.is_empty(), "Mode switches do not execute stale buffered javelins")
+	sim.hero.windup_t = 0.01
+	sim.hero.windup_dir = Vector2.RIGHT
+	var before_dodge_hp := nearer.hp
+	sim.queue_hero_dodge()
+	sim._step_hero_direct(HybridSim.FIXED_DT)
+	check(sim.hero.dodge_t > 0.0 and sim.hero.windup_t <= 0.0 and nearer.hp == before_dodge_hp, "Dodge cancels an active melee windup")
+	var invalid_sounds: Array[String] = []
+	var collect_sfx := func(kind: String, _pos: Vector2): invalid_sounds.append(kind)
+	sim.sfx_requested.connect(collect_sfx)
+	sim.hero.ammo = 0
+	sim.queue_hero_throw()
+	check("invalid" in invalid_sounds and sim._buf_throw_t <= 0.0, "Empty quiver gives feedback instead of a queued attack")
+	sim.sfx_requested.disconnect(collect_sfx)
 
 	sim.start_skirmish(HybridSim.ControlMode.MODE_B_HYBRID, 147)
 	sim.hero.pos = Vector2(250, 300)

@@ -20,11 +20,15 @@ signal order_issued(ev: Dictionary)
 signal anim_event(ev: Dictionary)
 
 const FIXED_DT := 1.0 / 60.0
-# V0.5B.2 playtest tuning: precise missile openings rather than a rapid-fire hero.
-const HERO_JAVELIN_DAMAGE := 34.0
-const HERO_JAVELIN_HIGH_DAMAGE := 40.0
-const HERO_JAVELIN_COOLDOWN := 1.05
-const HERO_JAVELIN_STAMINA := 12.0
+# Playtest tuning: javelins open engagements, not replace the melee squads.
+const HERO_JAVELIN_DAMAGE := 24.0
+const HERO_JAVELIN_HIGH_DAMAGE := 29.0
+const HERO_JAVELIN_SPEED := 350.0
+const HERO_JAVELIN_HIGH_SPEED := 390.0
+const HERO_JAVELIN_FLIGHT_S := 0.62
+const HERO_JAVELIN_HIGH_FLIGHT_S := 0.70
+const HERO_JAVELIN_COOLDOWN := 1.30
+const HERO_JAVELIN_STAMINA := 15.0
 const WAR_HORN_RADIUS := 150.0
 const WAR_HORN_COOLDOWN := 22.0
 const WAR_HORN_STAMINA := 12.0
@@ -448,6 +452,12 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	return last_validation
 
 func set_control_mode(p_mode: int) -> void:
+	# Never carry a buffered direct-control action through a mode change.
+	if p_mode != control_mode:
+		_buf_attack_t = 0.0
+		_buf_throw_t = 0.0
+		_buf_dodge_t = 0.0
+		_want_interact = false
 	control_mode = p_mode
 	stats["mode"] = "Mode A" if p_mode == ControlMode.MODE_A_TACTICAL else "Mode B"
 	if hero != null and hero.alive:
@@ -633,6 +643,10 @@ func queue_hero_attack() -> void:
 	_buf_attack_t = 0.16
 
 func queue_hero_throw() -> void:
+	if hero == null or not hero.alive or hero.extracted: return
+	if hero.ammo <= 0 or hero.stamina < HERO_JAVELIN_STAMINA:
+		sfx_requested.emit("invalid", hero.pos)
+		return
 	_buf_throw_t = 0.16
 
 func queue_hero_dodge() -> void:
@@ -1337,6 +1351,8 @@ func _step_hero_direct(dt: float) -> void:
 		_buf_dodge_t = 0.0
 		h.dodge_t = 0.21
 		h.dodge_cd = 0.62
+		# Dodge cancels both release animations; it cannot land a free melee hit.
+		h.windup_t = 0.0
 		h.throw_windup_t = 0.0
 		h.throwing = false
 		_consume_stamina(h, 16.0)
@@ -1445,8 +1461,9 @@ func _step_hero_direct(dt: float) -> void:
 
 func _release_hero_throw() -> void:
 	var h := hero
+	if h == null: return
 	h.throwing = false
-	if h == null or not h.alive or h.ammo <= 0: return
+	if not h.alive or h.extracted or h.ammo <= 0: return
 	var dir := h.throw_dir
 	h.ammo -= 1
 	h.cooldown_t = HERO_JAVELIN_COOLDOWN * (1.22 if h.fatigue_tier == 2 else 1.0)
@@ -1458,13 +1475,16 @@ func _release_hero_throw() -> void:
 	var p := Projectile.new()
 	p.from = h.pos
 	p.pos = h.pos + dir * 8.0
-	p.vel = dir * (470.0 if h.on_high_ground else 425.0)
+	p.vel = dir * (HERO_JAVELIN_HIGH_SPEED if h.on_high_ground else HERO_JAVELIN_SPEED)
 	p.side = "lus"
 	p.kind = "javelin"
 	p.dmg = (HERO_JAVELIN_HIGH_DAMAGE if h.on_high_ground else HERO_JAVELIN_DAMAGE) * (1.30 if is_ambush else 1.0)
+	# Fatigue already weakens melee; a tired arm now also weakens a throw.
+	if h.fatigue_tier == 2: p.dmg *= 0.80
+	elif h.fatigue_tier == 1: p.dmg *= 0.90
 	p.high_ground = h.on_high_ground
 	p.ambush_shot = is_ambush
-	p.max_t = 0.78 if h.on_high_ground else 0.65
+	p.max_t = HERO_JAVELIN_HIGH_FLIGHT_S if h.on_high_ground else HERO_JAVELIN_FLIGHT_S
 	p.arc_h = 12.0
 	p.attacker = h
 	projectiles.append(p)
@@ -2703,52 +2723,78 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 				fx_requested.emit({"kind": "morale_break", "pos": t.pos, "dir": Vector2.UP, "scale": 1.55})
 				sfx_requested.emit("rout", t.pos)
 
+func _first_projectile_target(p: Projectile, previous: Vector2) -> Fighter:
+	const HIT_RADIUS := 18.0
+	# Preserve the proven AI combat balance. Only direct Viriato throws use
+	# swept first-contact selection; other fighters keep their previous hit rule.
+	if p.attacker == null or not p.attacker.is_hero:
+		for f in fighters:
+			if f.side == p.side or not f.alive or f.extracted or f.dodge_t > 0.0: continue
+			if p.pos.distance_squared_to(f.pos) <= HIT_RADIUS * HIT_RADIUS: return f
+		return null
+	var best: Fighter = null
+	var best_t := INF
+	var best_d := INF
+	var max_distance := HIT_RADIUS + previous.distance_to(p.pos)
+	for f in fighters:
+		if f.side == p.side or not f.alive or f.extracted or f.dodge_t > 0.0: continue
+		var distance := previous.distance_squared_to(f.pos)
+		if distance > max_distance * max_distance: continue
+		var entry := 0.0 if distance <= HIT_RADIUS * HIT_RADIUS else Geometry2D.segment_intersects_circle(previous, p.pos, f.pos, HIT_RADIUS)
+		if entry < 0.0: continue
+		if entry < best_t or (is_equal_approx(entry, best_t) and (distance < best_d or (is_equal_approx(distance, best_d) and best != null and f.id < best.id))):
+			best = f
+			best_t = entry
+			best_d = distance
+	return best
+
 func _step_projectiles(dt: float) -> void:
 	var keep: Array[Projectile] = []
 	for p in projectiles:
 		if p.done: continue
+		var previous := p.pos
 		p.t += dt
 		p.pos += p.vel * dt
 		if p.t >= p.max_t or _projectile_blocked(p.pos):
 			p.done = true
 			continue
 		var dir := p.vel.normalized()
-		for f in fighters:
-			if f.side == p.side or not f.alive or f.extracted or f.dodge_t > 0.0: continue
-			if p.pos.distance_squared_to(f.pos) <= 18.0 * 18.0:
-				p.done = true
-				var arc := _classify_arc(f, dir)
-				var is_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
-				if f.is_hero and f.blocking and f.aim_dir.dot(-dir) >= ARC_FRONT_MIN_DOT:
-					f.block_recoil_t = 0.20
-					_consume_stamina(f, 6.0)
-					fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 1.15})
-					sfx_requested.emit("shield_block", p.pos)
-					anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": 0.0, "cohesive": true})
-				elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) - (0.14 if p.kind == "javelin" else 0.0), 0.05, 0.80):
-					# Cohesive frontal shield block against missile fire!
-					f.block_recoil_t = 0.20
-					_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
-					var chip_dmg := p.dmg * 0.14 * (0.65 if is_col else 1.0)
-					fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 0.96})
-					sfx_requested.emit("shield_block", p.pos)
-					anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": chip_dmg, "cohesive": f.cohesion >= 0.45})
-					_damage_fighter(f, chip_dmg, p.attacker, dir)
-				else:
-					if p.attacker != null and p.attacker.is_hero:
-						stats["hero_throws_hit"] += 1
-					var pdmg := p.dmg * (0.65 if is_col else 1.0)
-					if arc == "rear": pdmg *= 1.25
-					elif arc == "flank": pdmg *= 1.12
-					if p.ambush_shot:
-						stats["ambush_strikes"] += 1
-						_shock_morale(f, 12.0)
-					f.knock_off += dir * 9.0
-					f.stagger_t = maxf(f.stagger_t, 0.30)
-					fx_requested.emit({"kind": "flank_crit" if (p.kind == "javelin" or arc != "front") else "slash", "pos": p.pos, "dir": dir, "scale": 1.12, "arc": arc})
-					sfx_requested.emit("crit_cleave" if p.kind == "javelin" else "clash", p.pos)
-					_damage_fighter(f, pdmg, p.attacker, dir)
-				break
+		var f := _first_projectile_target(p, previous)
+		if f != null:
+			p.done = true
+			var arc := _classify_arc(f, dir)
+			var is_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
+			if f.is_hero and f.blocking and f.aim_dir.dot(-dir) >= ARC_FRONT_MIN_DOT:
+				f.block_recoil_t = 0.20
+				_consume_stamina(f, 6.0)
+				fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 1.15})
+				sfx_requested.emit("shield_block", p.pos)
+				anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": 0.0, "cohesive": true})
+			elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) - (0.14 if p.kind == "javelin" else 0.0), 0.05, 0.80):
+				# Cohesive frontal shield block against missile fire!
+				f.block_recoil_t = 0.20
+				_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
+				var chip_dmg := p.dmg * 0.14 * (0.65 if is_col else 1.0)
+				fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 0.96})
+				sfx_requested.emit("shield_block", p.pos)
+				anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": chip_dmg, "cohesive": f.cohesion >= 0.45})
+				_damage_fighter(f, chip_dmg, p.attacker, dir)
+			else:
+				if p.attacker != null and p.attacker.is_hero:
+					stats["hero_throws_hit"] += 1
+				var pdmg := p.dmg * (0.65 if is_col else 1.0)
+				if arc == "rear": pdmg *= 1.25
+				elif arc == "flank": pdmg *= 1.12
+				if p.ambush_shot:
+					stats["ambush_strikes"] += 1
+					_shock_morale(f, 12.0)
+				var hero_missile := p.attacker != null and p.attacker.is_hero
+				f.knock_off += dir * (5.0 if hero_missile else 9.0)
+				f.stagger_t = maxf(f.stagger_t, 0.18 if hero_missile else 0.30)
+				var crit := arc != "front" or p.ambush_shot
+				fx_requested.emit({"kind": "flank_crit" if crit else ("thrust" if p.kind == "javelin" else "slash"), "pos": p.pos, "dir": dir, "scale": 1.12 if crit else 0.86, "arc": arc})
+				sfx_requested.emit("crit_cleave" if crit else "clash", p.pos)
+				_damage_fighter(f, pdmg, p.attacker, dir)
 		if not p.done:
 			keep.append(p)
 	projectiles = keep
@@ -2845,9 +2891,9 @@ func _fighter_speed(f: Fighter) -> float:
 	return base
 
 func _projectile_blocked(p: Vector2) -> bool:
-	var t := map.world_to_tile(p)
-	if t.x < 0 or t.y < 0 or t.x >= EaglesRoadMap.W_TILES or t.y >= EaglesRoadMap.H_TILES:
+	if p.x < 0.0 or p.y < 0.0 or p.x >= EaglesRoadMap.W_PX or p.y >= EaglesRoadMap.H_PX:
 		return true
+	var t := map.world_to_tile(p)
 	var tk := map.tile_kind(t.x, t.y)
 	return tk == EaglesRoadMap.TileKind.CLIFF_FACE or tk == EaglesRoadMap.TileKind.CRAG
 
