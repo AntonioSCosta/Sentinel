@@ -97,6 +97,8 @@ var _start_title: Label
 var _start_sub: Label
 var _btn_sc_ovau: Button
 var _btn_sc_pass: Button
+var _btn_sc_equites: Button
+var _scenarios_container: VBoxContainer
 var _help_overlay: Control
 var _end_overlay: Control
 var _end_title: Label
@@ -487,11 +489,13 @@ func _build_start_overlay() -> void:
 	_start_title.add_theme_font_size_override("font_size", 20)
 	vb.add_child(_start_title)
 
-	# Scenario selector (O Vau | Mountain Pass)
+	# Scenario selector; optional variants do not alter original encounters.
+	_scenarios_container = VBoxContainer.new()
+	vb.add_child(_scenarios_container)
 	var sc_row := HBoxContainer.new()
 	sc_row.add_theme_constant_override("separation", 10)
 	sc_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_child(sc_row)
+	_scenarios_container.add_child(sc_row)
 
 	_btn_sc_ovau = Button.new()
 	_btn_sc_ovau.custom_minimum_size = Vector2(252, 42)
@@ -506,6 +510,13 @@ func _build_start_overlay() -> void:
 	_style_btn(_btn_sc_pass, false)
 	_btn_sc_pass.pressed.connect(func(): set_selected_scenario("mountain-pass"); scenario_chosen.emit("mountain-pass"))
 	sc_row.add_child(_btn_sc_pass)
+
+	_btn_sc_equites = Button.new()
+	_btn_sc_equites.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_equites.text = "O Vau — Equites  ·  13 vs 24"
+	_style_btn(_btn_sc_equites, false)
+	_btn_sc_equites.pressed.connect(func(): set_selected_scenario("o-vau-equites"); scenario_chosen.emit("o-vau-equites"))
+	_scenarios_container.add_child(_btn_sc_equites)
 
 	_start_sub = Label.new()
 	_start_sub.text = "O Vau Gorge  ·  [M] Switch Mode"
@@ -542,10 +553,12 @@ func _build_start_overlay() -> void:
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
 	var is_pass := (sc_id == "mountain-pass")
-	_style_btn(_btn_sc_ovau, not is_pass)
+	var is_equites := sc_id == "o-vau-equites"
+	_style_btn(_btn_sc_ovau, not is_pass and not is_equites)
 	_style_btn(_btn_sc_pass, is_pass)
-	_btn_map.text = "Mountain Pass" if is_pass else "O Vau"
-	_start_sub.text = "Mountain Pass Ambush  ·  [M] Switch Mode" if is_pass else "O Vau Gorge  ·  [M] Switch Mode"
+	_style_btn(_btn_sc_equites, is_equites)
+	_btn_map.text = "Mountain Pass" if is_pass else ("O Vau — Equites" if is_equites else "O Vau")
+	_start_sub.text = "Mounted flanks — hold spear lines, use rough ground or stakes" if is_equites else ("Mountain Pass Ambush  ·  [M] Switch Mode" if is_pass else "O Vau Gorge  ·  [M] Switch Mode")
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()
@@ -682,7 +695,7 @@ func set_campaign(lus_n: int, rom_n: int, ground: String) -> void:
 	_campaign = true
 	_start_title.text = ground.to_upper()
 	_start_sub.text = "%d Lusitanians  ·  %d Romans  ·  [M] Switch Mode" % [lus_n, rom_n]
-	_btn_sc_ovau.get_parent().visible = false   # the campaign chose the ground; no other map from here
+	_scenarios_container.visible = false   # the campaign chose the ground; no other map from here
 	_btn_map.visible = false
 	_btn_replay.visible = false
 	_btn_switch_end.visible = false

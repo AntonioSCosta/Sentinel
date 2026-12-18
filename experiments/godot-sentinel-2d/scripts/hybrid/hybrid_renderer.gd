@@ -278,6 +278,20 @@ func step_visuals(dt: float) -> void:
 		if f.alive and absf(f.vel.x) > 4.0 and not f.blocking and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.dodge_t <= 0.0:
 			face_left = f.vel.x < 0.0
 		sp.flip_h = face_left
+		if f.role == "equites":
+			# Authored joint poses, driven by distance travelled (not a sliding sprite).
+			var frame := VauArt.FRAME_IDLE
+			if not f.alive: frame = VauArt.FRAME_FALLEN
+			elif f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE
+			elif f.windup_t > 0.0: frame = VauArt.FRAME_WIND
+			elif f.vel.length_squared() > 24.0: frame = int(f.anim_t) % 8
+			VauArt.set_frame(sp, frame)
+			sp.rotation = 0.0
+			sp.position = Vector2.ZERO
+			sp.scale = Vector2.ONE
+			sp.modulate = sky_tint * (Color(0.95, 0.65, 0.60) if f.hit_flash_t > 0.0 else (Color(0.78, 0.76, 0.72) if not f.alive else Color.WHITE))
+			root.z_index = -1 if not f.alive else 0
+			continue
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint)
 			continue
@@ -548,6 +562,14 @@ func _draw_over(c: Node2D) -> void:
 			var col := Color(0.54, 0.72, 0.46) if f.side == "lus" else Color(0.80, 0.24, 0.20)
 			if f.is_hero and frac < 0.38: col = Color(0.88, 0.24, 0.18)
 			c.draw_rect(Rect2(bp, Vector2(bw * frac, 1.5)), col)
+
+	# A raised spear and narrow ground chevron telegraph a mounted charge.
+	for rider in sim.fighters:
+		if rider.role != "equites" or not rider.alive or not rider.charge_windup or rider.extracted: continue
+		var forward := rider.windup_dir
+		var tip := rider.pos + forward * 29.0
+		var side := forward.orthogonal() * 6.0
+		c.draw_polyline(PackedVector2Array([tip - forward * 9.0 + side, tip, tip - forward * 9.0 - side]), Color(0.88, 0.48, 0.29, 0.88), 1.8)
 
 	# 4. Active Projectiles
 	for p in sim.projectiles:

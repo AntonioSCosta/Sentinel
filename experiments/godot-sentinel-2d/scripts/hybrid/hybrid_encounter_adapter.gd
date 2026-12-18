@@ -216,6 +216,19 @@ static func o_vau_encounter(map: EaglesRoadMap) -> Dictionary:
 	}
 
 ## Strict validation: checks every authored deployment, trap, ambush zone, and exit without silently relocating anything.
+## Optional cavalry trial on the already validated O Vau terrain. Legacy
+## encounters and campaign rosters are untouched.
+static func o_vau_equites_encounter(map: EaglesRoadMap) -> Dictionary:
+	var enc := o_vau_encounter(map)
+	enc.id = "o-vau-equites"
+	enc.title = "O Vau — Equites"
+	enc.subtitle = "Flank patrols reinforce the supply escort"
+	enc.romans.append({"id": 105, "name": "North Equites", "pos": map.tile_to_world(37, 14), "heading": PI,
+		"formation": Formation2D.FormationType.LINE, "roles": ["equites", "equites"], "experience": 2, "order": "defend", "flank_side": -1.0})
+	enc.romans.append({"id": 106, "name": "South Equites", "pos": map.tile_to_world(35, 27), "heading": PI,
+		"formation": Formation2D.FormationType.LINE, "roles": ["equites", "equites"], "experience": 2, "order": "defend", "flank_side": 1.0})
+	return enc
+
 static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) -> Dictionary:
 	var errors: Array[String] = []
 	var hero: Dictionary = enc.get("hero", {})

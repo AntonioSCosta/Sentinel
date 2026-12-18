@@ -29,6 +29,9 @@ const HERO_JAVELIN_FLIGHT_S := 0.62
 const HERO_JAVELIN_HIGH_FLIGHT_S := 0.70
 const HERO_JAVELIN_COOLDOWN := 1.30
 const HERO_JAVELIN_STAMINA := 15.0
+const CAVALRY_SPEED := 76.0
+const CAVALRY_CHARGE_RUN := 26.0
+const CAVALRY_CHARGE_CD := 5.0
 const WAR_HORN_RADIUS := 150.0
 const WAR_HORN_COOLDOWN := 22.0
 const WAR_HORN_STAMINA := 12.0
@@ -76,6 +79,9 @@ class Fighter extends RefCounted:
 	var role := "espadeiro"      # viriato | espadeiro | lanceiro | fundeiro | legionario | velite
 	var is_hero := false
 	var is_officer := false
+	var charge_run := 0.0
+	var charge_cd := 0.0
+	var charge_windup := false
 	var group: Squad = null
 	var slot_idx := 0
 
@@ -181,6 +187,9 @@ class Squad extends RefCounted:
 	var formation := Formation2D.FormationType.LINE
 	var order := "defend"        # follow | defend | move | attack | retreat | patrol
 	var ambush_hold := false    # explicit player stance: stay quiet, defend only at melee reach
+	var flank_side := 1.0
+	var cavalry_engaged := false
+	var cavalry_flanking := false
 	var anchor := Vector2.ZERO
 	var goal_anchor := Vector2.ZERO
 	var heading := 0.0
@@ -438,6 +447,10 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		"hero_parries": 0,
 		"hero_throws_hit": 0,
 		"war_horns": 0,
+		"cavalry_charges": 0,
+		"cavalry_charge_started": 0,
+		"cavalry_charge_disrupted": 0,
+		"cavalry_repulsed": 0,
 		"horn_allies_inspired": 0,
 		"fire_roll_sprung": false,
 		"ambush_strikes": 0,
@@ -553,6 +566,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.heading = float(rd.get("heading", PI)); sq.target_heading = sq.heading
 		sq.formation = int(rd.get("formation", Formation2D.FormationType.LINE))
 		sq.order = str(rd.get("order", "patrol"))
+		sq.flank_side = float(rd.get("flank_side", 1.0))
 		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
 		var has_off := bool(rd.get("officer", false))
 		var exp_arr: Array = rd.get("exp_levels", [])
@@ -632,6 +646,8 @@ func _make_fighter(uid: int, side: String, role: String, is_h: bool, is_off: boo
 			f.max_hp = 110.0; f.weapon = WeaponKind.FALCATA; f.experience = 1
 		"velite":
 			f.max_hp = 76.0; f.ammo = 4; f.weapon = WeaponKind.SPEAR; f.experience = 1
+		"equites":
+			f.max_hp = 108.0; f.weapon = WeaponKind.SPEAR; f.experience = 2
 	if is_off:
 		f.experience = 3
 	f.hp = f.max_hp
@@ -1753,6 +1769,7 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		"espadeiro": base = 0.40
 		"viriato": base = 0.45
 		"velite": base = 0.16
+		"equites": base = 0.24
 		_: base = 0.0
 	if base <= 0.0:
 		return 0.0
@@ -1966,6 +1983,9 @@ func _ai_tick() -> void:
 					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
+		if rsq.role == "equites":
+			_roman_cavalry_orders(rsq)
+			continue
 		if rsq.role == "legionario":
 			_roman_line_orders(rsq)
 			continue
@@ -2065,6 +2085,64 @@ func _ai_tick() -> void:
 			hero.extracted = true
 			stats["lus_extracted"] += 1
 			sfx_requested.emit("order_done", hero.pos)
+
+## Mounted flank patrols use existing navigable terrain and approach a
+## lateral waypoint before engaging. They never teleport or cross blocked tiles.
+func _roman_cavalry_orders(sq: Squad) -> void:
+	var center := sq.centroid()
+	var threat := _nearest_visible_lus_fighter(center, 245.0)
+	if threat == null:
+		sq.cavalry_engaged = false
+		sq.cavalry_flanking = false
+		sq.alerted = false
+		if cart != null and not cart.captured and not cart.escaped and sq.repath_cd <= 0.0:
+			var road := sample_road(cart.road_dist)
+			var h := float(road.heading)
+			var flank := Vector2(-sin(h), cos(h)) * sq.flank_side * 78.0
+			var p := nav.project_passable(road.pos + flank, center)
+			var route := nav.find_path(center, p)
+			if not route.is_empty():
+				sq.order = "move"
+				sq.goal_anchor = p
+				sq.path = route
+				sq.path_i = 0
+			sq.repath_cd = 1.2
+		elif cart == null or cart.captured or cart.escaped:
+			# Threats out of scouting range: preserve the last position, do not chase blindly.
+			sq.order = "defend"
+			sq.anchor = center
+			sq.path = PackedVector2Array()
+			sq.path_i = 0
+		return
+	sq.alerted = true
+	if sq.cavalry_engaged or center.distance_to(threat.pos) <= 75.0 or (sq.cavalry_flanking and sq.path_i >= sq.path.size()):
+		sq.cavalry_engaged = true
+		sq.cavalry_flanking = false
+		sq.order = "attack"
+		sq.anchor = threat.pos
+		sq.goal_anchor = threat.pos
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+		return
+	if sq.cavalry_flanking and sq.path_i < sq.path.size():
+		return
+	var approach := center.direction_to(threat.pos)
+	var flank_goal := threat.pos - approach * 46.0 + approach.orthogonal() * sq.flank_side * 78.0
+	var p := nav.project_passable(flank_goal, center)
+	var route := nav.find_path(center, p)
+	if route.is_empty() or center.distance_to(p) < 28.0:
+		sq.cavalry_engaged = true
+		sq.order = "attack"
+		sq.anchor = threat.pos
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+	else:
+		sq.cavalry_flanking = true
+		sq.order = "move"
+		sq.anchor = center
+		sq.goal_anchor = p
+		sq.path = route
+		sq.path_i = 0
 
 ## Infantry reacts as a unit rather than pursuing individual skirmishers.
 func _roman_line_orders(sq: Squad) -> void:
@@ -2378,6 +2456,7 @@ func _step_fighters(dt: float) -> void:
 		f.parry_flash_t = maxf(0.0, f.parry_flash_t - dt)
 		f.stagger_t = maxf(0.0, f.stagger_t - dt)
 		f.detour_cd = maxf(0.0, f.detour_cd - dt)
+		if f.role == "equites": f.charge_cd = maxf(0.0, f.charge_cd - dt)
 		f.order_ack_t = maxf(0.0, f.order_ack_t - dt)
 		if f.ambush_grace_t > 0.0:
 			f.ambush_grace_t = maxf(0.0, f.ambush_grace_t - dt)
@@ -2397,6 +2476,8 @@ func _step_fighters(dt: float) -> void:
 		if f.windup_t > 0.0:
 			if f.stagger_t > 0.0 or f.panicking:
 				f.windup_t = 0.0
+				if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
+				f.charge_windup = false
 			else:
 				f.windup_t -= dt
 				if f.windup_t <= 0.0:
@@ -2413,12 +2494,13 @@ func _step_fighters(dt: float) -> void:
 					_release_ai_throw(f)
 
 		var seek := Vector2.ZERO
-		if f.has_goal and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0:
+		if f.has_goal and f.stagger_t <= 0.0 and (f.windup_t <= 0.0 or f.charge_windup) and f.throw_windup_t <= 0.0:
 			var to := f.goal - f.pos
 			if to.length_squared() > 16.0:
 				var sp := _fighter_speed(f) * map.speed_factor_at(f.pos)
 				if f.in_ford and f.role == "legionario":
 					sp *= 0.68
+				if f.role == "equites": sp *= cavalry_terrain_factor(f.pos)
 				seek = to.normalized() * sp
 
 		var sep := _separation_vec(f, i)
@@ -2426,13 +2508,28 @@ func _step_fighters(dt: float) -> void:
 		var max_sp := _fighter_speed(f) * 1.28
 		if desired.length() > max_sp:
 			desired = desired.normalized() * max_sp
-		f.vel = f.vel.lerp(desired * stake_speed_factor(f.pos), 1.0 - exp(-dt * 12.0))
+		var stake_factor := stake_speed_factor(f.pos)
+		if f.role == "equites" and stake_factor < 1.0:
+			stake_factor *= 0.68
+			f.charge_run = 0.0
+			if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
+			f.charge_windup = false
+		f.vel = f.vel.lerp(desired * stake_factor, 1.0 - exp(-dt * 12.0))
 
 		var np := _slide_passable(f.pos, f.pos + f.vel * dt)
 		var displacement := np - f.pos
 		var moved := displacement.length()
 		f.vel = displacement / dt
 		f.pos = np
+		if f.role == "equites":
+			if cavalry_terrain_factor(f.pos) < 0.85 or stake_speed_factor(f.pos) < 1.0:
+				f.charge_run = 0.0
+				if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
+				f.charge_windup = false
+			if f.running and f.target != null and not f.panicking and f.vel.length() >= 65.0 and f.vel.normalized().dot(f.pos.direction_to(f.target.pos)) > 0.80 and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0:
+				f.charge_run = minf(CAVALRY_CHARGE_RUN + 1.0, f.charge_run + moved)
+			elif f.windup_t <= 0.0:
+				f.charge_run = maxf(0.0, f.charge_run - dt * 24.0)
 
 		# Individual AI stamina consumption & recovery
 		var open_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
@@ -2528,12 +2625,13 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
 
-	var reach := 40.0 if f.weapon == WeaponKind.SPEAR else 29.0
+	var ready_charge := cavalry_can_charge(f)
+	var reach := 58.0 if ready_charge else (40.0 if f.weapon == WeaponKind.SPEAR else 29.0)
 	if d <= reach:
 		# Natural frontage crowding: in tight passes, 3+ frontal attackers jockey for room against a cohesive line
 		# (flankers, rear attackers, and strikes against isolated/broken targets bypass frontage friction completely!)
 		var atk_dir := (t.pos - f.pos).normalized() if d > 0.5 else Vector2(cos(f.heading), sin(f.heading))
-		if t.cohesion >= 0.30 and t.attackers_count >= 2 and _classify_arc(t, atk_dir) == "front" and rng.randf() < 0.70:
+		if not ready_charge and t.cohesion >= 0.30 and t.attackers_count >= 2 and _classify_arc(t, atk_dir) == "front" and rng.randf() < 0.70:
 			f.guard_pause_t = rng.randf_range(0.75, 1.25)
 			return
 		# If heavily winded/exhausted, catch breath in guard stance before swinging again
@@ -2543,8 +2641,14 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			anim_event.emit({"type": "disengage", "id": f.id, "side": f.side, "pos": f.pos, "dir": -Vector2(cos(f.heading), sin(f.heading))})
 			return
 		var fat_w := 1.28 if f.fatigue_tier == 2 else (1.10 if f.fatigue_tier == 1 else 1.0)
-		f.windup_max = WINDUP_S * (1.20 if f.wavering else 1.0) * fat_w
+		f.charge_windup = ready_charge
+		f.windup_max = (0.50 if f.charge_windup else WINDUP_S) * (1.20 if f.wavering else 1.0) * fat_w
 		f.windup_t = f.windup_max
+		if f.charge_windup:
+			stats["cavalry_charge_started"] += 1
+			f.charge_cd = CAVALRY_CHARGE_CD
+			f.charge_run = 0.0
+			fx_requested.emit({"kind": "dust", "pos": f.pos, "dir": -atk_dir, "scale": 1.3})
 		f.windup_target = t
 		f.windup_weapon = f.weapon
 		f.windup_heavy = false
@@ -2591,6 +2695,8 @@ func _release_ai_throw(f: Fighter) -> void:
 func _resolve_ai_strike(f: Fighter) -> void:
 	var t := f.windup_target
 	f.windup_target = null
+	var charge := f.charge_windup and f.role == "equites" and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
+	f.charge_windup = false
 	f.strike_anim_t = 0.24
 	f.strike_dir = f.windup_dir
 	var fat_cd := 1.60 if f.fatigue_tier == 2 else (1.25 if f.fatigue_tier == 1 else 1.0)
@@ -2614,10 +2720,24 @@ func _resolve_ai_strike(f: Fighter) -> void:
 		return
 
 	var dir := (t.pos - f.pos).normalized()
+	if charge and _braced_spear(t, dir):
+		stats["cavalry_repulsed"] += 1
+		f.stagger_t = maxf(f.stagger_t, 0.65)
+		f.knock_off -= dir * 9.0
+		_consume_stamina(t, 6.0)
+		_shock_morale(f, 8.0)
+		_damage_fighter(f, 14.0, t, -dir)
+		fx_requested.emit({"kind": "shield_block", "pos": (f.pos + t.pos) * 0.5, "dir": dir, "scale": 1.2})
+		sfx_requested.emit("shield_block", t.pos)
+		return
 	var dmg := rng.randf_range(9.8, 13.4)
+	if charge:
+		stats["cavalry_charges"] += 1
+		dmg *= 1.55
 	if f.role == "espadeiro": dmg *= 1.08    # Falcata cleave bite
 	if f.role == "lanceiro": dmg *= 1.05     # Spear reach & thrust
 	if f.role == "legionario": dmg *= 1.02
+	if f.role == "equites": dmg *= 1.06
 	if f.is_officer: dmg *= 1.16
 	if f.is_hero: dmg *= 1.32
 	dmg *= _exp_dmg_mult(f.experience)
@@ -2924,8 +3044,24 @@ func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 		push += (diff / d) * strength
 	return push
 
+## Horses lose their advantage on broken slopes and in constricted terrain.
+func cavalry_terrain_factor(p: Vector2) -> float:
+	var t := map.world_to_tile(p)
+	var k := map.tile_kind(t.x, t.y)
+	if map.elevation_at(p) >= 2: return 0.52
+	if k in [EaglesRoadMap.TileKind.FORD, EaglesRoadMap.TileKind.BRIDGE, EaglesRoadMap.TileKind.STAIRS]: return 0.52
+	if k in [EaglesRoadMap.TileKind.FOREST_FLOOR, EaglesRoadMap.TileKind.HIGH_GRASS, EaglesRoadMap.TileKind.GOAT_TRAIL]: return 0.72
+	if k == EaglesRoadMap.TileKind.HEATHER: return 0.88
+	return 1.0
+
+func cavalry_can_charge(f: Fighter) -> bool:
+	return f.role == "equites" and f.charge_cd <= 0.0 and f.charge_run >= CAVALRY_CHARGE_RUN and f.fatigue_tier < 2 and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
+
+func _braced_spear(defender: Fighter, dir: Vector2) -> bool:
+	return defender.role == "lanceiro" and defender.group != null and defender.group.order == "defend" and defender.group.formation == Formation2D.FormationType.LINE and not defender.panicking and defender.stagger_t <= 0.0 and defender.stamina >= 10.0 and defender.vel.length_squared() <= 22.0 * 22.0 and _classify_arc(defender, dir) == "front"
+
 func _fighter_speed(f: Fighter) -> float:
-	var base := 58.0 if f.side == "lus" else 44.0
+	var base := CAVALRY_SPEED if f.role == "equites" else (58.0 if f.side == "lus" else 44.0)
 	if f.role == "velite" or f.role == "fundeiro": base += 10.0
 	if f.group != null and f.group.formation == Formation2D.FormationType.COLUMN:
 		base *= 1.12

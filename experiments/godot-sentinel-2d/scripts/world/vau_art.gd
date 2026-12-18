@@ -40,6 +40,15 @@ static func cell(px: int) -> Vector2i:
 ## A person sprite whose frame is selected by `set_frame`. Origin = the feet.
 static func make_person(role: String, look: int, px: int) -> Sprite2D:
 	var sp := Sprite2D.new()
+	if role == "equites":
+		sp.texture = tex("equites")
+		sp.hframes = COLUMNS
+		sp.vframes = 1
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sp.set_meta("row", 0)
+		sp.offset.y = -25.0
+		set_frame(sp, FRAME_IDLE)
+		return sp
 	sp.texture = sheet(px)
 	sp.hframes = COLUMNS
 	sp.vframes = 40
@@ -67,3 +76,4 @@ static func look_of_soldier(s) -> int:
 	if wid.length() > 1 and wid.substr(1).is_valid_int():
 		return look_of(wid.substr(1).to_int())
 	return look_of(s.id)
+
