@@ -229,6 +229,30 @@ static func o_vau_equites_encounter(map: EaglesRoadMap) -> Dictionary:
 		"formation": Formation2D.FormationType.LINE, "roles": ["equites", "equites"], "experience": 2, "order": "defend", "flank_side": 1.0})
 	return enc
 
+## Different win conditions on trusted maps, never altering the campaign.
+static func o_vau_raid_encounter(map: EaglesRoadMap) -> Dictionary:
+	var enc := o_vau_encounter(map)
+	enc.id = "o-vau-raid"
+	enc.title = "O Vau — Supply Raid"
+	enc.subtitle = "Seize supplies and withdraw Viriato and four companions"
+	enc.mission_kind = "raid_extract"
+	enc.mission_required = 5
+	enc.time_limit_s = 180.0
+	return enc
+
+static func mountain_hold_encounter(enc: Dictionary) -> Dictionary:
+	var trial := enc.duplicate(true)
+	trial.id = "mountain-hold"
+	trial.title = "Mountain Pass — Hold the Neck"
+	trial.subtitle = "Hold the central neck for 40 uncontested seconds"
+	trial.mission_kind = "hold_zone"
+	trial.mission_zone = Vector2(472, 328)
+	trial.mission_radius = 72.0
+	trial.mission_required = 5
+	trial.mission_hold_s = 40.0
+	trial.time_limit_s = 180.0
+	return trial
+
 static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) -> Dictionary:
 	var errors: Array[String] = []
 	var hero: Dictionary = enc.get("hero", {})
@@ -262,6 +286,10 @@ static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) 
 
 	if enc.has("roman_exit"):
 		_check_point(errors, "roman_exit", enc["roman_exit"], map)
+	if str(enc.get("mission_kind", "")) == "hold_zone":
+		_check_point(errors, "mission_zone", enc.get("mission_zone", Vector2.INF), map)
+	if str(enc.get("mission_kind", "")) == "raid_extract" and (enc.get("cart", {}) as Dictionary).is_empty():
+		errors.append("Supply raid requires a cart")
 
 	# Verify reachability from hero to at least one exit and first enemy group
 	if errors.is_empty() and nav != null:

@@ -295,6 +295,15 @@ var roman_exit := Vector2.ZERO
 var objectives: Array[Dictionary] = []
 var allow_extract_victory := true
 var time_limit_s := 240.0
+var mission_kind := ""
+var mission_zone := Vector2.ZERO
+var mission_radius := 72.0
+var mission_required := 5
+var mission_hold_s := 40.0
+var mission_hold_progress := 0.0
+var mission_lus_in_zone := 0
+var mission_rom_in_zone := 0
+var mission_outcome := ""
 var encounter_id := ""
 var encounter_title := ""
 var last_validation := {"ok": true, "errors": []}
@@ -404,6 +413,16 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	allow_extract_victory = bool(data.get("allow_extract_victory", true))
 	campaign = bool(data.get("campaign", false))
 	time_limit_s = float(data.get("time_limit_s", 240.0))
+	# New missions are free-play variants; never change campaign win rules.
+	mission_kind = "" if campaign else str(data.get("mission_kind", ""))
+	mission_zone = data.get("mission_zone", Vector2.ZERO)
+	mission_radius = float(data.get("mission_radius", 72.0))
+	mission_required = int(data.get("mission_required", 5))
+	mission_hold_s = float(data.get("mission_hold_s", 40.0))
+	mission_hold_progress = 0.0
+	mission_lus_in_zone = 0
+	mission_rom_in_zone = 0
+	mission_outcome = ""
 
 	exits.clear()
 	for ex in data.get("exits", []):
@@ -852,6 +871,7 @@ func nearest_interactable_for_hero() -> Dictionary:
 		if o.kind in ["stakes", "rock_trap", "log_trap"]: continue
 		if o.kind == "withdrawal":
 			var can_extract := bool(stats.get("cart_captured", false)) or (int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0)) >= (4 if cart == null else 8))
+			if mission_kind == "raid_extract": can_extract = cart != null and cart.captured
 			if hero.pos.distance_to(o.pos) <= o.radius and (can_extract or campaign):   # a campaign band may always break away
 				return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
 			continue
@@ -1243,6 +1263,7 @@ func step(dt := FIXED_DT) -> void:
 
 	_step_fighters(dt)
 	_step_projectiles(dt)
+	_update_mission(dt)
 	_check_end()
 
 func fire_roll_progress(o: WorldObject, active: float) -> float:
@@ -1390,6 +1411,7 @@ func _step_hero_direct(dt: float) -> void:
 	if _want_interact:
 		_want_interact = false
 		_try_hero_interact()
+		if h.extracted: return
 
 	_buf_attack_t = maxf(0.0, _buf_attack_t - dt)
 	_buf_throw_t = maxf(0.0, _buf_throw_t - dt)
@@ -1656,6 +1678,8 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 		if actor != null and actor.is_hero:
 			actor.extracted = true
 			stats["lus_extracted"] += 1
+			if mission_kind == "raid_extract" and control_mode == ControlMode.MODE_B_HYBRID:
+				set_control_mode(ControlMode.MODE_A_TACTICAL)
 			sfx_requested.emit("disengage", obj.pos)
 			order_issued.emit({"kind": "interact", "subkind": "withdrawal", "pos": obj.pos, "heading": PI, "squad_ids": [], "origins": [actor.pos]})
 		return
@@ -1983,6 +2007,9 @@ func _ai_tick() -> void:
 					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
+		if mission_kind == "hold_zone":
+			_mission_assault_orders(rsq)
+			continue
 		if rsq.role == "equites":
 			_roman_cavalry_orders(rsq)
 			continue
@@ -2081,10 +2108,32 @@ func _ai_tick() -> void:
 			if any_ext:
 				sfx_requested.emit("order_done", sc)
 	if hero_squad != null and hero != null and hero.alive and not hero.extracted:
-		if hero_squad.order == "retreat" and _inside_any_exit(hero.pos):
+		if hero_squad.order == "retreat" and _inside_any_exit(hero.pos) and (mission_kind != "raid_extract" or (cart != null and cart.captured)):
 			hero.extracted = true
 			stats["lus_extracted"] += 1
 			sfx_requested.emit("order_done", hero.pos)
+
+## In the defense trial the Roman column is an assault force, not an idle patrol.
+func _mission_assault_orders(sq: Squad) -> void:
+	var center := sq.centroid()
+	var offset := Vector2(0, (float(rom_squads.find(sq)) - 1.5) * 18.0)
+	var goal := nav.project_passable(mission_zone + offset, center)
+	sq.alerted = true
+	if center.distance_to(goal) <= 48.0:
+		sq.order = "defend" if sq.role == "legionario" else "attack"
+		sq.anchor = goal
+		sq.goal_anchor = goal
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+		return
+	if sq.repath_cd <= 0.0 and (sq.path_i >= sq.path.size() or sq.goal_anchor.distance_to(goal) > 24.0):
+		var route := nav.find_path(center, goal)
+		if not route.is_empty():
+			sq.order = "move"
+			sq.goal_anchor = goal
+			sq.path = route
+			sq.path_i = 0
+		sq.repath_cd = 0.9
 
 ## Mounted flank patrols use existing navigable terrain and approach a
 ## lateral waypoint before engaging. They never teleport or cross blocked tiles.
@@ -2456,7 +2505,11 @@ func _step_fighters(dt: float) -> void:
 		f.parry_flash_t = maxf(0.0, f.parry_flash_t - dt)
 		f.stagger_t = maxf(0.0, f.stagger_t - dt)
 		f.detour_cd = maxf(0.0, f.detour_cd - dt)
-		if f.role == "equites": f.charge_cd = maxf(0.0, f.charge_cd - dt)
+		if f.role == "equites":
+			f.charge_cd = maxf(0.0, f.charge_cd - dt)
+			if f.charge_windup and f.windup_t <= 0.0:
+				f.charge_windup = false
+				stats["cavalry_charge_disrupted"] += 1
 		f.order_ack_t = maxf(0.0, f.order_ack_t - dt)
 		if f.ambush_grace_t > 0.0:
 			f.ambush_grace_t = maxf(0.0, f.ambush_grace_t - dt)
@@ -2967,6 +3020,34 @@ func _step_projectiles(dt: float) -> void:
 			keep.append(p)
 	projectiles = keep
 
+func _update_mission(dt: float) -> void:
+	if mission_kind != "hold_zone": return
+	mission_lus_in_zone = 0
+	mission_rom_in_zone = 0
+	for f in fighters:
+		if not f.alive or f.extracted or f.panicking or f.pos.distance_squared_to(mission_zone) > mission_radius * mission_radius: continue
+		if f.side == "lus": mission_lus_in_zone += 1
+		else: mission_rom_in_zone += 1
+	if mission_lus_in_zone >= mission_required and mission_rom_in_zone == 0:
+		mission_hold_progress = minf(mission_hold_s, mission_hold_progress + dt)
+
+func mission_status_text() -> String:
+	var remaining := ceili(maxf(0.0, time_limit_s - sim_time))
+	if mission_kind == "raid_extract":
+		var secured := cart != null and cart.captured
+		return "%s · Withdraw %d/%d · Viriato %s · %ds" % ["Supplies secured" if secured else "Seize supplies", int(stats.get("lus_extracted", 0)), mission_required, "safe" if hero != null and hero.extracted else "in field", remaining]
+	if mission_kind == "hold_zone":
+		var status := "Contested" if mission_rom_in_zone > 0 else ("Holding" if mission_lus_in_zone >= mission_required else "Need defenders")
+		return "Hold %d/%ds · %d/%d in zone · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, status, remaining]
+	return ""
+
+func _finish_mission(verdict: String, reason: String) -> void:
+	mission_outcome = reason
+	stats["mission_kind"] = mission_kind
+	stats["mission_outcome"] = mission_outcome
+	stats["hold_seconds"] = snappedf(mission_hold_progress, 0.1)
+	_finish(verdict)
+
 func _check_end() -> void:
 	var lus_n := 0
 	for f in fighters:
@@ -2978,6 +3059,28 @@ func _check_end() -> void:
 				if not m.panicking: rom_n += 1
 	stats["lus_alive"] = lus_n
 	stats["rom_alive"] = rom_n
+
+	if mission_kind == "raid_extract":
+		var withdrawn := int(stats.get("lus_extracted", 0))
+		if cart != null and cart.captured and hero != null and hero.alive and hero.extracted and withdrawn >= mission_required:
+			_finish_mission("VICTORY", "Supplies secured and the raiding party withdrawn.")
+		elif hero == null or not hero.alive:
+			_finish_mission("DEFEAT", "Viriato fell during the raid.")
+		elif cart == null or cart.escaped:
+			_finish_mission("DEFEAT", "The Roman supplies escaped.")
+		elif lus_n == 0:
+			_finish_mission("DEFEAT", "Not enough warriors withdrew with the supplies.")
+		elif sim_time >= time_limit_s:
+			_finish_mission("DEFEAT", "Time expired before extraction.")
+		return
+	if mission_kind == "hold_zone":
+		if mission_hold_progress >= mission_hold_s:
+			_finish_mission("VICTORY", "The neck was held for the required time.")
+		elif lus_n == 0:
+			_finish_mission("DEFEAT", "The defending force was lost or withdrew.")
+		elif sim_time >= time_limit_s:
+			_finish_mission("DEFEAT", "Time expired before the neck was secured.")
+		return
 
 	var rom_broken := int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0))
 	var lus_ext := int(stats.get("lus_extracted", 0))

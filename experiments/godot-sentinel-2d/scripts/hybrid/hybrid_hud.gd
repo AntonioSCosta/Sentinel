@@ -64,6 +64,7 @@ var _btn_mode_b: Button
 var _lbl_lus: Label
 var _lbl_rom: Label
 var _lbl_cart_mark: Label
+var _lbl_mission: Label
 var _btn_pause: Button
 var _btn_sky: Button
 var _btn_help: Button
@@ -98,6 +99,8 @@ var _start_sub: Label
 var _btn_sc_ovau: Button
 var _btn_sc_pass: Button
 var _btn_sc_equites: Button
+var _btn_sc_raid: Button
+var _btn_sc_hold: Button
 var _scenarios_container: VBoxContainer
 var _help_overlay: Control
 var _end_overlay: Control
@@ -219,7 +222,11 @@ func _build_top_bar() -> void:
 	_lbl_cart_mark.visible = false
 	_lbl_cart_mark.add_theme_color_override("font_color", C_ACCENT)
 	hb.add_child(_lbl_cart_mark)
-
+	_lbl_mission = Label.new()
+	_lbl_mission.visible = false
+	_lbl_mission.add_theme_color_override("font_color", C_ACCENT)
+	_lbl_mission.add_theme_font_size_override("font_size", 11)
+	hb.add_child(_lbl_mission)
 	hb.add_child(VSeparator.new())
 
 	_btn_pause = Button.new()
@@ -518,6 +525,23 @@ func _build_start_overlay() -> void:
 	_btn_sc_equites.pressed.connect(func(): set_selected_scenario("o-vau-equites"); scenario_chosen.emit("o-vau-equites"))
 	_scenarios_container.add_child(_btn_sc_equites)
 
+	var mission_row := HBoxContainer.new()
+	mission_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	mission_row.add_theme_constant_override("separation", 10)
+	_scenarios_container.add_child(mission_row)
+	_btn_sc_raid = Button.new()
+	_btn_sc_raid.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_raid.text = "O Vau — Supply Raid"
+	_style_btn(_btn_sc_raid, false)
+	_btn_sc_raid.pressed.connect(func(): set_selected_scenario("o-vau-raid"); scenario_chosen.emit("o-vau-raid"))
+	mission_row.add_child(_btn_sc_raid)
+	_btn_sc_hold = Button.new()
+	_btn_sc_hold.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_hold.text = "Mountain Pass — Hold the Neck"
+	_style_btn(_btn_sc_hold, false)
+	_btn_sc_hold.pressed.connect(func(): set_selected_scenario("mountain-hold"); scenario_chosen.emit("mountain-hold"))
+	mission_row.add_child(_btn_sc_hold)
+
 	_start_sub = Label.new()
 	_start_sub.text = "O Vau Gorge  ·  [M] Switch Mode"
 	_start_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -552,13 +576,21 @@ func _build_start_overlay() -> void:
 
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
-	var is_pass := (sc_id == "mountain-pass")
-	var is_equites := sc_id == "o-vau-equites"
-	_style_btn(_btn_sc_ovau, not is_pass and not is_equites)
-	_style_btn(_btn_sc_pass, is_pass)
-	_style_btn(_btn_sc_equites, is_equites)
-	_btn_map.text = "Mountain Pass" if is_pass else ("O Vau — Equites" if is_equites else "O Vau")
-	_start_sub.text = "Mounted flanks — hold spear lines, use rough ground or stakes" if is_equites else ("Mountain Pass Ambush  ·  [M] Switch Mode" if is_pass else "O Vau Gorge  ·  [M] Switch Mode")
+	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck"}
+	var descriptions := {
+		"o-vau": "O Vau Gorge  ·  [M] Switch Mode",
+		"mountain-pass": "Mountain Pass Ambush  ·  [M] Switch Mode",
+		"o-vau-equites": "Mounted flanks — hold spear lines, use rough ground or stakes",
+		"o-vau-raid": "Seize the cart and withdraw Viriato + four companions within 180s",
+		"mountain-hold": "Hold the marked neck with 5 warriors for 40 uncontested seconds",
+	}
+	_style_btn(_btn_sc_ovau, sc_id == "o-vau")
+	_style_btn(_btn_sc_pass, sc_id == "mountain-pass")
+	_style_btn(_btn_sc_equites, sc_id == "o-vau-equites")
+	_style_btn(_btn_sc_raid, sc_id == "o-vau-raid")
+	_style_btn(_btn_sc_hold, sc_id == "mountain-hold")
+	_btn_map.text = str(titles.get(sc_id, "O Vau"))
+	_start_sub.text = str(descriptions.get(sc_id, descriptions["o-vau"]))
 
 func _build_help_overlay() -> void:
 	_help_overlay = ColorRect.new()
@@ -748,7 +780,7 @@ func set_sky_name(nm: String) -> void:
 func show_end_screen(res: Dictionary, mode: int) -> void:
 	_cur_mode = mode
 	var win := str(res.get("verdict", "")) == "VICTORY"
-	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if int(res.get("lus_extracted", 0)) > 0 else "DEFEAT")
+	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if int(res.get("lus_extracted", 0)) > 0 and not res.has("mission_outcome") else "DEFEAT")
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
@@ -765,6 +797,8 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		int(res.get("hero_throws_hit", 0)),
 		int(res.get("ambush_strikes", 0)),
 	]
+	if res.has("mission_outcome"):
+		_end_body.text += "\n" + str(res["mission_outcome"])
 	_end_overlay.visible = true
 
 func sync(sim: HybridSim) -> void:
@@ -787,6 +821,9 @@ func sync(sim: HybridSim) -> void:
 	_lbl_lus.text = str(lus_a)
 	_lbl_rom.text = str(rom_a)
 	_lbl_cart_mark.visible = (sim.cart != null and sim.cart.captured)
+	_lbl_mission.visible = not sim.mission_kind.is_empty()
+	if _lbl_mission.visible:
+		_lbl_mission.text = sim.mission_status_text()
 
 	if sim.hero != null:
 		var h := sim.hero

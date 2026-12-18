@@ -117,16 +117,18 @@ func _ready() -> void:
 
 ## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold"] else "o-vau"
 	_teardown_world()
 
 	map = EaglesRoadMap.new()
-	if current_scenario_id == "mountain-pass":
+	if current_scenario_id in ["mountain-pass", "mountain-hold"]:
 		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map)
 		if not bool(loaded.get("ok", false)):
 			push_error("Failed to load Mountain Pass: %s" % str(loaded.get("errors", [])))
 			return false
-		current_encounter = loaded["encounter"]
+		current_encounter = HybridEncounterAdapter.mountain_hold_encounter(loaded["encounter"]) if current_scenario_id == "mountain-hold" else loaded["encounter"]
+	elif current_scenario_id == "o-vau-raid":
+		current_encounter = HybridEncounterAdapter.o_vau_raid_encounter(map)
 	elif current_scenario_id == "o-vau-equites":
 		current_encounter = HybridEncounterAdapter.o_vau_equites_encounter(map)
 	else:

@@ -436,6 +436,19 @@ func step_visuals(dt: float) -> void:
 func _draw_under(c: Node2D) -> void:
 	if sim == null: return
 
+	if sim.mission_kind == "hold_zone":
+		var col := Color(0.91, 0.57, 0.35, 0.84) if sim.mission_rom_in_zone > 0 else Color(0.76, 0.83, 0.48, 0.82)
+		c.draw_circle(sim.mission_zone, sim.mission_radius, Color(col.r, col.g, col.b, 0.05))
+		c.draw_arc(sim.mission_zone, sim.mission_radius, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.3), 1.2)
+		c.draw_arc(sim.mission_zone, sim.mission_radius, -PI * 0.5, -PI * 0.5 + TAU * sim.mission_hold_progress / maxf(sim.mission_hold_s, 0.1), 64, col, 2.8)
+		c.draw_string(_font, sim.mission_zone + Vector2(-32, -sim.mission_radius - 7), "HOLD THE NECK", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+	if sim.mission_kind == "raid_extract" and sim.cart != null:
+		var mark_pos := sim.withdrawal_pos if sim.cart.captured else sim.cart.pos
+		var text_label := "WITHDRAW" if sim.cart.captured else "SEIZE SUPPLIES"
+		var col := Color(0.93, 0.77, 0.45, 0.85)
+		c.draw_arc(mark_pos, 16.0, 0.0, TAU, 32, col, 1.5)
+		c.draw_string(_font, mark_pos + Vector2(-25, 28), text_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+
 	# Subtle singed ground follows the path, with no dotted circles. Once the
 	# ball stops, at most two neighbouring vegetation tiles burn in place.
 	for o in sim.objects:

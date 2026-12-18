@@ -113,6 +113,11 @@ func _run():
 	m.elev[m.idx(tile.x, tile.y)] = 0
 	check(sim.prepare_guerrilla("stakes", spot) and not sim.cavalry_can_charge(first), "Stakes cancel mounted charge eligibility")
 	check(sim.stake_speed_factor(spot) < 1.0, "Stake row retains its ordinary infantry slowdown")
+	first.charge_windup = true
+	first.windup_t = 0.0
+	var disrupted := int(sim.stats.cavalry_charge_disrupted)
+	sim._step_fighters(HybridSim.FIXED_DT)
+	check(not first.charge_windup and sim.stats.cavalry_charge_disrupted == disrupted + 1, "Interrupted mounted windup clears the charge telegraph")
 	main.queue_free()
 	await process_frame
 	print("=== Equites: %d checks, %d failed ===" % [checks, failures])
