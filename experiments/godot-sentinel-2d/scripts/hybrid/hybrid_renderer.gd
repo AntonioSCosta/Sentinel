@@ -365,8 +365,8 @@ func step_visuals(dt: float) -> void:
 		var sp: Sprite2D = d["sp"]
 		var bsc: float = float(d["base_sc"])
 
-		if f.extracted:
-			root.visible = false
+		if f.extracted or (sim.raid != null and f.side == "rom" and f.alive and not f.lus_seen):
+			root.visible = false   # raid: only Romans a Lusitanian can actually see are drawn
 			continue
 		root.visible = true
 		root.position = f.pos.round()
@@ -506,6 +506,8 @@ func step_visuals(dt: float) -> void:
 			tint = Color(1.25, 1.20, 1.02, 1.0)
 		elif f.concealed:
 			tint = sky_tint * Color(0.68, 0.72, 0.74, 0.84)
+		elif f.group != null and f.group.stealth:
+			tint = sky_tint * Color(0.76, 0.80, 0.84, 0.90)
 		elif f.stagger_t > 0.0:
 			tint = sky_tint * Color(1.10, 1.02, 0.80, 1.0)
 		if f.dodge_t > 0.0:
@@ -602,6 +604,8 @@ func _draw_singed_tile(c: Node2D, p: Vector2, age: float, strength: float, index
 
 func _draw_over(c: Node2D) -> void:
 	if sim == null: return
+	if sim.raid != null:
+		_draw_raid(c)
 
 	# Armed traps remain discoverable. Full routes are shown in preparation
 	# and optionally in battle; otherwise only subdued trigger markers remain.
@@ -760,6 +764,61 @@ func _draw_over(c: Node2D) -> void:
 		c.draw_rect(_box_rect, Color(0.80, 0.76, 0.64, 0.10))
 		c.draw_rect(_box_rect, Color(0.84, 0.78, 0.64, 0.75), false, 1.1)
 
+## V0.9a raid overlay: only what the Lusitanians can observe. Seen watchers show their sight cone (the distance
+## at which an upright raider is noticed; the dashed arc is for a sneaking one) and their state; groups seen
+## earlier leave a fading "last seen" mark. Warriors being noticed show a filling eye.
+const RAID_STATE_COL: Array[Color] = [Color(0.80, 0.84, 0.78), Color(0.95, 0.83, 0.38), Color(0.98, 0.62, 0.25), Color(0.90, 0.26, 0.22), Color(0.90, 0.26, 0.22)]
+func _draw_raid(c: Node2D) -> void:
+	var r := sim.raid
+	var obj := sim.mission_zone
+	var oc := Color(0.62, 0.86, 0.62, 0.85) if r.objective_done() else Color(0.95, 0.83, 0.48, 0.80)
+	c.draw_arc(obj, sim.mission_radius, 0, TAU, 40, Color(0, 0, 0, 0.35), 3.0)
+	c.draw_arc(obj, sim.mission_radius, 0, TAU, 40, oc, 1.2)
+	if r.scout_progress > 0.0:
+		c.draw_arc(obj, sim.mission_radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * r.scout_progress / r.scout_s, 40, oc, 2.4)
+	c.draw_string(_font, obj + Vector2(-38, -sim.mission_radius - 6.0), r.objective_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, oc)
+	var sight: float = r.t.sight_night if r.night else r.t.sight_day
+	var half := deg_to_rad(float(r.t.fov_deg)) * 0.5
+	for sq in sim.rom_squads:
+		if sq.alive_count() == 0: continue
+		var seen := sq.members.any(func(m): return m.alive and m.lus_seen)
+		var cpos := sq.centroid()
+		if not seen:
+			var age := sim.sim_time - sq.lus_seen_at
+			if sq.lus_seen_at >= 0.0 and age < 12.0:
+				var ga := 0.55 * (1.0 - age / 12.0)
+				c.draw_arc(sq.lus_last_pos, 10.0, 0, TAU, 16, Color(0.9, 0.86, 0.75, ga), 1.2)
+				c.draw_string(_font, sq.lus_last_pos + Vector2(-20, -14), "last seen", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.9, 0.86, 0.75, ga))
+			continue
+		var st := r.squad_state(sq)
+		if st < 0:
+			c.draw_string(_font, cpos + Vector2(-14, -36), "zzz", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.80, 0.88, 0.75))
+			continue
+		var col: Color = RAID_STATE_COL[st]
+		if sq.raid_role in ["sentry", "patrol"] and r.alert < RaidWatch.Alert.ALARM:
+			var pts := PackedVector2Array([cpos])
+			for i in 13:
+				var ang := sq.heading - half + 2.0 * half * float(i) / 12.0
+				pts.append(cpos + Vector2(cos(ang), sin(ang)) * sight)
+			c.draw_colored_polygon(pts, Color(col.r, col.g, col.b, 0.07 + 0.05 * float(st)))
+			pts.append(cpos)
+			c.draw_polyline(pts, Color(col.r, col.g, col.b, 0.38), 1.0)
+			var sneak_r := sight * float(r.t.stealth_range)
+			for i in 6:
+				var a0 := sq.heading - half + 2.0 * half * float(i) / 6.0
+				c.draw_arc(cpos, sneak_r, a0, a0 + half / 6.0, 4, Color(col.r, col.g, col.b, 0.45), 1.0)
+		var glyph: String = ["", "?", "!", "!", "!"][st]
+		if glyph != "":
+			c.draw_string(_font, cpos + Vector2(-3, -38), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0, 0, 0, 0.6))
+			c.draw_string(_font, cpos + Vector2(-4, -39), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+	for f in sim.fighters:
+		if f.side != "lus" or not f.alive or f.extracted or f.exposure <= 0.0: continue
+		var p := f.pos + Vector2(0, -36)
+		var ec := Color(0.98, 0.80, 0.30, 0.9).lerp(Color(0.95, 0.25, 0.2, 0.95), clampf(f.exposure, 0.0, 1.0))
+		c.draw_arc(p, 5.0, 0, TAU, 12, Color(0, 0, 0, 0.5), 2.6)
+		c.draw_arc(p, 5.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(f.exposure, 0.15, 1.0), 12, ec, 1.8)
+		c.draw_circle(p, 1.4, ec)
+
 func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 	var u := clampf(float(o["t"]) / maxf(float(o["dur"]), 0.01), 0.0, 1.0)
 	var a := (1.0 - u) * (1.0 - u * 0.35)
@@ -789,6 +848,11 @@ func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 		c.draw_line(pos, pos + fwd * 6.0, col, 1.6)
 		for org in origins:
 			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.34), 1.1, 6.0)
+	elif kind in ["stealth_on", "stealth_off"]:
+		var col := Color(0.62, 0.78, 0.92, a * 0.94) if kind == "stealth_on" else Color(0.94, 0.79, 0.49, a * 0.94)
+		c.draw_arc(pos, 9.0, 0, TAU, 20, sh, 3.0)
+		c.draw_arc(pos, 9.0, 0, TAU, 20, col, 1.6)
+		c.draw_string(_font, pos + Vector2(14, -4), "SNEAKING" if kind == "stealth_on" else "UPRIGHT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 	elif kind in ["ambush_hold", "ambush_release"]:
 		var col := Color(0.60, 0.84, 0.64, a * 0.94) if kind == "ambush_hold" else Color(0.94, 0.79, 0.49, a * 0.94)
 		var diamond := PackedVector2Array([pos + Vector2(0, -6), pos + Vector2(8, 0), pos + Vector2(0, 6), pos + Vector2(-8, 0), pos + Vector2(0, -6)])

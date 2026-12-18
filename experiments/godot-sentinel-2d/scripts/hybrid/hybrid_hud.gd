@@ -102,6 +102,9 @@ var _btn_sc_ovau: Button
 var _btn_sc_pass: Button
 var _btn_sc_equites: Button
 var _btn_sc_camp: Button
+var _btn_sc_camp_raid: Button
+var _btn_stealth: Button
+var _btn_retreat: Button
 var _btn_sc_raid: Button
 var _btn_sc_hold: Button
 var _scenarios_container: VBoxContainer
@@ -401,8 +404,19 @@ func _build_bottom_dock() -> void:
 			_btn_ambush = ob
 			ob.tooltip_text = "Hold at the current position. No pursuit or missiles; melee self-defense only. Move/Hold can reposition; Attack, Follow or Retreat release the stance."
 			ob.disabled = true
+		if kind_s == "retreat":
+			_btn_retreat = ob
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
 		orow.add_child(ob)
+	# Raid-only, contextual: hidden in every other encounter.
+	_btn_stealth = Button.new()
+	_btn_stealth.text = "T Stealth"
+	_btn_stealth.tooltip_text = "Sneak: 55% speed, half the distance at which Romans notice you, strike back only when attacked. Fighting breaks it. Applies to the selected bands and Viriato's own."
+	_style_btn(_btn_stealth, false)
+	_btn_stealth.add_theme_font_size_override("font_size", 10)
+	_btn_stealth.visible = false
+	_btn_stealth.pressed.connect(func(): quick_order_clicked.emit("stealth"))
+	orow.add_child(_btn_stealth)
 
 func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	for ch in _squad_row.get_children():
@@ -506,6 +520,12 @@ func _build_start_overlay() -> void:
 	_style_btn(_btn_sc_camp, false)
 	_btn_sc_camp.pressed.connect(func(): set_selected_scenario("roman-camp"); scenario_chosen.emit("roman-camp"))
 	assault_row.add_child(_btn_sc_camp)
+	_btn_sc_camp_raid = Button.new()
+	_btn_sc_camp_raid.custom_minimum_size = Vector2(252, 42)
+	_btn_sc_camp_raid.text = "Roman Camp — Night Raid"
+	_style_btn(_btn_sc_camp_raid, false)
+	_btn_sc_camp_raid.pressed.connect(func(): set_selected_scenario("roman-camp-raid"); scenario_chosen.emit("roman-camp-raid"))
+	assault_row.add_child(_btn_sc_camp_raid)
 
 	var mission_row := HBoxContainer.new()
 	mission_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -558,7 +578,7 @@ func _build_start_overlay() -> void:
 
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
-	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck", "roman-camp": "Roman Camp — Assault"}
+	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck", "roman-camp": "Roman Camp — Assault", "roman-camp-raid": "Roman Camp — Night Raid"}
 	var descriptions := {
 		"o-vau": "O Vau Gorge  ·  [M] Switch Mode",
 		"mountain-pass": "Mountain Pass Ambush  ·  [M] Switch Mode",
@@ -566,11 +586,13 @@ func set_selected_scenario(sc_id: String) -> void:
 		"o-vau-raid": "Seize the cart and withdraw Viriato + four companions within 180s",
 		"mountain-hold": "Hold the marked neck with 5 warriors for 40 uncontested seconds",
 		"roman-camp": "Breach the gates, hold the command courtyard and defeat the garrison",
+		"roman-camp-raid": "Slip past the sentries at night, scout the praetor's tent and withdraw",
 	}
 	_style_btn(_btn_sc_ovau, sc_id == "o-vau")
 	_style_btn(_btn_sc_pass, sc_id == "mountain-pass")
 	_style_btn(_btn_sc_equites, sc_id == "o-vau-equites")
 	_style_btn(_btn_sc_camp, sc_id == "roman-camp")
+	_style_btn(_btn_sc_camp_raid, sc_id == "roman-camp-raid")
 	_style_btn(_btn_sc_raid, sc_id == "o-vau-raid")
 	_style_btn(_btn_sc_hold, sc_id == "mountain-hold")
 	_btn_map.text = str(titles.get(sc_id, "O Vau"))
@@ -612,6 +634,7 @@ func _build_help_overlay() -> void:
   1-5 / ` (All)      Select Squads
   Z / X / C / V      Follow / Hold / Attack / Retreat
   G                  Ambush hold / release selected squads
+  T                  Night raid: stealth on / off (selected bands + Viriato)
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
 
 MODE A — Pure Tactical
@@ -763,8 +786,9 @@ func set_sky_name(nm: String) -> void:
 func show_end_screen(res: Dictionary, mode: int) -> void:
 	_cur_mode = mode
 	var win := str(res.get("verdict", "")) == "VICTORY"
-	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if int(res.get("lus_extracted", 0)) > 0 and not res.has("mission_outcome") else "DEFEAT")
-	_end_title.add_theme_color_override("font_color", C_ACCENT if win else C_ROM)
+	var withdrew := str(res.get("verdict", "")) == "WITHDRAWAL" or (int(res.get("lus_extracted", 0)) > 0 and not res.has("mission_outcome"))
+	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if withdrew else "DEFEAT")
+	_end_title.add_theme_color_override("font_color", C_ACCENT if win else (C_BONE if withdrew else C_ROM))
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
 	_end_body.text = "%s  ·  %s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes" % [
@@ -810,6 +834,19 @@ func sync(sim: HybridSim) -> void:
 	_lbl_mission.visible = not sim.mission_kind.is_empty()
 	if _lbl_mission.visible:
 		_lbl_mission.text = sim.mission_status_text()
+	var raid := sim.raid
+	_btn_stealth.visible = raid != null
+	_btn_retreat.text = "V Withdraw" if raid != null else "V Retreat"
+	_lbl_mission.add_theme_color_override("font_color", C_ACCENT)
+	if raid != null:
+		var known := raid.known_alert()
+		var alert_col: Array[Color] = [C_ACCENT, Color(0.95, 0.83, 0.38), Color(0.98, 0.62, 0.25), C_ROM, C_ROM]
+		if known >= 0: _lbl_mission.add_theme_color_override("font_color", alert_col[known])
+		var posture: Array = sim.selected_squads().filter(func(q: HybridSim.Squad): return q.alive_count() > 0)
+		if sim.hero_squad != null: posture.append(sim.hero_squad)
+		var sneaking := not posture.is_empty() and posture.all(func(q: HybridSim.Squad): return q.stealth)
+		_btn_stealth.text = "T Sneaking" if sneaking else "T Stealth"
+		_style_btn(_btn_stealth, sneaking)
 
 	if sim.hero != null:
 		var h := sim.hero
@@ -849,7 +886,7 @@ func sync(sim: HybridSim) -> void:
 		var al := sq.alive_count()
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
-		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, "◇" if sq.ambush_hold else od]
+		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, "◌" if sq.stealth else ("◇" if sq.ambush_hold else od)]
 		if sim.campaign and sq.training_tier > 0:
 			btn.text += " " + ("I" if sq.training_tier == 1 else "II")
 		var slowed := 0
@@ -865,6 +902,10 @@ func sync(sim: HybridSim) -> void:
 			elif sq.specialty == "slingers": btn.tooltip_text += "\nTrained slingers: use high ground for lower throw stamina."
 		if sq.ambush_hold:
 			btn.tooltip_text += "\nAmbush hold · no pursuit or missiles"
+		if sq.stealth:
+			btn.tooltip_text += "\nSneaking · slower, harder to see, strikes back only when attacked"
+		elif sim.raid != null:
+			btn.tooltip_text += "\nUpright · visible from twice as far; T to sneak"
 		if slowed > 0:
 			btn.tooltip_text += "\n%d crossing defensive stakes (−35%% speed)" % slowed
 		_style_btn(btn, sq.selected and al > 0)
