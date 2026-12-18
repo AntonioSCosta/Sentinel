@@ -86,6 +86,9 @@ func _ready() -> void:
 		visit_id = str((entry.get("entry", {}) as Dictionary).get("visit_id", visit_id))
 		spawn_doc = (entry.get("spawn", {}) as Dictionary).get("px", spawn_doc)
 		_read_discoveries(entry.get("persistent_discoveries", []))
+	if data.get("metadata", {}).get("layout", "") == "o3":
+		var weather := str(entry.get("entry", {}).get("weather", "clear"))
+		map_renderer.set_sky(VauArt.SKY_RAIN if weather in ["fog", "rain"] else VauArt.SKY_DAY)
 	var spawn := ScenarioMapLoader.vec2(spawn_doc)
 
 	avatar = ExplorationAvatar2D.new()
@@ -93,12 +96,14 @@ func _ready() -> void:
 	add_child(avatar)
 	avatar.setup(map, map_renderer.depth, map_renderer.ground)
 	avatar.position = spawn
+	avatar.sprite.modulate = VauArt.SKY_TINT[map_renderer.sky]
 	avatar.sync_visual()
 
 	cam = TacticalCamera2D.new()
 	cam.name = "FollowCamera"
 	add_child(cam)
-	cam.set_zoom_limits(1.35, 2.8)
+	cam.world_size = Vector2(map.width_px, map.height_px)
+	cam.set_zoom_limits(0.8 if map.width_tiles > EaglesRoadMap.W_TILES else 1.35, 2.8)
 	cam.frame(spawn, float(exploration.get("camera_zoom", 1.85)))
 	queue_redraw()
 
@@ -329,3 +334,4 @@ func _write_json(path: String, doc: Dictionary) -> void:
 		return
 	file.store_string(JSON.stringify(doc, "\t"))
 	file.close()
+

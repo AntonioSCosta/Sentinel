@@ -1,0 +1,46 @@
+# Oxthraca — The Broken Saddle (O3)
+
+## Playable integration
+The authored visual design in `docs/visual-v07/data/o3_layout.json` replaces
+the small ruins in both the campaign's Oxthraca visit and the standalone
+exploration scene. The original `oxthraca-ruins.json` and preview are preserved.
+
+* Grid: 192 × 120 tiles (23,040 cells), versus 64 × 40 (2,560) before.
+  The playable extent is 3072 × 1920 world pixels. Larger dimensions apply
+  only to exploration exports; combat still uses the original grid.
+* The two fortified heights, ravine, causeway, five wall rings, eight gates,
+  61 structures, roads and tracks come from the O3 design. Wall segments
+  and steep banks have collision; no complete city bitmap is used as a prop.
+* The color terrain texture is baked using the visual design's terrain
+  painting approach; all structures and other props are separate map entities.
+  The concept's bespoke ruin atlas was not available in the repository or
+  source archive, so this first playable adaptation reuses in-engine stone
+  and ruin art. It is not a pixel-identical recreation of the concept rendering.
+* One short approach road connects the southern route to the saddle.
+  Interactions are placed on nearby reachable tiles rather than within
+  solid structures.
+* Start at the southern approach. Walk with the usual exploration movement
+  controls; interact with the ten discoveries and three existing exits.
+  All discovery IDs, find indices, existing rewards and exit IDs are
+  preserved. No new loot or campaign time costs are introduced.
+
+## Build
+From the Godot project root (Python with NumPy and Pillow):
+```sh
+python tools/build_oxthraca_o3.py
+```
+This regenerates the scenario and ground texture from checked-in sources.
+The generated files are included for normal players; Python is not needed
+to play. Import new assets with Godot before starting the game.
+
+## Regression checks
+```sh
+godot --headless --path . --script tools/test_oxthraca_o3.gd
+godot --headless --path . --script tools/test_oxthraca_exploration.gd
+godot --headless --path . --script tools/test_oxthraca_campaign.gd
+godot --headless --path . --script tools/test_oxthraca_scenario.gd
+```
+O3 checks walk the full route using the real movement controller, interact
+with all ten discoveries, traverse to all three exits, verify camera movement
+beyond the legacy bounds and check the returned visit contract. The legacy
+scenario and the battle regression scripts remain available.

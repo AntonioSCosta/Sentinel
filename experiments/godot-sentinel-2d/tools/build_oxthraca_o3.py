@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Build a playable O3 scenario from Astra's published Broken Saddle layout.
+Only the ground is baked. Structures, gates, trees, discoveries and collision remain real map data.
+The ground-painting equations below are adapted from docs/visual-v07/tools/o3_render.py.
+Requires numpy and Pillow; run from any directory. The old scenario remains the source of stable discovery IDs/notes.
+"""
+from pathlib import Path
+import copy
+import json
+import math
+import sys
+from collections import deque
+import numpy as np
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'docs/visual-v07/tools'))
+from r2h_lib import noise, ss
+
+L = json.loads((ROOT / 'docs/visual-v07/data/o3_layout.json').read_text())
+OLD = json.loads((ROOT / 'data/scenarios/oxthraca-ruins.json').read_text())
+TW, TH = L['tiles']
+T = L['tile_px']
+W, H = TW * T, TH * T
+rng = np.random.default_rng(147)
+# Connect the causeway to the south approach without changing the authored city rings.
+L['streets']['saddle_approach'] = [[62,90],[72,88],[82,86],[93,84]]
+L['main_streets'].append('saddle_approach')
+# ---------- terrain (in px)
+yy, xx = np.mgrid[0:H, 0:W] / T
+g = lambda cx, cy, rx, ry: np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2))
+h = 64 * g(62, 52, 44, 36) + 54 * g(150, 57, 32, 27) + 26 * g(106, 86, 34, 10) + 16 * (1 - yy / TH) + 8 * g(30, 10, 40, 20)
+rc = 106 + 5 * np.sin(yy / 13)
+depth = np.interp(yy, [0, 40, 70, 84, 100, 120], [46, 40, 30, 12, 18, 14])
+hw = np.interp(yy, [0, 30, 70, 84, 120], [3.5, 5.5, 7, 9, 7])
+h = h - depth * np.exp(-((xx - rc) / hw) ** 2)
+h = h + 3 * (noise(h.shape, 160, 3, 4) - 0.5) + 0.35 * (noise(h.shape, 24, 4, 2) - 0.5)
+gy, gx = np.gradient(h, 1 / T * 2.8)   # metres per metre (tile = 2.8 m)
+slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+lx, ly, lz = -0.55, -0.65, 0.52
+nz = 1 / np.sqrt((gx * 1.4) ** 2 + (gy * 1.4) ** 2 + 1)
+shade = np.clip(-(-gx * 1.4 * nz * lx + -gy * 1.4 * nz * ly) + nz * lz, 0, 1.2)
+shade = 0.45 + 0.62 * shade
+rav = np.exp(-((xx - rc) / (hw * 1.6)) ** 2)
+# masks: inside the walled areas
+def inside(cx, cy, rx, ry): return ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 1
+acro = inside(62, 52, 25, 19); lower = inside(62, 55, 35, 28) & ~acro & (xx < 94); east = inside(148, 56, 18, 14)
+town = acro | lower | east
+n1 = noise(h.shape, 260, 5, 4); n2 = noise(h.shape, 40, 6, 3); n3 = noise(h.shape, 6, 7, 2)
+grass = np.array([112, 128, 72]) / 255; dryg = np.array([158, 150, 92]) / 255; trampled = np.array([128, 122, 88]) / 255
+heathc = np.array([118, 100, 96]) / 255; fern = np.array([66, 92, 52]) / 255; rockc = np.array([150, 146, 134]) / 255
+south_face = ss(gy, -0.05, 0.25)
+col = grass * (1 - south_face * 0.5)[..., None] + dryg * (south_face * 0.5)[..., None]
+col = col * (1 - (town * 0.55)[..., None]) + trampled * (town * 0.55)[..., None]
+hz = ss(n1 * 0.8 + ss(h, 55, 80) * 0.5 - town * 0.8, 0.5, 0.75)
+col = col * (1 - hz[..., None] * 0.7) + heathc * (hz[..., None] * 0.7)
+col = col * (1 - rav[..., None] * 0.65) + fern * (rav[..., None] * 0.65)
+rk = ss(slope, 30, 48) * (0.6 + 0.4 * n2)
+col = col * (1 - rk[..., None]) + rockc * rk[..., None]
+col *= (0.9 + 0.18 * n2 + 0.10 * (n3 - 0.5))[..., None]
+img = np.clip(col * shade[..., None], 0, 1)
+# terrace retaining walls along contours on the occupied slopes
+cont = np.abs(((h / 5.5) % 1) - 0.5) < 0.035
+terr = cont & (slope > 4) & (slope < 30) & (inside(61, 57, 46, 37) | inside(148, 58, 25, 20)) & ~acro & ~east & (rav < 0.3) & (n2 > 0.3)
+img[terr] = img[terr] * 0.55 + np.array([0.62, 0.60, 0.54]) * 0.45
+base = Image.fromarray((img * 255).astype(np.uint8)).convert('RGBA')
+d = ImageDraw.Draw(base)
+# stream on the ravine floor
+pts = [(float(106 + 5 * math.sin(y / 13)) * T, y * T) for y in np.linspace(0, TH, 120)]
+d.line(pts, fill=(60, 84, 84, 255), width=9); d.line(pts, fill=(96, 128, 124, 255), width=4)
+# ---------- streets and road
+def paved(poly, w):
+    P = [(x * T, y * T) for x, y in poly]
+    d.line(P, fill=(98, 92, 74, 255), width=int(w * T + 5), joint='curve')
+    d.line(P, fill=(132, 124, 104, 255), width=int(w * T), joint='curve')
+for k, poly in L['streets'].items():
+    if k == 'ravine_floor':
+        d.line([(x * T, y * T) for x, y in poly], fill=(110, 100, 78, 200), width=10, joint='curve'); continue
+    paved(poly, 1.35 if k in L['main_streets'] else 0.85)
+earth = [(x * T, y * T) for x, y in L['road']]
+d.line(earth, fill=(104, 88, 62, 255), width=40, joint='curve'); d.line(earth, fill=(150, 128, 92, 255), width=30, joint='curve')
+for k, poly in L['tracks'].items():
+    P = [(x * T, y * T) for x, y in poly]; d.line(P, fill=(104, 88, 62, 255), width=30, joint='curve'); d.line(P, fill=(146, 126, 92, 255), width=22, joint='curve')
+# slab texture on paved ground
+arr = np.asarray(base).astype(float)
+pav = (np.abs(arr[..., 0] - 132) < 3) & (np.abs(arr[..., 1] - 124) < 3) & (np.abs(arr[..., 2] - 104) < 3)
+cells = noise((H, W), 2.2, 9, 1)
+arr[pav, :3] *= (0.82 + 0.3 * cells[pav])[:, None]
+edge = pav & (np.abs(noise((H, W), 2.2, 10, 1) - 0.5) < 0.04)
+arr[edge, :3] *= 0.7
+base = Image.fromarray(arr.astype(np.uint8))
+d = ImageDraw.Draw(base)
+
+# Paint only the ground, not the structures. Retain the concept's topography, street paving and ravine stream.
+ground_dir = ROOT / 'assets/locations'
+ground_dir.mkdir(parents=True, exist_ok=True)
+base.convert('RGB').save(ground_dir / 'oxthraca-o3-ground.jpg', quality=91, optimize=True)
+
+# Sample the same relief at tile centres and rasterise the authored paths.
+tx, ty = np.meshgrid(np.arange(TW) + .5, np.arange(TH) + .5)
+e = h[T//2::T,T//2::T]
+sr = slope[T//2::T,T//2::T]
+kinds = np.full((TH,TW), 'GRASS', dtype='<U16')
+cost = np.ones((TH,TW), dtype=np.float32)
+cover = np.zeros((TH,TW), dtype=np.float32)
+elev = np.clip(np.round(e / 25), 0, 3).astype(int)
+hmask = hz[T//2::T,T//2::T] > .45
+kinds[hmask] = 'HEATHER'
+cost[hmask] = 1.12
+cover[hmask] = .25
+kinds[terr[T//2::T,T//2::T]] = 'MEADOW'
+# Ravine banks are steep and impassable; the low floor has a narrow navigable way.
+rcentre = 106 + 5*np.sin(ty / 13)
+bank = np.abs(tx-rcentre)
+bank_block = (ty < 81) & (bank > 2.4) & (bank < 6.4)
+kinds[bank_block] = 'CRAG'
+cost[bank_block] = 0
+floor = bank <= 2.4
+kinds[floor] = 'HIGH_GRASS'
+cost[floor] = 1.35
+cover[floor] = .45
+
+def segment_distance(a, b):
+    ax,ay = a[:2]; bx,by = b[:2]
+    dx,dy = bx-ax,by-ay
+    f = np.clip(((tx-ax)*dx+(ty-ay)*dy)/(dx*dx+dy*dy+1e-12),0,1)
+    return np.hypot(tx-ax-f*dx, ty-ay-f*dy)
+
+def path_distance(points):
+    out = np.full((TH,TW),np.inf)
+    for a,b in zip(points,points[1:]):
+        out = np.minimum(out,segment_distance(a,b))
+    return out
+
+roadmask = path_distance(L['road']) <= 1.45
+streetmask = np.zeros((TH,TW),bool)
+for name, path in L['streets'].items():
+    if name == 'ravine_floor':
+        width = 1.1
+    else:
+        width = 1.25 if name in L['main_streets'] else .92
+    streetmask |= path_distance(path) <= width
+for path in L['tracks'].values():
+    streetmask |= path_distance(path) <= 1.15
+# Tiny navigable approach to the exact authored entry and the three edges.
+anchor_mask = np.zeros((TH,TW),bool)
+for x,y,*_ in L['gates'] + [L['spawn']] + list(L['exits'].values()):
+    anchor_mask |= np.hypot(tx-x,ty-y) <= 1.55
+ways = streetmask | roadmask | anchor_mask
+kinds[streetmask|anchor_mask] = 'GOAT_TRAIL'; cost[streetmask|anchor_mask] = .92
+kinds[roadmask] = 'ROAD'; cost[roadmask] = .85
+cover[ways] = 0.0
+
+props = []
+def tile_of(a): return [max(0,min(TW-1,int(a[0]))),max(0,min(TH-1,int(a[1])))]
+def centre(a): 
+    x,y=tile_of(a); return [(x+.5)*T,(y+.5)*T]
+def px(a): return [round(a[0]*T,2),round(a[1]*T,2)]
+def prop(kind, x, y, **extra):
+    if 0 <= x < TW and 0 <= y < TH:
+        props.append(dict(kind=kind, tile=tile_of((x,y)), px=px((x,y)), canopy=kind.startswith('tree_'), **extra))
+
+def in_gap(angle, gaps):
+    return any((angle-a)%360 < ((b-a)%360 or 360) for a,b in gaps)
+
+# Walls: same courses and deliberate breaches, with physical tile collision.
+wallmask = np.zeros((TH,TW),bool)
+for wall in L['walls'].values():
+    gaps = wall['gaps'] + wall.get('breaches',[])
+    wall_width = {'high':8., 'mid':7., 'low':5.5}[wall['height']]
+    for a,b in zip(wall['points'],wall['points'][1:]):
+        if in_gap(a[2],gaps) or in_gap(b[2],gaps): continue
+        x,y=(a[0]+b[0])/2,(a[1]+b[1])/2
+        if ways[tile_of((x,y))[1],tile_of((x,y))[0]]: continue
+        length=math.hypot(b[0]-a[0],b[1]-a[1])*T
+        if length < 1: continue
+        segment = segment_distance(a,b) <= .63
+        # Visible gap wherever a designed way crosses a wall.
+        if (segment & ways).any(): continue
+        wallmask |= segment
+        prop('ruin_wall',x,y,rot=round(math.atan2(b[1]-a[1],b[0]-a[0]),5),length=round(length+1.5,2),wall_width=wall_width)
+cost[wallmask]=0
+
+# Exactly the 61 structures of the O3 design. Bare footings/rafters are traversable,
+# standing houses and stores block the footprint, with their discoveries at accessible thresholds.
+structure_mask=np.zeros((TH,TW),bool)
+kind_map={'house':'ruin_hut','footing':'ruin_footing','rafters':'ruin_rafters','store':'ruin_store','forge':'ruin_forge','tower':'ruin_tower','bath':'ruin_bath','council':'ruin_hearth'}
+for s in L['structures']:
+    x,y=s['x'],s['y']; kind=s['kind']
+    prop(kind_map[kind],x,y)
+    around=np.hypot(tx-x,ty-y)
+    structure_mask |= around<2.1
+    if kind in ('house','store','tower'):
+        cost[(around<1.17)&~ways]=0
+    else:
+        cost[(around<1.1)&~ways&(cost>0)]=1.10
+for x,y,face in L['gates']:
+    prop('ruin_gate',x,y,rot=0 if face in ('N','S') else 1.5708)
+# Ground details at the named discoveries, not additional lore/rewards.
+prop('ruin_cairn',*L['shrine'])
+ax,ay=L['discoveries']['oxthraca-ruins.discovery.abandoned-cart']
+prop('ruin_cart',ax,ay)
+ox,oy=L['orchard']
+for i in range(12):
+    a=2*math.pi*i/12
+    prop('tree_cork_oak',ox+math.cos(a)*(3.1+(i%3)*1.25),oy+math.sin(a)*2.8)
+# Reclaim the terrain with spaced deterministic flora outside authored streets and compounds.
+rng = np.random.default_rng(147)
+for y in range(2,TH-2,3):
+    for x in range(2,TW-2,3):
+        if ways[y,x] or structure_mask[y,x] or wallmask[y,x] or cost[y,x]<=0: continue
+        inside_town = bool(town[y*T+T//2,x*T+T//2])
+        chance=.09 if inside_town else .24
+        if rng.random() >= chance: continue
+        kind = 'tree_cork_oak' if rng.random()<.30 and not inside_town else ('tree_pine' if rng.random()<.16 and not inside_town else 'bush_heather')
+        prop(kind,x+.5,y+.5)
+        if kind.startswith('tree_'):
+            cost[y,x] = 1.18
+            cover[y,x] = .48
+# Ensure traversable routes reach the exact centres of cells with 4px body clearance.
+spawn_tile=tile_of(L['spawn']); spawn=centre(L['spawn'])
+
+def flood(start):
+    q=deque([tuple(start)]); seen={tuple(start)}
+    while q:
+        x,y=q.popleft()
+        for dx,dy in [(1,0),(-1,0),(0,1),(0,-1)]:
+            nx,ny=x+dx,y+dy
+            if 0<=nx<TW and 0<=ny<TH and cost[ny,nx]>0 and (nx,ny) not in seen:
+                seen.add((nx,ny)); q.append((nx,ny))
+    return seen
+
+reachable=flood(spawn_tile)
+def interaction(a, radius=3):
+    """Choose a real walkable threshold for a structure anchor, not inside a solid house."""
+    x,y=tile_of(a)
+    candidates=[((xx+.5-a[0])**2+(yy+.5-a[1])**2,xx,yy)
+                for yy in range(max(1,y-radius),min(TH-1,y+radius+1))
+                for xx in range(max(1,x-radius),min(TW-1,x+radius+1))
+                if (xx,yy) in reachable]
+    if not candidates: raise ValueError(f'No reachable threshold at {a}')
+    _,x,y=min(candidates)
+    return [x,y],centre((x,y))
+
+# Keep campaign IDs, discovery order, notes and find indexes exactly stable.
+data=copy.deepcopy(OLD)
+data['source']['size_m']={'w':round(TW*L['metres_per_tile'],1),'h':round(TH*L['metres_per_tile'],1)}
+data['title']='Oxthraca — The Broken Saddle'
+data['grid']={'w':TW,'h':TH,'kinds':kinds.ravel().tolist(),'elev':elev.ravel().tolist(),'cost':np.round(cost.astype(float),2).ravel().tolist(),'cover':np.round(cover.astype(float),2).ravel().tolist()}
+data['props']=props
+data['road']={'waypoints':[px(a) for a in L['road']]}
+data['trails']=[[px(a) for a in path] for path in [*L['streets'].values(),*L['tracks'].values()]]
+new_discoveries=[]
+for d in data['discoveries']:
+    a=L['discoveries'][d['id']]
+    d['authored_tile']=a
+    d['tile'],d['px']=interaction(a)
+    # The orchard moved east in the concept; the object id is intentionally unchanged.
+    if d['id'].endswith('overgrown-orchard'):
+        d['note']=d['note'].replace('western','eastern').replace('west','east')
+    new_discoveries.append(d)
+data['discoveries']=new_discoveries
+for o in data.get('objectives',[]):
+    # Objectives are nonmechanical in exploration; match their existing IDs to the canonical discovery.
+    mapping={'find-hearth':'cold-hearth','search-chief-house':'chief-house','search-granary':'old-granary','reach-lookout':'lookout','reach-cleft':'hidden-cleft'}
+    if o['id'] in mapping:
+        d=next(x for x in new_discoveries if x['id'].endswith('.'+mapping[o['id']]))
+        o['px']=d['px'];o['tile']=d['tile']
+for ex in data['exits']:
+    a=L['exits'][ex['id']]
+    t,at=interaction(a)
+    ex['center']=at
+    # Keep a generous threshold inside the playable edge so an exit can always be used.
+    ex['rect']=[max(0,at[0]-48),max(0,at[1]-48),96,96]
+data['spawns'][0]['px']=spawn
+data['exploration'].update(spawn=spawn,spawn_tile=spawn_tile,camera_focus=spawn,camera_zoom=1.65,
+  direct_control='playable',notes='Enter from the south approach. Explore the two fortified heights and leave by three authored exits.')
+data['battle'].update(title=data['title'],subtitle='Two fortified heights · No battle',briefing='Explore the abandoned acropolis, lower town and eastern heights. Read what remains and leave by one of the three tracks.',camera_focus=spawn,camera_zoom=1.65)
+data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='authored O3 ground and layout; existing provisional in-engine ruin props',sizes=['large'])
+out=ROOT/'data/scenarios/oxthraca-o3.json'
+out.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+print(f'{TW}x{TH}: {len(reachable)} reachable tiles, {len(props)} props; 10 discoveries and 3 exits, {out.stat().st_size} bytes')

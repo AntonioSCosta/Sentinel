@@ -73,10 +73,10 @@ func _trace_paths():
 		return
 	# Track continuous chains by proximity, never draw a line through a river gap.
 	var active = []
-	for x in EaglesRoadMap.W_TILES:
+	for x in map.width_tiles:
 		var next = []
 		var y = 0
-		while y < EaglesRoadMap.H_TILES:
+		while y < map.height_tiles:
 			if map.tile_kind(x, y) != K.GOAT_TRAIL:
 				y += 1
 				continue
@@ -104,7 +104,7 @@ func _trace_paths():
 			for end in [0, -1]:
 				if bridge.grow(17).has_point(path[end]):
 					path[end] = Vector2(path[end].x, bridge.get_center().y)
-		if path[-1].x > EaglesRoadMap.W_PX - 90:
+		if path[-1].x > map.width_px - 90:
 			path.append(path[-1] + Vector2(260, 0))
 
 
@@ -127,7 +127,7 @@ func _watercourse():
 	noise.seed = seed_value
 	noise.frequency = .075
 	rng.seed = seed_value + 75
-	for y in range(-PAD, EaglesRoadMap.H_PX + PAD):
+	for y in range(-PAD, map.height_px + PAD):
 		var edges = _limits(y)
 		var lo = edges.x
 		var hi = edges.y
@@ -145,8 +145,8 @@ func _watercourse():
 		)
 	# Bake only small transparent, disposable river sections. Textures above and
 	# below them are independent. This runs once per terrain, never per frame.
-	for start in range(-PAD, EaglesRoadMap.H_PX + PAD, STRIP):
-		var stop = mini(start + STRIP, EaglesRoadMap.H_PX + PAD)
+	for start in range(-PAD, map.height_px + PAD, STRIP):
+		var stop = mini(start + STRIP, map.height_px + PAD)
 		var left = 99999
 		var right = -99999
 		for y in range(start, stop):
@@ -205,7 +205,7 @@ func _cluster_sites(count: int):
 	# low contrast even when a group is in motion.
 	for i in count:
 		var p = Vector2(
-			rng.randf_range(0, EaglesRoadMap.W_PX), rng.randf_range(0, EaglesRoadMap.H_PX)
+			rng.randf_range(0, map.width_px), rng.randf_range(0, map.height_px)
 		)
 		if not site_allowed(p):
 			continue
@@ -218,7 +218,7 @@ func _cluster_sites(count: int):
 			var q: Vector2 = p + Vector2(rng.randfn(0, 14), rng.randfn(0, 7))
 			if site_allowed(q.round()):
 				planted.append([q.round(), j, dense])
-	for y in range(0, EaglesRoadMap.H_PX, 6):
+	for y in range(0, map.height_px, 6):
 		if (
 			rng.randf() > .35
 			or ford.grow(14).has_point(Vector2(rows[y / T][0], y))
@@ -361,7 +361,7 @@ func draw(c: CanvasItem):
 						line[index] = point
 		# Extend only the downslope end to the road. Do not invent a passage
 		# through an obstacle, a water tile or a second scarp.
-		var axis = ford.get_center().y if ford.has_area() else EaglesRoadMap.H_PX * .5
+		var axis = ford.get_center().y if ford.has_area() else map.height_px * .5
 		var lower = -1 if p.y < axis else 0
 		var downhill = line[lower]
 		var offset = 1 if lower == -1 else -1
@@ -439,3 +439,4 @@ func _shallows(c: CanvasItem):
 				if inside and rng.randf() < .26:
 					detail(c, Detail.FOAM, p + Vector2(0, 3), Vector2(.54, .44), .76)
 			x += rng.randf_range(5, 10)
+

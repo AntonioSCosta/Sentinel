@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/test_oxthraca_exploration.gd
 ## It drives the real scene and the real controller; no mocks and no direct writes to campaign state.
 
-const SCENARIO_PATH := "res://data/scenarios/oxthraca-ruins.json"
+const SCENARIO_PATH := "res://data/scenarios/oxthraca-o3.json"
 const SCENE_PATH := "res://scenes/oxthraca_exploration.tscn"
 const TEST_DIR := "user://oxthraca_test"
 const STATE_A := "user://oxthraca_test/state_a.json"
@@ -317,8 +317,8 @@ func _exit(map: EaglesRoadMap, id: String) -> Dictionary:
 
 ## A blocked tile with open ground three tiles south of it: a wall the figure can walk into.
 func _find_wall(map: EaglesRoadMap) -> Vector2i:
-	for y in range(2, EaglesRoadMap.H_TILES - 4):
-		for x in range(2, EaglesRoadMap.W_TILES - 2):
+	for y in range(2, map.height_tiles - 4):
+		for x in range(2, map.width_tiles - 2):
 			if map.cost[map.idx(x, y)] > 0.0:
 				continue
 			if map.passable_tile(x, y + 1) and map.passable_tile(x, y + 2) and map.passable_tile(x, y + 3):
@@ -365,3 +365,4 @@ func _clean() -> void:
 func _finish() -> void:
 	print("\n%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+

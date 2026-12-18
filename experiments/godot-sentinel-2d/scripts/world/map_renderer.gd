@@ -66,6 +66,7 @@ var ruin_layer: _Painter
 var _ruin_walls: Array = []
 var _ruin_footings: Array = []
 var _ruin_hearths: Array = []
+var _authored_ground: Texture2D
 
 func setup(p_map: EaglesRoadMap) -> void:
 	var issues = profile.errors()
@@ -73,6 +74,8 @@ func setup(p_map: EaglesRoadMap) -> void:
 		push_error("\n".join(issues))
 		return
 	map = p_map
+	if not map.ground_texture_path.is_empty() and ResourceLoader.exists(map.ground_texture_path):
+		_authored_ground = load(map.ground_texture_path) as Texture2D
 	_rng.seed = profile.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grade.shader = GRADE
@@ -130,13 +133,13 @@ func get_time() -> float:
 
 func _scan_terrain() -> void:
 	_has_water = false
-	var rows := EaglesRoadMap.H_TILES
+	var rows := map.height_tiles
 	var raw_c: Array[float] = []
 	var raw_w: Array[float] = []
 	for ty in rows:
 		var lo := 999
 		var hi := -1
-		for tx in EaglesRoadMap.W_TILES:
+		for tx in map.width_tiles:
 			var tk := map.tile_kind(tx, ty)
 			if tk == EaglesRoadMap.TileKind.WATER or tk == EaglesRoadMap.TileKind.FORD or tk == EaglesRoadMap.TileKind.BRIDGE:
 				_has_water = true
@@ -157,7 +160,7 @@ func _scan_terrain() -> void:
 	var br_min := Vector2(1e9, 1e9)
 	var br_max := Vector2(-1e9, -1e9)
 	for ty in rows:
-		for tx in EaglesRoadMap.W_TILES:
+		for tx in map.width_tiles:
 			var tk := map.tile_kind(tx, ty)
 			var p := Vector2(tx * TILE, ty * TILE)
 			if tk == EaglesRoadMap.TileKind.FORD:
@@ -176,9 +179,9 @@ func _scan_terrain() -> void:
 	# Cliff walls: every vertical run of CLIFF_FACE tiles is a band; neighbouring columns with the same band form one wall.
 	_faces.clear()
 	var open_walls := {}            # "lo:hi" -> index into _faces being extended
-	for tx in EaglesRoadMap.W_TILES + 1:
+	for tx in map.width_tiles + 1:
 		var bands: Array[Vector2i] = []
-		if tx < EaglesRoadMap.W_TILES:
+		if tx < map.width_tiles:
 			bands = _face_bands(tx)
 		var still := {}
 		for band in bands:
@@ -198,8 +201,8 @@ func _scan_terrain() -> void:
 func _face_bands(tx: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var lo := -1
-	for ty in EaglesRoadMap.H_TILES + 1:
-		var face := ty < EaglesRoadMap.H_TILES and map.tile_kind(tx, ty) == EaglesRoadMap.TileKind.CLIFF_FACE
+	for ty in map.height_tiles + 1:
+		var face := ty < map.height_tiles and map.tile_kind(tx, ty) == EaglesRoadMap.TileKind.CLIFF_FACE
 		if face and lo < 0:
 			lo = ty
 		elif not face and lo >= 0:
@@ -211,9 +214,12 @@ func _face_bands(tx: int) -> Array[Vector2i]:
 
 func _paint_ground(c: CanvasItem) -> void:
 	var meadow := VauArt.tex("meadow")
-	var full := Rect2(-MARGIN, -MARGIN, EaglesRoadMap.W_PX + MARGIN * 2.0, EaglesRoadMap.H_PX + MARGIN * 2.0)
+	var full := Rect2(-MARGIN, -MARGIN, map.width_px + MARGIN * 2.0, map.height_px + MARGIN * 2.0)
 	c.draw_texture_rect(meadow, full, true)
 
+	if _authored_ground != null:
+		c.draw_texture_rect(_authored_ground, Rect2(0, 0, map.width_px, map.height_px), false)
+		return
 	landscape.draw(c)
 	if _bridge_rect.has_area():
 		_paint_bridge(c)
@@ -297,9 +303,14 @@ func _build_scenery() -> void:
 			for i in 2:
 				var hut_angle := h * 3.0 + float(i) * 2.4
 				_prop("bluff", pos + Vector2(cos(hut_angle) * 22.0, sin(hut_angle) * 11.0 + 15.0), 0.16, "rock").modulate = Color(0.78, 0.76, 0.69)
-		elif kind == "ruin_footing":
+		elif kind == "ruin_footing" or kind == "ruin_rafters":
 			# A broken ring of masonry: the footprint of a roundhouse, not a standing hut.
 			_ruin_footings.append([pos, 18.0 + h * 4.0, h])
+			if kind == "ruin_rafters":
+				for i in 3:
+					var rafter := _prop("logs", pos + Vector2(-9 + i * 8, 6 + i * 3), 0.37)
+					rafter.rotation = h * 2.0 + i * 0.38
+					rafter.modulate = Color(0.65, 0.62, 0.55)
 			var floor_shadow := _sprite(ground, "shadow", pos + Vector2(0, 8))
 			floor_shadow.scale = Vector2(0.24, 0.12)
 			floor_shadow.modulate = Color(0.2, 0.18, 0.15, 0.65)
@@ -308,7 +319,7 @@ func _build_scenery() -> void:
 				_prop("granite", pos + Vector2(cos(rubble_angle) * 13.0, sin(rubble_angle) * 8.0 + 10.0), 0.18, "rock").modulate = Color(0.7, 0.68, 0.62)
 		elif kind == "ruin_wall":
 			# A collapsed wall line, drawn as broken masonry rather than natural boulders.
-			_ruin_walls.append([pos + Vector2(0, 7), float(p.get("rot", 0.0)), 34.0, h])
+			_ruin_walls.append([pos + Vector2(0, 7), float(p.get("rot", 0.0)), float(p.get("length", 34.0)), h, float(p.get("wall_width", 5.0))])
 		elif kind == "ruin_gate":
 			# Two standing gate posts with a fallen lintel between them.
 			var gate_rot := float(p.get("rot", 0.0))
@@ -325,23 +336,33 @@ func _build_scenery() -> void:
 			for i in 3:
 				var tower_angle := TAU * float(i) / 3.0 + 0.4
 				_prop("granite", pos + Vector2(cos(tower_angle) * 17.0, sin(tower_angle) * 10.0 + 11.0), 0.3, "rock")
+		elif kind == "ruin_store" or kind == "ruin_forge" or kind == "ruin_bath":
+			_ruin_footings.append([pos, 19.0, h])
+			var remnant := _prop("bluff" if kind == "ruin_bath" else ("granite" if kind == "ruin_forge" else "logs"), pos + Vector2(4, 9), 0.4)
+			remnant.modulate = Color(0.7, 0.68, 0.61)
+		elif kind == "ruin_cairn":
+			for i in 4:
+				_prop("granite", pos + Vector2((i % 2 - 0.5) * 9, (i / 2 - 0.5) * 7), 0.25, "rock")
+		elif kind == "ruin_cart":
+			_prop("logs", pos + Vector2(-4, 5), 0.5)
+			_prop("basket", pos + Vector2(9, 8), 0.55)
 		elif kind == "ruin_hearth":
 			_ruin_hearths.append([pos + Vector2(0, 6), 12.0])
 	# 2) cliff walls
 	for f: Dictionary in _faces:
 		_build_wall(f)
 	# 3) Outcrops lead into smaller stones and pockets of marsh vegetation.
-	if not landscape.channels.is_empty():
+	if not landscape.channels.is_empty() and _authored_ground == null:
 		_build_banks()
 	# 4) the border of the valley: a wall of trees outside the playable area
 	for i in 180:
 		var side := i % 4
 		var q := Vector2.ZERO
 		match side:
-			0: q = Vector2(_rng.randf_range(-150.0, EaglesRoadMap.W_PX + 150.0), _rng.randf_range(-130.0, -6.0))
-			1: q = Vector2(_rng.randf_range(-150.0, EaglesRoadMap.W_PX + 150.0), _rng.randf_range(EaglesRoadMap.H_PX + 8.0, EaglesRoadMap.H_PX + 150.0))
-			2: q = Vector2(_rng.randf_range(-150.0, -6.0), _rng.randf_range(-130.0, EaglesRoadMap.H_PX + 150.0))
-			_: q = Vector2(_rng.randf_range(EaglesRoadMap.W_PX + 6.0, EaglesRoadMap.W_PX + 150.0), _rng.randf_range(-130.0, EaglesRoadMap.H_PX + 150.0))
+			0: q = Vector2(_rng.randf_range(-150.0, map.width_px + 150.0), _rng.randf_range(-130.0, -6.0))
+			1: q = Vector2(_rng.randf_range(-150.0, map.width_px + 150.0), _rng.randf_range(map.height_px + 8.0, map.height_px + 150.0))
+			2: q = Vector2(_rng.randf_range(-150.0, -6.0), _rng.randf_range(-130.0, map.height_px + 150.0))
+			_: q = Vector2(_rng.randf_range(map.width_px + 6.0, map.width_px + 150.0), _rng.randf_range(-130.0, map.height_px + 150.0))
 		var channel := landscape.channel(q.y)
 		if (channel.y > channel.x and absf(q.x - channel.x) < 60) or Array(landscape.road).any(func(point): return q.distance_to(point) < 46):
 			continue
@@ -392,7 +413,7 @@ func _pick(family:PackedStringArray) -> String:
 func _build_banks():
 	for side in [-1,1]:
 		var y = -140
-		while y < EaglesRoadMap.H_PX+156:
+		while y < map.height_px+156:
 			y += _rng.randi_range(profile.bank_interval.x,profile.bank_interval.y)
 			var edges = landscape.channel(y)
 			if edges.x>=edges.y:
@@ -403,7 +424,7 @@ func _build_banks():
 			var stone = _rng.randf()<.66
 			var base = p+Vector2(side*_rng.randf_range(7,14),4)
 			if stone:
-				if y>0 and y<EaglesRoadMap.H_PX and _rng.randf()<.53:
+				if y>0 and y<map.height_px and _rng.randf()<.53:
 					var cluster = p+Vector2(side*22,-4)
 					if landscape.site_allowed(cluster):
 						_prop(_pick(profile.low_scrub),cluster,_rng.randf_range(.62,.95),"shrub")
@@ -507,9 +528,16 @@ func _paint_ruins(c: CanvasItem) -> void:
 		var wall_length: float = wall[2]
 		var seed: float = wall[3]
 		var dir := Vector2(cos(rot), sin(rot))
-		for i in 4:
-			var mid := origin + dir * ((float(i) - 1.5) * 9.0 + (seed - 0.5) * 3.0)
-			_ruin_stone(c, mid, rot, wall_length * 0.22, 5.0, sin(float(i) * 3.1 + seed) * 0.04)
+		if _authored_ground == null:
+			for i in 4:
+				var mid := origin + dir * ((float(i) - 1.5) * 9.0 + (seed - 0.5) * 3.0)
+				_ruin_stone(c, mid, rot, wall_length * 0.22, 5.0, sin(float(i) * 3.1 + seed) * 0.04)
+			continue
+		var block_count := maxi(2, roundi(wall_length / 8.5))
+		var block_span := wall_length / float(block_count)
+		for i in block_count:
+			var mid := origin + dir * ((float(i) + 0.5) * block_span - wall_length * 0.5 + (seed - 0.5) * 1.5)
+			_ruin_stone(c, mid, rot, block_span * 0.94, float(wall[4]), sin(float(i) * 3.1 + seed) * 0.04)
 	for hearth in _ruin_hearths:
 		var hearth_centre: Vector2 = hearth[0]
 		var hearth_radius: float = hearth[1]
@@ -557,3 +585,4 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 
 func house_positions() -> Array[Vector2]:
 	return _house_pos
+

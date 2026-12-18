@@ -45,9 +45,15 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 	if str(data.get("format", "")) != SUPPORTED_FORMAT:
 		errors.append("Unsupported scenario format: %s" % data.get("format", "(missing)"))
 	var grid: Dictionary = data.get("grid", {})
-	if int(grid.get("w", 0)) != EaglesRoadMap.W_TILES or int(grid.get("h", 0)) != EaglesRoadMap.H_TILES:
-		errors.append("Grid must be %d x %d tiles" % [EaglesRoadMap.W_TILES, EaglesRoadMap.H_TILES])
-	var count := EaglesRoadMap.W_TILES * EaglesRoadMap.H_TILES
+	var width := int(grid.get("w", 0))
+	var height := int(grid.get("h", 0))
+	var exploration: bool = str(data.get("battle", {}).get("type", "")) == "exploration" and bool(data.get("metadata", {}).get("exploration", false))
+	if width != EaglesRoadMap.W_TILES or height != EaglesRoadMap.H_TILES:
+		if not exploration or width < 16 or height < 16 or width > 256 or height > 192:
+			errors.append("Unsupported grid size %d x %d" % [width, height])
+	if int(data.get("tile_px", EaglesRoadMap.TILE)) != EaglesRoadMap.TILE:
+		errors.append("Unsupported tile scale")
+	var count := width * height
 	var kinds: Array = grid.get("kinds", [])
 	var elev: Array = grid.get("elev", [])
 	var cost: Array = grid.get("cost", [])
@@ -57,6 +63,10 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors, "counts": {}}
 
+	map.width_tiles = width
+	map.height_tiles = height
+	map.ground_texture_path = str(data.get("metadata", {}).get("ground_texture", "")) if exploration else ""
+	map.reach.resize(count)
 	map.kind.resize(count)
 	map.elev.resize(count)
 	map.cost.resize(count)
@@ -82,6 +92,8 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 			"tile": Vector2i(int(tile[0]), int(tile[1])),
 			"canopy": bool(p.get("canopy", false)),
 			"rot": float(p.get("rot", 0.0)),
+			"length": float(p.get("length", 34.0)),
+			"wall_width": float(p.get("wall_width", 5.0)),
 		})
 
 	map.road_waypoints = PackedVector2Array()
@@ -142,3 +154,4 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 			"kinds": kinds_present,
 		},
 	}
+

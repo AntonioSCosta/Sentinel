@@ -12,7 +12,7 @@ func _init(p_map: EaglesRoadMap) -> void:
 	map = p_map
 
 func validate_destination(from: Vector2, to: Vector2) -> Dictionary:
-	if to.x < 10.0 or to.y < 10.0 or to.x > EaglesRoadMap.W_PX - 10.0 or to.y > EaglesRoadMap.H_PX - 10.0:
+	if to.x < 10.0 or to.y < 10.0 or to.x > map.width_px - 10.0 or to.y > map.height_px - 10.0:
 		return {"valid": false, "reason": "Outside valley bounds", "point": to, "path": PackedVector2Array()}
 	var t := map.world_to_tile(to)
 	var tk := map.tile_kind(t.x, t.y)
@@ -60,8 +60,8 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		if closed.has(cur):
 			continue
 		closed[cur] = true
-		var cx := cur % EaglesRoadMap.W_TILES
-		var cy := cur / EaglesRoadMap.W_TILES
+		var cx := cur % map.width_tiles
+		var cy := cur / map.width_tiles
 		for d: Vector2i in _DIRS:
 			var nx := cx + d.x; var ny := cy + d.y
 			if not map.in_bounds(nx, ny): continue
@@ -84,7 +84,7 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		c = came[c]
 	var pts := PackedVector2Array()
 	for ci in cells:
-		pts.append(map.tile_to_world(ci % EaglesRoadMap.W_TILES, ci / EaglesRoadMap.W_TILES))
+		pts.append(map.tile_to_world(ci % map.width_tiles, ci / map.width_tiles))
 	if pts.is_empty() or pts[pts.size() - 1].distance_to(to) > 4.0:
 		pts.append(to)
 	# String-pull smoothing
@@ -145,7 +145,7 @@ func _nearest_open(t: Vector2i) -> Vector2i:
 	for r in range(1, 6):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
-				var q := Vector2i(clampi(t.x + dx, 0, EaglesRoadMap.W_TILES - 1), clampi(t.y + dy, 0, EaglesRoadMap.H_TILES - 1))
+				var q := Vector2i(clampi(t.x + dx, 0, map.width_tiles - 1), clampi(t.y + dy, 0, map.height_tiles - 1))
 				if map.passable_tile(q.x, q.y): return q
 	return t
 
@@ -170,3 +170,4 @@ static func _pop(h: Array) -> Array:
 			if m == i: break
 			var tmp = h[m]; h[m] = h[i]; h[i] = tmp; i = m
 	return top
+

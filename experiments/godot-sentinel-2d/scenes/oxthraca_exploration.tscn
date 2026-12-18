@@ -4,10 +4,11 @@
 
 [node name="OxthracaExploration" type="Node2D"]
 script = ExtResource("1_location")
-scenario_path = "res://data/scenarios/oxthraca-ruins.json"
+scenario_path = "res://data/scenarios/oxthraca-o3.json"
 state_path = "user://oxthraca/visit_state.json"
 exit_path = "user://oxthraca/exit_result.json"
 visit_id = "visit-standalone"
 location_title = "OXTHRACA"
-location_subtitle = "A ruined Lusitanian settlement"
+location_subtitle = "The Broken Saddle · Ruins of a Lusitanian city"
 location_note = "Abandoned before the campaign. The reconstruction is speculative."
+

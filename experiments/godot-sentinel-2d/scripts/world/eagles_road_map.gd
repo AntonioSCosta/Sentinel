@@ -11,6 +11,15 @@ const H_TILES := 40
 const W_PX := W_TILES * TILE
 const H_PX := H_TILES * TILE
 
+## Combat maps retain the historic constants; an authored exploration export can be larger.
+var width_tiles := W_TILES
+var height_tiles := H_TILES
+var width_px: int:
+	get: return width_tiles * TILE
+var height_px: int:
+	get: return height_tiles * TILE
+var ground_texture_path := ""
+
 enum TileKind {
 	GRASS,
 	MEADOW,
@@ -64,21 +73,21 @@ var prep_anchors: Array[Dictionary] = []
 var hearth_lights: Array[Vector2] = []
 
 func _init() -> void:
-	kind.resize(W_TILES * H_TILES)
-	elev.resize(W_TILES * H_TILES)
-	cost.resize(W_TILES * H_TILES)
-	cover.resize(W_TILES * H_TILES)
-	reach.resize(W_TILES * H_TILES)
+	kind.resize(width_tiles * height_tiles)
+	elev.resize(width_tiles * height_tiles)
+	cost.resize(width_tiles * height_tiles)
+	cover.resize(width_tiles * height_tiles)
+	reach.resize(width_tiles * height_tiles)
 	_build_map()
 
 func idx(tx: int, ty: int) -> int:
-	return ty * W_TILES + tx
+	return ty * width_tiles + tx
 
 func in_bounds(tx: int, ty: int) -> bool:
-	return tx >= 0 and ty >= 0 and tx < W_TILES and ty < H_TILES
+	return tx >= 0 and ty >= 0 and tx < width_tiles and ty < height_tiles
 
 func world_to_tile(p: Vector2) -> Vector2i:
-	return Vector2i(clampi(int(floor(p.x / TILE)), 0, W_TILES - 1), clampi(int(floor(p.y / TILE)), 0, H_TILES - 1))
+	return Vector2i(clampi(int(floor(p.x / TILE)), 0, width_tiles - 1), clampi(int(floor(p.y / TILE)), 0, height_tiles - 1))
 
 func tile_to_world(tx: int, ty: int) -> Vector2:
 	return Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE)
@@ -100,7 +109,7 @@ func passable_tile(tx: int, ty: int) -> bool:
 	return cost[idx(tx, ty)] > 0.0
 
 func passable(p: Vector2) -> bool:
-	if p.x < 8.0 or p.y < 8.0 or p.x > W_PX - 8.0 or p.y > H_PX - 8.0:
+	if p.x < 8.0 or p.y < 8.0 or p.x > width_px - 8.0 or p.y > height_px - 8.0:
 		return false
 	var t := world_to_tile(p)
 	return cost[idx(t.x, t.y)] > 0.0
@@ -118,7 +127,7 @@ func speed_factor_at(p: Vector2) -> float:
 
 func road_y_at_tile(tx: int) -> float:
 	# Graceful winding mountain road: west entry y=21 -> narrows at defile y=19.5 -> ford y=21 -> east exit y=18
-	var u := float(tx) / float(W_TILES - 1)
+	var u := float(tx) / float(width_tiles - 1)
 	return 20.6 - 1.6 * sin(u * PI * 2.1 + 0.3) - 2.0 * smoothstep(0.55, 0.95, u)
 
 func stream_x_at_tile(ty: int) -> float:
@@ -140,8 +149,8 @@ func _hash(x: int, y: int, s := 147) -> float:
 
 func _build_map() -> void:
 	# 1. Base valley floor & elevation tiers
-	for ty in H_TILES:
-		for tx in W_TILES:
+	for ty in height_tiles:
+		for tx in width_tiles:
 			var h := _hash(tx, ty, 1)
 			# North High Ridge (Tier 2): y <= 9 (+ slight organic wave)
 			var north_rim := 9 + int(round(sin(float(tx) * 0.16) * 0.9))
@@ -181,7 +190,7 @@ func _build_map() -> void:
 				_set_tile(tx, ty, TileKind.STAIRS, 2 if ty >= 33 else 1, 1.25, 0.0)
 
 	# 3. Mountain Stream (carves diagonally NW -> SE; impassable except at Ford & Wooden Footbridge)
-	for ty in H_TILES:
+	for ty in height_tiles:
 		var sx := stream_x_at_tile(ty)
 		var is_cliff := tile_kind(int(round(sx)), ty) == TileKind.CLIFF_FACE
 		for tx in range(int(floor(sx - 2.2)), int(ceil(sx + 2.4))):
@@ -195,9 +204,9 @@ func _build_map() -> void:
 
 	# 4. Eagles' Road (packed dirt & flagstones from West -> Defile -> Cobbled Ford -> East)
 	road_waypoints.clear()
-	for tx in W_TILES:
+	for tx in width_tiles:
 		var ry := road_y_at_tile(tx)
-		if tx % 2 == 0 or tx == W_TILES - 1:
+		if tx % 2 == 0 or tx == width_tiles - 1:
 			road_waypoints.append(Vector2((tx + 0.5) * TILE, (ry + 0.5) * TILE))
 		for ty in range(int(floor(ry - 1.2)), int(ceil(ry + 1.3))):
 			if not in_bounds(tx, ty): continue
@@ -273,8 +282,8 @@ func _build_map() -> void:
 		hearth_lights.append(wp + Vector2(0, 8))
 
 	# 9. Trees & Heather Bushes (rich multi-layered Iberian woodland)
-	for ty in range(2, H_TILES - 2):
-		for tx in range(2, W_TILES - 2):
+	for ty in range(2, height_tiles - 2):
+		for tx in range(2, width_tiles - 2):
 			var tk := tile_kind(tx, ty)
 			if tk in [TileKind.ROAD, TileKind.ROAD_COBBLE, TileKind.WATER, TileKind.FORD, TileKind.BRIDGE, TileKind.STAIRS, TileKind.CLIFF_FACE, TileKind.CRAG, TileKind.GOAT_TRAIL]:
 				continue
@@ -418,8 +427,8 @@ func _compute_reachability() -> void:
 	var head := 0
 	while head < q.size():
 		var cur := q[head]; head += 1
-		var cx := cur % W_TILES
-		var cy := cur / W_TILES
+		var cx := cur % width_tiles
+		var cy := cur / width_tiles
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var nx := cx + d.x; var ny := cy + d.y
 			if not in_bounds(nx, ny): continue
@@ -427,3 +436,4 @@ func _compute_reachability() -> void:
 			if reach[ni] == 0 and cost[ni] > 0.0:
 				reach[ni] = 1
 				q.append(ni)
+

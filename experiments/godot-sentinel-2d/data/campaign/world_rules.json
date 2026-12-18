@@ -213,9 +213,9 @@
  "places": {
   "about": "V3 P5 and V0.6: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there. era is the V3 code; every region site also carries history.category (attested, disputed, legendary, fictional).",
   "oxthraca":       {"era": "attested_uncertain", "hours": 4,
-                     "local_scene": {"id": "oxthraca_local_scene", "status": "playable", "scenario": "res://data/scenarios/oxthraca-ruins.json",
+                     "local_scene": {"id": "oxthraca_local_scene", "status": "playable", "scenario": "res://data/scenarios/oxthraca-o3.json",
                                      "scene": "res://scenes/oxthraca_exploration.tscn",
-                                     "about": "Freebuff's direct-control scene (V0.7: playable; the abstract resolver no longer plays this place). The player walks the ruins; a find is taken when its discovery is read, and the save's taken list is the discovery record. finds[i] is the scenario's discoveries[i] (same index, same id); finds 0 and 1 keep the V3 rewards so old saves stay right."},
+                                     "about": "O3 - The Broken Saddle, adapted from the V0.7 visual design into the existing direct-control scene. The player walks the two fortified heights; a find is taken when its discovery is read, and the save's taken list is the discovery record. finds[i] is the scenario's discoveries[i] (same index, same id); finds 0 and 1 keep the V3 rewards so old saves stay right."},
                      "finds": [{"kind": "items", "items": ["falcata", "caetra", "lanca"], "discovery": "oxthraca-ruins.discovery.cold-hearth"},
                      {"kind": "silver", "n": 14, "discovery": "oxthraca-ruins.discovery.chief-house"},
                      {"kind": "lore", "discovery": "oxthraca-ruins.discovery.old-granary"},

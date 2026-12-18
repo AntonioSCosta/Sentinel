@@ -484,12 +484,14 @@ func _away() -> bool:
 func _open_place(req: Dictionary) -> void:
 	var id := str(req.location.id)
 	var packed := load(Locations.scene_of(ctx, id)) as PackedScene
-	var data := ScenarioMapLoader.load_file(str(Locations.spec(ctx, id).local_scene.scenario))
+	var scenario_path := str(Locations.spec(ctx, id).local_scene.scenario)
+	var data := ScenarioMapLoader.load_file(scenario_path)
 	if packed == null or data.is_empty():
 		push_error("local scene of %s cannot load" % id)
 		_report(Locations.leave(state, ctx))   # close the frozen visit with nothing taken; the world goes on
 		return
 	var p := packed.instantiate()
+	p.scenario_path = scenario_path
 	p.campaign_entry = LocationSceneAdapter.scene_entry(req, data)
 	p.known_discoveries = LocationSceneAdapter.known(state, ctx, id)
 	p.state_path = ""

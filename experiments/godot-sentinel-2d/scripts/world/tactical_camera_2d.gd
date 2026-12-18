@@ -10,6 +10,7 @@ const PAN_SPEED := 340.0
 
 var goal_pos := Vector2(EaglesRoadMap.W_PX * 0.45, EaglesRoadMap.H_PX * 0.50)
 var goal_zoom := 2.35
+var world_size := Vector2(EaglesRoadMap.W_PX, EaglesRoadMap.H_PX)
 var min_zoom := MIN_ZOOM
 var max_zoom := MAX_ZOOM
 var _dragging := false
@@ -103,8 +104,9 @@ func world_to_screen(world_pos: Vector2) -> Vector2:
 func _clamp_pos(p: Vector2, z: float) -> Vector2:
 	var vp := get_viewport_rect().size
 	var half := (vp * 0.5) / maxf(z, 0.5)
-	var min_x := minf(half.x - 24.0, EaglesRoadMap.W_PX * 0.5)
-	var max_x := maxf(EaglesRoadMap.W_PX - half.x + 24.0, EaglesRoadMap.W_PX * 0.5)
-	var min_y := minf(half.y - 24.0, EaglesRoadMap.H_PX * 0.5)
-	var max_y := maxf(EaglesRoadMap.H_PX - half.y + 24.0, EaglesRoadMap.H_PX * 0.5)
+	var min_x := minf(half.x - 24.0, world_size.x * 0.5)
+	var max_x := maxf(world_size.x - half.x + 24.0, world_size.x * 0.5)
+	var min_y := minf(half.y - 24.0, world_size.y * 0.5)
+	var max_y := maxf(world_size.y - half.y + 24.0, world_size.y * 0.5)
 	return Vector2(clampf(p.x, min_x, max_x), clampf(p.y, min_y, max_y))
+

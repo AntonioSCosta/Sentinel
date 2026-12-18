@@ -13,8 +13,8 @@ func _draw() -> void:
 	var night := sky == VauArt.SKY_NIGHT
 	var rain := sky == VauArt.SKY_RAIN
 	var sun := Color("fff3cc")
-	var w := float(EaglesRoadMap.W_PX)
-	var h := float(EaglesRoadMap.H_PX)
+	var w := float(map_renderer.map.width_px)
+	var h := float(map_renderer.map.height_px)
 	var art = map_renderer.landscape
 
 	# river glitter, following the water mask
@@ -68,3 +68,4 @@ func _draw() -> void:
 			var p5 := Vector2(fposmod(float(i) * 659.0 + t * 6.0, w + 320.0) - 160.0,
 				fposmod(float(i) * 231.0 + sin(float(i) + t) * 4.0, h + 260.0) - 130.0)
 			draw_rect(Rect2(p5, Vector2(2, 1)), Color(1, 0.87, 0.43, (0.5 + 0.5 * sin(t * 2.0 + float(i))) * (0.96 if night else 0.5)))
+
