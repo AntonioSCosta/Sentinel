@@ -44,6 +44,7 @@ var elapsed := 0.0
 var ended := false
 var use_scripted_input := false
 var scripted_input := Vector2.ZERO
+var scripted_run := false
 
 var _near: Dictionary = {}
 var _prompt_text := ""
@@ -87,7 +88,7 @@ func _ready() -> void:
 		spawn_doc = (entry.get("spawn", {}) as Dictionary).get("px", spawn_doc)
 		_read_discoveries(entry.get("persistent_discoveries", []))
 	if data.get("metadata", {}).get("layout", "") == "o3":
-		var weather := str(entry.get("entry", {}).get("weather", "clear"))
+		var weather := str(entry.get("entry", {}).get("weather", "clear")) if not campaign_entry.is_empty() or not entry_path.is_empty() else "clear"
 		map_renderer.set_sky(VauArt.SKY_RAIN if weather in ["fog", "rain"] else VauArt.SKY_DAY)
 	var spawn := ScenarioMapLoader.vec2(spawn_doc)
 
@@ -117,7 +118,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.show_title(location_title, location_subtitle, location_note)
 	if not campaign_entry.is_empty():   # Esc does not close a campaign visit: only an exit does
-		hud.hint.text = "WASD or arrows: walk   Wheel: zoom   E: look, or leave by an exit"
+		hud.hint.text = "WASD / arrows: move   Shift: run   Wheel: zoom   E: interact / leave"
 	hud.set_discoveries(visit.total_found(), discoveries.size())
 	last_interaction = {}
 	_update_context()
@@ -132,7 +133,7 @@ func advance(dt: float) -> void:
 	if ended or avatar == null:
 		return
 	var input := scripted_input if use_scripted_input else _read_input()
-	avatar.step(dt, input)
+	avatar.step(dt, input, scripted_run if use_scripted_input else Input.is_key_pressed(KEY_SHIFT))
 	cam.follow(avatar.position)
 	cam.step(dt, Vector2.ZERO, false)
 	map_renderer.update_visuals(dt, [avatar.position])
@@ -248,14 +249,16 @@ func adjust_zoom(factor: float) -> void:
 
 
 ## A recorder or a test drives the same movement path as the keyboard, without pressing keys.
-func set_scripted_input(direction: Vector2) -> void:
+func set_scripted_input(direction: Vector2, sprint := false) -> void:
 	use_scripted_input = true
 	scripted_input = direction.limit_length(1.0)
+	scripted_run = sprint
 
 
 func clear_scripted_input() -> void:
 	use_scripted_input = false
 	scripted_input = Vector2.ZERO
+	scripted_run = false
 
 
 func _read_input() -> Vector2:

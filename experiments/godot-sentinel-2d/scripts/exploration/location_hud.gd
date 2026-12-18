@@ -102,7 +102,7 @@ func _build() -> void:
 	title_note = _label(root, "", 12, Color(0.62, 0.60, 0.53))
 	title_note.position = Vector2(30, 82)
 
-	hint = _label(root, "WASD or arrows: walk   Wheel: zoom   E: look or leave   Esc: close", 12,
+	hint = _label(root, "WASD / arrows: move   Shift: run   Wheel: zoom   E: interact   Esc: close", 12,
 		Color(0.68, 0.66, 0.59, 0.9))
 	hint.position = Vector2(30, 108)
 
@@ -192,3 +192,4 @@ func _label(parent: Node, text: String, size: int, colour: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
+

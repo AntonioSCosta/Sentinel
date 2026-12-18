@@ -10,6 +10,7 @@ extends Node2D
 const SHADOW := preload("res://assets/vau/shadow.png")
 const LIGHT := preload("res://assets/vau/light.png")
 const GRADE := preload("res://assets/vau/grade.gdshader")
+const Ruins = preload("res://scripts/world/oxthraca_ruin_art.gd")
 const AtmosphereFx := preload("res://scripts/world/atmosphere_fx.gd")
 
 const TILE := EaglesRoadMap.TILE
@@ -67,6 +68,9 @@ var _ruin_walls: Array = []
 var _ruin_footings: Array = []
 var _ruin_hearths: Array = []
 var _authored_ground: Texture2D
+var _o3_ruins := false
+var _o3_wall_shadows: Array = []
+var _ruin_occluders: Array = []
 
 func setup(p_map: EaglesRoadMap) -> void:
 	var issues = profile.errors()
@@ -76,10 +80,12 @@ func setup(p_map: EaglesRoadMap) -> void:
 	map = p_map
 	if not map.ground_texture_path.is_empty() and ResourceLoader.exists(map.ground_texture_path):
 		_authored_ground = load(map.ground_texture_path) as Texture2D
+	_o3_ruins = map.ground_texture_path.ends_with("/oxthraca-o3-ground.jpg")
 	_rng.seed = profile.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grade.shader = GRADE
 	grade.set_shader_parameter("sky", sky)
+	grade.set_shader_parameter("ruin_grade", _o3_ruins)
 
 	ground = _Painter.new()
 	ground.name = "Ground"
@@ -99,6 +105,8 @@ func setup(p_map: EaglesRoadMap) -> void:
 	ruin_layer.name = "RuinMasonry"
 	ruin_layer.z_index = -1
 	ruin_layer.cb = _paint_ruins
+	if _o3_ruins:
+		ruin_layer.material = grade
 	add_child(ruin_layer)
 
 	depth = Node2D.new()
@@ -278,6 +286,76 @@ func _prop(id: String, p: Vector2, k: float, kind := "") -> Sprite2D:
 		_canopies.append([sp, Rect2(p - Vector2(w * 0.44, h * 0.91), Vector2(w * 0.88, h * 0.91))])
 	return sp
 
+## Texture-backed O3 buildings. Bottom of the silhouette sits at its footprint;
+## only tall occluding ruins fade when the avatar is behind them.
+func _ruin_sprite(id: String, anchor: Vector2, width: float, tone: float, flip := false, low := false) -> Sprite2D:
+	var texture: Texture2D = Ruins.tex(id)
+	var sp := Sprite2D.new()
+	sp.name = "O3_" + id
+	sp.set_meta("o3_texture", id)
+	sp.texture = texture
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.material = grade
+	var k := width / float(texture.get_width())
+	sp.scale = Vector2.ONE * k
+	sp.offset.y = -float(texture.get_height()) * 0.5
+	sp.position = anchor
+	sp.flip_h = flip
+	sp.modulate = Color(0.91 + tone * 0.09, 0.94 + tone * 0.06, 0.88 + tone * 0.1)
+	depth.add_child(sp)
+	if not low:
+		var tall := float(texture.get_height()) * k
+		_ruin_occluders.append([sp, Rect2(anchor - Vector2(width * 0.52,tall),Vector2(width * 1.04,tall))])
+	var shadow := _sprite(ground, "shadow", anchor - Vector2(0, width * 0.16))
+	shadow.scale = Vector2(width * 1.07 / 128.0, width * 0.38 / 64.0)
+	shadow.modulate.a = 0.58
+	return sp
+
+func _build_o3_ruin(p: Dictionary, h: float) -> void:
+	var kind: String = p.kind
+	var pos: Vector2 = p.pos
+	if Ruins.STRUCTURES.has(kind):
+		var variants: Array = Ruins.STRUCTURES[kind]
+		var id: String = variants[mini(variants.size()-1,int(h * variants.size()))]
+		var width: float = float(Ruins.WIDTHS[kind]) * (0.90 + h * 0.20)
+		# Low footings remain walkable; the older authored collision map is conserved.
+		_ruin_sprite(id, pos + Vector2(0, 12.0), width, h, h < 0.48, kind == "ruin_footing" or kind == "ruin_bath")
+		# Broken pottery and low fallen stone fill the edges of abandoned courtyards.
+		if h > 0.43 and kind != "ruin_tower":
+			var off := Vector2.from_angle(h * TAU) * (width * 0.49)
+			_ruin_sprite("pottery" if h > 0.78 else "debris", pos + off + Vector2(0, 7), 15.0 + h * 9.0, h, h < 0.68, true)
+	elif kind == "ruin_wall":
+		var wall := _Painter.new()
+		wall.name = "O3_Wall"
+		wall.set_meta("o3_wall", true)
+		wall.position = pos
+		wall.material = grade
+		wall.cb = func(c): Ruins.draw_wall(c, p, h)
+		depth.add_child(wall)
+		_o3_wall_shadows.append(p)
+		# Scatter small fallen stones on the ground, with no extra invisible blockers.
+		if h > 0.58:
+			var n := Vector2.from_angle(float(p.rot)).orthogonal()
+			_ruin_sprite("rubble" if h > 0.83 else "debris", pos + n * (10.0 if h > 0.76 else -10.0) + Vector2(0,3), 13.0 + h * 7.0, h, h < 0.9, true)
+		# Small uneven loose stones sit on the wall's crest. They share the wall root
+		# and its sort position, so they cannot float in front of Viriato independently.
+		if h > 0.33 and h < 0.80:
+			var stone := Sprite2D.new()
+			stone.texture = Ruins.tex("stone_a" if h > 0.55 else "stone_b")
+			stone.scale = Vector2.ONE * (0.48 + h * 0.12)
+			stone.position = Vector2.from_angle(float(p.rot)) * (h - 0.5) * 8.0 + Vector2.UP * Ruins.height_at(pos,float(p.wall_width))
+			stone.material = grade
+			stone.modulate = Color(0.87,0.89,0.83)
+			wall.add_child(stone)
+	elif kind == "ruin_gate":
+		var dir := Vector2.from_angle(float(p.rot))
+		for side in [-1, 1]:
+			_ruin_sprite("gate_left" if side < 0 else "gate_right", pos + dir * (float(side) * 17.0) + Vector2(0,6), 15.0, h, false)
+	elif kind == "ruin_cairn":
+		_ruin_sprite("cairn", pos + Vector2(0,5), 27.0, h, false, true)
+	elif kind == "ruin_cart":
+		_ruin_sprite("cart", pos + Vector2(0,10), 46.0, h, false, true)
+
 func _build_scenery() -> void:
 	# 1) everything the simulation knows about
 	for p: Dictionary in map.props:
@@ -285,7 +363,9 @@ func _build_scenery() -> void:
 		var pos: Vector2 = p["pos"]
 		var tile: Vector2i = p["tile"]
 		var h := map._hash(tile.x, tile.y, 5)
-		if TREE_KINDS.has(kind):
+		if _o3_ruins and kind.begins_with("ruin_"):
+			_build_o3_ruin(p, h)
+		elif TREE_KINDS.has(kind):
 			var ids: Array = TREE_KINDS[kind]
 			_prop(ids[int(h * 3.0) % 3], pos + Vector2(0, 6), 0.52 + h * 0.26, "tree")
 		elif kind == "bush_heather":
@@ -510,6 +590,16 @@ func _ruin_stone(c: CanvasItem, p: Vector2, angle: float, w: float, h: float, to
 
 ## Provisional masonry: broken wall courses and footings drawn with stone blocks. No collision, no gameplay.
 func _paint_ruins(c: CanvasItem) -> void:
+	if _o3_ruins:
+		for p: Dictionary in _o3_wall_shadows:
+			var d := Vector2.from_angle(float(p.rot))
+			var n := d.orthogonal()
+			var a: Vector2 = p.pos - d * float(p.length) * 0.5 + Vector2(2, 3)
+			var b: Vector2 = p.pos + d * float(p.length) * 0.5 + Vector2(2, 3)
+			var r := n * float(p.wall_width) * 0.95
+			c.draw_colored_polygon(PackedVector2Array([a-r,b-r,b+r,a+r]),Color(0.09,0.10,0.06,0.32))
+		# All O3 masonry has its own textured sprites. Do not draw the pale legacy blocks.
+		return
 	for ring in _ruin_footings:
 		var ring_centre: Vector2 = ring[0]
 		var ring_radius: float = ring[1]
@@ -581,6 +671,17 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 			sp.set_meta("fade", 0.19 if under else 1.0)
 		var goal: float = sp.get_meta("fade", 1.0)
 		sp.modulate.a = move_toward(sp.modulate.a, goal, dt * (10.0 if goal < 1.0 else 4.0))
+	for pair in _ruin_occluders:
+		var sp: Sprite2D = pair[0]
+		if recompute:
+			var rect: Rect2 = pair[1]
+			var behind := false
+			for up in unit_positions:
+				if rect.has_point(up) and up.y < sp.position.y:
+					behind = true
+					break
+			sp.set_meta("fade", 0.38 if behind else 1.0)
+		sp.modulate.a = move_toward(sp.modulate.a, float(sp.get_meta("fade",1.0)), dt * 7.0)
 	fx.queue_redraw()
 
 func house_positions() -> Array[Vector2]:

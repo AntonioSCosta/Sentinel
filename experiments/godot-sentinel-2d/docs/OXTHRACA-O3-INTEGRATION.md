@@ -13,9 +13,10 @@ exploration scene. The original `oxthraca-ruins.json` and preview are preserved.
   and steep banks have collision; no complete city bitmap is used as a prop.
 * The color terrain texture is baked using the visual design's terrain
   painting approach; all structures and other props are separate map entities.
-  The concept's bespoke ruin atlas was not available in the repository or
-  source archive, so this first playable adaptation reuses in-engine stone
-  and ruin art. It is not a pixel-identical recreation of the concept rendering.
+  The original concept atlas was unavailable; the first adaptation used
+  provisional in-engine ruins. The second pass replaces them with 22 original
+  O3-specific weathered ruin textures and projected masonry. See
+  [art sources and production notes](oxthraca-art/README.md).
 * One short approach road connects the southern route to the saddle.
   Interactions are placed on nearby reachable tiles rather than within
   solid structures.

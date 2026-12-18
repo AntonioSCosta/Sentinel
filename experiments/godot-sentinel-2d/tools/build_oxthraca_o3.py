@@ -59,42 +59,80 @@ rk = ss(slope, 30, 48) * (0.6 + 0.4 * n2)
 col = col * (1 - rk[..., None]) + rockc * rk[..., None]
 col *= (0.9 + 0.18 * n2 + 0.10 * (n3 - 0.5))[..., None]
 img = np.clip(col * shade[..., None], 0, 1)
-# terrace retaining walls along contours on the occupied slopes
+# ---------- Organic ruin terrain: earth, weathered stone paving and scattered vegetation.
+# All of this is strictly visual; the navigable grid uses the original relief/contour masks below.
+from PIL import ImageFilter
+grain = rng.normal(0, .027, size=(H,W)).astype(np.float32)
+micro = noise(h.shape, 3.2, 39, 2).astype(np.float32)
+img *= (0.96 + .20*(micro-.5) + grain)[...,None]
+img = np.clip(img,0,1)
 cont = np.abs(((h / 5.5) % 1) - 0.5) < 0.035
 terr = cont & (slope > 4) & (slope < 30) & (inside(61, 57, 46, 37) | inside(148, 58, 25, 20)) & ~acro & ~east & (rav < 0.3) & (n2 > 0.3)
-img[terr] = img[terr] * 0.55 + np.array([0.62, 0.60, 0.54]) * 0.45
-base = Image.fromarray((img * 255).astype(np.uint8)).convert('RGBA')
+# Broken earthen terraces, no continuous bright outline.
+terr_soft = terr * ss(micro,.33,.72)*.32
+img = img*(1-terr_soft[...,None]) + np.array([.38,.36,.28])*terr_soft[...,None]
+base = Image.fromarray((img*255).astype(np.uint8)).convert('RGBA')
 d = ImageDraw.Draw(base)
-# stream on the ravine floor
+# Stream in the ravine, muted olive-blue banks.
 pts = [(float(106 + 5 * math.sin(y / 13)) * T, y * T) for y in np.linspace(0, TH, 120)]
-d.line(pts, fill=(60, 84, 84, 255), width=9); d.line(pts, fill=(96, 128, 124, 255), width=4)
-# ---------- streets and road
-def paved(poly, w):
-    P = [(x * T, y * T) for x, y in poly]
-    d.line(P, fill=(98, 92, 74, 255), width=int(w * T + 5), joint='curve')
-    d.line(P, fill=(132, 124, 104, 255), width=int(w * T), joint='curve')
-for k, poly in L['streets'].items():
-    if k == 'ravine_floor':
-        d.line([(x * T, y * T) for x, y in poly], fill=(110, 100, 78, 200), width=10, joint='curve'); continue
-    paved(poly, 1.35 if k in L['main_streets'] else 0.85)
-earth = [(x * T, y * T) for x, y in L['road']]
-d.line(earth, fill=(104, 88, 62, 255), width=40, joint='curve'); d.line(earth, fill=(150, 128, 92, 255), width=30, joint='curve')
-for k, poly in L['tracks'].items():
-    P = [(x * T, y * T) for x, y in poly]; d.line(P, fill=(104, 88, 62, 255), width=30, joint='curve'); d.line(P, fill=(146, 126, 92, 255), width=22, joint='curve')
-# slab texture on paved ground
-arr = np.asarray(base).astype(float)
-pav = (np.abs(arr[..., 0] - 132) < 3) & (np.abs(arr[..., 1] - 124) < 3) & (np.abs(arr[..., 2] - 104) < 3)
-cells = noise((H, W), 2.2, 9, 1)
-arr[pav, :3] *= (0.82 + 0.3 * cells[pav])[:, None]
-edge = pav & (np.abs(noise((H, W), 2.2, 10, 1) - 0.5) < 0.04)
-arr[edge, :3] *= 0.7
-base = Image.fromarray(arr.astype(np.uint8))
-d = ImageDraw.Draw(base)
+d.line(pts, fill=(49,72,65,255), width=11); d.line(pts, fill=(74,104,96,255), width=5)
 
-# Paint only the ground, not the structures. Retain the concept's topography, street paving and ravine stream.
+# Three soft masks keep the streets visibly navigable without hard painted stripes.
+def path_mask(items, blur):
+    mask=Image.new('L',(W,H))
+    md=ImageDraw.Draw(mask)
+    for poly,w in items:
+        md.line([(x*T,y*T) for x,y in poly], fill=255, width=w, joint='curve')
+    return np.asarray(mask.filter(ImageFilter.GaussianBlur(blur))).astype(np.float32)/255
+paving=path_mask([(poly, int(T*(1.55 if k in L['main_streets'] else 1.25))) for k,poly in L['streets'].items() if k!='ravine_floor'],3.8)
+dirt=path_mask([(L['road'],30),*[(v,20) for v in L['tracks'].values()],(L['streets']['ravine_floor'],10)],4.2)
+wear=np.clip(.54+.56*n2+.34*(micro-.5),0,1)
+paving=np.clip(paving*wear,0,.92)
+dirt=np.clip(dirt*(.78+.22*n2+.2*(micro-.5)),0,.94)
+
+# Trampled yards, moss and weathering at the actual house footprints.
+yards=Image.new('L',(W,H)); yd=ImageDraw.Draw(yards)
+for i,s in enumerate(L['structures']):
+    px0,py0=s['x']*T,s['y']*T
+    r=26+((i*13)%14)
+    yd.ellipse((px0-r,py0-r*.7,px0+r,py0+r*.77),fill=120+((i*17)%90))
+yard=np.asarray(yards.filter(ImageFilter.GaussianBlur(9))).astype(np.float32)/255
+yard*=np.clip(.65+.55*micro,0,1)
+arr=np.asarray(base).astype(np.float32)[:,:,:3].copy()/255
+def blend(mask, rgb, variation):
+    global arr
+    mat=(np.array(rgb,dtype=np.float32)/255)[None,None,:] * variation[...,None]
+    arr=arr*(1-mask[...,None])+mat*mask[...,None]
+relief=(.73+.26*shade).astype(np.float32)
+blend(yard, [114,105,73], relief*(.86+.25*n3+.14*micro))
+blend(dirt, [139,117,78], relief*(.82+.28*n3+.13*micro+grain))
+# Fractured, partially moss-covered local granite rather than a clean gray ribbon.
+stone_noise=noise(h.shape, 2.4, 43, 2).astype(np.float32)
+blend(paving, [131,124,102], relief*(.79+.31*stone_noise+.12*micro+grain))
+# Short irregular stone fragments, tufts and cracks at game-pixel scale.
+base=Image.fromarray(np.uint8(np.clip(arr*255,0,255)),'RGB').convert('RGBA')
+d=ImageDraw.Draw(base)
+detail_rng=np.random.default_rng(8147)
+for y in range(2,H-2,4):
+    for x in range(2,W-2,4):
+        if detail_rng.random()>.43: continue
+        sx=x+int(detail_rng.integers(-2,3)); sy=y+int(detail_rng.integers(-2,3))
+        if not (1<=sx<W-4 and 1<=sy<H-4): continue
+        if paving[sy,sx]>.43:
+            if detail_rng.random()>.55: continue
+            c=base.getpixel((sx,sy))
+            k=detail_rng.uniform(.77,1.14)
+            color=tuple(min(255,int(n*k)) for n in c[:3])+(255,)
+            ww=int(detail_rng.integers(2,5)); hh=int(detail_rng.integers(1,3))
+            d.polygon([(sx,sy+1),(sx+1,sy),(sx+ww,sy),(sx+ww,sy+hh),(sx+1,sy+hh+1)],fill=color)
+        elif dirt[sy,sx]<.35 and rav[sy,sx]<.60 and detail_rng.random()<.30:
+            c=base.getpixel((sx,sy))
+            k=detail_rng.uniform(.71,1.15)
+            color=tuple(min(255,int(n*k)) for n in c[:3])+(255,)
+            d.line([(sx,sy+2),(sx+int(detail_rng.integers(-1,2)),sy)],fill=color,width=1)
 ground_dir = ROOT / 'assets/locations'
 ground_dir.mkdir(parents=True, exist_ok=True)
-base.convert('RGB').save(ground_dir / 'oxthraca-o3-ground.jpg', quality=91, optimize=True)
+base.convert('RGB').save(ground_dir / 'oxthraca-o3-ground.jpg', quality=80, optimize=True)
 
 # Sample the same relief at tile centres and rasterise the authored paths.
 tx, ty = np.meshgrid(np.arange(TW) + .5, np.arange(TH) + .5)
@@ -276,7 +314,7 @@ data['spawns'][0]['px']=spawn
 data['exploration'].update(spawn=spawn,spawn_tile=spawn_tile,camera_focus=spawn,camera_zoom=1.65,
   direct_control='playable',notes='Enter from the south approach. Explore the two fortified heights and leave by three authored exits.')
 data['battle'].update(title=data['title'],subtitle='Two fortified heights · No battle',briefing='Explore the abandoned acropolis, lower town and eastern heights. Read what remains and leave by one of the three tracks.',camera_focus=spawn,camera_zoom=1.65)
-data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='authored O3 ground and layout; existing provisional in-engine ruin props',sizes=['large'])
+data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='O3-specific weathered granite, ruined buildings and projected textured walls',sizes=['large'])
 out=ROOT/'data/scenarios/oxthraca-o3.json'
 out.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
 print(f'{TW}x{TH}: {len(reachable)} reachable tiles, {len(props)} props; 10 discoveries and 3 exits, {out.stat().st_size} bytes')

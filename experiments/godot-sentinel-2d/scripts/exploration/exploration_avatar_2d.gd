@@ -7,6 +7,9 @@ extends Node2D
 ## stays on the ground.
 
 const WALK_FPS := 6.0
+const RUN_SPEED := 126.0
+const RUN_FPS := 10.0
+const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const BODY_RADIUS := 4.0
 const TURN_EPSILON := 0.08
 
@@ -17,6 +20,7 @@ var speed := 62.0
 var facing_left := false
 var anim_time := 0.0
 var moving := false
+var running := false
 
 var _depth: Node2D
 var _ground: Node2D
@@ -43,16 +47,28 @@ func setup(p_map: EaglesRoadMap, depth_layer: Node2D, ground_layer: Node2D) -> v
 
 
 ## Moves the figure for one step. `input` is a direction in world axes, length 0..1.
-func step(dt: float, input: Vector2) -> void:
+func step(dt: float, input: Vector2, sprint := false) -> void:
 	var dir := input.limit_length(1.0)
-	moving = dir.length() > TURN_EPSILON
+	var old := position
+	var was_running := running
+	if dir.length() > TURN_EPSILON and dt > 0.0:
+		var velocity := dir.normalized() * (RUN_SPEED if sprint else speed) * map.speed_factor_at(position)
+		# Substeps preserve solid walls and body clearance even during a sprint or long frame.
+		var count := maxi(1, ceili(velocity.length() * dt / BODY_RADIUS))
+		var motion := velocity * dt / float(count)
+		for i in count:
+			_move_axis(Vector2(motion.x, 0.0))
+			_move_axis(Vector2(0.0, motion.y))
+	var travelled := position - old
+	moving = travelled.length_squared() > 0.0001
+	running = moving and sprint
 	if moving:
-		if absf(dir.x) > TURN_EPSILON:
-			facing_left = dir.x < 0.0
-		var velocity := dir.normalized() * speed * map.speed_factor_at(position)
-		_move_axis(Vector2(velocity.x * dt, 0.0))
-		_move_axis(Vector2(0.0, velocity.y * dt))
-		anim_time += dt
+		if absf(travelled.x) > TURN_EPSILON * dt:
+			facing_left = travelled.x < 0.0
+		if was_running != running:
+			anim_time = 0.0
+		# Drive the stride clock by actual distance, not requested movement.
+		anim_time += travelled.length() / (RUN_SPEED if running else speed)
 	else:
 		anim_time = 0.0
 	sync_visual()
@@ -64,6 +80,7 @@ func place_at(p: Vector2) -> bool:
 		return false
 	position = p
 	moving = false
+	running = false
 	anim_time = 0.0
 	sync_visual()
 	return true
@@ -73,11 +90,20 @@ func sync_visual() -> void:
 	if sprite == null:
 		return
 	var column := VauArt.FRAME_IDLE
-	if moving:
-		column = int(anim_time * WALK_FPS) % 8
-	VauArt.set_frame(sprite, column)
+	if running:
+		# Use the existing dedicated eight-frame run clip, rather than a sped-up walk.
+		Motion.pose(sprite, "viriato", 0, "run", int(anim_time * RUN_FPS) % 8)
+	else:
+		if sprite.texture != VauArt.sheet(32):
+			sprite.frame = 0
+			sprite.hframes = VauArt.COLUMNS
+			sprite.vframes = 40
+			VauArt.apply_size(sprite, 32)
+		if moving:
+			column = int(anim_time * WALK_FPS) % 8
+		VauArt.set_frame(sprite, column)
 	sprite.flip_h = facing_left
-	sprite.position = position + Vector2(0.0, -1.0 if column in [1, 5] else 0.0)
+	sprite.position = position + Vector2(0.0, -1.0 if not running and column in [1, 5] else 0.0)
 	if shadow != null:
 		shadow.position = position + Vector2(0.0, 1.0)
 
@@ -102,3 +128,4 @@ func _can_stand(p: Vector2) -> bool:
 		if not map.passable(p + offset):
 			return false
 	return true
+

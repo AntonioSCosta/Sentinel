@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform int sky;
 uniform float time;
+uniform bool ruin_grade = false;
 varying vec2 world;
 
 void vertex() {
@@ -18,6 +19,9 @@ void fragment() {
  float shade = smoothstep(.81,1.2,cloud);
  if(sky==0) {
   c = mix(c*vec3(1.05,1.045,1.01)+vec3(.0,.015,.02),c*vec3(.70,.81,.9)+vec3(.02,.025,.045),soft*.74+shade*.23);
+ } else if(sky==1 && ruin_grade) {
+  c = mix(c,vec3(lum),.23)*vec3(.78,.83,.80)+vec3(.016,.022,.023);
+  c *= .96+.09*soft;
  } else if(sky==1) {
   c = mix(c,vec3(lum),.50)*vec3(.61,.77,.87)+vec3(.018,.056,.097);
   c *= .86+.18*soft;
@@ -27,3 +31,4 @@ void fragment() {
  }
  COLOR.rgb = c;
 }
+

@@ -1,0 +1,92 @@
+extends SceneTree
+## Texture integration, run animation, solid collision, and compatibility checks.
+const Art = preload("res://scripts/world/oxthraca_ruin_art.gd")
+const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
+var passed := 0
+var failed := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, label: String) -> void:
+	if ok: passed += 1
+	else: failed += 1
+	print(("[PASS] " if ok else "[FAIL] ") + label)
+
+func _run() -> void:
+	var scene := (load("res://scenes/oxthraca_exploration.tscn") as PackedScene).instantiate() as LocationScene2D
+	scene.state_path = ""
+	scene.exit_path = ""
+	root.add_child(scene)
+	scene.set_process(false)
+	await process_frame
+	var renderer := scene.map_renderer
+	var walls := 0
+	var ids: Dictionary = {}
+	for n in renderer.depth.get_children():
+		if n.has_meta("o3_wall"): walls += 1
+		if n.has_meta("o3_texture"):
+			var id := str(n.get_meta("o3_texture"))
+			ids[id] = int(ids.get(id, 0)) + 1
+	check(walls == 450 and renderer._ruin_walls.is_empty(), "450 projected textured walls replace every legacy bright-block line")
+	check(renderer._ruin_footings.is_empty(), "Legacy outlined foundations are not drawn")
+	check(ids.has("hut_a") and ids.has("hut_b") and ids.has("footing") and ids.has("footing_b") and ids.has("rafters") and ids.has("roofless"), "All ruined dwelling variants are instantiated")
+	check(ids.has("granary") and ids.has("forge") and ids.has("tower") and ids.has("cistern") and ids.has("hearth"), "Unique building textures are instantiated")
+	check(ids.has("cart") and ids.has("cairn") and ids.has("pottery") and ids.has("debris"),"Bespoke site details replace generic substitutes")
+	check(ids.get("gate_left",0) == 8 and ids.get("gate_right",0) == 8, "Each gate has upright textured piers and an open gap")
+	check(renderer._o3_ruins and renderer.sky == VauArt.SKY_DAY and bool(renderer.grade.get_shader_parameter("ruin_grade")), "Only standalone O3 uses the neutral day preview and ruin grade")
+	for id in ["hut_a","hut_b","footing","rafters","roofless","granary","forge","tower","cistern","gate_left","gate_right","wall_cap","wall_face","rubble","hearth","cart","debris","cairn","pottery","footing_b","stone_a","stone_b"]:
+		var tex := Art.tex(id)
+		check(tex != null and tex.get_width() > 0, "Runtime texture available: " + id)
+	var spawn := scene.avatar.position
+	var direction := Vector2.UP
+	scene.set_scripted_input(direction)
+	for i in 12: scene.advance(1.0/60.0)
+	var walk_dist := scene.avatar.position.distance_to(spawn)
+	scene.avatar.place_at(spawn)
+	scene.set_scripted_input(direction, true)
+	for i in 12: scene.advance(1.0/60.0)
+	var run_dist := scene.avatar.position.distance_to(spawn)
+	check(run_dist > walk_dist * 1.8 and walk_dist > 9.0, "Shift run moves at roughly twice walking speed: walk %.1f, run %.1f" % [walk_dist,run_dist])
+	check(scene.avatar.running and scene.avatar.sprite.texture == Motion.SHEETS.viriato, "Running uses Viriato's dedicated run sprite sheet")
+	var frame := scene.avatar.sprite.frame
+	for i in 7: scene.advance(1.0/60.0)
+	check(scene.avatar.sprite.frame != frame and scene.avatar.sprite.frame >= 24 and scene.avatar.sprite.frame < 32, "The distinct eight-frame run cycle advances")
+	scene.set_scripted_input(Vector2.ZERO,true)
+	scene.advance(1.0/60.0)
+	check(not scene.avatar.running and not scene.avatar.moving and scene.avatar.sprite.texture == VauArt.sheet(32), "Run stops and restores idle sprite on release")
+	scene.avatar.place_at(spawn)
+	scene.set_scripted_input(Vector2.LEFT,true)
+	scene.advance(1.0/30.0)
+	check(scene.avatar.sprite.flip_h and scene.avatar.running, "Actual leftward movement faces left while running")
+	scene.set_scripted_input(Vector2.RIGHT,true)
+	scene.advance(1.0/30.0)
+	check(not scene.avatar.sprite.flip_h and scene.avatar.running, "Reversing running direction immediately faces right")
+	# Find a solid tile with a clear approach from the south and no alternate path.
+	var found := false
+	for y in range(3,scene.map.height_tiles-4):
+		if found: break
+		for x in range(3,scene.map.width_tiles-3):
+			if scene.map.passable_tile(x,y) or not scene.map.passable_tile(x,y+1) or not scene.map.passable_tile(x,y+2): continue
+			var start := scene.map.tile_to_world(x,y+2)
+			if not scene.avatar.place_at(start): continue
+			scene.avatar.step(0.7,Vector2.UP,true)
+			var limit := float((y+1)*EaglesRoadMap.TILE)+scene.avatar.BODY_RADIUS-0.1
+			check(scene.avatar.position.y >= limit and scene.map.passable(scene.avatar.position), "High-speed substeps cannot tunnel through a solid wall")
+			scene.avatar.step(0.7,Vector2.UP,true)
+			check(not scene.avatar.moving and not scene.avatar.running, "Blocked run does not animate in place")
+			found = true
+			break
+	check(found,"A real blocked wall approach was exercised")
+	check(scene.hud.hint.text.contains("Shift: run"),"HUD explains the sprint control in English")
+	scene.queue_free()
+	await process_frame
+	var old_map := EaglesRoadMap.new()
+	var old_renderer := MapRenderer2D.new()
+	root.add_child(old_renderer)
+	old_renderer.setup(old_map)
+	check(not old_renderer._o3_ruins and not bool(old_renderer.grade.get_shader_parameter("ruin_grade")),"Standard battlefield rendering is unchanged")
+	old_renderer.queue_free()
+	await process_frame
+	print("=== Oxthraca art and running: %d passed, %d failed ===" % [passed,failed])
+	quit(1 if failed else 0)
