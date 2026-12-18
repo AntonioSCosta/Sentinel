@@ -46,7 +46,7 @@ static func micro_valley() -> SimContext:
 	r.convoys[0].silver = 40
 	r.praetor.home = "fort_alta"
 	r.exploration.start_known = ["vau", "penedo", "ribeira"]
-	r.exploration.start_rumoured = ["fort_alta", "depot"]
+	r.exploration.start_rumoured = ["fort_alta", "depot", "oxthraca"]
 	for profile in r.settlement_profiles.values():
 		if profile is Dictionary:
 			profile.erase("secret")
@@ -55,3 +55,4 @@ static func micro_valley() -> SimContext:
 	var valley := SimContext.new(r, c, Region.new(g, r.terrain))
 	valley.scenario = "micro04"
 	return valley
+

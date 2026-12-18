@@ -315,6 +315,70 @@ static func help(state: Dictionary, ctx: SimContext, settlement_id: String) -> D
 	return _ok(state)
 
 
+## Additional village services: a friendly chief can provision the band, or host a council
+## to restore morale. Both use the real settlement state; saves keep cooldowns.
+static func village_service_why(state: Dictionary, ctx: SimContext, id: String, action: String) -> String:
+	if _free(state) != "" or state.locations.pending != null:
+		return "busy"
+	if not Exploration.knows(state, id):
+		return "unknown"
+	var s := _here(state, ctx, id)
+	if s.is_empty():
+		return "too_far"
+	if s.situation == "burnt" or s.raid != null or s.posture in ctx.rules.services.no_service:
+		return "refuses"
+	if float(state.company.busy_until) > float(state.hours):
+		return "busy"
+	var day := Clock.day_of(state.hours)
+	match action:
+		"provisions":
+			if not s.posture in ["amiga", "comprometida"]:
+				return "need_allied"
+			if s.hungry or Settlements.spare_food(s) < 4.0:
+				return "no_spare"
+			if day - int(s.get("provisions_day", -9)) < 3:
+				return "provisions_recent"
+		"council":
+			if s.hungry or s.posture == "receosa":
+				return "refuses"
+			if state.company.food < 2:
+				return "no_food"
+			if day == int(state.company.get("council_day", -1)) or day - int(s.get("council_day", -9)) < 3:
+				return "council_recent"
+			if not state.company.warriors.any(func(w): return float(w.morale) < 95.0):
+				return "morale_high"
+		_:
+			return "unknown"
+	return ""
+
+
+static func village_service(state: Dictionary, ctx: SimContext, id: String, action: String) -> Dictionary:
+	var why := village_service_why(state, ctx, id, action)
+	if why != "":
+		return _no(why)
+	var s := _here(state, ctx, id)
+	var day := Clock.day_of(state.hours)
+	if action == "provisions":
+		s.provisions_day = day
+		s.food = float(s.food) - 4.0
+		state.company.food = float(state.company.food) + 4.0
+		Settlements.shift(state, ctx, s, -4.0, 0.0, "gave_provisions")
+		Chronicle.add(state, ctx, "received_provisions", {"id": id, "n": 4})
+		return _ok(state, {"provisions": 4})
+	s.council_day = day
+	state.company.council_day = day
+	state.company.food = float(state.company.food) - 2.0
+	for w in state.company.warriors:
+		Company.set_morale(ctx, w, float(w.morale) + 8.0)
+	state.company.path = []
+	state.company.target = null
+	state.company.scout = null
+	state.company.stance = "march"
+	state.company.busy_until = float(state.hours) + 2.0
+	Chronicle.add(state, ctx, "village_council", {"id": id})
+	return _ok(state, {"council": true})
+
+
 ## Visits a place (ruin, sacred place, cave, the camp's prisoner pen) through the location contract and applies the
 ## exit result once. `resolver` is anything with info() and resolve(request) -> exit result. A place with a playable
 ## local scene (Oxthraca) is walked by the player through `visit`, never searched by an abstract resolver.

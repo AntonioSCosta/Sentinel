@@ -7,7 +7,7 @@ extends RefCounted
 ## Every action runs an existing command, so the panel adds no rules of its own beyond `services`.
 
 const ICONS := {"enter": "door", "recruit": "spear", "trade": "grain", "rest": "fire", "treat": "herb", "smith": "anvil",
-	"ask": "ear", "help": "hand", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "leave": "path"}
+	"ask": "ear", "help": "hand", "provisions": "grain", "council": "fire", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "leave": "path"}
 
 
 ## Actions for site `id`, in display order. Empty when the site is not known.
@@ -42,6 +42,9 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			out.append(_a("help", not gone and int(s.get("help_day", -9)) != Clock.day_of(state.hours), "helped"))
 			if Company._in_haven(state, ctx, ctx.region.site_pos(id)) or (ctx.rules.has("valley") and site.kind == "village" and serves):
 				out.append(_a("rest", true, ""))
+			for service in ["provisions", "council"]:
+				var why := Commands.village_service_why(state, ctx, id, service)
+				out.append(_a(service, why == "", why))
 			var scene := str(Settlements.profile(ctx, id).get("local_scene", ""))
 			out.append(_a("enter", scene != "", "scene_later"))
 		"fort":
@@ -89,9 +92,15 @@ static func smith_price(state: Dictionary, ctx: SimContext, id: String) -> int:
 
 ## Runs action `action` at site `id`. Returns the command's {ok, why, ...}. `resolver` plays location visits.
 static func run(state: Dictionary, ctx: SimContext, id: String, action: String, resolver: Variant = null) -> Dictionary:
+	var offered := false
 	for a in available(state, ctx, id):
-		if a.id == action and not a.enabled:
-			return {"ok": false, "why": a.why}
+		if a.id == action:
+			if not a.enabled:
+				return {"ok": false, "why": a.why}
+			offered = true
+			break
+	if not offered:
+		return {"ok": false, "why": "unknown"}
 	match action:
 		"recruit":
 			return Commands.recruit(state, ctx, id, 2)
@@ -105,6 +114,8 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 			return Commands.ask(state, ctx, id)
 		"help":
 			return Commands.help(state, ctx, id)
+		"provisions", "council":
+			return Commands.village_service(state, ctx, id, action)
 		"rest", "shelter":
 			return Commands.rest(state)
 		"scout":
@@ -114,3 +125,4 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 		"leave":
 			return {"ok": true, "why": ""}
 	return {"ok": false, "why": "unknown"}
+

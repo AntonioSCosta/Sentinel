@@ -91,6 +91,19 @@
       "history": {
         "category": "fictional"
       }
+    },
+    {
+      "id": "oxthraca",
+      "kind": "ruin",
+      "cell": [
+        1,
+        4
+      ],
+      "name": "Oxthraca",
+      "history": {
+        "category": "disputed",
+        "basis": "Appian, Iberica 58: Oxthracae, the largest Lusitanian city, taken by Atilius (152 BC). Site unknown; this ruin is a speculative reconstruction."
+      }
     }
   ],
   "company_start": [

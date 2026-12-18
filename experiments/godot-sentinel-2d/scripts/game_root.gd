@@ -56,7 +56,7 @@ func _ready() -> void:
 	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
 	if micro:
-		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.4"
+		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.8"
 		map.cell_px = 112.0
 		map.scale = Vector2.ONE * _zoom_target
 	world.add_child(map)
@@ -369,7 +369,7 @@ func _on_command(name: String, args: Array) -> void:
 				return
 			var before := ResultStrip.snapshot(state)
 			var r := Interactions.run(state, ctx, args[0], args[1])
-			if micro and r.ok and args[1] in ["rest", "help", "scout", "treat"]:
+			if micro and r.ok and args[1] in ["rest", "help", "scout", "treat", "council"]:
 				hud.paused = false
 			if args[1] == "leave":
 				selected = ""
@@ -378,7 +378,10 @@ func _on_command(name: String, args: Array) -> void:
 				hud.show_result(before)   # what the place gave, on the same ribbon as a fight's spoils
 				_autosave()
 			else:
-				_report(r)
+				var feedback := ""
+				if r.ok and args[1] in ["provisions", "council"]:
+					feedback = strings.t("ui.service." + str(args[1]))
+				_report(r, feedback)
 		"fight": fight()
 		"fight_hybrid": fight(true)
 		"withdraw": _report(Encounters.withdraw(state, ctx))

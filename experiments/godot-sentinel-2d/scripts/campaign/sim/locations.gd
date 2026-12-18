@@ -52,7 +52,7 @@ static func why_not(state: Dictionary, ctx: SimContext, id: String) -> String:
 		return "unknown"
 	if Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) > 1.0:
 		return "too_far"
-	if left(state, ctx, id).is_empty():
+	if left(state, ctx, id).is_empty() and scene_of(ctx, id) == "":
 		return "searched"
 	if spec(ctx, id).get("needs", "") == "night" and not Clock.is_night(ctx, state.hours):
 		return "needs_night"
@@ -192,3 +192,4 @@ static func _take(state: Dictionary, ctx: SimContext, id: String, f: Dictionary)
 				if p.active and p.kind in ["patrol", "convoy"]:
 					state.intel.routes[p.id] = float(state.hours) + float(f.hours)
 					Exploration.tell_party(state, p, "found")
+

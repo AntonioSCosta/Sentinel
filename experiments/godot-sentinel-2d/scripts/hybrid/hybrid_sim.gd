@@ -3158,10 +3158,14 @@ func _update_mission(dt: float) -> void:
 func mission_status_text() -> String:
 	var remaining := ceili(maxf(0.0, time_limit_s - sim_time))
 	if mission_kind == "raid_extract":
+		if raid_supplies_recovered():
+			return "Supplies safe · Withdraw or defeat Romans"
 		var secured := cart != null and cart.captured
 		var leader_status := "safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field")
 		return "%s · Withdraw %d/%d · Leader %s · %ds" % ["Supplies secured" if secured else "Seize supplies", raid_extracted, mission_required, leader_status, remaining]
 	if mission_kind == "hold_zone":
+		if mission_hold_progress >= mission_hold_s:
+			return "Position held · Withdraw or defeat Romans"
 		var status := "Contested" if mission_rom_in_zone > 0 else ("Holding" if mission_lus_in_zone >= mission_required else "Need defenders")
 		return "Hold %d/%ds · %d/%d in zone · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, status, remaining]
 	return ""
@@ -3189,7 +3193,10 @@ func _check_end() -> void:
 
 	if mission_kind == "raid_extract":
 		if raid_supplies_recovered():
-			_finish_mission("VICTORY", "Supplies secured and the raiding party withdrawn.")
+			# The supplies are safe, but leave control with the player while both sides
+			# still have fighting troops. The extraction deadline no longer applies.
+			if lus_n == 0 or rom_n == 0:
+				_finish_mission("VICTORY", "Supplies secured and the raid completed.")
 		elif hero == null or not hero.alive:
 			_finish_mission("DEFEAT", "%s fell during the raid." % hero_squad.name)
 		elif cart == null or cart.escaped:
@@ -3201,7 +3208,13 @@ func _check_end() -> void:
 		return
 	if mission_kind == "hold_zone":
 		if mission_hold_progress >= mission_hold_s:
-			_finish_mission("VICTORY", "The neck was held for the required time.")
+			if lus_n == 0:
+				if int(stats.get("lus_extracted", 0)) > 0:
+					_finish_mission("VICTORY", "The neck was held and survivors withdrew.")
+				else:
+					_finish_mission("DEFEAT", "The neck was held, but the defending force was lost.")
+			elif rom_n == 0:
+				_finish_mission("VICTORY", "The neck was held and the Roman assault defeated.")
 		elif lus_n == 0:
 			_finish_mission("DEFEAT", "The defending force was lost or withdrew.")
 		elif sim_time >= time_limit_s:
@@ -3213,7 +3226,7 @@ func _check_end() -> void:
 	var extract_win := allow_extract_victory and lus_n == 0 and (
 		(cart != null and ((cart.captured and lus_ext >= 1) or (lus_ext >= 5 and rom_broken >= 10))) or (cart == null and lus_ext >= 6 and rom_broken >= 5)
 	)
-	if rom_n == 0 or (cart != null and cart.captured and rom_n <= 4) or extract_win:
+	if rom_n == 0 or extract_win:
 		_finish("VICTORY")
 	elif lus_n == 0 or (cart != null and cart.escaped and rom_n > 6):
 		_finish("DEFEAT")

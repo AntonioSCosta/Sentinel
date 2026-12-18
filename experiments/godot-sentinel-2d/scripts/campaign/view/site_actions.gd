@@ -83,7 +83,7 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	var parts := [id, strings.locale, _info, actions, _at(state, ctx, id)]
 	var s := Settlements.by_id(state, id)
 	if not s.is_empty():
-		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families,
+		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),
 			s.raid.get("kind") if s.raid != null else null])
 		if ctx.rules.has("valley"):
 			parts.append(Interactions._wounded(state, ctx))
@@ -137,7 +137,7 @@ func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	_box.add_child(row)
 	var used := 0.0
 	for a in actions + [{"id": "?"}]:
-		if a.id == "enter" and ctx.scenario == "micro04" and not a.enabled:
+		if a.id == "enter" and ctx.scenario == "micro04" and not a.enabled and Locations.scene_of(ctx, site) == "":
 			continue
 		var b: Button
 		if a.id == "?":
@@ -165,6 +165,7 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 		_identity(ctx, s)
 	_text("%s · %s" % [_strings.t("posture." + str(s.posture)), _strings.t("ui.situation." + str(s.situation))])
 	_text(_strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
+	_text(_strings.t("ui.village.relation", {"trust": roundi(float(s.trust)), "fear": roundi(float(s.fear))}), DIM, 12)
 	if int(s.volunteers) > 0:
 		_text(_strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
 	if s.raid != null:
@@ -291,3 +292,4 @@ func _tip(a: Dictionary, state: Dictionary, ctx: SimContext) -> String:
 		if a.why == "no_meals":
 			return tip + " · Not enough food"
 	return tip if a.enabled else "%s — %s" % [tip, _strings.t("why." + str(a.why))]
+
