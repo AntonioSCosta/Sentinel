@@ -220,13 +220,22 @@ func _face_bands(tx: int) -> Array[Vector2i]:
 
 # ───────────────────────────── ground ─────────────────────────────
 
-func _paint_ground(c: CanvasItem) -> void:
-	var meadow := VauArt.tex("meadow")
-	var full := Rect2(-MARGIN, -MARGIN, map.width_px + MARGIN * 2.0, map.height_px + MARGIN * 2.0)
-	c.draw_texture_rect(meadow, full, true)
+## Draw the authored apron in world coordinates, not stretched into the playable
+## terrain. This removes the grass seam while retaining the original collision bounds.
+func authored_ground_rect() -> Rect2:
+	var pad := float(map.ground_padding)
+	return Rect2(-pad, -pad, map.width_px + pad * 2.0, map.height_px + pad * 2.0)
 
+func _paint_ground(c: CanvasItem) -> void:
+	var full := Rect2(-MARGIN, -MARGIN, map.width_px + MARGIN * 2.0, map.height_px + MARGIN * 2.0)
+	if _authored_ground != null and map.ground_padding >= MARGIN and Vector2(_authored_ground.get_size()) == authored_ground_rect().size:
+		# No tiled meadow behind the authored surface, even at the four corners.
+		c.draw_texture_rect(_authored_ground, authored_ground_rect(), false)
+		return
+	var meadow := VauArt.tex("meadow")
+	c.draw_texture_rect(meadow, full, true)
 	if _authored_ground != null:
-		c.draw_texture_rect(_authored_ground, Rect2(0, 0, map.width_px, map.height_px), false)
+		c.draw_texture_rect(_authored_ground, authored_ground_rect(), false)
 		return
 	landscape.draw(c)
 	if _bridge_rect.has_area():
@@ -318,12 +327,17 @@ func _build_o3_ruin(p: Dictionary, h: float) -> void:
 		var variants: Array = Ruins.STRUCTURES[kind]
 		var id: String = variants[mini(variants.size()-1,int(h * variants.size()))]
 		var width: float = float(Ruins.WIDTHS[kind]) * (0.90 + h * 0.20)
-		# Low footings remain walkable; the older authored collision map is conserved.
-		_ruin_sprite(id, pos + Vector2(0, 12.0), width, h, h < 0.48, kind == "ruin_footing" or kind == "ruin_bath")
+		# Public/ritual buildings are distinct silhouettes; only the small houses
+		# are mirrored so the planned entrances to the larger landmarks remain consistent.
+		var monumental: bool = kind in ["ruin_hearth","ruin_bath","ruin_altar","ruin_store","ruin_forge"]
+		_ruin_sprite(id, pos + Vector2(0, 18.0 if monumental else 12.0), width, h, h < 0.48 and not monumental, kind == "ruin_footing")
 		# Broken pottery and low fallen stone fill the edges of abandoned courtyards.
 		if h > 0.43 and kind != "ruin_tower":
 			var off := Vector2.from_angle(h * TAU) * (width * 0.49)
 			_ruin_sprite("pottery" if h > 0.78 else "debris", pos + off + Vector2(0, 7), 15.0 + h * 9.0, h, h < 0.68, true)
+	elif kind == "ruin_field_wall":
+		var edge := _ruin_sprite("field_boundary", pos + Vector2(0,4), 35.0 + h*9.0, h, h < .5, true)
+		edge.rotation = float(p.rot)
 	elif kind == "ruin_wall":
 		var wall := _Painter.new()
 		wall.name = "O3_Wall"

@@ -13,6 +13,7 @@ var goal_zoom := 2.35
 var world_size := Vector2(EaglesRoadMap.W_PX, EaglesRoadMap.H_PX)
 var min_zoom := MIN_ZOOM
 var max_zoom := MAX_ZOOM
+var terrain_apron := 0  # exploration only: a continuous ground border is available
 var _dragging := false
 var _drag_last := Vector2.ZERO
 var _shake := 0.0
@@ -24,7 +25,7 @@ func _ready() -> void:
 	make_current()
 
 func frame(p: Vector2, z := 2.35) -> void:
-	goal_zoom = clampf(z, min_zoom, max_zoom)
+	goal_zoom = _clamp_zoom(z)
 	goal_pos = _clamp_pos(p, goal_zoom)
 	position = goal_pos
 	zoom = Vector2.ONE * goal_zoom
@@ -35,12 +36,27 @@ func follow(p: Vector2) -> void:
 
 ## Wheel zoom around the screen centre. A follow camera keeps the figure centred, so it does not pan to the cursor.
 func zoom_by(factor: float) -> void:
-	goal_zoom = clampf(goal_zoom * factor, min_zoom, max_zoom)
+	goal_zoom = _clamp_zoom(goal_zoom * factor)
 
 func set_zoom_limits(lo: float, hi: float) -> void:
 	min_zoom = maxf(0.5, minf(lo, hi))
 	max_zoom = maxf(min_zoom, hi)
-	goal_zoom = clampf(goal_zoom, min_zoom, max_zoom)
+	goal_zoom = _clamp_zoom(goal_zoom)
+
+## With an authored apron, very large windows must not zoom far enough to
+## expose the region outside the terrain. Normal battle cameras retain their limits.
+func visible_min_zoom(view_size: Vector2) -> float:
+	if terrain_apron <= 0:
+		return min_zoom
+	var visible_margin := minf(24.0, float(terrain_apron))
+	var extent := world_size + Vector2.ONE * visible_margin * 2.0
+	return maxf(min_zoom, maxf(view_size.x / extent.x, view_size.y / extent.y))
+
+func _clamp_zoom(value: float) -> float:
+	if terrain_apron <= 0:
+		return clampf(value, min_zoom, max_zoom)
+	var lo := visible_min_zoom(get_viewport_rect().size)
+	return clampf(value, lo, maxf(max_zoom, lo))
 
 func is_dragging() -> bool:
 	return _dragging
@@ -71,7 +87,7 @@ func handle_input(ev: InputEvent) -> bool:
 
 func _zoom_at(factor: float, screen_pos: Vector2) -> void:
 	var old_z := goal_zoom
-	var new_z := clampf(old_z * factor, min_zoom, max_zoom)
+	var new_z := _clamp_zoom(old_z * factor)
 	if is_equal_approx(old_z, new_z): return
 	var vp := get_viewport_rect().size
 	var offset := (screen_pos - vp * 0.5)
@@ -80,12 +96,20 @@ func _zoom_at(factor: float, screen_pos: Vector2) -> void:
 	goal_pos = _clamp_pos(world_before - offset / new_z, new_z)
 
 func step(dt: float, move_dir: Vector2, fast: bool) -> void:
+	if terrain_apron > 0:
+		goal_zoom = _clamp_zoom(goal_zoom)
+		goal_pos = _clamp_pos(goal_pos, goal_zoom)
 	if move_dir.length_squared() > 0.01:
 		var sp := (PAN_SPEED / zoom.x) * (1.85 if fast else 1.0)
 		goal_pos = _clamp_pos(goal_pos + move_dir.normalized() * sp * dt, goal_zoom)
 	var k := 1.0 - exp(-dt * 14.0)
 	position = position.lerp(goal_pos, k)
 	var z := lerpf(zoom.x, goal_zoom, 1.0 - exp(-dt * 12.0))
+	if terrain_apron > 0:
+		z = _clamp_zoom(z)
+		# Zoom and position interpolate at different speeds; clamp the actual
+		# visible rectangle too, not only its destination.
+		position = _clamp_pos(position, z)
 	zoom = Vector2(z, z)
 	if _shake > 0.01:
 		offset = Vector2(sin(_shake * 67.0), cos(_shake * 53.0)) * _shake * 4.5

@@ -26,6 +26,16 @@ rng = np.random.default_rng(147)
 # Connect the causeway to the south approach without changing the authored city rings.
 L['streets']['saddle_approach'] = [[62,90],[72,88],[82,86],[93,84]]
 L['main_streets'].append('saddle_approach')
+# Special landmarks: the existing named compounds get bespoke architecture,
+# plus a separate open-air sanctuary on the eastern upland, north of the cairn.
+ALTAR = (145.,35.)
+BATH = (100.3,73.)
+GROUND_PAD = 176
+# (centre tile x/y, half lengths in tiles, rotation), grouped into two abandoned
+# smallholdings. Positioned on slopes away from streets and the two city rings.
+FIELDS = [(39.,97.,6.,3.2,-.17),(53.,96.,6.,3.2,-.17),(47.,104.,8.,3.6,-.17),
+          (150.,88.,7.,3.1,.14),(163.,90.,5.6,3.5,.14),(152.,96.,7.2,3.5,.14)]
+
 # ---------- terrain (in px)
 yy, xx = np.mgrid[0:H, 0:W] / T
 g = lambda cx, cy, rx, ry: np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2))
@@ -93,9 +103,10 @@ dirt=np.clip(dirt*(.78+.22*n2+.2*(micro-.5)),0,.94)
 # Trampled yards, moss and weathering at the actual house footprints.
 yards=Image.new('L',(W,H)); yd=ImageDraw.Draw(yards)
 for i,s in enumerate(L['structures']):
-    px0,py0=s['x']*T,s['y']*T
+    px0,py0=(BATH[0]*T,BATH[1]*T) if s["kind"]=="bath" else (s['x']*T,s['y']*T)
     r=26+((i*13)%14)
     yd.ellipse((px0-r,py0-r*.7,px0+r,py0+r*.77),fill=120+((i*17)%90))
+yd.ellipse((ALTAR[0]*T-48,ALTAR[1]*T-30,ALTAR[0]*T+48,ALTAR[1]*T+40),fill=160)
 yard=np.asarray(yards.filter(ImageFilter.GaussianBlur(9))).astype(np.float32)/255
 yard*=np.clip(.65+.55*micro,0,1)
 arr=np.asarray(base).astype(np.float32)[:,:,:3].copy()/255
@@ -105,6 +116,33 @@ def blend(mask, rgb, variation):
     arr=arr*(1-mask[...,None])+mat*mask[...,None]
 relief=(.73+.26*shade).astype(np.float32)
 blend(yard, [114,105,73], relief*(.86+.25*n3+.14*micro))
+# Long-abandoned fields: weathered, irregular furrows and eroded edges, interspersed
+# with reclaimed grass. No ripe crops, fences or newly ploughed soil.
+field_mask=np.zeros((H,W),dtype=np.float32)
+furrow_mask=np.zeros_like(field_mask)
+field_edge=np.zeros_like(field_mask)
+for cx,cy,rx,ry,angle in FIELDS:
+    radius=math.ceil(max(rx,ry)*1.5+2)
+    y0,y1=max(0,int((cy-radius)*T)),min(H,int((cy+radius)*T))
+    x0,x1=max(0,int((cx-radius)*T)),min(W,int((cx+radius)*T))
+    sy,sx=np.mgrid[y0:y1,x0:x1]/T
+    dx,dy=sx-cx,sy-cy
+    u=dx*math.cos(angle)+dy*math.sin(angle)
+    v=-dx*math.sin(angle)+dy*math.cos(angle)
+    patch=n3[y0:y1,x0:x1]
+    dist=np.maximum(np.abs(u)/rx,np.abs(v)/ry)
+    mask=np.clip((1.06-dist)*5,0,1)*np.clip(.62+.48*patch,0,1)
+    # Furrows curve slightly with the slope; their visibility is interrupted by weeds.
+    rows=(.5+.5*np.cos((v+.13*np.sin(u*.75))*math.tau/.67))**4
+    broken=np.clip((n2[y0:y1,x0:x1]-.28)*2.1,0,1)
+    field_mask[y0:y1,x0:x1]=np.maximum(field_mask[y0:y1,x0:x1],mask)
+    furrow_mask[y0:y1,x0:x1]=np.maximum(furrow_mask[y0:y1,x0:x1],mask*rows*broken)
+    rim=np.clip((.09-np.abs(dist-.92))*8,0,.7)*np.clip((patch-.27)*2,0,1)
+    field_edge[y0:y1,x0:x1]=np.maximum(field_edge[y0:y1,x0:x1],rim)
+blend(field_mask*.72,[121,111,76],relief*(.90+.19*n3+.10*micro))
+blend(furrow_mask*.45,[86,79,56],relief*(.94+.14*micro))
+blend(field_edge*.38,[129,121,88],relief*(.90+.2*micro))
+
 blend(dirt, [139,117,78], relief*(.82+.28*n3+.13*micro+grain))
 # Fractured, partially moss-covered local granite rather than a clean gray ribbon.
 stone_noise=noise(h.shape, 2.4, 43, 2).astype(np.float32)
@@ -132,7 +170,12 @@ for y in range(2,H-2,4):
             d.line([(sx,sy+2),(sx+int(detail_rng.integers(-1,2)),sy)],fill=color,width=1)
 ground_dir = ROOT / 'assets/locations'
 ground_dir.mkdir(parents=True, exist_ok=True)
-base.convert('RGB').save(ground_dir / 'oxthraca-o3-ground.jpg', quality=80, optimize=True)
+# Include the actual terrain beyond all four playable edges, instead of drawing the
+# unrelated meadow texture underneath. Symmetric padding shares the exact edge
+# texels; camera bounds and playable coordinates remain 3072 x 1920.
+padded=np.pad(np.asarray(base.convert('RGB')),((GROUND_PAD,GROUND_PAD),(GROUND_PAD,GROUND_PAD),(0,0)),mode='symmetric')
+Image.fromarray(padded).save(ground_dir / 'oxthraca-o3-ground.jpg', quality=77, optimize=True)
+
 
 # Sample the same relief at tile centres and rasterise the authored paths.
 tx, ty = np.meshgrid(np.arange(TW) + .5, np.arange(TH) + .5)
@@ -225,17 +268,35 @@ structure_mask=np.zeros((TH,TW),bool)
 kind_map={'house':'ruin_hut','footing':'ruin_footing','rafters':'ruin_rafters','store':'ruin_store','forge':'ruin_forge','tower':'ruin_tower','bath':'ruin_bath','council':'ruin_hearth'}
 for s in L['structures']:
     x,y=s['x'],s['y']; kind=s['kind']
+    if kind=='bath': x,y=BATH
     prop(kind_map[kind],x,y)
     around=np.hypot(tx-x,ty-y)
     structure_mask |= around<2.1
-    if kind in ('house','store','tower'):
+    if kind in ('house','tower'):
         cost[(around<1.17)&~ways]=0
+    elif kind in ('council','bath','store','forge'):
+        rx,ry={'council':(2.5,1.35),'bath':(2.,1.33),'store':(1.75,1.15),'forge':(1.65,1.05)}[kind]
+        body=((tx-x)/rx)**2+((ty-y)/ry)**2<1.
+        cost[body&~ways]=0
+        structure_mask |= ((tx-x)/(rx+1.5))**2+((ty-y)/(ry+1.4))**2<1.
     else:
         cost[(around<1.1)&~ways&(cost>0)]=1.10
 for x,y,face in L['gates']:
     prop('ruin_gate',x,y,rot=0 if face in ('N','S') else 1.5708)
 # Ground details at the named discoveries, not additional lore/rewards.
 prop('ruin_cairn',*L['shrine'])
+prop('ruin_altar',*ALTAR)
+altar_body=((tx-ALTAR[0])/2.3)**2+((ty-ALTAR[1])/1.5)**2<1.
+cost[altar_body&~ways]=0
+structure_mask |= ((tx-ALTAR[0])/4.)**2+((ty-ALTAR[1])/3.)**2<1.
+# Broken, short low terrace edges are visual rubble, not new artificial barriers.
+for i,(cx,cy,rx,ry,angle) in enumerate(FIELDS):
+    for offset in (-rx*.62,rx*.36):
+        fx=cx+offset*math.cos(angle)-ry*math.sin(angle)
+        fy=cy+offset*math.sin(angle)+ry*math.cos(angle)
+        prop('ruin_field_wall',fx,fy,rot=round(angle,4))
+field_tiles=field_mask[T//2::T,T//2::T]>.22
+
 ax,ay=L['discoveries']['oxthraca-ruins.discovery.abandoned-cart']
 prop('ruin_cart',ax,ay)
 ox,oy=L['orchard']
@@ -251,6 +312,8 @@ for y in range(2,TH-2,3):
         chance=.09 if inside_town else .24
         if rng.random() >= chance: continue
         kind = 'tree_cork_oak' if rng.random()<.30 and not inside_town else ('tree_pine' if rng.random()<.16 and not inside_town else 'bush_heather')
+        # Long-abandoned fields remain open and overgrown with grass, not forest.
+        if field_tiles[y,x] and (kind.startswith('tree_') or (x+y)%3!=0): continue
         prop(kind,x+.5,y+.5)
         if kind.startswith('tree_'):
             cost[y,x] = 1.18
@@ -280,7 +343,7 @@ def interaction(a, radius=3):
     _,x,y=min(candidates)
     return [x,y],centre((x,y))
 
-# Keep campaign IDs, discovery order, notes and find indexes exactly stable.
+# Preserve all ten existing campaign IDs and find indices; append lore only.
 data=copy.deepcopy(OLD)
 data['source']['size_m']={'w':round(TW*L['metres_per_tile'],1),'h':round(TH*L['metres_per_tile'],1)}
 data['title']='Oxthraca — The Broken Saddle'
@@ -291,12 +354,33 @@ data['trails']=[[px(a) for a in path] for path in [*L['streets'].values(),*L['tr
 new_discoveries=[]
 for d in data['discoveries']:
     a=L['discoveries'][d['id']]
+    if d['id'].endswith('cold-hearth'):
+        a=[67,60.0]
+        d['label']="Council house — cold hearth"
+        d['note']="A large meeting house, with stone benches around a central hearth. The roof has collapsed. The council's voices have long fallen silent."
+    elif d['id'].endswith('old-granary'):
+        d['note']="Two ruined grain stores stand here. The raised floors and their stone supports are shattered; the storage jars are empty."
+    elif d['id'].endswith('forge'):
+        d['note']="A ruined metalworking workshop. Cold slag, a broken hammer and a blackened furnace remain among the fallen stones."
     d['authored_tile']=a
     d['tile'],d['px']=interaction(a)
     # The orchard moved east in the concept; the object id is intentionally unchanged.
     if d['id'].endswith('overgrown-orchard'):
         d['note']=d['note'].replace('western','eastern').replace('west','east')
     new_discoveries.append(d)
+# The three new points give exploration lore, never extra campaign items or food.
+new_sites=[
+    ('rock-sanctuary','Rock-cut sanctuary',[145.,37.5],
+     'Steps and small basins were cut directly into the living granite. The open-air altar overlooks the eastern height. Its rites are now forgotten.'),
+    ('steam-bath','Pedra Formosa steam bath',[103.4,74.5],
+     'A sunken stone chamber, reached by steps. A carved slab with a small low opening divides the rooms. Once a place of heat, water and perhaps ritual cleansing; now the stones are cold.'),
+    ('abandoned-fields','Abandoned fields',[47.,100.],
+     'Faint furrows and broken terrace walls survive beneath the grass. No crops have grown here for many seasons.'),
+]
+for index,(key,label,a,note) in enumerate(new_sites,start=len(new_discoveries)):
+    tile,center=interaction(a)
+    new_discoveries.append(dict(id='oxthraca-ruins.discovery.'+key,find=index,kind='lore',
+        label=label,object_id=key,note=note,authored_tile=a,tile=tile,px=center))
 data['discoveries']=new_discoveries
 for o in data.get('objectives',[]):
     # Objectives are nonmechanical in exploration; match their existing IDs to the canonical discovery.
@@ -314,7 +398,7 @@ data['spawns'][0]['px']=spawn
 data['exploration'].update(spawn=spawn,spawn_tile=spawn_tile,camera_focus=spawn,camera_zoom=1.65,
   direct_control='playable',notes='Enter from the south approach. Explore the two fortified heights and leave by three authored exits.')
 data['battle'].update(title=data['title'],subtitle='Two fortified heights · No battle',briefing='Explore the abandoned acropolis, lower town and eastern heights. Read what remains and leave by one of the three tracks.',camera_focus=spawn,camera_zoom=1.65)
-data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='O3-specific weathered granite, ruined buildings and projected textured walls',sizes=['large'])
+data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='O3-specific weathered ruins, distinct landmarks and abandoned fields',ground_padding=GROUND_PAD,field_plots=[list(p) for p in FIELDS],sizes=['large'])
 out=ROOT/'data/scenarios/oxthraca-o3.json'
 out.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
-print(f'{TW}x{TH}: {len(reachable)} reachable tiles, {len(props)} props; 10 discoveries and 3 exits, {out.stat().st_size} bytes')
+print(f'{TW}x{TH}: {len(reachable)} reachable tiles, {len(props)} props; {len(new_discoveries)} discoveries and 3 exits, {out.stat().st_size} bytes')

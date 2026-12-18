@@ -100,3 +100,36 @@ for name,box in [('stone_a',(1182,180,1234,232)),('stone_b',(1204,392,1306,463))
 print('Prepared',len(detail_specs)+2,'additional ruin details')
 for unused in ('wall_low','wall_high','gate'):
     (out/(unused+'.png')).unlink(missing_ok=True)
+
+# Distinct culturally inspired public, ritual and productive landmarks. Alpha
+# connectivity isolates neighbouring objects even when their bounding boxes overlap.
+from PIL import ImageDraw
+landmark = Image.open(ROOT/'docs/oxthraca-art/landmark-source.webp').convert('RGBA')
+assert landmark.size == (1536,1024)
+landmark_arr = np.asarray(landmark).copy()
+alpha = landmark_arr[:,:,3]
+landmark_specs = [
+    ('rock_altar',(255,260),108),('council_house',(800,250),110),
+    ('steam_bath',(1300,250),106),('grain_store',(250,700),87),
+    ('workshop',(800,750),87),('field_boundary',(1300,760),70),
+]
+for name,seed,width in landmark_specs:
+    # Each main object is a single alpha-connected shape. Ignore matte noise from the source.
+    mask = Image.fromarray(np.uint8(alpha>25)*255,'L').copy()
+    assert mask.getpixel(seed)==255,(name,seed)
+    ImageDraw.floodfill(mask,seed,128)
+    assert np.count_nonzero(np.asarray(mask)==128)>10000, name
+    selected=Image.fromarray(np.uint8(np.asarray(mask)==128)*255,'L').filter(ImageFilter.MaxFilter(3))
+    arr=landmark_arr.astype(np.float32).copy()
+    a=arr[:,:,3]
+    a[np.asarray(selected)==0]=0
+    a[a<14]=0
+    a[a>238]=255
+    arr[:,:,3]=a
+    lum=arr[:,:,:3]@np.array([.299,.587,.114])
+    arr[:,:,:3]=arr[:,:,:3]*.87+lum[:,:,None]*.13
+    arr[:,:,:3]*=np.array([.88,.92,.87])
+    im=Image.fromarray(np.uint8(np.clip(arr,0,255)),'RGBA')
+    im=im.crop(im.getchannel('A').getbbox())
+    im.resize((width,round(im.height*width/im.width)),Image.Resampling.LANCZOS).save(out/(name+'.png'),optimize=True)
+print('Prepared',len(landmark_specs),'landmark textures')

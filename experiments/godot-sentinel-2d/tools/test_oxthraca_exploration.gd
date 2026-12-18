@@ -53,8 +53,8 @@ func _run() -> void:
 		str((doc.get("location", {}) as Dictionary).get("id", "")) == "oxthraca")
 	_check("Contract carries the spawn",
 		(doc.get("spawn", {}) as Dictionary).get("px", []) == (data.get("exploration", {}) as Dictionary).get("spawn"))
-	_check("Contract carries all ten persistent discoveries",
-		(doc.get("persistent_discoveries", []) as Array).size() == 10)
+	_check("Contract carries all thirteen persistent discoveries",
+		(doc.get("persistent_discoveries", []) as Array).size() == 13)
 	_check("Contract carries the three exits", (doc.get("exits", []) as Array).size() == 3)
 	_check("Contract names the campaign result", str((doc.get("return", {}) as Dictionary).get("contract", ""))
 		== LocationSceneContract.EXIT)
@@ -91,7 +91,7 @@ func _run() -> void:
 	_check("Viriato starts on the idle frame", scene.avatar.sprite.frame == int(scene.avatar.sprite.get_meta("row")) * 12
 		+ VauArt.FRAME_IDLE)
 	_check("The visit starts with no discovery read", scene.visit.total_found() == 0, "visit %d" % scene.visit.visit_count)
-	_check("The HUD shows the discovery count", scene.hud.counter.text.contains("0 / 10"), scene.hud.counter.text)
+	_check("The HUD shows the discovery count", scene.hud.counter.text.contains("0 / 13"), scene.hud.counter.text)
 	_check("The scene has no battle simulation", scene.get("sim") == null)
 	var timers = scene.find_children("*", "Timer", true, false)
 	_check("The scene has no battle timer node", timers.is_empty())
@@ -132,7 +132,7 @@ func _run() -> void:
 		and str(first.get("id", "")) == str(gate.id), str(first))
 	_check("Discovery state is written at once", FileAccess.file_exists(STATE_A))
 	_check("The state file names the discovery", _file_text(STATE_A).contains(str(gate.id)))
-	_check("The HUD counts the discovery", scene.hud.counter.text.contains("1 / 10"), scene.hud.counter.text)
+	_check("The HUD counts the discovery", scene.hud.counter.text.contains("1 / 13"), scene.hud.counter.text)
 	_check("The note card shows the authored note",
 		scene.hud.note_panel.visible and scene.hud.note_text.text == str(gate.note))
 	var again = scene.try_interact()
@@ -147,7 +147,7 @@ func _run() -> void:
 		and second.visit.is_discovered(str(gate.id)))
 	_check("The second visit starts with nothing new read", second.visit.discovered_this_visit().is_empty()
 		and second.visit.visit_count == 2, "visit %d" % second.visit.visit_count)
-	_check("The HUD remembers the earlier discovery", second.hud.counter.text.contains("1 / 10"),
+	_check("The HUD remembers the earlier discovery", second.hud.counter.text.contains("1 / 13"),
 		second.hud.counter.text)
 	_stand_near(second, gate.px)
 	second.advance(FIXED_DT)
@@ -181,13 +181,13 @@ func _run() -> void:
 		var got = third.try_interact()
 		if not reached or not bool(got.get("new", false)) or str(got.get("id", "")) != str(d.id):
 			_check("Read the remaining discovery '%s'" % str(d.label), false, str(got))
-	_check("All ten persistent discoveries can be read", third.visit.total_found() == 10
-		and unread == 9, "read %d, new attempts %d" % [third.visit.total_found(), unread])
+	_check("All thirteen persistent discoveries can be read", third.visit.total_found() == 13
+		and unread == 12, "read %d, new attempts %d" % [third.visit.total_found(), unread])
 	var ids = third.visit.discovered_this_visit()
-	_check("This visit reports its nine new discoveries", ids.size() == 9, "%d ids" % ids.size())
+	_check("This visit reports its twelve new discoveries", ids.size() == 12, "%d ids" % ids.size())
 	var finds = third.visit.find_indexes(third.discoveries)
 	_check("New discoveries map to their authored find indexes",
-		finds == [0, 1, 2, 3, 4, 6, 7, 8, 9], str(finds))
+		finds == [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12], str(finds))
 
 	# ── exit and canonical result ─────────────────────────────────────────────────
 	var west := _exit(third.map, "west-track")
@@ -204,16 +204,16 @@ func _run() -> void:
 		and (result.get("hurt", ["x"]) as Array).is_empty())
 	_check("The exit reports the visit time", is_equal_approx(float(result.get("hours", -1.0)), 1.5))
 	var provider: Dictionary = result.get("provider", {})
-	_check("The exit reports the new discoveries as metadata", (provider.get("discovered", []) as Array).size() == 9
+	_check("The exit reports the new discoveries as metadata", (provider.get("discovered", []) as Array).size() == 12
 		and (provider.get("discovered_finds", []) as Array) == finds)
 	_check("The exit result is written for the campaign", FileAccess.file_exists(EXIT_A))
 	var written: Variant = JSON.parse_string(_file_text(EXIT_A))
 	var written_doc: Dictionary = written if typeof(written) == TYPE_DICTIONARY else {}
 	var written_provider: Dictionary = written_doc.get("provider", {})
 	_check("The written result matches the returned result", str(written_doc.get("visit_id", "")) == "visit-0001"
-		and (written_provider.get("discovered", []) as Array).size() == 9)
+		and (written_provider.get("discovered", []) as Array).size() == 12)
 	_check("The end card closes the visit", third.ended and third.hud.end_layer.visible
-		and third.hud.end_lines.text.contains("Discoveries this visit: 9"))
+		and third.hud.end_lines.text.contains("Discoveries this visit: 12"))
 	var frozen = third.avatar.position
 	third.set_scripted_input(Vector2.UP)
 	third.advance(1.0)
@@ -252,7 +252,7 @@ func _run() -> void:
 		and handed.visit_id == "visit-0401")
 	_check("A supplied entry document keeps the campaign id", str(handed.entry.get("entry", {}).get("campaign_id", "")) == "campaign-147")
 	_check("A supplied entry document places Viriato at its spawn", handed.avatar.position.distance_to(spawn) < 0.5)
-	_check("A supplied entry document loads its discoveries", handed.discoveries.size() == 10)
+	_check("A supplied entry document loads its discoveries", handed.discoveries.size() == 13)
 	handed.queue_free()
 	await process_frame
 

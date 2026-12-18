@@ -104,6 +104,7 @@ func _ready() -> void:
 	cam.name = "FollowCamera"
 	add_child(cam)
 	cam.world_size = Vector2(map.width_px, map.height_px)
+	cam.terrain_apron = map.ground_padding
 	cam.set_zoom_limits(0.8 if map.width_tiles > EaglesRoadMap.W_TILES else 1.35, 2.8)
 	cam.frame(spawn, float(exploration.get("camera_zoom", 1.85)))
 	queue_redraw()

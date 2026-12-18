@@ -7,16 +7,17 @@ const STRUCTURES := {
 	"ruin_hut": ["hut_a", "hut_b"],
 	"ruin_footing": ["footing", "footing_b", "cistern"],
 	"ruin_rafters": ["rafters", "roofless"],
-	"ruin_store": ["granary"],
-	"ruin_forge": ["forge"],
+	"ruin_store": ["grain_store"],
+	"ruin_forge": ["workshop"],
 	"ruin_tower": ["tower"],
-	"ruin_bath": ["cistern"],
-	"ruin_hearth": ["hearth"],
+	"ruin_bath": ["steam_bath"],
+	"ruin_hearth": ["council_house"],
+	"ruin_altar": ["rock_altar"],
 }
 const WIDTHS := {
 	"ruin_hut": 49.0, "ruin_footing": 49.0, "ruin_rafters": 51.0,
-	"ruin_store": 55.0, "ruin_forge": 54.0, "ruin_tower": 54.0,
-	"ruin_bath": 52.0, "ruin_hearth": 55.0
+	"ruin_store": 72.0, "ruin_forge": 72.0, "ruin_tower": 54.0,
+	"ruin_bath": 85.0, "ruin_hearth": 93.0, "ruin_altar": 92.0
 }
 static var _cache: Dictionary = {}
 

@@ -19,6 +19,7 @@ var width_px: int:
 var height_px: int:
 	get: return height_tiles * TILE
 var ground_texture_path := ""
+var ground_padding := 0  # authored terrain apron, outside the playable grid
 
 enum TileKind {
 	GRASS,
