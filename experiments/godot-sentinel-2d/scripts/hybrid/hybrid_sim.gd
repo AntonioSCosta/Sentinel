@@ -188,6 +188,14 @@ class Fighter extends RefCounted:
 	var camp_route_i := 0
 	var camp_repath := 0.0
 	var combat_angle := NAN
+	# V0.9a raid perception (RaidWatch): known to Romans for N s / seen by the player / being noticed (0..1).
+	var rom_known_t := 0.0
+	var lus_seen := true
+	var exposure := 0.0
+	# Raid only: a warrior pinned on a rock or tent corner walks a nav detour to its slot.
+	var stuck_t := 0.0
+	var detour := Vector2.ZERO
+	var detour_t := 0.0
 
 class Squad extends RefCounted:
 	var id := 0
@@ -226,6 +234,22 @@ class Squad extends RefCounted:
 	var routed := false
 	var alerted := false
 	var order_pulse_t := 0.0
+	# V0.9a raid (RaidWatch). `stealth` is the Lusitanian sneaking posture; the rest describe Roman watchers.
+	var stealth := false
+	var raid_role := ""          # sentry | patrol | garrison
+	var raid_tower := false
+	var raid_sweep := 0.0
+	var raid_base_heading := 0.0
+	var raid_route := PackedVector2Array()
+	var raid_route_i := 0
+	var watch := 0.0
+	var last_seen := Vector2.INF
+	var investigate_t := 0.0
+	var investigate_pos := Vector2.INF
+	var investigate_arrived := false
+	var shout_t := 0.0
+	var lus_last_pos := Vector2.INF
+	var lus_seen_at := -1.0
 	var _slot_cache := PackedVector2Array()
 	var _slot_anchor := Vector2.INF
 	var _slot_heading := 999.0
@@ -325,6 +349,7 @@ var mission_hold_progress := 0.0
 var mission_lus_in_zone := 0
 var mission_rom_in_zone := 0
 var mission_outcome := ""
+var raid: RaidWatch = null   ## V0.9a: camp raid rules, only for mission_kind "camp_raid"
 var raid_extracted := 0  # orderly withdrawals AFTER the cart was seized
 var raid_leader_extracted := false
 var encounter_id := ""
@@ -390,6 +415,9 @@ func dispose() -> void:
 		hero_squad.target_squad = null
 	for p in projectiles:
 		p.attacker = null
+	if raid != null:
+		raid.sim = null   # break the sim <-> raid reference cycle
+	raid = null
 	hero = null
 	hero_squad = null
 	lus_squads.clear()
@@ -459,6 +487,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		objectives.append((obj as Dictionary).duplicate(true))
 
 	_spawn_from_encounter(data)
+	raid = RaidWatch.new(self, data.get("raid", {})) if mission_kind == "camp_raid" else null
 	# Applied once per encounter initialization. No damage or forced rout.
 	var shock := float(data.get("shock", 0))
 	if shock > 0:
@@ -630,6 +659,10 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.formation = int(rd.get("formation", Formation2D.FormationType.LINE))
 		sq.order = str(rd.get("order", "patrol"))
 		sq.flank_side = float(rd.get("flank_side", 1.0))
+		sq.raid_role = str(rd.get("raid_role", ""))
+		sq.raid_tower = bool(rd.get("tower", false))
+		sq.raid_sweep = float(rd.get("sweep", 0.0))
+		for wp: Vector2 in rd.get("route", []): sq.raid_route.append(wp)
 		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
 		var has_off := bool(rd.get("officer", false))
 		var exp_arr: Array = rd.get("exp_levels", [])
@@ -1046,6 +1079,36 @@ func cmd_toggle_ambush(squads: Array) -> bool:
 	sfx_requested.emit("order_done" if enable else "order", active[0].centroid())
 	return true
 
+## V0.9a raid posture: sneak (slower, harder to see, self-defence only). Toggles the selected bands and Viriato's
+## own; a band locked in melee cannot slip into stealth. Only meaningful in a raid, where perception exists.
+func cmd_toggle_stealth(squads: Array) -> bool:
+	if raid == null: return false
+	var active: Array[Squad] = []
+	for sq: Squad in squads:
+		if sq.side == "lus" and sq.alive_count() > 0 and not active.has(sq): active.append(sq)
+	if hero_squad != null and hero_squad.alive_count() > 0 and not active.has(hero_squad): active.append(hero_squad)
+	if active.is_empty(): return false
+	var enable := active.any(func(q: Squad): return not q.stealth)
+	var changed := false
+	for sq in active:
+		if enable and in_melee(sq): continue
+		sq.stealth = enable
+		changed = true
+		var ack := _ack_squads([sq])
+		order_issued.emit({"kind": "stealth_on" if enable else "stealth_off", "pos": sq.centroid(), "heading": sq.heading, "squad_ids": ack["ids"], "origins": ack["origins"]})
+	sfx_requested.emit(("order_done" if enable else "order") if changed else "invalid", active[0].centroid())
+	return changed
+
+## Any member trading blows at arm's length (a stealthy band cannot stay hidden there).
+func in_melee(sq: Squad) -> bool:
+	for m in sq.alive_members():
+		if m.hit_flash_t > 0.0: return true
+		if m.target != null and m.target.alive and m.pos.distance_to(m.target.pos) < 40.0 and (m.windup_t > 0.0 or m.strike_anim_t > 0.0):
+			return true
+	if sq == hero_squad and hero != null and hero.alive and (hero.strike_anim_t > 0.0 or hero.hit_flash_t > 0.0):
+		return true
+	return false
+
 func cmd_follow_hero(squads: Array) -> void:
 	if hero == null or not hero.alive: return
 	var active: Array[Squad] = []
@@ -1164,6 +1227,7 @@ func _cmd_attack_squad(squads: Array, tgt: Squad) -> bool:
 		if route.is_empty():
 			continue
 		sq.ambush_hold = false
+		sq.stealth = false
 		sq.order = "attack"
 		sq.target_squad = tgt
 		sq.anchor = sq.centroid()
@@ -1339,6 +1403,7 @@ func step(dt := FIXED_DT) -> void:
 	if _ai_acc >= 0.15:
 		_ai_acc = 0.0
 		_update_terrain_flags()
+		if raid != null: raid.tick(0.15)
 		_ai_tick()
 
 	_step_cart(dt)
@@ -1602,6 +1667,9 @@ func _step_hero_direct(dt: float) -> void:
 			h.running = false
 			_recover_stamina(h, (10.0 if h.blocking else 22.0) * dt)
 
+	if raid != null and hero_squad != null and hero_squad.stealth:
+		desired_v *= float(raid.t.stealth_speed)
+		h.running = false
 	h.vel = h.vel.lerp(desired_v * stake_speed_factor(h.pos), 1.0 - exp(-dt * 20.0))
 	var np := _slide_passable(h.pos, h.pos + h.vel * dt)
 	var displacement := np - h.pos
@@ -1764,7 +1832,7 @@ func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 	if obj.kind == "withdrawal":
 		if actor != null and actor.is_hero:
 			_extract_orderly(actor)
-			if (campaign or mission_kind == "raid_extract") and control_mode == ControlMode.MODE_B_HYBRID:
+			if (campaign or mission_kind in ["raid_extract", "camp_raid"]) and control_mode == ControlMode.MODE_B_HYBRID:
 				set_control_mode(ControlMode.MODE_A_TACTICAL)
 			sfx_requested.emit("disengage", obj.pos)
 			order_issued.emit({"kind": "interact", "subkind": "withdrawal", "pos": obj.pos, "heading": PI, "squad_ids": [], "origins": [actor.pos]})
@@ -2150,6 +2218,9 @@ func _ai_tick() -> void:
 					other.morale_cd_t = SQUAD_CONTAGION_CD_S
 			continue
 
+		if raid != null:
+			raid.orders(rsq)
+			continue
 		if mission_kind == "camp_assault":
 			_camp_defense_orders(rsq)
 			continue
@@ -2641,12 +2712,14 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
 			continue
 
-		if sq.ambush_hold:
+		if sq.ambush_hold or sq.stealth:
 			# Close self-defence only: do not chase or break cover for enemy missiles.
 			var reach := 40.0 if f.weapon == WeaponKind.SPEAR else 29.0
 			var threat := _pick_duel_target(f, reach, null)
 			if threat != null and not nav.clear_line(f.pos, threat.pos):
 				threat = null
+			if sq.stealth and threat != null and threat.target != f:
+				threat = null   # sneaking: strike only at a foe who has turned on us
 			if threat != f.target:
 				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
 				f.target = threat
@@ -2765,6 +2838,8 @@ func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 		if o.side == f.side or not o.alive or o.extracted: continue
 		if f.side == "rom" and o.concealed and f.pos.distance_to(o.pos) > 58.0: continue
 		var d := f.pos.distance_to(o.pos)
+		# Raid: before the alarm a Roman fights only a raider who turned on him; after it, only raiders he has seen.
+		if raid != null and f.side == "rom" and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
 		if d > max_r: continue
 		var score := d
 		if o.panicking: score += 65.0
@@ -2847,6 +2922,10 @@ func _step_fighters(dt: float) -> void:
 		var seek := Vector2.ZERO
 		if f.has_goal and f.stagger_t <= 0.0 and (f.windup_t <= 0.0 or f.charge_windup) and f.throw_windup_t <= 0.0:
 			var to := f.goal - f.pos
+			if f.detour_t > 0.0:
+				f.detour_t -= dt
+				if f.pos.distance_squared_to(f.detour) > 25.0: to = f.detour - f.pos
+				else: f.detour_t = 0.0
 			if to.length_squared() > 16.0:
 				var sp := _fighter_speed(f) * map.speed_factor_at(f.pos)
 				if f.in_ford and f.role == "legionario":
@@ -2856,7 +2935,7 @@ func _step_fighters(dt: float) -> void:
 
 		var sep := _separation_vec(f, i)
 		var desired := seek + sep
-		if mission_kind == "camp_assault" and seek.length_squared() > 25.0:
+		if mission_kind in ["camp_assault", "camp_raid"] and seek.length_squared() > 25.0:
 			desired += _camp_avoidance(f, seek)
 		var max_sp := _fighter_speed(f) * 1.28
 		if desired.length() > max_sp:
@@ -2874,6 +2953,14 @@ func _step_fighters(dt: float) -> void:
 		var moved := displacement.length()
 		f.vel = displacement / dt
 		f.pos = np
+		if raid != null and seek.length_squared() > 25.0:
+			f.stuck_t = f.stuck_t + dt if moved < seek.length() * dt * 0.25 else 0.0
+			if f.stuck_t > 0.5 and f.detour_t <= 0.0:
+				f.stuck_t = 0.0
+				var route := nav.find_path(f.pos, f.goal)
+				if not route.is_empty() and route[0] != f.goal:
+					f.detour = route[0]
+					f.detour_t = 2.5
 		if f.role == "equites":
 			if cavalry_terrain_factor(f.pos) < 0.85 or stake_speed_factor(f.pos) < 1.0:
 				f.charge_run = 0.0
@@ -3198,6 +3285,8 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 			if _classify_arc(t, dir) == "front":
 				dmg *= 0.80
 	t.hp -= dmg
+	if raid != null:
+		raid.on_hit(t, attacker)
 	if dmg > 0.0:
 		fx_requested.emit({"kind": "damage", "id": t.id, "pos": t.pos, "dir": dir, "scale": clampf(dmg / 22.0, 0.6, 1.4)})
 	t.hit_flash_t = 0.14
@@ -3216,6 +3305,8 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 		t.blocking = false
 		t.knock_off = dir * 14.0
 		t.pos = _slide_passable(t.pos, t.pos + dir * 7.0)
+		if raid != null:
+			raid.on_death(t)
 		if attacker != null and attacker.side != t.side:
 			attacker.kills += 1
 			if attacker.is_hero:
@@ -3343,6 +3434,8 @@ func mission_briefing() -> String:
 	if mission_kind == "raid_extract":
 		if mission_required == 1: return "Seize the cart, then withdraw %s." % hero_squad.name
 		return "Seize the cart, then withdraw %s and %d companions." % [hero_squad.name, mission_required - 1]
+	if raid != null:
+		return raid.briefing()
 	if mission_kind == "camp_assault":
 		return "Seize the command courtyard with %d warriors for %ds, then defeat the garrison." % [mission_required, ceili(mission_hold_s)]
 	if mission_kind == "hold_zone":
@@ -3368,6 +3461,8 @@ func mission_status_text() -> String:
 		var secured := cart != null and cart.captured
 		var leader_status := "safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field")
 		return "%s · Withdraw %d/%d · Leader %s · %ds" % ["Supplies secured" if secured else "Seize supplies", raid_extracted, mission_required, leader_status, remaining]
+	if raid != null:
+		return raid.status_text()
 	if mission_kind == "camp_assault":
 		if mission_hold_progress >= mission_hold_s:
 			return "Command courtyard secured · Defeat the remaining garrison"
@@ -3414,6 +3509,9 @@ func _check_end() -> void:
 			_finish_mission("DEFEAT", "Not enough warriors withdrew with the supplies.")
 		elif sim_time >= time_limit_s:
 			_finish_mission("DEFEAT", "Time expired before extraction.")
+		return
+	if raid != null:
+		raid.check_end(lus_n, rom_n)
 		return
 	if mission_kind == "camp_assault":
 		if lus_n == 0:
@@ -3548,7 +3646,8 @@ func _fighter_speed(f: Fighter) -> float:
 		base *= 1.12
 	if f.panicking: base *= 1.56
 	elif f.retreating: base *= 1.48
-	elif f.running: base *= 1.42
+	elif f.running and not (f.group != null and f.group.stealth): base *= 1.42
+	if f.group != null and f.group.stealth and raid != null: base *= float(raid.t.stealth_speed)
 	if f.blocking and not f.panicking: base *= 0.72
 	if f.fatigue_tier == 1: base *= 0.90
 	elif f.fatigue_tier == 2: base *= 0.74
@@ -3582,6 +3681,7 @@ func _nearest_visible_lus_fighter(p: Vector2, max_d: float) -> Fighter:
 		if f.side != "lus" or not f.alive or f.extracted: continue
 		var d2 := p.distance_squared_to(f.pos)
 		if f.concealed and d2 > 58.0 * 58.0: continue
+		if raid != null and f.rom_known_t <= 0.0: continue   # Romans act only on raiders they have seen
 		if d2 < bd2: bd2 = d2; best = f
 	return best
 
