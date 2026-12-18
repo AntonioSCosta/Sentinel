@@ -36,6 +36,34 @@ GROUND_PAD = 176
 FIELDS = [(39.,97.,6.,3.2,-.17),(53.,96.,6.,3.2,-.17),(47.,104.,8.,3.6,-.17),
           (150.,88.,7.,3.1,.14),(163.,90.,5.6,3.5,.14),(152.,96.,7.2,3.5,.14)]
 
+# Every building gets a stable, individually authored model. The distribution
+# is independent of the terrain RNG, preserving collisions, discoveries and exits.
+import random
+from collections import defaultdict
+kind_map={'house':'ruin_hut','footing':'ruin_footing','rafters':'ruin_rafters','store':'ruin_store','forge':'ruin_forge','tower':'ruin_tower','bath':'ruin_bath','council':'ruin_hearth'}
+manifest=json.loads((ROOT/'data/scenarios/oxthraca-unique-models.json').read_text())
+pools=defaultdict(list)
+for m in manifest['models']:
+    pools[m['family']].append((m['id'],m['burned']))
+for kind,ids in {'house':['hut_a','hut_b'],'footing':['footing','footing_b','cistern'],
+                 'rafters':['rafters','roofless'],'store':['grain_store','granary'],
+                 'forge':['workshop'],'tower':['tower'],'bath':['steam_bath'],'council':['council_house']}.items():
+    pools[kind_map[kind]].extend((id,False) for id in ids)
+art_rng=random.Random(147)
+def fire_score(s):
+    # Localised old fires, not a random checkerboard of uniformly burnt houses.
+    return min(((s['x']-x)/rx)**2+((s['y']-y)/ry)**2
+               for x,y,rx,ry in [(51,50,12,10),(145,56,10,9),(41,69,11,8)])
+for kind,family in kind_map.items():
+    plots=[s for s in L['structures'] if s['kind']==kind]
+    scorched=[m for m in pools[family] if m[1]]
+    intact=[m for m in pools[family] if not m[1]]
+    assert len(plots)==len(scorched)+len(intact),(kind,len(plots),len(scorched),len(intact))
+    art_rng.shuffle(scorched); art_rng.shuffle(intact)
+    for s,(model,burned) in zip(sorted(plots,key=fire_score),scorched+intact):
+        s.update(model=model,burned=burned)
+assert len({s['model'] for s in L['structures']})==len(L['structures'])
+
 # ---------- terrain (in px)
 yy, xx = np.mgrid[0:H, 0:W] / T
 g = lambda cx, cy, rx, ry: np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2))
@@ -147,6 +175,26 @@ blend(dirt, [139,117,78], relief*(.82+.28*n3+.13*micro+grain))
 # Fractured, partially moss-covered local granite rather than a clean gray ribbon.
 stone_noise=noise(h.shape, 2.4, 43, 2).astype(np.float32)
 blend(paving, [131,124,102], relief*(.79+.31*stone_noise+.12*micro+grain))
+# Weathered ash and charred soil extend beyond each burned structure. Irregular
+# feathered lobes follow the terrain and mingle with paving; no circular decals.
+burn_mask=np.zeros((H,W),dtype=np.float32)
+for i,s in enumerate(L['structures']):
+    if not s['burned']: continue
+    bx,by=s['x']*T,s['y']*T
+    rx,ry=39+(i*7)%13,26+(i*11)%10
+    x0,x1=max(0,int(bx-2*rx)),min(W,int(bx+2*rx))
+    y0,y1=max(0,int(by-2*ry)),min(H,int(by+2*ry))
+    sy,sx=np.mgrid[y0:y1,x0:x1]
+    dx=(sx-bx+(i%3-1)*6)/rx
+    dy=(sy-by-3)/ry
+    dist=np.sqrt((dx+.19*dy)**2+dy**2)
+    ragged=dist+.42*(n3[y0:y1,x0:x1]-.5)+.22*(micro[y0:y1,x0:x1]-.5)
+    patch=np.clip((1.35-ragged)*1.7,0,1)*(.78+.18*n3[y0:y1,x0:x1])
+    burn_mask[y0:y1,x0:x1]=np.maximum(burn_mask[y0:y1,x0:x1],patch)
+burn_mask*=1-.30*paving
+blend(burn_mask,[47,42,35],relief*(.75+.48*n3+.19*micro))
+ash=burn_mask*ss(stone_noise,.53,.85)*.45
+blend(ash,[91,83,70],relief*(.89+.16*micro))
 # Short irregular stone fragments, tufts and cracks at game-pixel scale.
 base=Image.fromarray(np.uint8(np.clip(arr*255,0,255)),'RGB').convert('RGBA')
 d=ImageDraw.Draw(base)
@@ -156,7 +204,12 @@ for y in range(2,H-2,4):
         if detail_rng.random()>.43: continue
         sx=x+int(detail_rng.integers(-2,3)); sy=y+int(detail_rng.integers(-2,3))
         if not (1<=sx<W-4 and 1<=sy<H-4): continue
-        if paving[sy,sx]>.43:
+        if burn_mask[sy,sx]>.38:
+            c=base.getpixel((sx,sy))
+            k=detail_rng.uniform(.50,1.35)
+            color=tuple(min(255,int(n*k)) for n in c[:3])+(255,)
+            d.line([(sx,sy),(sx+int(detail_rng.integers(1,4)),sy+int(detail_rng.integers(-1,2)))],fill=color,width=1)
+        elif paving[sy,sx]>.43:
             if detail_rng.random()>.55: continue
             c=base.getpixel((sx,sy))
             k=detail_rng.uniform(.77,1.14)
@@ -269,7 +322,7 @@ kind_map={'house':'ruin_hut','footing':'ruin_footing','rafters':'ruin_rafters','
 for s in L['structures']:
     x,y=s['x'],s['y']; kind=s['kind']
     if kind=='bath': x,y=BATH
-    prop(kind_map[kind],x,y)
+    prop(kind_map[kind],x,y,model=s["model"],burned=s["burned"])
     around=np.hypot(tx-x,ty-y)
     structure_mask |= around<2.1
     if kind in ('house','tower'):
@@ -285,7 +338,7 @@ for x,y,face in L['gates']:
     prop('ruin_gate',x,y,rot=0 if face in ('N','S') else 1.5708)
 # Ground details at the named discoveries, not additional lore/rewards.
 prop('ruin_cairn',*L['shrine'])
-prop('ruin_altar',*ALTAR)
+prop('ruin_altar',*ALTAR,model='rock_altar',burned=False)
 altar_body=((tx-ALTAR[0])/2.3)**2+((ty-ALTAR[1])/1.5)**2<1.
 cost[altar_body&~ways]=0
 structure_mask |= ((tx-ALTAR[0])/4.)**2+((ty-ALTAR[1])/3.)**2<1.
@@ -398,7 +451,7 @@ data['spawns'][0]['px']=spawn
 data['exploration'].update(spawn=spawn,spawn_tile=spawn_tile,camera_focus=spawn,camera_zoom=1.65,
   direct_control='playable',notes='Enter from the south approach. Explore the two fortified heights and leave by three authored exits.')
 data['battle'].update(title=data['title'],subtitle='Two fortified heights · No battle',briefing='Explore the abandoned acropolis, lower town and eastern heights. Read what remains and leave by one of the three tracks.',camera_focus=spawn,camera_zoom=1.65)
-data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='O3-specific weathered ruins, distinct landmarks and abandoned fields',ground_padding=GROUND_PAD,field_plots=[list(p) for p in FIELDS],sizes=['large'])
+data['metadata'].update(layout='o3',ground_texture='res://assets/locations/oxthraca-o3-ground.jpg',authored_layout='docs/visual-v07/data/o3_layout.json',art_status='Individually authored ruins, old fire scars, unique landmarks and abandoned fields',burned_structures=sum(s['burned'] for s in L['structures']),ground_padding=GROUND_PAD,field_plots=[list(p) for p in FIELDS],sizes=['large'])
 out=ROOT/'data/scenarios/oxthraca-o3.json'
 out.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
 print(f'{TW}x{TH}: {len(reachable)} reachable tiles, {len(props)} props; {len(new_discoveries)} discoveries and 3 exits, {out.stat().st_size} bytes')

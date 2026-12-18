@@ -1,0 +1,532 @@
+{
+  "models": [
+    {
+      "id": "unique_dwellings_01",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        4,
+        4,
+        68,
+        55
+      ]
+    },
+    {
+      "id": "unique_dwellings_02",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        92,
+        4,
+        68,
+        59
+      ]
+    },
+    {
+      "id": "unique_dwellings_03",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        180,
+        4,
+        68,
+        59
+      ]
+    },
+    {
+      "id": "unique_dwellings_04",
+      "family": "ruin_hut",
+      "burned": true,
+      "region": [
+        268,
+        4,
+        68,
+        58
+      ]
+    },
+    {
+      "id": "unique_dwellings_05",
+      "family": "ruin_hut",
+      "burned": true,
+      "region": [
+        356,
+        4,
+        68,
+        52
+      ]
+    },
+    {
+      "id": "unique_dwellings_06",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        444,
+        4,
+        68,
+        60
+      ]
+    },
+    {
+      "id": "unique_dwellings_07",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        532,
+        4,
+        68,
+        53
+      ]
+    },
+    {
+      "id": "unique_dwellings_08",
+      "family": "ruin_hut",
+      "burned": true,
+      "region": [
+        620,
+        4,
+        68,
+        63
+      ]
+    },
+    {
+      "id": "unique_dwellings_09",
+      "family": "ruin_hut",
+      "burned": false,
+      "region": [
+        4,
+        92,
+        68,
+        60
+      ]
+    },
+    {
+      "id": "unique_dwellings_10",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        92,
+        92,
+        68,
+        57
+      ]
+    },
+    {
+      "id": "unique_dwellings_11",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        180,
+        92,
+        68,
+        56
+      ]
+    },
+    {
+      "id": "unique_dwellings_12",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        268,
+        92,
+        68,
+        59
+      ]
+    },
+    {
+      "id": "unique_footings_a_01",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        356,
+        92,
+        68,
+        54
+      ]
+    },
+    {
+      "id": "unique_footings_a_02",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        444,
+        92,
+        68,
+        41
+      ]
+    },
+    {
+      "id": "unique_footings_a_03",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        532,
+        92,
+        68,
+        37
+      ]
+    },
+    {
+      "id": "unique_footings_a_04",
+      "family": "ruin_footing",
+      "burned": true,
+      "region": [
+        620,
+        92,
+        68,
+        53
+      ]
+    },
+    {
+      "id": "unique_footings_a_05",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        4,
+        180,
+        68,
+        57
+      ]
+    },
+    {
+      "id": "unique_footings_a_06",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        92,
+        180,
+        68,
+        42
+      ]
+    },
+    {
+      "id": "unique_footings_a_07",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        180,
+        180,
+        68,
+        34
+      ]
+    },
+    {
+      "id": "unique_footings_a_08",
+      "family": "ruin_footing",
+      "burned": true,
+      "region": [
+        268,
+        180,
+        68,
+        42
+      ]
+    },
+    {
+      "id": "unique_footings_a_09",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        356,
+        180,
+        68,
+        50
+      ]
+    },
+    {
+      "id": "unique_footings_a_10",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        444,
+        180,
+        68,
+        32
+      ]
+    },
+    {
+      "id": "unique_footings_a_11",
+      "family": "ruin_footing",
+      "burned": true,
+      "region": [
+        532,
+        180,
+        68,
+        48
+      ]
+    },
+    {
+      "id": "unique_footings_a_12",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        620,
+        180,
+        68,
+        52
+      ]
+    },
+    {
+      "id": "unique_footings_b_01",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        4,
+        268,
+        68,
+        46
+      ]
+    },
+    {
+      "id": "unique_footings_b_02",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        92,
+        268,
+        68,
+        49
+      ]
+    },
+    {
+      "id": "unique_footings_b_03",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        180,
+        268,
+        68,
+        52
+      ]
+    },
+    {
+      "id": "unique_footings_b_04",
+      "family": "ruin_footing",
+      "burned": true,
+      "region": [
+        268,
+        268,
+        68,
+        46
+      ]
+    },
+    {
+      "id": "unique_footings_b_05",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        356,
+        268,
+        68,
+        54
+      ]
+    },
+    {
+      "id": "unique_footings_b_06",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        444,
+        268,
+        68,
+        55
+      ]
+    },
+    {
+      "id": "unique_footings_b_07",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        532,
+        268,
+        68,
+        47
+      ]
+    },
+    {
+      "id": "unique_footings_b_08",
+      "family": "ruin_footing",
+      "burned": true,
+      "region": [
+        620,
+        268,
+        68,
+        48
+      ]
+    },
+    {
+      "id": "unique_footings_b_09",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        4,
+        356,
+        68,
+        37
+      ]
+    },
+    {
+      "id": "unique_footings_b_10",
+      "family": "ruin_footing",
+      "burned": false,
+      "region": [
+        92,
+        356,
+        68,
+        49
+      ]
+    },
+    {
+      "id": "unique_footings_b_11",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        180,
+        356,
+        68,
+        47
+      ]
+    },
+    {
+      "id": "unique_footings_b_12",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        268,
+        356,
+        68,
+        48
+      ]
+    },
+    {
+      "id": "unique_rafters_01",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        356,
+        356,
+        68,
+        62
+      ]
+    },
+    {
+      "id": "unique_rafters_02",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        444,
+        356,
+        68,
+        47
+      ]
+    },
+    {
+      "id": "unique_rafters_03",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        532,
+        356,
+        68,
+        60
+      ]
+    },
+    {
+      "id": "unique_rafters_04",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        620,
+        356,
+        68,
+        52
+      ]
+    },
+    {
+      "id": "unique_rafters_05",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        4,
+        444,
+        68,
+        66
+      ]
+    },
+    {
+      "id": "unique_rafters_06",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        92,
+        444,
+        68,
+        50
+      ]
+    },
+    {
+      "id": "unique_rafters_07",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        180,
+        444,
+        68,
+        58
+      ]
+    },
+    {
+      "id": "unique_rafters_08",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        268,
+        444,
+        68,
+        55
+      ]
+    },
+    {
+      "id": "unique_rafters_09",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        356,
+        444,
+        68,
+        60
+      ]
+    },
+    {
+      "id": "unique_rafters_10",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        444,
+        444,
+        68,
+        46
+      ]
+    },
+    {
+      "id": "unique_rafters_11",
+      "family": "ruin_rafters",
+      "burned": false,
+      "region": [
+        532,
+        444,
+        68,
+        61
+      ]
+    },
+    {
+      "id": "unique_rafters_12",
+      "family": "ruin_rafters",
+      "burned": true,
+      "region": [
+        620,
+        444,
+        68,
+        53
+      ]
+    }
+  ]
+}

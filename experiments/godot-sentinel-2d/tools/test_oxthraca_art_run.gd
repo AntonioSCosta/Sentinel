@@ -23,15 +23,50 @@ func _run() -> void:
 	var renderer := scene.map_renderer
 	var walls := 0
 	var ids: Dictionary = {}
+	var building_ids: Dictionary = {}
+	var burnt := 0
+	var regions: Dictionary = {}
 	for n in renderer.depth.get_children():
 		if n.has_meta("o3_wall"): walls += 1
 		if n.has_meta("o3_texture"):
 			var id := str(n.get_meta("o3_texture"))
 			ids[id] = int(ids.get(id, 0)) + 1
+			if n.has_meta("o3_building"):
+				building_ids[id] = int(building_ids.get(id,0)) + 1
+				if n.get_meta("o3_burned", false): burnt += 1
+				if n.texture is AtlasTexture:
+					regions[n.texture.region] = true
 	check(walls == 450 and renderer._ruin_walls.is_empty(), "450 projected textured walls replace every legacy bright-block line")
 	check(renderer._ruin_footings.is_empty(), "Legacy outlined foundations are not drawn")
+	check(building_ids.size() == 62 and building_ids.values().count(1) == 62, "Every one of 62 buildings has its own model, including the two granaries")
+	check(regions.size() == 48, "All 48 new sprites use distinct atlas regions")
+	check(burnt == 14, "Exactly 14 buildings use fire-damaged art")
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/scenarios/oxthraca-unique-models.json"))
+	var ground_img := (load("res://assets/locations/oxthraca-o3-ground.jpg") as Texture2D).get_image()
+	var dark_sum := 0.0
+	var dark_count := 0
+	var clear_sum := 0.0
+	var clear_count := 0
+	for p: Dictionary in scene.map.props:
+		if not Art.STRUCTURES.has(p.kind):
+			continue
+		var point: Vector2i = Vector2i(p.pos) + Vector2i(176,176)
+		for dy in [-18,0,18]:
+			for dx in [-26,0,26]:
+				var c := ground_img.get_pixelv(point + Vector2i(dx,dy))
+				var lum := c.get_luminance()
+				if p.burned:
+					dark_sum += lum
+					dark_count += 1
+				else:
+					clear_sum += lum
+					clear_count += 1
+	check(dark_count > 0 and clear_count > 0 and dark_sum/dark_count < clear_sum/clear_count * 0.80, "Burned building yards have significantly darker, baked ash and charcoal")
+	for m: Dictionary in manifest.models:
+		var variant := Art.tex(str(m.id))
+		check(variant is AtlasTexture and building_ids.has(m.id) and variant.get_width() > 0, "Unique model loaded and used once: " + str(m.id))
 	check(ids.has("hut_a") and ids.has("hut_b") and ids.has("footing") and ids.has("footing_b") and ids.has("rafters") and ids.has("roofless"), "All ruined dwelling variants are instantiated")
-	check(ids.get("grain_store",0) == 2 and ids.get("workshop",0) == 1 and ids.has("tower") and ids.has("cistern") and ids.get("council_house",0) == 1, "Distinct destroyed granaries, workshop and council house are instantiated")
+	check(ids.get("grain_store",0) == 1 and ids.get("granary",0) == 1 and ids.get("workshop",0) == 1 and ids.has("tower") and ids.has("cistern") and ids.get("council_house",0) == 1, "Distinct destroyed granaries, workshop and council house are instantiated")
 	check(ids.get("steam_bath",0) == 1 and ids.get("rock_altar",0) == 1 and ids.get("field_boundary",0) == 12, "Distinct steam bath, rock-cut altar and twelve low terrace boundary fragments")
 	check(ids.has("cart") and ids.has("cairn") and ids.has("pottery") and ids.has("debris"),"Bespoke site details replace generic substitutes")
 	check(ids.get("gate_left",0) == 8 and ids.get("gate_right",0) == 8, "Each gate has upright textured piers and an open gap")

@@ -95,6 +95,8 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 			"rot": float(p.get("rot", 0.0)),
 			"length": float(p.get("length", 34.0)),
 			"wall_width": float(p.get("wall_width", 5.0)),
+			"model": str(p.get("model", "")),
+			"burned": bool(p.get("burned", false)),
 		})
 
 	map.road_waypoints = PackedVector2Array()

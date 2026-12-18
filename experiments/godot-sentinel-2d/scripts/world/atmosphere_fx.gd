@@ -63,7 +63,7 @@ func _draw() -> void:
 			var a := fposmod(t * 2.7 + float(i) * 0.41, 1.0)
 			var p4 := Vector2(fposmod(float(i) * 427.0, w + 320.0) - 160.0, fposmod(float(i) * 93.0, h + 260.0) - 130.0)
 			draw_line(p4 - Vector2(a * 4.0, 0), p4 + Vector2(a * 4.0, 0), Color(0.84, 0.9, 1, 0.54 * (1.0 - a)))
-	else:
+	elif not map_renderer._o3_ruins:
 		for i in 70:
 			var p5 := Vector2(fposmod(float(i) * 659.0 + t * 6.0, w + 320.0) - 160.0,
 				fposmod(float(i) * 231.0 + sin(float(i) + t) * 4.0, h + 260.0) - 130.0)

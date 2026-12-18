@@ -7,7 +7,7 @@ const STRUCTURES := {
 	"ruin_hut": ["hut_a", "hut_b"],
 	"ruin_footing": ["footing", "footing_b", "cistern"],
 	"ruin_rafters": ["rafters", "roofless"],
-	"ruin_store": ["grain_store"],
+	"ruin_store": ["grain_store", "granary"],
 	"ruin_forge": ["workshop"],
 	"ruin_tower": ["tower"],
 	"ruin_bath": ["steam_bath"],
@@ -20,10 +20,32 @@ const WIDTHS := {
 	"ruin_bath": 85.0, "ruin_hearth": 93.0, "ruin_altar": 92.0
 }
 static var _cache: Dictionary = {}
+static var _variant_index: Dictionary = {}
+static var _variant_atlas: Texture2D
+
+static func _load_variant_index() -> void:
+	if _variant_atlas != null:
+		return
+	_variant_atlas = load(ROOT + "unique_ruins.png")
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/scenarios/oxthraca-unique-models.json"))
+	for entry: Dictionary in manifest.get("models", []):
+		_variant_index[str(entry.id)] = entry.region
 
 static func tex(id: String) -> Texture2D:
 	if not _cache.has(id):
-		_cache[id] = load(ROOT + id + ".png")
+		if id.begins_with("unique_"):
+			_load_variant_index()
+			if not _variant_index.has(id):
+				push_error("Missing O3 model: " + id)
+				return tex("footing")
+			var r: Array = _variant_index[id]
+			var variant := AtlasTexture.new()
+			variant.atlas = _variant_atlas
+			variant.region = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+			variant.filter_clip = true
+			_cache[id] = variant
+		else:
+			_cache[id] = load(ROOT + id + ".png")
 	return _cache[id]
 
 static func height_at(p: Vector2, width: float) -> float:

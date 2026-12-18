@@ -276,6 +276,10 @@ func _prop(id: String, p: Vector2, k: float, kind := "") -> Sprite2D:
 		sp.flip_h = _rng.randf() < 0.5
 	if tree or kind == "shrub":
 		sp.modulate = Color.WHITE.darkened(_rng.randf_range(0.0, 0.14))
+		# O3's surviving vegetation is muted; bright flowers and golden foliage
+		# should not compete with the blackened ruins and ancient stone.
+		if _o3_ruins:
+			sp.modulate *= Color(0.78, 0.85, 0.79) if tree else Color(0.72, 0.77, 0.70)
 		_wind.append([sp, _rng.randf() * 6.0, 0.015 if tree else 0.042])
 	if tree:
 		# A shadow of the actual crown ties the trunk to the forest floor.
@@ -325,16 +329,23 @@ func _build_o3_ruin(p: Dictionary, h: float) -> void:
 	var pos: Vector2 = p.pos
 	if Ruins.STRUCTURES.has(kind):
 		var variants: Array = Ruins.STRUCTURES[kind]
-		var id: String = variants[mini(variants.size()-1,int(h * variants.size()))]
+		var id: String = str(p.get("model", ""))
+		if id.is_empty():
+			id = variants[mini(variants.size()-1,int(h * variants.size()))]
+		var burned: bool = bool(p.get("burned", false))
 		var width: float = float(Ruins.WIDTHS[kind]) * (0.90 + h * 0.20)
 		# Public/ritual buildings are distinct silhouettes; only the small houses
 		# are mirrored so the planned entrances to the larger landmarks remain consistent.
 		var monumental: bool = kind in ["ruin_hearth","ruin_bath","ruin_altar","ruin_store","ruin_forge"]
-		_ruin_sprite(id, pos + Vector2(0, 18.0 if monumental else 12.0), width, h, h < 0.48 and not monumental, kind == "ruin_footing")
+		var building := _ruin_sprite(id, pos + Vector2(0, 18.0 if monumental else 12.0), width, h, h < 0.48 and not monumental, kind == "ruin_footing")
+		building.set_meta("o3_building", true)
+		building.set_meta("o3_burned", burned)
 		# Broken pottery and low fallen stone fill the edges of abandoned courtyards.
 		if h > 0.43 and kind != "ruin_tower":
 			var off := Vector2.from_angle(h * TAU) * (width * 0.49)
-			_ruin_sprite("pottery" if h > 0.78 else "debris", pos + off + Vector2(0, 7), 15.0 + h * 9.0, h, h < 0.68, true)
+			var detail := _ruin_sprite("pottery" if h > 0.78 and not burned else "debris", pos + off + Vector2(0, 7), 15.0 + h * 9.0, h, h < 0.68, true)
+			if burned:
+				detail.modulate *= Color(0.57, 0.55, 0.51)
 	elif kind == "ruin_field_wall":
 		var edge := _ruin_sprite("field_boundary", pos + Vector2(0,4), 35.0 + h*9.0, h, h < .5, true)
 		edge.rotation = float(p.rot)
