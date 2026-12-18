@@ -445,6 +445,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 		var sel := sim.selected_squads()
 		var cur_world := cam.screen_to_world(get_viewport().get_mouse_position())
+		if kc == KEY_G:
+			_on_quick_order("ambush"); return
 		if kc == KEY_Z:
 			sim.cmd_follow_hero(sel); hud.sync(sim); return
 		if kc == KEY_X:
@@ -616,6 +618,8 @@ func _on_quick_order(kind: String) -> void:
 		"attack": sim.cmd_attack_nearest(sel)
 		"retreat": sim.cmd_retreat(sel)
 		"form": sim.cycle_formation(sel)
+		"ambush":
+			if not sim.cmd_toggle_ambush(sel): _on_sfx("invalid", cam.position)
 	hud.sync(sim)
 
 func _process(dt: float) -> void:

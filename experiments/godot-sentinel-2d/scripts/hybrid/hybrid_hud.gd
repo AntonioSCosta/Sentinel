@@ -79,6 +79,7 @@ var _prep_remove: Button
 var _prep_cancel: Button
 var _btn_traps: Button
 var _btn_horn: Button
+var _btn_ambush: Button
 var _bottom_dock: VBoxContainer
 var _hp_fill: ColorRect
 var _sta_fill: ColorRect
@@ -407,7 +408,7 @@ func _build_bottom_dock() -> void:
 	orow.add_theme_constant_override("separation", 4)
 	_bottom_dock.add_child(orow)
 
-	for pair in [["Z Follow", "follow"], ["X Hold", "defend"], ["C Attack", "attack"], ["V Retreat", "retreat"], ["Tab Form", "form"]]:
+	for pair in [["Z Follow", "follow"], ["X Hold", "defend"], ["C Attack", "attack"], ["V Retreat", "retreat"], ["Tab Form", "form"], ["G Ambush", "ambush"]]:
 		var ob := Button.new()
 		ob.text = pair[0]
 		_style_btn(ob, false)
@@ -415,6 +416,10 @@ func _build_bottom_dock() -> void:
 		var kind_s: String = pair[1]
 		if kind_s == "attack":
 			ob.tooltip_text = "Attack the nearest enemy to the selected squads. Press C over the battlefield to target an area."
+		if kind_s == "ambush":
+			_btn_ambush = ob
+			ob.tooltip_text = "Hold at the current position. No pursuit or missiles; melee self-defense only. Move/Hold can reposition; Attack, Follow or Retreat release the stance."
+			ob.disabled = true
 		ob.pressed.connect(func(): quick_order_clicked.emit(kind_s))
 		orow.add_child(ob)
 
@@ -578,12 +583,14 @@ func _build_help_overlay() -> void:
   H                  War Horn (inspire nearby allies)
   1-5 / ` (All)      Select Squads
   Z / X / C / V      Follow / Hold / Attack / Retreat
+  G                  Ambush hold / release selected squads
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
 
 MODE A — Pure Tactical
   WASD / MMB / Wheel Camera   |   LMB Drag   Select (0-5 / All)
   RMB Click / Drag   Move, Hold & Orient (or Attack enemy)
   E / V / Tab        Squad Trap Interact / Retreat / Formation
+  G                  Ambush hold / release selected squads
 
 PREPARATION (optional, before combat)
   P / B              Select stakes / burning straw ball
@@ -790,6 +797,11 @@ func sync(sim: HybridSim) -> void:
 			_btn_horn.text = "H Horn READY"
 		_style_btn(_btn_horn, horn_ready)
 
+	var candidates := sim.selected_squads().filter(func(q: HybridSim.Squad): return q != sim.hero_squad and q.alive_count() > 0)
+	var all_holding := not candidates.is_empty() and candidates.all(func(q: HybridSim.Squad): return q.ambush_hold)
+	_btn_ambush.disabled = candidates.is_empty()
+	_btn_ambush.text = "G Release" if all_holding else "G Ambush"
+	_style_btn(_btn_ambush, all_holding)
 	var form_g := ["═", "▸", "∷"]
 	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
 	var card_w := 106.0 if sim.lus_squads.size() >= 5 else 120.0
@@ -801,11 +813,13 @@ func sync(sim: HybridSim) -> void:
 		var al := sq.alive_count()
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
-		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, od]
+		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, "◇" if sq.ambush_hold else od]
 		var slowed := 0
 		for member in sq.alive_members():
 			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
 		btn.tooltip_text = "%s · %d standing\nOrder: %s · Morale: %d%%" % [sq.name, al, sq.order.capitalize(), roundi(sq.morale)]
+		if sq.ambush_hold:
+			btn.tooltip_text += "\nAmbush hold · no pursuit or missiles"
 		if slowed > 0:
 			btn.tooltip_text += "\n%d crossing defensive stakes (−35%% speed)" % slowed
 		_style_btn(btn, sq.selected and al > 0)

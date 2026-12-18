@@ -180,6 +180,7 @@ class Squad extends RefCounted:
 	var selected := false
 	var formation := Formation2D.FormationType.LINE
 	var order := "defend"        # follow | defend | move | attack | retreat | patrol
+	var ambush_hold := false    # explicit player stance: stay quiet, defend only at melee reach
 	var anchor := Vector2.ZERO
 	var goal_anchor := Vector2.ZERO
 	var heading := 0.0
@@ -925,11 +926,40 @@ func _reset_order_members(sq: Squad) -> void:
 		m.throwing = false
 		m.guard_pause_t = 0.0
 
+## Ambush hold is an explicit stance on player squads, not magical concealment.
+## Enable on the selection as a group; an explicit attack/follow/retreat releases it.
+func cmd_toggle_ambush(squads: Array) -> bool:
+	var active: Array[Squad] = []
+	for sq: Squad in squads:
+		if sq.side == "lus" and sq != hero_squad and sq.alive_count() > 0:
+			active.append(sq)
+	if active.is_empty(): return false
+	var enable := active.any(func(q: Squad): return not q.ambush_hold)
+	for sq in active:
+		sq.ambush_hold = enable
+		if enable:
+			# Stop stale pursuit, cancel unreleased attacks and retain the current heading.
+			sq.order = "defend"
+			sq.anchor = sq.centroid()
+			sq.goal_anchor = sq.anchor
+			sq.target_heading = sq.heading
+			sq.target_squad = null
+			sq.path = PackedVector2Array()
+			sq.path_i = 0
+			sq.repath_cd = 0.0
+			_reset_order_members(sq)
+		var pos := sq.centroid()
+		var ack := _ack_squads([sq])
+		order_issued.emit({"kind": "ambush_hold" if enable else "ambush_release", "pos": pos, "heading": sq.heading, "squad_ids": ack["ids"], "origins": ack["origins"]})
+	sfx_requested.emit("order_done" if enable else "order", active[0].centroid())
+	return true
+
 func cmd_follow_hero(squads: Array) -> void:
 	if hero == null or not hero.alive: return
 	var active: Array[Squad] = []
 	for sq: Squad in squads:
 		if sq == hero_squad or sq.alive_count() == 0: continue
+		sq.ambush_hold = false
 		sq.order = "follow"
 		sq.target_squad = null
 		sq.anchor = sq.centroid()
@@ -1025,6 +1055,7 @@ func _cmd_attack_squad(squads: Array, tgt: Squad) -> bool:
 		var route := nav.find_path(sq.centroid(), point)
 		if route.is_empty():
 			continue
+		sq.ambush_hold = false
 		sq.order = "attack"
 		sq.target_squad = tgt
 		sq.anchor = sq.centroid()
@@ -1093,6 +1124,7 @@ func cmd_retreat(squads: Array) -> void:
 		var sc := sq.centroid()
 		var ex_pt := _nearest_exit_for(sc)
 		if active.is_empty(): lead_exit = ex_pt
+		sq.ambush_hold = false
 		sq.order = "retreat"
 		sq.target_squad = null
 		sq.goal_anchor = ex_pt
@@ -2215,6 +2247,21 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
 			continue
 
+		if sq.ambush_hold:
+			# Close self-defence only: do not chase or break cover for enemy missiles.
+			var reach := 40.0 if f.weapon == WeaponKind.SPEAR else 29.0
+			var threat := _pick_duel_target(f, reach, null)
+			if threat != null and not nav.clear_line(f.pos, threat.pos):
+				threat = null
+			if threat != f.target:
+				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
+				f.target = threat
+				if threat != null: threat.attackers_count += 1
+			f.goal = slots[k]
+			f.has_goal = threat == null and f.pos.distance_to(f.goal) > 5.0
+			f.running = false
+			continue
+
 		var ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
 		var search_r := (225.0 if f.on_high_ground else 200.0) if ranged else engage_r
 		var foe := f.target
@@ -2462,7 +2509,8 @@ func _step_fighters(dt: float) -> void:
 func _try_start_ai_attack(f: Fighter) -> void:
 	var t := f.target
 	var d := f.pos.distance_to(t.pos)
-	var is_ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
+	var holding := f.group != null and f.group.ambush_hold
+	var is_ranged := not holding and ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
 	if is_ranged:
 		var max_r := (225.0 if f.on_high_ground else 185.0) if f.role == "fundeiro" else 130.0
 		if d <= max_r and d >= 34.0:
@@ -2510,7 +2558,7 @@ func _release_ai_throw(f: Fighter) -> void:
 	f.throwing = false
 	var t := f.throw_target
 	f.throw_target = null
-	if not f.alive or f.extracted or f.ammo <= 0: return
+	if not f.alive or f.extracted or f.ammo <= 0 or (f.group != null and f.group.ambush_hold): return
 	f.ammo -= 1
 	var fat_cd := 1.48 if f.fatigue_tier == 2 else (1.20 if f.fatigue_tier == 1 else 1.0)
 	f.cooldown_t = (2.65 if f.role == "fundeiro" else 2.95) * (1.25 if f.wavering else 1.0) * fat_cd * rng.randf_range(0.88, 1.15)

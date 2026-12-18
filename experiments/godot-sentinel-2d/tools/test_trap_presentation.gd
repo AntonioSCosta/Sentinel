@@ -41,6 +41,18 @@ func _run() -> void:
 		await process_frame
 		check(main._paused and main.sim.tick_count == 0 and main.hud._prep_panel.visible, scenario + ": preparation panel opens")
 		check(not main.sim.objects.any(func(o): return o.kind in ["log_trap", "rock_trap"]), scenario + ": no retired traps")
+		var squad := main.sim.lus_squads.back() as HybridSim.Squad
+		main.sim.select_squad_key(squad.key, false)
+		main.hud.sync(main.sim)
+		check(not main.hud._btn_ambush.disabled, scenario + ": ambush action enabled for selected squad")
+		var g := InputEventKey.new()
+		g.keycode = KEY_G
+		g.pressed = true
+		main._unhandled_input(g)
+		check(squad.ambush_hold and main.hud._btn_ambush.text == "G Release", scenario + ": G key arms ambush before battle")
+		check("Ambush hold" in main.hud._squad_btns[squad.key].tooltip_text, scenario + ": squad card reports its ambush stance")
+		main.hud._btn_ambush.pressed.emit()
+		check(not squad.ambush_hold and main.hud._btn_ambush.text == "G Ambush", scenario + ": HUD button releases stance")
 		main.hud._prep_stakes.pressed.emit()
 		check(main._trap_selection == "stakes", "Stakes button selects without placing")
 		var p := _valid_point(main, "stakes")

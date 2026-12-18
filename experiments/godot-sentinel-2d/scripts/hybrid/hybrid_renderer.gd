@@ -682,6 +682,12 @@ func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 		c.draw_line(pos, pos + fwd * 6.0, col, 1.6)
 		for org in origins:
 			c.draw_dashed_line(org, pos, Color(col.r, col.g, col.b, a * 0.34), 1.1, 6.0)
+	elif kind in ["ambush_hold", "ambush_release"]:
+		var col := Color(0.60, 0.84, 0.64, a * 0.94) if kind == "ambush_hold" else Color(0.94, 0.79, 0.49, a * 0.94)
+		var diamond := PackedVector2Array([pos + Vector2(0, -6), pos + Vector2(8, 0), pos + Vector2(0, 6), pos + Vector2(-8, 0), pos + Vector2(0, -6)])
+		c.draw_polyline(diamond, sh, 3.0)
+		c.draw_polyline(diamond, col, 1.8)
+		c.draw_string(_font, pos + Vector2(14, -4), "AMBUSH HOLD" if kind == "ambush_hold" else "RELEASED", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 	elif kind == "attack":
 		var col := Color(0.92, 0.28, 0.22, a * 0.92)
 		var sz := 6.5 + (1.0 - u) * 2.5
