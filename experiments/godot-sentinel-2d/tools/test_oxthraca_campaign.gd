@@ -75,8 +75,8 @@ func _run() -> void:
 	_check("Viriato reaches the cold hearth", _walk_to(scene, hearth.px, HEARTH), str(scene.avatar.position))
 	var got: Dictionary = scene.try_interact()
 	_check("E reads the cold hearth", bool(got.get("new", false)) and got.get("id") == HEARTH, str(got))
-	var exit := _exit(scene, "east-track")
-	_check("Viriato reaches the east track", _walk_to(scene, exit.center, "east-track"), str(scene.avatar.position))
+	var exit := _exit(scene, "south-track")
+	_check("Viriato reaches the south track", _walk_to(scene, exit.center, "south-track"), str(scene.avatar.position))
 	scene.advance(DT)
 	got = scene.try_interact()
 	_check("E at the exit closes the visit", scene.ended)
@@ -178,3 +178,4 @@ func _write(path: String, text: String) -> void:
 func _finish() -> void:
 	print("\n=== OXTHRACA IN THE CAMPAIGN: %d passed, %d failed ===" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+

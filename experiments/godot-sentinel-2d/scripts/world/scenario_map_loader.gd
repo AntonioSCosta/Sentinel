@@ -67,6 +67,13 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 	map.height_tiles = height
 	map.ground_texture_path = str(data.get("metadata", {}).get("ground_texture", "")) if exploration else ""
 	map.ground_padding = clampi(int(data.get("metadata", {}).get("ground_padding", 0)), 0, 256) if exploration else 0
+	map.authored_stream.clear()
+	map.authored_ford_y = -1000.0
+	if exploration:
+		for sample: Array in data.get("metadata", {}).get("stream", []):
+			if sample.size() == 3:
+				map.authored_stream.append(Vector3(float(sample[0]), float(sample[1]), float(sample[2])))
+		map.authored_ford_y = float(data.get("metadata", {}).get("ford_y", -1000.0))
 	map.reach.resize(count)
 	map.kind.resize(count)
 	map.elev.resize(count)

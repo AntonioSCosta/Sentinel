@@ -20,6 +20,9 @@ var height_px: int:
 	get: return height_tiles * TILE
 var ground_texture_path := ""
 var ground_padding := 0  # authored terrain apron, outside the playable grid
+# Optional O3 channel samples (world x, world y, half-width); absent on combat maps.
+var authored_stream := PackedVector3Array()
+var authored_ford_y := -1000.0
 
 enum TileKind {
 	GRASS,

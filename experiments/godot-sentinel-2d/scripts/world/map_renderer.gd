@@ -46,6 +46,7 @@ var depth: Node2D                   # y-sorted: scenery sprites and, via BattleR
 var ground: _Painter
 var prep_layer: Node2D
 var fx: Node2D
+var stream_fx: AtmosphereFx
 var grade := ShaderMaterial.new()
 
 var _t := 0.0
@@ -122,6 +123,13 @@ func setup(p_map: EaglesRoadMap) -> void:
 	fx.z_index = 20
 	fx.map_renderer = self
 	add_child(fx)
+	if _o3_ruins and not map.authored_stream.is_empty():
+		stream_fx = AtmosphereFx.new()
+		stream_fx.name = "StreamCurrent"
+		stream_fx.stream_only = true
+		stream_fx.map_renderer = self
+		stream_fx.z_index = -5 # water highlights go below all characters, foliage and walls
+		add_child(stream_fx)
 	set_sky(sky)
 
 func set_sky(value: int) -> void:
@@ -133,6 +141,8 @@ func set_sky(value: int) -> void:
 		gl.set_meta("base", on_day)
 	if fx != null:
 		fx.queue_redraw()
+	if stream_fx != null:
+		stream_fx.queue_redraw()
 
 func get_time() -> float:
 	return _t
@@ -374,8 +384,21 @@ func _build_o3_ruin(p: Dictionary, h: float) -> void:
 			wall.add_child(stone)
 	elif kind == "ruin_gate":
 		var dir := Vector2.from_angle(float(p.rot))
+		# The single southern gate's pier centres are derived from the exact
+		# authored opening, so their outer edges meet the adjoining masonry.
+		var gap_length := float(p.get("length", 34.0))
+		var pier_width := 23.0 if gap_length >= 60.0 else 15.0
 		for side in [-1, 1]:
-			_ruin_sprite("gate_left" if side < 0 else "gate_right", pos + dir * (float(side) * 17.0) + Vector2(0,6), 15.0, h, false)
+			var anchor := pos + dir * (float(side) * (gap_length * 0.5 - pier_width * 0.42))
+			_ruin_sprite("gate_left" if side < 0 else "gate_right", anchor + Vector2(0,6), pier_width, h, false)
+	elif kind == "ruin_outcrop":
+		var outcrop := _ruin_sprite(str(p.model), pos + Vector2(0,7), 65.0 + h*39.0, h, h<.5)
+		# The ruined masonry stands in front of / above its rock foundations,
+		# not behind a floating cluster that hides the continuous wall.
+		outcrop.z_index = -1
+		outcrop.modulate *= Color(.83,.85,.82)
+	elif kind == "ruin_scree":
+		_ruin_sprite("rubble" if h > .47 else "debris", pos + Vector2(0,4), 12.0 + h*12.0, h, h<.5, true)
 	elif kind == "ruin_cairn":
 		_ruin_sprite("cairn", pos + Vector2(0,5), 27.0, h, false, true)
 	elif kind == "ruin_cart":
@@ -396,7 +419,9 @@ func _build_scenery() -> void:
 		elif kind == "bush_heather":
 			_prop("heather" if h < 0.55 else "scrub", pos + Vector2(0, 4), 0.62 + h * 0.3, "shrub")
 		elif kind == "boulder_granite":
-			_prop("granite" if h > .34 else "rock", pos + Vector2(0, 6), 0.52 + h * 0.26, "rock")
+			var rock := _prop("granite" if h > .34 else "rock", pos + Vector2(0, 6), 0.52 + h * 0.26, "rock")
+			if _o3_ruins:
+				rock.modulate *= Color(.80,.80,.79)
 		elif kind == "roundhouse":
 			var hut := _prop("hut", pos + Vector2(0, 22), 0.75)
 			_house_pos.append(pos + Vector2(0, 8))
@@ -708,6 +733,8 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 			sp.set_meta("fade", 0.38 if behind else 1.0)
 		sp.modulate.a = move_toward(sp.modulate.a, float(sp.get_meta("fade",1.0)), dt * 7.0)
 	fx.queue_redraw()
+	if stream_fx != null:
+		stream_fx.queue_redraw()
 
 func house_positions() -> Array[Vector2]:
 	return _house_pos

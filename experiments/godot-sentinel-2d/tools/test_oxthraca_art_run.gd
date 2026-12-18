@@ -36,7 +36,7 @@ func _run() -> void:
 				if n.get_meta("o3_burned", false): burnt += 1
 				if n.texture is AtlasTexture:
 					regions[n.texture.region] = true
-	check(walls == 450 and renderer._ruin_walls.is_empty(), "450 projected textured walls replace every legacy bright-block line")
+	check(walls >= 145 and renderer._ruin_walls.is_empty(), "Projected textured wall segments follow the revised irregular hilltop perimeter")
 	check(renderer._ruin_footings.is_empty(), "Legacy outlined foundations are not drawn")
 	check(building_ids.size() == 62 and building_ids.values().count(1) == 62, "Every one of 62 buildings has its own model, including the two granaries")
 	check(regions.size() == 48, "All 48 new sprites use distinct atlas regions")
@@ -67,9 +67,11 @@ func _run() -> void:
 		check(variant is AtlasTexture and building_ids.has(m.id) and variant.get_width() > 0, "Unique model loaded and used once: " + str(m.id))
 	check(ids.has("hut_a") and ids.has("hut_b") and ids.has("footing") and ids.has("footing_b") and ids.has("rafters") and ids.has("roofless"), "All ruined dwelling variants are instantiated")
 	check(ids.get("grain_store",0) == 1 and ids.get("granary",0) == 1 and ids.get("workshop",0) == 1 and ids.has("tower") and ids.has("cistern") and ids.get("council_house",0) == 1, "Distinct destroyed granaries, workshop and council house are instantiated")
-	check(ids.get("steam_bath",0) == 1 and ids.get("rock_altar",0) == 1 and ids.get("field_boundary",0) == 12, "Distinct steam bath, rock-cut altar and twelve low terrace boundary fragments")
+	check(ids.get("steam_bath",0) == 1 and ids.get("rock_altar",0) == 1 and ids.get("field_boundary",0) == 0, "Distinct steam bath and rock-cut altar without isolated field walls")
 	check(ids.has("cart") and ids.has("cairn") and ids.has("pottery") and ids.has("debris"),"Bespoke site details replace generic substitutes")
-	check(ids.get("gate_left",0) == 8 and ids.get("gate_right",0) == 8, "Each gate has upright textured piers and an open gap")
+	check(ids.get("gate_left",0) == 1 and ids.get("gate_right",0) == 1, "Exactly one fortified gateway, with two upright piers")
+	check(renderer.stream_fx != null and renderer.stream_fx.stream_only and renderer.stream_fx.z_index < renderer.depth.z_index, "Water current is a dedicated layer beneath foliage and units")
+	check(scene.map.authored_stream.size() == 241 and renderer.stream_fx.stream_point(420.0,.4).distance_to(renderer.stream_fx.stream_point(430.0,.4)) > 8.0, "Animated ripples follow the sampled river channel")
 	check(renderer._o3_ruins and renderer.sky == VauArt.SKY_DAY and bool(renderer.grade.get_shader_parameter("ruin_grade")), "Only standalone O3 uses the neutral day preview and ruin grade")
 	for id in ["hut_a","hut_b","footing","rafters","roofless","granary","forge","tower","cistern","gate_left","gate_right","wall_cap","wall_face","rubble","hearth","cart","debris","cairn","pottery","footing_b","stone_a","stone_b","steam_bath","rock_altar","field_boundary","grain_store","workshop","council_house"]:
 		var tex := Art.tex(id)

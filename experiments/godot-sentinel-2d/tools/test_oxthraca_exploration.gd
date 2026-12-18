@@ -1,6 +1,6 @@
 extends SceneTree
 ## Playable Oxthraca check: scene bootstrap, Viriato movement and collision, follow camera, all ten discovery
-## interactions, persistence across visits, the three exits, the canonical exit result and determinism.
+## interactions, persistence across visits, the two exits, the canonical exit result and determinism.
 ##   godot --headless --path . --script res://tools/test_oxthraca_exploration.gd
 ## It drives the real scene and the real controller; no mocks and no direct writes to campaign state.
 
@@ -55,7 +55,7 @@ func _run() -> void:
 		(doc.get("spawn", {}) as Dictionary).get("px", []) == (data.get("exploration", {}) as Dictionary).get("spawn"))
 	_check("Contract carries all thirteen persistent discoveries",
 		(doc.get("persistent_discoveries", []) as Array).size() == 13)
-	_check("Contract carries the three exits", (doc.get("exits", []) as Array).size() == 3)
+	_check("Contract carries the two exits", (doc.get("exits", []) as Array).size() == 2)
 	_check("Contract names the campaign result", str((doc.get("return", {}) as Dictionary).get("contract", ""))
 		== LocationSceneContract.EXIT)
 	_check("Contract keeps persistence scoped to the campaign",
@@ -163,7 +163,7 @@ func _run() -> void:
 	var third = _new_scene(STATE_A, EXIT_A, "visit-0001")
 	await process_frame
 	_check("Resuming keeps the discovery count", third.visit.total_found() == 1)
-	for exit_id in ["west-track", "east-track", "hidden-cleft"]:
+	for exit_id in ["west-track", "south-track"]:
 		var zone := _exit(third.map, exit_id)
 		var reached := _stand_in_exit(third, zone)
 		third.advance(FIXED_DT)
@@ -335,7 +335,7 @@ func _scripted_visit(state: String, exit_doc: String, vid: String) -> Dictionary
 		_stand_near(scene, d.px)
 		scene.advance(FIXED_DT)
 		scene.try_interact()
-	var result = scene.leave("east-track", 0.0)
+	var result = scene.leave("south-track", 0.0)
 	var out := {
 		"state": scene.visit.state_bytes(),
 		"result": JSON.stringify(result),

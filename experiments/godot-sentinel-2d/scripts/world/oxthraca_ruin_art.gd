@@ -22,6 +22,7 @@ const WIDTHS := {
 static var _cache: Dictionary = {}
 static var _variant_index: Dictionary = {}
 static var _variant_atlas: Texture2D
+static var _cliff_atlas: Texture2D
 
 static func _load_variant_index() -> void:
 	if _variant_atlas != null:
@@ -33,7 +34,16 @@ static func _load_variant_index() -> void:
 
 static func tex(id: String) -> Texture2D:
 	if not _cache.has(id):
-		if id.begins_with("unique_"):
+		if id.begins_with("cliff_"):
+			if _cliff_atlas == null:
+				_cliff_atlas = load(ROOT + "cliff_outcrops.png")
+			var index := clampi(int(id.trim_prefix("cliff_"))-1,0,7)
+			var cliff := AtlasTexture.new()
+			cliff.atlas = _cliff_atlas
+			cliff.region = Rect2((index % 4) * 120, floori(index / 4.0) * 112, 120, 112)
+			cliff.filter_clip = true
+			_cache[id] = cliff
+		elif id.begins_with("unique_"):
 			_load_variant_index()
 			if not _variant_index.has(id):
 				push_error("Missing O3 model: " + id)

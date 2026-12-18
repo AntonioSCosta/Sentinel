@@ -66,7 +66,7 @@ func _run() -> void:
 		counts[p.kind] = int(counts.get(p.kind,0))+1
 		if p.kind in ["ruin_altar","ruin_hearth","ruin_bath","ruin_store","ruin_forge"]:
 			check(not map.passable(p.pos),"Large solid landmark centre is blocked: "+str(p.kind))
-	check(counts.get("ruin_altar",0)==1 and counts.get("ruin_field_wall",0)==12,"Altar and broken field terrace remnants are present")
+	check(counts.get("ruin_altar",0)==1 and counts.get("ruin_field_wall",0)==0,"Altar remains; random field walls are removed")
 	# Older save indices 0..9 remain valid. New discoveries are appended, not substituted.
 	var ctx := SimContext.micro_valley()
 	var finds: Array = Locations.spec(ctx,"oxthraca").finds
