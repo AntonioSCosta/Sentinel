@@ -192,6 +192,7 @@ class Fighter extends RefCounted:
 	var rom_known_t := 0.0
 	var lus_seen := true
 	var exposure := 0.0
+	var raid_carry: Array[String] = []   # V0.9b: equipment this warrior carries out of the camp (lost if he falls)
 	# Raid only: a warrior pinned on a rock or tent corner walks a nav detour to its slot.
 	var stuck_t := 0.0
 	var detour := Vector2.ZERO
@@ -236,6 +237,7 @@ class Squad extends RefCounted:
 	var order_pulse_t := 0.0
 	# V0.9a raid (RaidWatch). `stealth` is the Lusitanian sneaking posture; the rest describe Roman watchers.
 	var stealth := false
+	var raid_escort := 0         # V0.9b: freed captives following this band (slower, easier to see)
 	var raid_role := ""          # sentry | patrol | garrison
 	var raid_tower := false
 	var raid_sweep := 0.0
@@ -1670,7 +1672,9 @@ func _step_hero_direct(dt: float) -> void:
 	if raid != null and hero_squad != null and hero_squad.stealth:
 		desired_v *= float(raid.t.stealth_speed)
 		h.running = false
-	h.vel = h.vel.lerp(desired_v * stake_speed_factor(h.pos), 1.0 - exp(-dt * 20.0))
+	if raid != null and hero_squad != null and hero_squad.raid_escort > 0:
+		desired_v *= float(raid.t.escort_speed)
+	h.vel =h.vel.lerp(desired_v * stake_speed_factor(h.pos), 1.0 - exp(-dt * 20.0))
 	var np := _slide_passable(h.pos, h.pos + h.vel * dt)
 	var displacement := np - h.pos
 	var moved := displacement.length()
@@ -3423,6 +3427,7 @@ func _extract_orderly(f: Fighter) -> void:
 	if not f.alive or f.extracted or f.panicking: return
 	f.extracted = true
 	stats["lus_extracted"] += 1
+	if raid != null: raid.on_extract(f)
 	if mission_kind == "raid_extract" and cart != null and cart.captured:
 		raid_extracted += 1
 		if f.is_hero: raid_leader_extracted = true
@@ -3648,6 +3653,7 @@ func _fighter_speed(f: Fighter) -> float:
 	elif f.retreating: base *= 1.48
 	elif f.running and not (f.group != null and f.group.stealth): base *= 1.42
 	if f.group != null and f.group.stealth and raid != null: base *= float(raid.t.stealth_speed)
+	if f.group != null and f.group.raid_escort > 0 and raid != null: base *= float(raid.t.escort_speed)
 	if f.blocking and not f.panicking: base *= 0.72
 	if f.fatigue_tier == 1: base *= 0.90
 	elif f.fatigue_tier == 2: base *= 0.74
