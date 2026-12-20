@@ -41,14 +41,18 @@ func _run() -> void:
 	var registered := ProjectSettings.get_global_class_list().map(func(c): return str(c["class"]))
 	for c in ["HybridMain", "HybridSim", "RaidWatch"]:
 		check(c in registered, "global class %s is registered (else: godot --import)" % c)
-	var script := ResourceLoader.load("res://scripts/hybrid/hybrid_main.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
-	check(script != null and script.can_instantiate(), "hybrid_main.gd compiles")
+	# A parse error in raid_watch.gd or hybrid_sim.gd also surfaces as "Could not resolve external class member
+	# raid" in hybrid_main.gd: check the dependencies first, so the failure names the file that is really broken.
+	for path in ["res://scripts/hybrid/raid_watch.gd", "res://scripts/hybrid/hybrid_sim.gd", "res://scripts/hybrid/hybrid_main.gd"]:
+		var script := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+		check(script != null and script.can_instantiate(), "%s compiles" % path.get_file())
 	check(load("res://scenes/hybrid_combat.tscn") is PackedScene, "hybrid_combat.tscn loads")
 	if failed > 0: quit(1); return
 
 	var main := await start_from_menu("_btn_sc_camp_raid")
 	check(main.current_scenario_id == "roman-camp-raid" and main._started, "roman-camp-raid starts from the menu")
 	check(main.sim.raid != null and main.sim.mission_kind == "camp_raid", "raid rules are active")
+	check(main._paused and main.sim.raid.goals.size() == 3, "the raid opens paused on its plan, with its camp objectives")
 	main.free(); await process_frame
 
 	main = await start_from_menu("_btn_sc_ovau")
