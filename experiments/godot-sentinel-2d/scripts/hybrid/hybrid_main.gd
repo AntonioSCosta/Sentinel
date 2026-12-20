@@ -31,6 +31,7 @@ signal encounter_finished(result: Dictionary)
 signal encounter_failed(reasons: Array)
 signal returned()
 var campaign_request: Dictionary = {}
+var campaign_approach := ""   ## V0.9b: "raid" when the player chose the night raid on the campaign card
 var campaign_rules: Dictionary = {}
 var _campaign_seed := 0
 
@@ -85,6 +86,10 @@ func _ready() -> void:
 	hud.mode_switched.connect(_switch_mode_live)
 	hud.pause_toggled.connect(_toggle_pause)
 	hud.trap_selected.connect(_select_trap)
+	hud.raid_priority_chosen.connect(func(id: String):
+		if sim != null and sim.raid != null and sim.raid.set_priority(id):
+			hud.set_raid_plan_ui(sim.raid)
+			hud.sync(sim))
 	hud.trap_removed.connect(_remove_trap)
 	hud.trap_markers_toggled.connect(func(enabled: bool):
 		_show_trap_markers = enabled
@@ -190,7 +195,9 @@ func _start_campaign() -> void:
 	if ground == "" or not load_scenario(ground):
 		encounter_failed.emit.call_deferred(["battlefield"])
 		return
-	var adapted := HybridCampaignAdapter.to_encounter(campaign_request, campaign_rules, current_encounter)
+	if campaign_approach == "raid" and HybridCampaignAdapter.raid_possible(campaign_request):
+		current_encounter = HybridEncounterAdapter.apply_raid(current_encounter, HybridEncounterAdapter.load_raid_data(), HybridCampaignAdapter.raid_options(campaign_request))
+	var adapted := HybridCampaignAdapter.to_encounter(campaign_request, campaign_rules, current_encounter, campaign_approach)
 	if not adapted.ok:
 		push_error("encounter refused by the hybrid adapter: %s" % str(adapted.errors))
 		encounter_failed.emit.call_deferred(adapted.errors)
@@ -312,6 +319,8 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	# Scripted/headless starts keep their previous no-pause behaviour.
 	var can_prepare := campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
 	can_prepare = can_prepare and sim.raid == null   # a raid has no trap planning: it starts quiet, Space pauses
+	if sim.raid != null and not sim.ended and interactive:
+		_toggle_pause()   # the raid opens on its plan: pick a priority from what the band knows, then go
 	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
@@ -350,8 +359,10 @@ func _toggle_pause() -> void:
 	battle_renderer.trap_preview = {}
 	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		cam.goal_zoom = 2.55
-	if _paused and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
+	if _paused and sim.tick_count == 0 and sim.raid == null and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
+	if _paused and sim.raid != null:
+		hud.set_raid_plan_ui(sim.raid)   # adapt the plan on any pause
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
 func _can_prepare() -> bool:
