@@ -186,11 +186,42 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		"provider_hint": "antigravity.battle_sim_2d",
 		"battlefield": battlefield(ctx, type, ctx.region.kind_at(cell), _site_near(ctx, cp)),
 	}
+	if type == "assalto-acampamento":
+		request.sides[1]["captives"] = captives(state, ctx)   # V0.9b, additive: whom a raid on the camp could free
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []
 	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
 	return request
+
+
+## V0.9b: the praetor holds men taken from punished villages ({count, from[]}). Pure: draws no random numbers.
+static func captives(state: Dictionary, ctx: SimContext) -> Dictionary:
+	var rr: Dictionary = ctx.rules.get("raid", {})
+	var from := []
+	for s in state.settlements:
+		if s.situation == "punished":
+			from.append(s.id)
+	return {"count": mini(int(rr.get("max_captives", 0)), int(rr.get("captives_per_punished", 0)) * from.size()), "from": from}
+
+
+## V0.9b raid block (`telemetry.raid`, sentinel.raid.result/1) checked against the request: "" when absent or valid.
+static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
+	var raid: Dictionary = result.get("telemetry", {}).get("raid", {})
+	if raid.is_empty():
+		return ""
+	if raid.get("format") != "sentinel.raid.result/1" or req.encounter_type != "assalto-acampamento":
+		return "raid"
+	if str(raid.get("camp", {}).get("army_id", "")) != str(req.sides[1].source.id):
+		return "raid_army"
+	var held := int((req.sides[1].get("captives", {}) as Dictionary).get("count", 0)) if req.sides[1].get("captives") is Dictionary else 0
+	var pr: Dictionary = raid.get("prisoners", {})
+	if int(raid.get("provisions_destroyed", 0)) < 0 or int(pr.get("evacuated", 0)) < 0 or int(pr.get("evacuated", 0)) > held:
+		return "raid_counts"
+	var items: Array = raid.get("equipment_recovered", [])
+	if items.size() != result.loot.size():
+		return "raid_loot"   # equipment comes in once, through `loot`
+	return ""
 
 
 ## Validates a result against the pending request. Returns "" when valid, else the reason.
@@ -231,7 +262,7 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 		if int(g.dead) + int(g.fled) + int(g.alive_on_field) != men[g.id]:
 			return "conservation:" + str(g.id)
 		men.erase(g.id)
-	return ""
+	return _validate_raid(req, result)
 
 
 ## Applies a valid result once. Returns {ok, why, consequences}.
@@ -270,8 +301,10 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	# and old result contracts must not invent training.
 	if result.provider.get("id", "") == "hybrid_combat_v3":
 		cons.append_array(Company.award_group_service(state, req, result))
+	var raid: Dictionary = result.get("telemetry", {}).get("raid", {})
+	var raid_gain := str(raid.get("outcome", "")) in ["complete", "partial"]   # a raid that achieved something is no defeat
 	for w in c.warriors:
-		var dm := float(mr.victory) if won else float(mr.defeat)
+		var dm := float(mr.victory) if won or raid_gain else float(mr.defeat)
 		Company.set_morale(ctx, w, float(w.morale) + dm)
 	if won and c.warriors.any(func(w): return w.trait == "valente"):
 		for w in c.warriors:
@@ -322,6 +355,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				Rome.gain(state, ctx, ctx.rules.rome.village_defended)
 				fame += float(er.fame.defence)
 				cons.append({"code": "settlement_saved", "id": s.id})
+	if not raid.is_empty():
+		fame += _apply_raid(state, ctx, req, raid, p, cons)
 	if won:
 		if req.encounter_type != "assalto-coluna":
 			Rome.gain(state, ctx, ctx.rules.rome.patrol_beaten)
@@ -350,7 +385,12 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var receipt := {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
 		"elapsed": result.elapsed}
 	var mission: Dictionary = result.get("telemetry", {}).get("mission", {})
-	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone", "camp_assault"]:
+	if not raid.is_empty():
+		receipt["raid"] = {"camp_id": raid.camp.id, "army_id": raid.camp.army_id, "outcome": raid.outcome,
+			"priority": raid.priority, "provisions_destroyed": int(raid.provisions_destroyed),
+			"prisoners": (raid.prisoners as Dictionary).duplicate(), "equipment_recovered": (raid.equipment_recovered as Array).duplicate(),
+			"losses": (raid.losses as Dictionary).duplicate(), "withdrawal": raid.withdrawal}
+	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone", "camp_assault", "camp_raid"]:
 		receipt["mission"] = mission.duplicate(true)
 		receipt["mission"]["wounded"] = result.warriors.filter(func(w): return w.status == "wounded").size()
 		var experience := 0
@@ -361,6 +401,36 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
 	return {"ok": true, "why": "", "consequences": cons}
+
+
+## V0.9b raid gains on the campaign (inside `apply`, so they happen once): burnt rations cut the praetor's sortie short
+## (or send him home), evacuated captives go back to their villages as volunteers. Returns the fame earned.
+## Full Roman logistics is a later PR: only the praetor's sortie length is touched here.
+static func _apply_raid(state: Dictionary, ctx: SimContext, req: Dictionary, raid: Dictionary, p: Dictionary, cons: Array) -> float:
+	var rr: Dictionary = ctx.rules.raid
+	var burnt := int(raid.provisions_destroyed)
+	if burnt > 0:
+		var days := floori(float(burnt) / float(rr.rations_per_day))
+		if p.kind == "praetor":
+			state.rome.praetor_until = int(state.rome.get("praetor_until", Clock.day_of(state.hours))) - days
+			if burnt >= int(rr.return_if_destroyed) and p.active:
+				Rome.set_goal(p, {"kind": "return"})
+		cons.append({"code": "provisions_burnt", "rations": burnt, "sortie_days_lost": days, "army": p.id})
+	var out := int(raid.prisoners.get("evacuated", 0))
+	var from: Array = (req.sides[1].get("captives", {}) as Dictionary).get("from", []) if req.sides[1].get("captives") is Dictionary else []
+	var share := {}   # round-robin over the villages they were taken from, in request order
+	for j in (out if not from.is_empty() else 0):
+		share[str(from[j % from.size()])] = int(share.get(str(from[j % from.size()]), 0)) + 1
+	for id in share:
+		var s := Settlements.by_id(state, id)
+		if s.is_empty(): continue
+		s.volunteers = mini(int(s.volunteers) + int(share[id]), Settlements.youth(ctx, s))
+		Settlements.shift(state, ctx, s, float(rr.captive_trust), 0.0, "captives_returned")
+		cons.append({"code": "captives_returned", "id": s.id, "n": share[id]})
+	match str(raid.outcome):
+		"complete": return float(rr.fame_complete)
+		"partial": return float(rr.fame_partial)
+	return 0.0
 
 
 ## The existing receipt is the map record. Only committed battles can consume supplies or divert a patrol.

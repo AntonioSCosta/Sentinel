@@ -317,6 +317,10 @@ func _refresh_card() -> void:
 		_button(row, strings.t("ui.enc.fight_real"), "fight_hybrid", [], HybridCampaignAdapter.ground_of(req) != "")
 		if req.encounter_type != "assalto-acampamento":
 			_button(row, strings.t("ui.enc.fight_legacy"), "fight")
+		elif HybridCampaignAdapter.raid_possible(req):
+			# V0.9b: the same praetor's camp, entered by night with the same company (no separate campaign).
+			_text(box, strings.t("ui.enc.raid_hint"), INK, 13)
+			_button(row, strings.t("ui.enc.night_raid"), "fight_raid")
 	else:
 		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed

@@ -48,15 +48,30 @@ static func mission_for(req: Dictionary) -> String:
 		return "hold_zone"
 	return ""
 
+## V0.9b: a camp contact at night can be fought as a raid instead of an assault (the player's choice on the card).
+static func raid_possible(req: Dictionary) -> bool:
+	return ground_of(req) == "roman-camp" and req.encounter_type == "assalto-acampamento" and bool(req.get("world_time", {}).get("night", false))
+
+## The raid overlay options for this request: the camp profile is the Roman party's kind, the army is its id, and the
+## captives are those the campaign says the praetor holds (`sides[1].captives`, additive; absent = none).
+static func raid_options(req: Dictionary) -> Dictionary:
+	var src: Dictionary = req.sides[1].source
+	var cap: Variant = req.sides[1].get("captives")
+	return {"profile": str(src.kind), "army_id": str(src.id), "captives": int((cap as Dictionary).get("count", 0)) if cap is Dictionary else 0}
+
 static func mission_requirement(req: Dictionary) -> int:
 	return mini(3 if mission_for(req) == "camp_assault" else 5, req.sides[0].warriors.size())
 
 ## Returns {ok, errors, encounter}: `base` (the ground's own encounter from HybridEncounterAdapter) with the campaign's
 ## people in it. `base` is not modified.
-static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -> Dictionary:
+## `approach` "raid": `base` is the camp already overlaid with the raid (HybridEncounterAdapter.apply_raid); the
+## mission stays camp_raid and the request's Romans fill the raid's posts (sentries, patrols, tents) by role.
+static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, approach := "") -> Dictionary:
 	var errors := BattleRequestAdapter.validate(req)
 	if ground_of(req) == "":
 		errors.append("battlefield")
+	if approach == "raid" and not raid_possible(req):
+		errors.append("raid_not_possible")
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors}
 	var side: Dictionary = req.sides[0]
@@ -77,6 +92,8 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary) -
 		enc.mission_kind = mission
 		enc.mission_required = mission_requirement(req)
 		enc.time_limit_s = 240.0
+	elif mission == "camp_assault" and approach == "raid":
+		enc.mission_kind = "camp_raid"   # keep the raid overlay's own time limit and objectives
 	elif mission == "camp_assault":
 		enc.mission_kind = mission
 		enc.mission_required = mission_requirement(req)
@@ -264,7 +281,14 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			met = int(sim.stats.get("rom_alive", 0)) == 0
 		evidence.append({"code": o.code, "met": met})
 	var mission: Dictionary = {}
-	if sim.mission_kind != "":
+	var loot := []
+	var raid: Dictionary = sim.stats.get("raid", sim.raid.result() if sim.raid != null else {})
+	if sim.mission_kind == "camp_raid":
+		mission = {"kind": "camp_raid", "completed": str(raid.get("outcome", "")) == "complete",
+			"progress": str(raid.get("outcome", "none")), "required": str(raid.get("priority", ""))}
+		for kind in raid.get("equipment_recovered", []):
+			loot.append({"kind": kind})   # the existing loot path gives items to the company, exactly once
+	elif sim.mission_kind != "":
 		mission = {"kind": sim.mission_kind, "completed": won,
 			"progress": sim.raid_extracted if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
 			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
@@ -273,10 +297,10 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"campaign_id": req.campaign_id, "encounter_id": req.encounter_id, "snapshot_revision": req.snapshot_revision,
 		"provider": provider_info(), "outcome": outcome,
 		"elapsed": {"tactical_seconds": roundi(sim.sim_time), "world_hours": 2.0 if won else 1.0},
-		"warriors": warriors, "roman_groups": roman_groups, "cargo": cargo, "loot": [],
+		"warriors": warriors, "roman_groups": roman_groups, "cargo": cargo, "loot": loot,
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission},
+			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid},
 	}
 
