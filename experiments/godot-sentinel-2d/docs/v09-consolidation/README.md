@@ -5,9 +5,9 @@ against the latest working build, V0.9d (`4e8b54d`, PR #75). Fixes are local to 
 (`scripts/campaign/sim/rome.gd`), the encounter contract (`scripts/campaign/sim/encounters.gd`) and the raid overlay
 (`scripts/hybrid/raid_watch.gd`, `hybrid_hud.gd`). No new system was added.
 
-The regression test is `tools/test_consolidation.gd`. Before the fixes, 25 of the first 42 checks
-failed, and the end-screen check crashed on a missing label, which stopped the run before the last 3. After the fixes
-all 45 checks pass.
+The regression test is `tools/test_consolidation.gd`. On V0.9d (`4e8b54d`), 27 of
+its 45 checks fail. With the fixes, all 45 pass. Every other suite gives the same result as on V0.9d when run in
+sequence. `test_micro` fails on both.
 
 | # | Finding (review at daaec19) | Severity | At V0.9d | Fix |
 |---|---|---|---|---|
