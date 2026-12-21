@@ -46,7 +46,7 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 				var why := Commands.village_service_why(state, ctx, id, service)
 				out.append(_a(service, why == "", why))
 			var scene := str(Settlements.profile(ctx, id).get("local_scene", ""))
-			out.append(_a("enter", scene != "", "scene_later"))
+			out.append(_a("enter", scene != "" and not gone, "destroyed" if gone else "scene_later"))   # V0.10a: a village is walked
 		"fort":
 			out.append(_a("scout", Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= float(ctx.rules.company.scout_km), "too_far"))
 			if not Locations.spec(ctx, id).is_empty():
@@ -101,6 +101,8 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 			break
 	if not offered:
 		return {"ok": false, "why": "unknown"}
+	if action == "enter" and ctx.region.sites[id].kind in ["village", "castro"]:
+		return {"ok": true, "why": "", "scene": str(Settlements.profile(ctx, id).local_scene)}   # the view opens it (VillageScene2D)
 	match action:
 		"recruit":
 			return Commands.recruit(state, ctx, id, 2)
