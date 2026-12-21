@@ -1,15 +1,17 @@
 class_name VillageFolk
 extends RefCounted
-## One person (or animal) in a village scene: a sprite from the existing Vau sheets, a shadow, a post and a habit.
+## One person (or animal) in a village scene: a sprite from the Vau sheets (villagers from civil32), a shadow, a post and a habit.
 ## Habits are the whole of the village's body language, chosen from VillageLook, never shown as numbers:
 ##   work    walks a short route between its house, the square and a workplace, pausing at each stop
 ##   idle    stands, and turns to face the company when it comes close
+##   craft   stands at a trade and works at it, and puts the tool down to look when the company comes close
 ##   retreat keeps its distance: goes to its own doorway when the company nears and stays until it leaves
 ##   greet   comes out to meet the company and stops a few paces away
 ## Deterministic: no random draws after construction, the phase is given.
 
 const SPEED := 24.0
 const WALK_FPS := 6.0
+const CRAFT_STOP := 58.0           ## a craftsman looks up from the work at this distance
 const NEAR := 120.0
 const RETREAT_AT := 105.0
 const RETREAT_OFF := 170.0
@@ -23,13 +25,16 @@ var pos := Vector2.ZERO
 var home := Vector2.ZERO
 var route: Array = []
 var habit := "idle"
-var role := "fundeiro"
+var role := "homem"
 var facing_left := false
 var moving := false
 var wait := 0.0
 var leg := 0
 var anim := 0.0
 var retreating := false
+var pace := 1.0                    ## no two people walk or work in step
+var clock := 0.0
+var watching := false
 
 
 func setup(p_map: EaglesRoadMap, depth: Node2D, ground: Node2D, p_role: String, look: int, p_pos: Vector2, p_habit: String,
@@ -41,6 +46,8 @@ func setup(p_map: EaglesRoadMap, depth: Node2D, ground: Node2D, p_role: String, 
 	habit = p_habit
 	route = p_route
 	wait = phase
+	clock = phase * 2.7
+	pace = 0.86 + 0.07 * float(int(phase * 10.0 + float(look) * 3.0) % 5)
 	shadow = Sprite2D.new()
 	shadow.texture = VauArt.tex("shadow")
 	shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -58,8 +65,10 @@ func tint(c: Color) -> void:
 
 func update(dt: float, player: Vector2) -> void:
 	var d := pos.distance_to(player)
+	clock += dt * pace
+	watching = d < CRAFT_STOP
 	var target := Vector2.INF
-	var speed := SPEED
+	var speed := SPEED * pace
 	match habit:
 		"retreat":
 			if d < RETREAT_AT:
@@ -68,7 +77,7 @@ func update(dt: float, player: Vector2) -> void:
 				retreating = false
 			if retreating:
 				target = home
-				speed = SPEED * 1.5
+				speed = SPEED * 1.5 * pace
 			else:
 				target = _next_stop(dt)
 		"greet":
@@ -93,7 +102,7 @@ func update(dt: float, player: Vector2) -> void:
 			if absf(step.x) > 0.01:
 				facing_left = step.x < 0.0
 			anim += dt * speed / SPEED
-	elif habit == "idle" or d < NEAR or habit in ["greet", "retreat"]:
+	elif (habit == "craft" and watching) or habit == "idle" or d < NEAR or habit in ["greet", "retreat"]:
 		if d < NEAR and absf(player.x - pos.x) > 2.0:
 			facing_left = player.x < pos.x
 	if not moving:
@@ -119,7 +128,20 @@ func sync() -> void:
 	var col := VauArt.FRAME_IDLE
 	if moving and role != "boi":
 		col = int(anim * WALK_FPS) % 8
+	elif habit == "craft" and not watching:
+		col = _work_frame()
+	elif VauArt.CIVIL_ROW.has(role) and fposmod(clock, 9.0) > 5.5:
+		col = VauArt.FRAME_IDLE_B
 	VauArt.set_frame(sprite, col)
 	sprite.flip_h = facing_left
 	sprite.position = pos
 	shadow.position = pos + Vector2(0.0, 1.0)
+
+
+## A few strokes and a rest: hammer or hoe up, down, and now and then a breath. Baskets are only shifted on the arm.
+func _work_frame() -> int:
+	var t := fposmod(clock, 7.0)
+	if t > 5.2:
+		return VauArt.FRAME_IDLE
+	var beat := fposmod(t, 1.3)
+	return 9 if beat < 0.75 else 10

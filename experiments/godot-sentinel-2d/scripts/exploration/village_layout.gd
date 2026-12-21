@@ -12,16 +12,19 @@ const W := 72
 const H := 52
 const T := 16
 const CENTRE := Vector2i(36, 30)
-## Where the roundhouses may stand (centre tiles). Each keeps clear of the four places, the road and the square.
-const HOUSE_SLOTS: Array[Vector2i] = [Vector2i(26, 22), Vector2i(46, 22), Vector2i(24, 36), Vector2i(48, 36),
-	Vector2i(30, 41), Vector2i(42, 41), Vector2i(14, 24), Vector2i(58, 23), Vector2i(27, 13), Vector2i(45, 13)]
-## Blocked footprints, as tile rectangles (x, y, w, h).
-const CHIEF_BLOCK := Rect2i(34, 15, 4, 3)
-const GRANARY_BLOCK := Rect2i(51, 27, 5, 3)
-const FORGE_BLOCK := Rect2i(17, 27, 5, 3)
-const PEN := Rect2i(56, 41, 10, 6)
-const FIELDS: Array[Rect2i] = [Rect2i(6, 6, 10, 7), Rect2i(57, 6, 10, 7), Rect2i(6, 42, 12, 6)]
-
+## Where the houses may stand (centre tiles), scattered as a settlement grows: no plot mirrors another. Each keeps clear of
+## the four places, the road and the square.
+const HOUSE_SLOTS: Array[Vector2i] = [Vector2i(26, 21), Vector2i(47, 20), Vector2i(26, 38), Vector2i(49, 37),
+	Vector2i(30, 43), Vector2i(43, 43), Vector2i(15, 22), Vector2i(57, 21), Vector2i(25, 12), Vector2i(45, 11)]
+## Blocked footprints, as tile rectangles (x, y, w, h). A building's model is centred on its block; the chief's forecourt
+## and the forge's working front lie outside theirs.
+const CHIEF_BLOCK := Rect2i(33, 14, 7, 4)
+const GRANARY_BLOCK := Rect2i(47, 27, 7, 2)
+const FORGE_BLOCK := Rect2i(18, 29, 7, 2)
+const PEN := Rect2i(54, 39, 10, 6)
+const FIELDS: Array[Rect2i] = [Rect2i(8, 10, 10, 6), Rect2i(54, 7, 11, 7), Rect2i(7, 38, 13, 7)]
+## Half extents, in tiles, of the ground a house keeps for itself.
+const HOUSE_BLOCK := Vector2i(5, 3)
 
 static func tile_px(t: Vector2i) -> Vector2:
 	return Vector2(t.x * T + T * 0.5, t.y * T + T * 0.5)
@@ -35,7 +38,8 @@ static func hash01(x: int, y: int, salt: int) -> float:
 
 
 ## The plan for settlement `s` seen as `look` (VillageLook.of). Returns
-## {scenario, chief, granary, forge, pen, fields, houses: [{tile, px, front, burnt}], spots, spawn, plaza}.
+## {scenario, chief, granary, forge, pen, fields, houses: [{tile, px, front, burnt, model}], paths, spots, spawn, plaza}.
+## `paths` are the ways people have worn, as [{points, width}], for VillageGround to draw.
 static func build(s: Dictionary, look: Dictionary) -> Dictionary:
 	var seed := absi(String(s.id).hash())
 	var kinds := PackedStringArray()
@@ -106,16 +110,15 @@ static func build(s: Dictionary, look: Dictionary) -> Dictionary:
 	var props := []
 	for k in mini(int(look.houses), HOUSE_SLOTS.size()):
 		var t: Vector2i = HOUSE_SLOTS[order[k]]
-		block.call(Rect2i(t.x - 1, t.y - 1, 3, 3))
+		block.call(Rect2i(t.x - 2, t.y - 1, HOUSE_BLOCK.x, HOUSE_BLOCK.y))
 		var px := tile_px(t)
 		var burnt := k < int(look.burnt)
-		houses.append({"tile": t, "px": px, "front": px + Vector2(0, 34), "burnt": burnt})
-		if not burnt:   # a burnt house is dressed by the scene; the renderer's roundhouse is a living one
-			props.append({"kind": "roundhouse", "tile": [t.x, t.y], "px": [px.x, px.y], "canopy": false})
+		houses.append({"tile": t, "px": px, "front": px + Vector2(0, 38), "burnt": burnt, "model": (k + seed) % 3})
 	block.call(Rect2i(PEN.position.x, PEN.position.y, PEN.size.x, 1))   # the fence, not the grass inside
 	block.call(Rect2i(PEN.position.x, PEN.position.y + PEN.size.y - 1, PEN.size.x, 1))
 	block.call(Rect2i(PEN.position.x, PEN.position.y, 1, PEN.size.y))
 	block.call(Rect2i(PEN.position.x + PEN.size.x - 1, PEN.position.y, 1, PEN.size.y))
+	var paths := _paths(houses)
 	# trees and scrub: dense at the edge, sparse between, none on anything built
 	var keep_clear := func(t: Vector2i) -> bool:
 		if cost[t.y * W + t.x] <= 0.0 and minf(minf(t.x, W - 1 - t.x), minf(t.y, H - 1 - t.y)) >= 2.0:
@@ -129,11 +132,15 @@ static func build(s: Dictionary, look: Dictionary) -> Dictionary:
 		if PEN.grow(1).has_point(t):
 			return true
 		for h in houses:
-			if absi(t.x - h.tile.x) <= 3 and absi(t.y - h.tile.y) <= 3:
+			if absi(t.x - h.tile.x) <= 5 and t.y >= h.tile.y - 5 and t.y <= h.tile.y + 8:   # a crown to the south would hide the door
 				return true
 		for r in [CHIEF_BLOCK, GRANARY_BLOCK, FORGE_BLOCK]:
-			if r.grow(2).has_point(t):
+			if r.grow_individual(3, 3, 3, 6).has_point(t):
 				return true
+		for way in paths:
+			for q: Vector2 in way.points:
+				if q.distance_squared_to(tile_px(t)) < 1100.0:
+					return true
 		return (Vector2(t.x - CENTRE.x, (t.y - CENTRE.y) * 1.3).length() < 11.0)
 	for ty in range(2, H - 2):
 		for tx in range(2, W - 2):
@@ -157,18 +164,60 @@ static func build(s: Dictionary, look: Dictionary) -> Dictionary:
 		"props": props, "road": {"waypoints": road}, "trails": [trail, chief_path], "exits": exits,
 		"prep_anchors": [], "battle": {"type": "exploration"}, "metadata": {"exploration": true, "settlement": String(s.id)},
 	}
-	var door := func(r: Rect2i) -> Vector2:
-		return Vector2((r.position.x + r.size.x * 0.5) * T, (r.position.y + r.size.y) * T + 8.0)
+	var middle := func(r: Rect2i) -> Vector2:
+		return Vector2(r.position * T) + Vector2(r.size * T) * 0.5
 	var plaza := tile_px(CENTRE)
 	return {
 		"scenario": scenario, "houses": houses, "plaza": plaza,
-		"chief": {"block": CHIEF_BLOCK, "anchor": Vector2((CHIEF_BLOCK.position.x + 2) * T, (CHIEF_BLOCK.position.y + 3) * T)},
-		"granary": {"block": GRANARY_BLOCK, "anchor": Vector2((GRANARY_BLOCK.position.x + 2.5) * T, (GRANARY_BLOCK.position.y + 3) * T - 2.0)},
-		"forge": {"block": FORGE_BLOCK, "anchor": Vector2((FORGE_BLOCK.position.x + 2.5) * T, (FORGE_BLOCK.position.y + 3) * T - 2.0)},
-		"pen": PEN, "fields": FIELDS,
-		"spots": {"chief": door.call(CHIEF_BLOCK) + Vector2(0, 4), "granary": door.call(GRANARY_BLOCK), "forge": door.call(FORGE_BLOCK)},
+		"chief": {"block": CHIEF_BLOCK, "at": middle.call(CHIEF_BLOCK) + Vector2(0, -6)},
+		"granary": {"block": GRANARY_BLOCK, "at": middle.call(GRANARY_BLOCK)},
+		"forge": {"block": FORGE_BLOCK, "at": middle.call(FORGE_BLOCK)},
+		"pen": PEN, "fields": FIELDS, "paths": paths,
+		"spots": {"chief": middle.call(CHIEF_BLOCK) + Vector2(0, 48), "granary": middle.call(GRANARY_BLOCK) + Vector2(4, 36),
+			"forge": middle.call(FORGE_BLOCK) + Vector2(6, 38)},
 		"spawn": Vector2(36.0 * T + 8.0, (H - 6.0) * T),
 	}
+
+
+## The ways worn into the grass: the road, the trail, and the footpaths that branch off them to every door in use. Each is
+## bent by the hash, never straight, and no two are the same width.
+static func _paths(houses: Array) -> Array:
+	var c := tile_px(CENTRE)
+	var road: Array[Vector2] = []
+	for ty in range(H + 11, CENTRE.y + 1, -2):
+		road.append(Vector2(36.5 * T + sin(float(ty) * 0.33) * 1.6 * T, ty * T))
+	road.append(c + Vector2(4, 12))
+	var trail: Array[Vector2] = [c + Vector2(20, -4), c + Vector2(76, -26)]
+	for tx in range(CENTRE.x + 9, W + 11, 3):
+		trail.append(Vector2(tx * T, (25.5 + sin(float(tx) * 0.4) * 0.8) * T))
+	var out := [{"points": road, "width": 15.0}, {"points": trail, "width": 9.0},
+		{"points": _bend(c + Vector2(-2, -10), Vector2(36.6 * T, 19.6 * T), 13.0, 1), "width": 10.0},
+		{"points": _bend(c + Vector2(-18, 4), Vector2(22.0 * T, 32.4 * T), -16.0, 2), "width": 10.0},
+		{"points": _bend(c + Vector2(76, -26), Vector2(50.6 * T, 29.8 * T), 12.0, 3), "width": 9.0},
+		{"points": _bend(road[4], Vector2(55.5 * T, 46.5 * T), 18.0, 4), "width": 7.0},
+		{"points": _bend(Vector2(22.0 * T, 32.4 * T), Vector2(16.5 * T, 37.8 * T), 10.0, 5), "width": 5.5},
+		{"points": _bend(Vector2(36.6 * T, 21.5 * T), Vector2(17.5 * T, 14.0 * T), 20.0, 7), "width": 4.5},
+		{"points": _bend(Vector2(62.0 * T, 25.0 * T), Vector2(63.0 * T, 15.5 * T), -10.0, 6), "width": 5.0}]
+	for h in houses:   # from each door to the nearest point of a way already worn
+		var from: Vector2 = h.front + Vector2(0, -6)
+		var best := c
+		for way in out.slice(0, 5):
+			for q: Vector2 in way.points:
+				if absf(q.y) < H * T and q.distance_squared_to(from) < best.distance_squared_to(from):
+					best = q
+		out.append({"points": _bend(from, best, 9.0 if h.tile.x % 2 == 0 else -9.0, h.tile.x), "width": 6.0 if not h.burnt else 4.5})
+	return out
+
+
+static func _bend(a: Vector2, b: Vector2, sag: float, salt: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var side := (b - a).normalized().orthogonal()
+	var n := maxi(3, int(a.distance_to(b) / 22.0))
+	for i in n + 1:
+		var u := float(i) / float(n)
+		var stray := (hash01(i, salt, 77) - 0.5) * 9.0 if i > 0 and i < n else 0.0
+		out.append(a.lerp(b, u) + side * (sin(u * PI) * sag + stray))
+	return out
 
 
 static func _zeros(n: int) -> Array:

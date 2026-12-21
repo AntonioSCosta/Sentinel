@@ -300,6 +300,25 @@ func _run() -> void:
 		dsc.queue_free()
 	check(hashes[0] == hashes[1], "Same village, same steps, same people in the same places")
 
+	# --- what the village shows ------------------------------------------------------------------------------------------------------
+	var shown := {}
+	for mood in ["calm", "resistance", "fearful", "scarce", "punished"]:
+		var ms := WorldGen.new_campaign(147, ctx)
+		stage(ctx, Settlements.by_id(ms, "vau"), mood)
+		at_village(ms, ctx, "vau")
+		var msc := make_scene(ms, ctx, "vau")
+		await process_frame
+		var pictures := []
+		for c in msc.renderer.depth.get_children():
+			if c is Sprite2D and c.texture != null:
+				pictures.append(c.texture.resource_path.get_file().get_basename())
+		shown[mood] = pictures
+		check(not pictures.any(func(n): return n.begins_with("ruin")) and msc.folk.all(func(f): return f.role != "fundeiro"), "%s: no borrowed ruins and no slingers standing in for villagers" % mood)
+		msc.queue_free()
+	check("v_forge_lit" in shown.calm and "v_granary_full" in shown.calm and not shown.calm.any(func(n): return n.ends_with("burnt")), "A healthy village has a roofed forge at work and a full store, and nothing burnt")
+	check("v_granary_low" in shown.scarce and not "v_granary_full" in shown.scarce, "Scarcity is read in the open store")
+	check(["v_forge_burnt", "v_granary_burnt", "v_hut_burnt"].all(func(n): return n in shown.punished), "After the punishment forge, store and houses stand burnt")
+
 	# --- the interface stays out of the way -----------------------------------------------------------------------------------------
 	var quiet := make_scene(WorldGen.new_campaign(147, ctx), ctx, "vau")
 	await process_frame

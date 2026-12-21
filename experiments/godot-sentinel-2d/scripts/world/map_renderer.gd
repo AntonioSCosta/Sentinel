@@ -64,7 +64,6 @@ var _stairs: Array[Rect2] = []
 
 var _rng := RandomNumberGenerator.new()
 var _house_pos: Array[Vector2] = []
-var hearth_at := Vector2.INF       ## set before setup(): where the hamlet fire burns, instead of the houses' centre
 var ruin_layer: _Painter
 var _ruin_walls: Array = []
 var _ruin_footings: Array = []
@@ -599,8 +598,6 @@ func _build_scenery() -> void:
 	_glow(hamlet - Vector2(0, 8), 1.23, 0)
 
 func hearth() -> Vector2:
-	if hearth_at != Vector2.INF:
-		return hearth_at   # a place that plans its own square (V0.10a villages)
 	var p = Vector2.ZERO
 	for house in _house_pos:
 		p += house

@@ -6,6 +6,7 @@ extends Node2D
 ## see exactly what happened here. The scene stores nothing. Entering and leaving cost no time; no command here spends hours.
 ##
 ## The plan is VillageLayout, the mood VillageLook, the people VillageFolk, the words data/campaign/strings.json `vil.*`.
+## Buildings are the v_* pictures of assets/vau (tools/village_art), one model per state; paths and fields are VillageGround.
 ## Reuses MapRenderer2D, EaglesRoadMap, ScenarioMapLoader, ExplorationAvatar2D and TacticalCamera2D unchanged.
 
 signal returned
@@ -39,7 +40,8 @@ var scripted_input := Vector2.ZERO
 var _prompt := ""
 var _chief_name := ""
 var _smoke: _Smoke
-var _plots: _Plots
+var _ground: VillageGround
+var _feet: Dictionary = {}         ## model id -> px from the picture's lower edge up to the middle of its footprint
 
 
 class _Smoke extends Node2D:
@@ -53,21 +55,9 @@ class _Smoke extends Node2D:
 			for k in 5:
 				var u := fposmod(t * 0.16 + float(k) * 0.2 + float(i) * 0.37, 1.0)
 				var p := points[i] + Vector2(sin(t * 0.7 + float(i + k)) * 4.0 + u * 9.0, -u * 46.0)
-				draw_circle(p, 2.5 + u * 5.5, Color(0.80, 0.78, 0.74, 0.30 * (1.0 - u)))
-
-
-class _Plots extends Node2D:
-	var rects: Array[Rect2] = []
-	var planted := 1.0
-	func _draw() -> void:
-		for r in rects:
-			draw_rect(r, Color(0.35, 0.27, 0.18, 0.9) if planted > 0.0 else Color(0.17, 0.14, 0.11, 0.85))
-			var rows := int(r.size.y / 8.0)
-			for i in rows:
-				var y := r.position.y + 4.0 + float(i) * 8.0
-				var worked := float(i) / float(maxi(1, rows - 1)) < planted
-				draw_line(Vector2(r.position.x + 2.0, y), Vector2(r.end.x - 2.0, y),
-					Color(0.36, 0.5, 0.22, 0.95) if worked else Color(0.22, 0.17, 0.12, 0.9), 2.0)
+				for j in 9:       # a loose handful of the pack's pixels, thinning as it climbs
+					var at := p + Vector2(VillageLayout.hash01(j, k, i) - 0.5, VillageLayout.hash01(j, k, i + 50) - 0.5) * (5.0 + u * 13.0)
+					draw_rect(Rect2(at.round(), Vector2(2, 2) if j % 3 != 0 else Vector2(3, 2)), Color(0.80, 0.78, 0.74, 0.26 * (1.0 - u)))
 
 
 func _ready() -> void:
@@ -82,9 +72,10 @@ func _ready() -> void:
 		return
 	renderer = MapRenderer2D.new()
 	renderer.name = "MapRenderer2D"
-	renderer.hearth_at = plan.plaza
 	add_child(renderer)
 	renderer.setup(map)
+	renderer.landscape.road = PackedVector2Array()   # the scene draws its own worn ways (VillageGround)
+	renderer.landscape.trails = []
 	var weather := str(state.weather.id)
 	renderer.set_sky(VauArt.SKY_NIGHT if Clock.is_night(ctx, state.hours) else (VauArt.SKY_RAIN if weather in ["rain", "fog"] else VauArt.SKY_DAY))
 	_dress()
@@ -123,6 +114,7 @@ func advance(dt: float) -> void:
 	for f in folk:
 		f.update(dt, avatar.position)
 	renderer.update_visuals(dt, [avatar.position])
+	_ground.set_time(renderer.get_time())
 	_update_prompt()
 
 
@@ -167,105 +159,140 @@ func _hot_forge() -> bool:
 	return _has_smith() and look.mood != "punished"
 
 
+## Stands a village picture with the middle of its footprint at `at`. `sort` moves the line it is sorted by up the screen,
+## so that people can stand in front of a hearth or an anvil that belongs to the picture.
+func _stand(id: String, at: Vector2, sort := 0.0) -> Sprite2D:
+	var tex := VauArt.tex(id)
+	var w := float(tex.get_width())
+	var foot := float(_feet.get(id, 4))
+	var sp := renderer._sprite(renderer.depth, id, at - Vector2(0, sort))
+	sp.material = renderer.grade
+	sp.offset.y = foot + sort - float(tex.get_height()) * 0.5
+	var shade := renderer._sprite(renderer.ground, "shadow", at + Vector2(w * 0.09, 1.0))
+	shade.scale = Vector2(w * 1.12 / 128.0, minf(w * 0.55, 62.0) / 64.0)
+	shade.modulate.a = 0.62
+	var tall := float(tex.get_height())
+	if tall > 60.0:   # fades like the ruins do when the company walks behind it
+		renderer._ruin_occluders.append([sp, Rect2(sp.position - Vector2(w * 0.5, tall - foot - sort), Vector2(w, tall - foot - sort))])
+	return sp
+
+
 func _dress() -> void:
 	var tint: Color = VauArt.SKY_TINT[renderer.sky]
 	var punished: bool = look.mood == "punished"
+	var at_ease: bool = look.mood in ["calm", "resistance"]     # things are left outdoors only where nobody expects trouble
 	var smoke_at: Array[Vector2] = []
-	# chief's house: the largest roundhouse, flanked by two standing stones
-	var ca: Vector2 = plan.chief.anchor
-	renderer._prop("hut", ca, 1.04)
-	for side in [-1.0, 1.0]:
-		renderer._prop("granite", ca + Vector2(side * 38.0, 2.0), 0.34, "rock")
-	smoke_at.append(ca + Vector2(2.0, -44.0))
-	# granary, with as many baskets at the door as the village has laid by
-	var ga: Vector2 = plan.granary.anchor
-	var granary := renderer._ruin_sprite("grain_store", ga, 76.0, 0.45)
-	if punished:
-		granary.modulate *= Color(0.55, 0.5, 0.46)
-		renderer._ruin_sprite("debris", ga + Vector2(-20.0, 8.0), 20.0, 0.3, false, true)
-	for i in int(look.stock) * 3:
-		renderer._prop("basket" if i % 3 != 2 else "jar", ga + Vector2(-34.0 + float(i) * 9.0, 12.0 + float(i % 2) * 5.0), 0.6)
-	# forge: lit and smoking when a smith works it
-	var fa: Vector2 = plan.forge.anchor
-	var forge := renderer._ruin_sprite("workshop", fa, 76.0, 0.5)
-	renderer._prop("granite", fa + Vector2(42.0, 4.0), 0.2, "rock")
-	renderer._prop("logs", fa + Vector2(-40.0, 6.0), 0.4)
+	_feet = (load("res://assets/vau/village.json") as JSON).data
+	_ground = VillageGround.new()
+	_ground.name = "VillageGround"
+	renderer.ground.add_child(_ground)
+	_ground.build(plan, look, renderer.sky, renderer.depth, renderer.grade)
+
+	var ca: Vector2 = plan.chief.at
+	_stand("v_chief", ca)
+	smoke_at.append(ca + Vector2(6.0, -92.0))
+	var ga: Vector2 = plan.granary.at
+	_stand("v_granary_" + ("burnt" if punished else ["low", "half", "full"][int(look.stock)]), ga)
+	var fa: Vector2 = plan.forge.at
+	_stand("v_forge_" + ("burnt" if punished else ("lit" if _hot_forge() else "cold")), fa, 14.0)
 	if _hot_forge():
-		renderer._glow(fa + Vector2(-6.0, -14.0), 0.7, -1)
-		smoke_at.append(fa + Vector2(10.0, -38.0))
+		renderer._glow(fa + Vector2(-27.0, -10.0), 0.55, -1)
+		smoke_at.append(fa + Vector2(-20.0, -76.0))
+
+	# the square: a fire people gather at, cold where they would rather not be seen gathering
+	if at_ease or look.mood == "scarce":
+		renderer._prop("fire", plan.plaza, 1.0)
+		renderer._glow(plan.plaza - Vector2(0, 8), 1.1, 0)
 	else:
-		forge.modulate *= Color(0.62, 0.6, 0.57)
-	# the square: seats of split logs around the hearth the renderer lights
-	for i in 6:
-		var a := TAU * float(i) / 6.0 + 0.3
-		renderer._prop("logs", plan.plaza + Vector2(cos(a) * 44.0, sin(a) * 30.0 + 6.0), 0.5).rotation = a + PI * 0.5
+		_stand("v_hearth_cold", plan.plaza)
+	_stand("v_bench_a", plan.plaza + Vector2(-46.0, -8.0))
+	_stand("v_bench_b", plan.plaza + Vector2(38.0, 20.0))
 	if look.standard:
 		var flag := VauArt.make_person("estandarte", 0, 32)
 		flag.position = plan.plaza + Vector2(66.0, -6.0)
 		flag.modulate = tint
 		renderer.depth.add_child(flag)
-	# houses: living ones smoke; burnt ones are black, roofless and silent
+	if look.mood == "resistance":
+		_stand("v_spears", ca + Vector2(78.0, 34.0))
+
+	# each house keeps its own yard: what stands by the door is what that household does
+	var yard := 0
 	for h in plan.houses:
 		if h.burnt:
-			var ruin := renderer._prop("hut", h.px + Vector2(0.0, 22.0), 0.56)
-			ruin.modulate = Color(0.26, 0.23, 0.21)
-			ruin.scale.y *= 0.82
-			for i in 3:
-				renderer._prop("logs", h.px + Vector2(-14.0 + float(i) * 13.0, 18.0 + float(i % 2) * 5.0), 0.34).rotation = 0.5 * float(i + 1)
-		else:
-			smoke_at.append(h.px + Vector2(4.0, -30.0))
-	# fields: worked rows in green, bare or burnt ones dark
-	_plots = _Plots.new()
-	_plots.planted = float(look.planted)
-	for f in plan.fields:
-		_plots.rects.append(Rect2(Vector2(f.position * VillageLayout.T), Vector2(f.size * VillageLayout.T)))
-	renderer.ground.add_child(_plots)
-	# the pen: a fence round the beasts that are left
-	var pen: Rect2i = plan.pen
-	var px := Rect2(Vector2(pen.position * VillageLayout.T), Vector2(pen.size * VillageLayout.T)).grow(-8.0)
-	var x := px.position.x
-	while x <= px.end.x:
-		renderer._prop("fence", Vector2(x, px.position.y), 0.6)
-		renderer._prop("fence", Vector2(x, px.end.y), 0.6)
-		x += 15.0
-	var y := px.position.y + 12.0
-	while y < px.end.y:
-		renderer._prop("fence", Vector2(px.position.x, y), 0.6)
-		renderer._prop("fence", Vector2(px.end.x, y), 0.6)
-		y += 12.0
+			_stand("v_hut_burnt", h.px)
+			continue
+		var model: int = h.model
+		_stand(["v_hut_a", "v_hut_b", "v_hut_c"][model], h.px)
+		smoke_at.append(h.px + Vector2(2.0, [-74.0, -52.0, -70.0][model]))
+		renderer._prop("logs", h.px + Vector2([-60.0, 62.0, 56.0][model], 8.0), 0.8)
+		if not punished:
+			var piece: String = ["v_chopping", "v_rack", "v_quern"][yard % 3]
+			if at_ease or piece == "v_chopping":
+				_stand(piece, h.px + Vector2([56.0, 24.0, -44.0][model], [30.0, 46.0, 44.0][model]))
+		yard += 1
+	_pen(punished)
 	_smoke = _Smoke.new()
 	_smoke.z_index = 15
+	_smoke.modulate = tint
 	for p in smoke_at.slice(0, int(look.smoke) + 2):
 		_smoke.points.append(p)
 	add_child(_smoke)
-	_people(px, tint)
+	_people(tint)
 
 
-func _people(pen: Rect2, tint: Color) -> void:
+## The pen: mended rails of three makes, a trough and a rick. After Rome it stands open, half its rails gone.
+func _pen(punished: bool) -> void:
+	var r := Rect2(plan.pen.position * VillageLayout.T, plan.pen.size * VillageLayout.T).grow(-8.0)
+	var k := 0
+	for y: float in [r.position.y, r.end.y]:
+		for i in 3:
+			k += 1
+			if punished and k % 3 != 0:
+				continue
+			_stand(["v_fence_a", "v_fence_b", "v_fence_c"][(k * 2 + i) % 3], Vector2(r.position.x + 24.0 + 48.0 * float(i), y + VillageLayout.hash01(k, 3, 5) * 5.0))
+	for x: float in [r.position.x, r.end.x]:
+		for i in 4:
+			k += 1
+			if punished and k % 2 == 0:
+				continue
+			_stand("v_fence_side", Vector2(x + VillageLayout.hash01(k, 4, 5) * 4.0, r.position.y + 11.0 + 20.0 * float(i)))
+	if not punished:
+		_stand("v_trough", r.position + Vector2(38.0, 60.0))
+		if look.stock == 2:
+			_stand("v_haystack", r.position + Vector2(r.size.x + 34.0, 40.0))
+
+
+## Who lives here and what they are doing. Trades stand where their tools are; the rest walk between home and work.
+func _people(tint: Color) -> void:
 	var seed := absi(settlement_id.hash())
 	var spots: Dictionary = plan.spots
-	var add := func(role: String, lk: int, at: Vector2, habit: String, route: Array, phase: float, px: int) -> VillageFolk:
+	var add := func(role: String, lk: int, at: Vector2, habit: String, route: Array, phase: float, left := false) -> VillageFolk:
 		var f := VillageFolk.new()
-		f.setup(map, renderer.depth, renderer.ground, role, lk, _open(at), habit, route, phase, px)
+		f.setup(map, renderer.depth, renderer.ground, role, lk, _open(at), habit, route, phase, 32)
+		f.facing_left = left
+		f.sync()
 		f.tint(tint)
 		folk.append(f)
 		return f
-	add.call("espadeiro", seed % 4, spots.chief + Vector2(26.0, -10.0), "idle", [], 0.0, 32)
-	add.call("fundeiro", (seed + 1) % 4, spots.granary + Vector2(24.0, -12.0), "idle", [], 0.0, 32)
+	add.call("chefe", seed % 4, spots.chief + Vector2(26.0, -2.0), "idle", [], 0.4, true)
+	add.call("homem", 2, spots.granary + Vector2(-16.0, -6.0), "idle", [], 1.7)
 	if _hot_forge():
-		add.call("fundeiro", (seed + 2) % 4, spots.forge + Vector2(-22.0, -12.0), "idle", [], 0.0, 32)
+		add.call("ferreiro", (seed + 2) % 4, plan.forge.at + Vector2(3.0, 24.0), "craft", [], 0.2)
 	for i in int(look.waiting):
-		add.call("lanceiro", (seed + i) % 4, spots.chief + Vector2(-40.0 + float(i) * 36.0, 22.0), "idle", [], 0.0, 32)
+		add.call("lanceiro", (seed + i) % 4, plan.chief.at + Vector2(64.0 + float(i) * 25.0, 56.0 + float(i % 2) * 9.0), "idle", [], float(i) * 1.9, i == 2)
 	var live: Array = plan.houses.filter(func(h): return not h.burnt)
 	var ring := func(i: int) -> Vector2:
-		var a := TAU * float(i) / 8.0
-		return plan.plaza + Vector2(cos(a) * 58.0, sin(a) * 44.0)
-	var works := [spots.granary + Vector2(-10.0, 6.0), spots.forge + Vector2(10.0, 6.0), spots.chief + Vector2(-8.0, 8.0),
-		Vector2(plan.fields[0].position * VillageLayout.T) + Vector2(80.0, 130.0)]
+		var a := TAU * float(i) / 8.0 + 0.4
+		return plan.plaza + Vector2(cos(a) * 64.0, sin(a) * 42.0)
+	var works := [spots.granary + Vector2(34.0, 4.0), plan.pen.position * VillageLayout.T + Vector2i(-18, 40), spots.chief + Vector2(-34.0, 10.0),
+		spots.forge + Vector2(48.0, 6.0)]
+	var cast := ["mulher", "lavrador", "anciao", "homem", "mulher", "homem"]
+	var dress := [2, 0, 0, 1, 1, 3]                 # looks chosen so that no two in one village wear the same
 	for i in int(look.folk):
-		var front: Vector2 = live[i % live.size()].front if not live.is_empty() else plan.plaza + Vector2(0.0, 60.0)
+		var role: String = cast[i % cast.size()]
+		var front: Vector2 = (live[i % live.size()].front if not live.is_empty() else plan.plaza + Vector2(0.0, 60.0)) + Vector2(-16.0 + 15.0 * float(i / 4), 4.0 * float(i % 3))
 		var route := []
-		for w: Vector2 in [front, ring.call(i * 3), works[i % works.size()], ring.call(i * 3 + 4)]:
+		for w: Vector2 in [front, ring.call(i * 3), Vector2(works[i % works.size()]), ring.call(i * 3 + 4)]:
 			if _clear(route[-1] if not route.is_empty() else front, w):
 				route.append(w)
 		while route.size() > 2 and not _clear(route[-1], route[0]):
@@ -279,11 +306,28 @@ func _people(pen: Rect2, tint: Color) -> void:
 			"resistance":
 				habit = "greet"
 		var start: Vector2 = front
-		if habit == "idle":
-			start = spots.granary + Vector2(-26.0 + float(i) * 11.0, 16.0)
-		add.call("fundeiro", (seed + i * 3) % 4, start, habit, route, float(i) * 1.3, 24)
+		if habit in ["work", "greet"] and role == "lavrador":        # at the hoe in the nearest worked field
+			var f: Rect2i = plan.fields[0]
+			start = Vector2(f.end * VillageLayout.T) + Vector2(-26.0, -30.0)
+			habit = "craft"
+			route = []
+		elif habit in ["work", "greet"] and role == "anciao":         # by the fire
+			start = plan.plaza + Vector2(-42.0, 8.0)
+			habit = "idle"
+			route = []
+		elif habit in ["work", "greet"] and i == 3:                   # talking to the elder
+			start = plan.plaza + Vector2(-12.0, 26.0)
+			habit = "craft"
+			route = []
+		elif habit in ["work", "greet"] and i == 4:                   # winnowing by the store
+			start = spots.granary + Vector2(38.0, 8.0)
+			habit = "craft"
+			route = []
+		elif habit == "idle":                                         # waiting at an empty store
+			start = spots.granary + Vector2(-46.0 + float(i) * 13.0, 6.0 + float(i % 3) * 5.0)
+		add.call(role, dress[i % dress.size()], start, habit, route, 0.6 + float(i) * 1.37, i % 2 == 1)
 	for i in int(look.oxen):
-		add.call("boi", (seed + i) % 4, pen.position + Vector2(24.0 + float(i) * 30.0, 22.0 + float(i % 2) * 12.0), "idle", [], 0.0, 32)
+		add.call("boi", (seed + i) % 4, Vector2(plan.pen.position * VillageLayout.T) + Vector2(58.0 + float(i) * 32.0, [34.0, 66.0, 44.0][i % 3]), "idle", [], 0.0, i == 1)
 
 
 ## The nearest open ground to p (p itself when it is open): a keeper never stands inside a wall.
