@@ -26,6 +26,9 @@ func run() -> void:
 	rations()
 	hospitality()
 	wounded_with_friends()
+	no_teleport()
+	village_rations()
+	long_chase()
 	outlook_tells_the_truth()
 	persistence()
 	situations()
@@ -220,10 +223,107 @@ func wounded_with_friends() -> void:
 	Commands.leave_wounded(s, ctx, "souto")
 	v.situation = "burnt"
 	Company._mend(s, ctx)
-	check(Company.mending(s).is_empty(), "if the village burns they find their own way back")
+	WorldSim.step(s, ctx, 1)
+	check(Company.mending(s).is_empty(), "if the village burns, the company standing there takes them back")
 	hurt(s, 1)
 	check(not Commands.leave_wounded(s, ctx, "souto").ok, "nobody is left in ashes")
 	check(slow <= 1.0, "marching with wounded is never faster")
+
+
+## Leaves `n` wounded at Souto and walks away.
+func left_behind(n: int, health := 40.0) -> Dictionary:
+	var s := fresh("souto")
+	friend(s, "souto")
+	hurt(s, n, health)
+	Commands.leave_wounded(s, ctx, "souto")
+	put(s, ctx.region.site_pos("mata_escura"))
+	return s
+
+
+## A change in the village never moves a man across the map: the company has to go and get him.
+func no_teleport() -> void:
+	for turn in ["burnt", "colabora"]:
+		var s := left_behind(3)
+		var v := Settlements.by_id(s, "souto")
+		if turn == "burnt":
+			v.situation = "burnt"
+		else:
+			v.posture = "colabora"
+		var men: int = s.company.warriors.size()
+		var food := float(v.food)
+		var health: Array = Company.mending(s).map(func(w): return w.health)
+		Company._mend(s, ctx)
+		WorldSim.step(s, ctx, 1)
+		check(Company.mending(s).size() == 3 and s.company.warriors.size() == men, "%s: nobody crosses the map on his own" % turn)
+		check(float(v.food) <= food + 0.5 and Company.mending(s).map(func(w): return w.health) == health, "%s: in hiding they are neither fed nor healed" % turn)
+		var back: Dictionary = SaveGame.deserialize(SaveGame.serialize(s), ctx).state
+		check(Company.mending(back).size() == 3, "%s: they are still there after loading" % turn)
+		put(back, ctx.region.site_pos("souto"))
+		WorldSim.step(back, ctx, 1)
+		check(Company.mending(back).is_empty() and back.company.warriors.size() == men + 3, "%s: the company collects them, fit or not" % turn)
+	var p := left_behind(3, 80.0 - 40.0)
+	var host := Settlements.by_id(p, "souto")
+	var n: int = p.company.warriors.size()
+	p.rome.attention = 100.0
+	Company.searched(p, ctx, host)
+	Company._mend(p, ctx)
+	check(p.company.warriors.size() == n and Company.mending(p).size() == 3, "a punished village keeps whoever survives the search")
+
+
+## The wounded eat from what their hosts have above the winter reserve, and only the fed ones mend.
+func village_rations() -> void:
+	var ration := float(ctx.rules.care.left_food_day)
+	var heal := float(ctx.rules.health.heal_day.haven)
+	var mended := func(s, before): return Company.mending(s).filter(func(w): return float(w.health) > before).size()
+	for c in [[1, 10.0, 1], [4, 2.0 * ration, 2], [3, 0.0, 0], [3, ration * 0.9, 0]]:
+		var s := left_behind(c[0], 20.0)
+		var v := Settlements.by_id(s, "souto")
+		v.food = float(v.families) + float(c[1])
+		var food := float(v.food)
+		Company._mend(s, ctx)
+		check(mended.call(s, 20.0) == c[2] and is_equal_approx(food - float(v.food), c[2] * ration),
+			"%d wounded, %.2f spare: %d fed and healed, the store loses just that" % c)
+		check(float(v.food) >= float(v.families), "and the winter reserve is never touched")
+	var s := left_behind(2, 20.0)
+	var v := Settlements.by_id(s, "souto")
+	v.food = float(v.families) + ration
+	Company._mend(s, ctx); Company._mend(s, ctx)
+	var hp: Array = Company.mending(s).map(func(w): return float(w.health))
+	hp.sort()
+	check(hp == [20.0, 20.0 + heal], "when the surplus runs out the healing stops")
+	v.food = float(v.families) + 10.0
+	Company._mend(s, ctx)
+	check(Company.mending(s).all(func(w): return float(w.health) > 20.0), "and resumes when the village is resupplied")
+	v.hungry = true
+	var food := float(v.food)
+	hp = Company.mending(s).map(func(w): return w.health)
+	Company._mend(s, ctx)
+	check(float(v.food) == food and Company.mending(s).map(func(w): return w.health) == hp, "a hungry village feeds and heals nobody")
+	var t := left_behind(3, 20.0)
+	Settlements.by_id(t, "souto").food = float(Settlements.by_id(t, "souto").families) + ration
+	var twin := t.duplicate(true)
+	Company._mend(t, ctx); Company._mend(twin, ctx)
+	check(str(t) == str(twin), "who eats first is the same every time")
+
+
+## The company only knows what it last saw, and assumes a chase goes on as long as Rome's parties keep one up.
+func long_chase() -> void:
+	var s := fresh("vau")
+	Commands.standing_order(s, "night_camp", true)
+	s.hours = 23.0
+	Commands.move_to(s, ctx, ctx.region.site_pos("souto"))
+	var give_up := float(ctx.rules.patrol.lose_track_hours)
+	s.intel.known["x"] = {"goal": "pursue", "h": s.hours - (give_up - 1.0), "pos": s.company.pos, "men": 20, "kind": "patrol"}
+	check(not Company.camped(s, ctx), "a pursuer out of sight for a while is not forgotten")
+	s.intel.known.x.h = s.hours - give_up - 0.5
+	check(Company.camped(s, ctx), "once Rome would have given up, the men sleep")
+	s.intel.known.x.h = s.hours
+	s.intel.known.x.goal = "route"
+	check(Company.camped(s, ctx), "a party seen turning away no longer keeps them up")
+	s.intel.known.erase("x")
+	s.romans[0].active = true
+	s.romans[0].goal = {"kind": "pursue", "last": s.company.pos, "seen": s.hours}
+	check(Company.camped(s, ctx), "and a chase the company knows nothing about changes nothing")
 
 
 func outlook_tells_the_truth() -> void:

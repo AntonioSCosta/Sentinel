@@ -367,23 +367,30 @@ static func mending(state: Dictionary) -> Array:
 	return state.company.get("mending", [])
 
 
-## They mend at the village's table; the fit wait for the company to come by (`rejoin`). If the village turns to Rome or
-## burns they slip away and find the company, as they are.
+## Whether a village still takes care of the men left with it. If it burns or turns to Rome they lie low there, with no
+## food and no healing, until the company comes for them: nobody crosses the map on his own.
+static func _shelters(ctx: SimContext, s: Dictionary) -> bool:
+	return s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
+
+
+## Once a day each one eats left_food_day from what his hosts have above the winter reserve, the worst hurt first; only
+## those who ate mend. A hungry village, or one with less than a ration to spare, feeds nobody.
 static func _mend(state: Dictionary, ctx: SimContext) -> void:
-	for w in mending(state).duplicate():
+	var ration := float(ctx.rules.care.left_food_day)
+	var men := mending(state).duplicate()
+	men.sort_custom(func(a, b): return a.id < b.id if a.health == b.health else a.health < b.health)
+	for w in men:
 		var s := Settlements.by_id(state, w.at)
-		if s.situation == "burnt" or s.posture in ctx.rules.services.no_service:
-			_return(state, ctx, w)
+		if not _shelters(ctx, s) or s.hungry or Settlements.spare_food(s) < ration:
 			continue
-		if not s.hungry:
-			w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven))
-			s.food = maxf(0.0, float(s.food) - float(ctx.rules.care.left_food_day))
+		s.food = float(s.food) - ration
+		w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven))
 
 
-## The company is at `s`: whoever mended there and can stand joins it again.
+## The company is at `s`: whoever can stand joins it again; from a village that no longer shelters them, all of them.
 static func rejoin(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 	for w in mending(state).duplicate():
-		if w.at == s.id and is_fit(ctx, w):
+		if w.at == s.id and (is_fit(ctx, w) or not _shelters(ctx, s)):
 			_return(state, ctx, w)
 
 
@@ -422,12 +429,14 @@ static func camped(state: Dictionary, ctx: SimContext) -> bool:
 	var end: Array = c.path[-1]
 	if Vision.company_pos(state).distance_to(Vector2(end[0], end[1])) <= float(ctx.rules.care.camp_near_km):
 		return false
-	return not hunted(state)
+	return not hunted(state, ctx)
 
 
-## Someone the company has seen in the last hour is coming after it.
-static func hunted(state: Dictionary) -> bool:
-	return state.intel.known.values().any(func(k): return k.get("goal", "") == "pursue" and float(state.hours) - float(k.h) < 1.0)
+## A party last seen coming after the company is taken to be still coming for as long as Rome's parties keep up a chase
+## without contact. Only what was seen or reported counts, never the party's real orders.
+static func hunted(state: Dictionary, ctx: SimContext) -> bool:
+	var keep := float(ctx.rules.patrol.lose_track_hours)
+	return state.intel.known.values().any(func(k): return k.get("goal", "") == "pursue" and float(state.hours) - float(k.h) <= keep)
 
 
 static func set_morale(ctx: SimContext, w: Dictionary, v: float) -> void:

@@ -14,10 +14,10 @@ Decisões de gestão com consequências, ditas em frases e metidas nos elementos
 | Recrutas, prioridades, posturas de marcha | existiam | «preservar», «mobilidade» e «preparar» seriam só rótulos | não acrescentados |
 
 ## O que o jogador decide
-1. **Marchar de noite ou acampar.** Num percurso longo: 53 h com fadiga até 51, ou 58 h com fadiga até 16. Saindo às 20h, marchar de noite chega 6,5 h antes. Com perseguidores à vista, ninguém acampa.
+1. **Marchar de noite ou acampar.** Num percurso longo: 53 h com fadiga até 51, ou 58 h com fadiga até 16. Saindo às 20h, marchar de noite chega 6,5 h antes. Depois de ver ou ouvir que alguém a persegue, a companhia não acampa durante 3 h (o tempo que os romanos mantêm uma perseguição sem contacto). Só conta o que ela sabe.
 2. **Ração inteira ou meia.** A comida dura o dobro; as feridas curam a metade do ritmo e a moral desce 2 por dia.
 3. **Onde descansar.** Uma aldeia amiga põe metade da comida na mesa (comprometida, toda), só do que tem acima da reserva de inverno. À quarta noite seguida, cada noite custa 2 de confiança; as noites longe são perdoadas uma a uma. Roma sabe quem abrigou o bando.
-4. **Levar os feridos ou deixá-los.** Curam-se ao ritmo do refúgio, comem da aldeia e voltam quando a companhia lá passa. Se Roma castigar a aldeia, perdem 30 de vida e os mais fracos morrem. Viriato nunca fica.
+4. **Levar os feridos ou deixá-los.** Cada um come 0,5 por dia do que a aldeia tem **acima da reserva de inverno**, os mais feridos primeiro, e só quem come sara (ao ritmo do refúgio). Aldeia com fome ou sem excedente não alimenta ninguém. Voltam quando a companhia lá passa. Se Roma castigar a aldeia, perdem 30 de vida e os mais fracos morrem. Se ela arder ou passar para Roma, ficam escondidos, sem comida nem cura, até a companhia os ir buscar. Viriato nunca fica.
 
 A fome sozinha deixou de pôr homens abaixo do limiar de combate: uma companhia faminta fica fraca, mas pode agir. Valores em `world_rules.json`, secção `care`.
 
