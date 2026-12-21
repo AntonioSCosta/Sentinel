@@ -16,6 +16,9 @@ signal acted
 const SPOT_RADIUS := 44.0
 const BUY_N := 5
 const GIVE_N := 5
+## Names for the two who have none in the campaign (the chief's is the settlement's own), picked by the village's id.
+const KEEPERS := ["Tongeta", "Doquiro", "Vicano", "Lobeso"]
+const SMITHS := ["Maelo", "Pisiro", "Talabo", "Cloutio"]
 
 var state: Dictionary
 var ctx: SimContext
@@ -39,7 +42,11 @@ var scripted_input := Vector2.ZERO
 
 var _prompt := ""
 var _chief_name := ""
+var _night := false
 var _smoke: _Smoke
+var _chips: _Chips
+var _yard: Dictionary = {}         ## yard piece -> where one stands (the first of its kind)
+var _nav: AStarGrid2D
 var _ground: VillageGround
 var _feet: Dictionary = {}         ## model id -> px from the picture's lower edge up to the middle of its footprint
 
@@ -60,6 +67,31 @@ class _Smoke extends Node2D:
 					draw_rect(Rect2(at.round(), Vector2(2, 2) if j % 3 != 0 else Vector2(3, 2)), Color(0.80, 0.78, 0.74, 0.26 * (1.0 - u)))
 
 
+## Sparks off the anvil and splinters off the block, for the instant after a blow: the reason a hammer reads as a hammer.
+class _Chips extends Node2D:
+	var live: Array = []            ## [origin, age, spark, salt]
+	var _down := {}
+	func watch(folk: Array[VillageFolk], dt: float) -> void:
+		for i in range(live.size() - 1, -1, -1):
+			live[i][1] += dt
+			if live[i][1] > 0.32:
+				live.remove_at(i)
+		for f in folk:
+			if not f.role in ["ferreiro", "lenhador"]:
+				continue
+			if f.striking() and not _down.get(f, false):
+				live.append([f.pos + Vector2(-16.0 if f.facing_left else 16.0, -12.0), 0.0, f.role == "ferreiro", int(f.clock * 7.0)])
+			_down[f] = f.striking()
+		queue_redraw()
+	func _draw() -> void:
+		for c in live:
+			for j in 6:
+				var u: float = c[1] / 0.32
+				var v := Vector2((VillageLayout.hash01(j, c[3], 1) - 0.5) * 26.0, -6.0 - 13.0 * VillageLayout.hash01(j, c[3], 2))
+				var at: Vector2 = c[0] + v * u + Vector2(0.0, 18.0 * u * u)
+				draw_rect(Rect2(at.round(), Vector2(1, 1) if j % 2 else Vector2(2, 1)), Color(1.0, 0.78 - 0.35 * u, 0.32, 1.0 - u * 0.7) if c[2] else Color(0.86, 0.68, 0.42, 1.0 - u * 0.6))
+
+
 func _ready() -> void:
 	var s := Settlements.by_id(state, settlement_id)
 	look = VillageLook.of(ctx, s)
@@ -72,12 +104,14 @@ func _ready() -> void:
 		return
 	renderer = MapRenderer2D.new()
 	renderer.name = "MapRenderer2D"
+	renderer.open_country = true
 	add_child(renderer)
 	renderer.setup(map)
 	renderer.landscape.road = PackedVector2Array()   # the scene draws its own worn ways (VillageGround)
 	renderer.landscape.trails = []
 	var weather := str(state.weather.id)
-	renderer.set_sky(VauArt.SKY_NIGHT if Clock.is_night(ctx, state.hours) else (VauArt.SKY_RAIN if weather in ["rain", "fog"] else VauArt.SKY_DAY))
+	_night = Clock.is_night(ctx, state.hours)
+	renderer.set_sky(VauArt.SKY_NIGHT if _night else (VauArt.SKY_RAIN if weather in ["rain", "fog"] else VauArt.SKY_DAY))
 	_dress()
 	avatar = ExplorationAvatar2D.new()
 	avatar.name = "Viriato"
@@ -90,11 +124,13 @@ func _ready() -> void:
 	cam.name = "FollowCamera"
 	add_child(cam)
 	cam.world_size = Vector2(map.width_px, map.height_px)
-	cam.terrain_apron = map.ground_padding
+	cam.view_margin = 128.0         # the country goes on past the edge of the plan
+	cam.terrain_apron = 128
 	cam.set_zoom_limits(0.8, 2.8)
 	cam.frame(plan.spawn, 1.9)
 	hud = VillageHud.new()
 	add_child(hud)
+	hud.chosen.connect(choose)
 	hud.show_title(strings.name_of(ctx, settlement_id), strings.t("vil.hint"))
 	_update_prompt()
 
@@ -112,7 +148,9 @@ func advance(dt: float) -> void:
 	cam.follow(avatar.position)
 	cam.step(dt, Vector2.ZERO, false)
 	for f in folk:
+		f.held = talking != "" and f.speaks == talking
 		f.update(dt, avatar.position)
+	_chips.watch(folk, dt)
 	renderer.update_visuals(dt, [avatar.position])
 	_ground.set_time(renderer.get_time())
 	_update_prompt()
@@ -132,6 +170,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			close_dialogue()
 		elif key >= KEY_1 and key <= KEY_4:
 			choose(key - KEY_1)
+		elif talking != "" and key in [KEY_W, KEY_S]:
+			hud.move(-1 if key == KEY_W else 1)
 		else:
 			return
 		get_viewport().set_input_as_handled()
@@ -155,8 +195,13 @@ func _has_smith() -> bool:
 	return Settlements.profile(ctx, settlement_id).has("smith")
 
 
-func _hot_forge() -> bool:
+## The smith can be dealt with at any hour; the hearth burns by day.
+func _forge_open() -> bool:
 	return _has_smith() and look.mood != "punished"
+
+
+func _hot_forge() -> bool:
+	return _forge_open() and not _night
 
 
 ## Stands a village picture with the middle of its footprint at `at`. `sort` moves the line it is sorted by up the screen,
@@ -215,6 +260,12 @@ func _dress() -> void:
 	if look.mood == "resistance":
 		_stand("v_spears", ca + Vector2(78.0, 34.0))
 
+	for c in plan.country:
+		if c.kind == "stand":
+			_stand(c.id, c.at)
+		else:
+			renderer._prop(c.id, c.at, c.k, c.kind)
+
 	# each house keeps its own yard: what stands by the door is what that household does
 	var yard := 0
 	for h in plan.houses:
@@ -227,8 +278,11 @@ func _dress() -> void:
 		renderer._prop("logs", h.px + Vector2([-60.0, 62.0, 56.0][model], 8.0), 0.8)
 		if not punished:
 			var piece: String = ["v_chopping", "v_rack", "v_quern"][yard % 3]
-			if at_ease or piece == "v_chopping":
-				_stand(piece, h.px + Vector2([56.0, 24.0, -44.0][model], [30.0, 46.0, 44.0][model]))
+			if at_ease or piece != "v_rack":
+				var py: Vector2 = h.px + Vector2([56.0, 24.0, -44.0][model], [30.0, 46.0, 44.0][model])
+				_stand(piece, py)
+				if not _yard.has(piece):
+					_yard[piece] = py
 		yard += 1
 	_pen(punished)
 	_smoke = _Smoke.new()
@@ -237,6 +291,10 @@ func _dress() -> void:
 	for p in smoke_at.slice(0, int(look.smoke) + 2):
 		_smoke.points.append(p)
 	add_child(_smoke)
+	_chips = _Chips.new()
+	_chips.z_index = 14
+	add_child(_chips)
+	_lay_ways()
 	_people(tint)
 
 
@@ -262,72 +320,163 @@ func _pen(punished: bool) -> void:
 			_stand("v_haystack", r.position + Vector2(r.size.x + 34.0, 40.0))
 
 
-## Who lives here and what they are doing. Trades stand where their tools are; the rest walk between home and work.
+## Who is out of doors and what they are doing, most telling first; the village's size and mood say how far down the list
+## it goes (VillageLook.folk). By day each trade stands where its tools are. After dark the fields, the forge and the yards
+## are left, a few sit by the fire and someone keeps watch.
 func _people(tint: Color) -> void:
 	var seed := absi(settlement_id.hash())
 	var spots: Dictionary = plan.spots
-	var add := func(role: String, lk: int, at: Vector2, habit: String, route: Array, phase: float, left := false) -> VillageFolk:
-		var f := VillageFolk.new()
-		f.setup(map, renderer.depth, renderer.ground, role, lk, _open(at), habit, route, phase, 32)
-		f.facing_left = left
-		f.sync()
-		f.tint(tint)
-		folk.append(f)
-		return f
-	add.call("chefe", seed % 4, spots.chief + Vector2(26.0, -2.0), "idle", [], 0.4, true)
-	add.call("homem", 2, spots.granary + Vector2(-16.0, -6.0), "idle", [], 1.7)
-	if _hot_forge():
-		add.call("ferreiro", (seed + 2) % 4, plan.forge.at + Vector2(3.0, 24.0), "craft", [], 0.2)
-	for i in int(look.waiting):
-		add.call("lanceiro", (seed + i) % 4, plan.chief.at + Vector2(64.0 + float(i) * 25.0, 56.0 + float(i % 2) * 9.0), "idle", [], float(i) * 1.9, i == 2)
+	var mood_now: String = look.mood
+	var gone: bool = mood_now == "punished"
+	var shy: bool = look.keeps_distance
 	var live: Array = plan.houses.filter(func(h): return not h.burnt)
-	var ring := func(i: int) -> Vector2:
-		var a := TAU * float(i) / 8.0 + 0.4
-		return plan.plaza + Vector2(cos(a) * 64.0, sin(a) * 42.0)
-	var works := [spots.granary + Vector2(34.0, 4.0), plan.pen.position * VillageLayout.T + Vector2i(-18, 40), spots.chief + Vector2(-34.0, 10.0),
-		spots.forge + Vector2(48.0, 6.0)]
-	var cast := ["mulher", "lavrador", "anciao", "homem", "mulher", "homem"]
-	var dress := [2, 0, 0, 1, 1, 3]                 # looks chosen so that no two in one village wear the same
-	for i in int(look.folk):
-		var role: String = cast[i % cast.size()]
-		var front: Vector2 = (live[i % live.size()].front if not live.is_empty() else plan.plaza + Vector2(0.0, 60.0)) + Vector2(-16.0 + 15.0 * float(i / 4), 4.0 * float(i % 3))
-		var route := []
-		for w: Vector2 in [front, ring.call(i * 3), Vector2(works[i % works.size()]), ring.call(i * 3 + 4)]:
-			if _clear(route[-1] if not route.is_empty() else front, w):
-				route.append(w)
-		while route.size() > 2 and not _clear(route[-1], route[0]):
-			route.pop_back()   # a cycle: the way back to the first stop must be open too
-		var habit := "work"
-		match str(look.mood):
-			"scarce":
-				habit = "work" if i % 2 == 0 else "idle"
-			"fearful", "punished":
-				habit = "retreat"
-			"resistance":
-				habit = "greet"
-		var start: Vector2 = front
-		if habit in ["work", "greet"] and role == "lavrador":        # at the hoe in the nearest worked field
-			var f: Rect2i = plan.fields[0]
-			start = Vector2(f.end * VillageLayout.T) + Vector2(-26.0, -30.0)
-			habit = "craft"
-			route = []
-		elif habit in ["work", "greet"] and role == "anciao":         # by the fire
-			start = plan.plaza + Vector2(-42.0, 8.0)
-			habit = "idle"
-			route = []
-		elif habit in ["work", "greet"] and i == 3:                   # talking to the elder
-			start = plan.plaza + Vector2(-12.0, 26.0)
-			habit = "craft"
-			route = []
-		elif habit in ["work", "greet"] and i == 4:                   # winnowing by the store
-			start = spots.granary + Vector2(38.0, 8.0)
-			habit = "craft"
-			route = []
-		elif habit == "idle":                                         # waiting at an empty store
-			start = spots.granary + Vector2(-46.0 + float(i) * 13.0, 6.0 + float(i % 3) * 5.0)
-		add.call(role, dress[i % dress.size()], start, habit, route, 0.6 + float(i) * 1.37, i % 2 == 1)
+	var doors: Array = live.map(func(h): return h.front)
+	if doors.is_empty():
+		doors = [spots.chief]
+	var door := func(i: int) -> Vector2:                     # beside a door, never in it
+		return _open(doors[i % doors.size()] + Vector2(24.0 if i % 2 == 0 else -24.0, 4.0))
+	var stand := func(role: String, lk: int, at: Vector2, act: String, left := false, more := {}) -> Dictionary:
+		var d := {"role": role, "look": lk, "at": at, "act": act, "left": left}
+		d.merge(more)
+		return d
+	var fire: Vector2 = plan.plaza
+	var seats := [fire + Vector2(-52.0, -3.0), fire + Vector2(46.0, 24.0), fire + Vector2(-36.0, -4.0), fire + Vector2(30.0, 25.0)]
+	var pen_at := Vector2(plan.pen.position * VillageLayout.T)
+	var flock: Vector2 = pen_at + Vector2(-66.0, 86.0)
+	var store: Vector2 = spots.granary
+	var furrow := func(i: int, u: float, v: float) -> Vector2:
+		var f: Rect2i = plan.fields[i]
+		return Vector2(f.position * VillageLayout.T) + Vector2(f.size * VillageLayout.T) * Vector2(u, v)
+	var carry := func(role: String, lk: int, a: Vector2, b: Vector2) -> Dictionary:
+		return stand.call(role, lk, a, "carry", false, {"to": b, "bare": "mulher" if role == "portadora" else "homem"})
+
+	var cast := [stand.call("chefe", seed % 4, spots.chief + Vector2(26.0, -2.0), "stand", true, {"speaks": "chief"}),
+		stand.call("sentado" if _night else "homem", 2, store + Vector2(-20.0, -4.0), "rest" if _night else "stand", false, {"speaks": "keeper"})]
+	if _forge_open():
+		cast.append(stand.call("ferreiro", (seed + 2) % 4, plan.forge.at + Vector2(3.0, 24.0), "craft", false, {"speaks": "smith"}) if not _night \
+			else stand.call("sentado", 3, plan.forge.at + Vector2(30.0, 26.0), "rest", true, {"speaks": "smith"}))
+	var trades := []
+	if _night:
+		if not shy:
+			trades = [stand.call("sentado", 0, seats[0], "rest"), stand.call("sentado", 1, seats[1], "rest", true),
+				stand.call("lanceiro", seed % 4, Vector2(36.5 * VillageLayout.T + 34.0, (VillageLayout.H - 8.0) * VillageLayout.T), "beat", false,
+					{"to": Vector2(36.5 * VillageLayout.T - 36.0, (VillageLayout.H - 9.0) * VillageLayout.T)}),
+				stand.call("sentado", 2, seats[2], "rest")]
+		if mood_now == "scarce":                            # nobody guards an empty store
+			trades.remove_at(2)
+	elif gone:
+		var ruin: Vector2 = plan.houses[0].front
+		trades = [stand.call("sentado", 1, ruin + Vector2(-34.0, 8.0), "rest"),
+			carry.call("carregador", 1, plan.forge.at + Vector2(52.0, 34.0), door.call(0)), stand.call("anciao", 1, fire + Vector2(-30.0, 14.0), "stand")]
+	else:
+		var hungry := mood_now == "scarce"
+		trades = [stand.call("lavrador", 0, furrow.call(0, 0.42, 0.62), "till")]
+		if hungry:
+			trades.append_array([stand.call("mulher", 2, store + Vector2(-58.0, 8.0), "stand"), stand.call("anciao", 0, store + Vector2(-76.0, 2.0), "stand"),
+				stand.call("sentado", 2, seats[0], "rest")])
+		if _yard.has("v_quern"):
+			trades.append(stand.call("moleira", 3, _yard.v_quern + Vector2(-17.0, 3.0), "craft"))
+		if not hungry:
+			trades.append(carry.call("portadora", 0, store + Vector2(40.0, 10.0), door.call(0)))
+			if not shy:
+				trades.append(stand.call("sentado", 0, seats[0], "rest"))
+		if int(look.oxen) > 0:
+			trades.append(stand.call("pastor", seed % 4, flock + Vector2(30.0, -10.0), "beat", true, {"to": flock + Vector2(-26.0, 22.0)}))
+		if _yard.has("v_chopping"):
+			trades.append(stand.call("lenhador", 1, _yard.v_chopping + Vector2(-13.0, 4.0), "craft"))
+			trades.append(carry.call("carregador", 3, _yard.v_chopping + Vector2(34.0, 10.0), door.call(2)))
+		if not shy and not hungry:
+			trades.append(stand.call("sentado", 1, seats[1], "rest", true))
+		trades.append(stand.call("lavrador", 1, furrow.call(2, 0.75, 0.45), "till", true))
+		trades.append(carry.call("portadora", 2, pen_at + Vector2(-20.0, 30.0), spots.chief + Vector2(-34.0, 8.0)))
+		if _yard.has("v_rack"):
+			trades.append(stand.call("mulher", 1, _yard.v_rack + Vector2(-9.0, 5.0), "craft"))
+		trades.append(stand.call("lavrador", 3, furrow.call(1, 0.3, 0.55), "till"))
+		trades.append(stand.call("homem", 3, store + Vector2(66.0, 16.0), "stand", true))
+		trades.append(stand.call("mulher", 3, store + Vector2(46.0, 18.0), "stand"))
+	cast.append_array(trades.slice(0, maxi(1, (7 if _night else int(look.folk)) - cast.size())))
+	for i in 0 if _night else int(look.waiting):
+		cast.append(stand.call("lanceiro", (seed + i) % 4, plan.chief.at + Vector2(64.0 + float(i) * 25.0, 56.0 + float(i % 2) * 9.0), "stand", i == 2))
+	var out_to_meet := 0
+	for i in cast.size():
+		var c: Dictionary = cast[i]
+		var f := _add(c, 0.4 + float(i) * 1.37, tint)
+		if c.has("speaks"):
+			f.speaks = c.speaks
+			continue
+		f.home = _open(_nearest(doors, f.post) + Vector2(0.0, 2.0))
+		if shy and c.role != "lanceiro":
+			f.manner = "shy"
+		elif look.greets:
+			f.manner = "greet"
+			f.steps_out = out_to_meet < 2 and c.act in ["carry", "stand"]
+			out_to_meet += int(f.steps_out)
+		if c.has("to"):
+			var to := _open(c.to)
+			f.legs = [_route(f.post, to), _route(to, f.post)]
+			f.bare = c.get("bare", "")
 	for i in int(look.oxen):
-		add.call("boi", (seed + i) % 4, Vector2(plan.pen.position * VillageLayout.T) + Vector2(58.0 + float(i) * 32.0, [34.0, 66.0, 44.0][i % 3]), "idle", [], 0.0, i == 1)
+		_add({"role": "boi", "look": (seed + i) % 4, "at": pen_at + Vector2(58.0 + float(i) * 32.0, [34.0, 66.0, 44.0][i % 3]), "act": "stand", "left": i == 1}, 0.0, tint)
+	for i in [0, 2, 5, 6][int(look.oxen)]:
+		var a := TAU * float(i) / 6.0 + 0.5 * VillageLayout.hash01(i, 1, 31)
+		var at: Vector2 = (pen_at + Vector2(40.0 + 17.0 * float(i), 82.0 - 11.0 * float(i % 3))) if _night or shy else flock + Vector2(cos(a) * 44.0, sin(a) * 24.0)
+		_add({"role": "ovelha", "look": [0, 1, 2, 0, 3, 1][i], "at": at, "act": "stand" if _night else "graze", "left": i % 2 == 0}, float(i) * 1.9, tint)
+
+
+func _add(c: Dictionary, phase: float, tint: Color) -> VillageFolk:
+	var f := VillageFolk.new()
+	f.setup(map, renderer.depth, renderer.ground, c.role, c.look, _open(c.at), c.act, phase, 32)
+	f.route = _route
+	f.face(c.left)
+	f.tint(tint)
+	folk.append(f)
+	return f
+
+
+static func _nearest(points: Array, to: Vector2) -> Vector2:
+	var best: Vector2 = points[0]
+	for p: Vector2 in points:
+		if p.distance_squared_to(to) < best.distance_squared_to(to):
+			best = p
+	return best
+
+
+## Where people walk: open ground, by the worn ways when there is one, round the fire, the crops and what stands in the yards.
+func _lay_ways() -> void:
+	_nav = AStarGrid2D.new()
+	_nav.region = Rect2i(0, 0, VillageLayout.W, VillageLayout.H)
+	_nav.cell_size = Vector2.ONE * VillageLayout.T
+	_nav.offset = Vector2.ONE * VillageLayout.T * 0.5
+	_nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav.update()
+	for ty in VillageLayout.H:
+		for tx in VillageLayout.W:
+			var t := Vector2i(tx, ty)
+			_nav.set_point_solid(t, not map.passable_tile(tx, ty))
+			_nav.set_point_weight_scale(t, 1.0 if _ground.worn_at(VillageLayout.tile_px(t)) > 0.4 else 2.4)
+	for f: Rect2i in plan.fields:
+		_nav.fill_weight_scale_region(f, 6.0)
+	for p: Vector2 in _yard.values() + [plan.plaza, plan.plaza + Vector2(-46.0, -8.0), plan.plaza + Vector2(38.0, 20.0)] + plan.spots.values():
+		_nav.fill_weight_scale_region(Rect2i(map.world_to_tile(p) - Vector2i(1, 1), Vector2i(3, 3)), 12.0)
+
+
+## Open ground from a to b, with the grid's corners pulled straight where the run is clear and stays off the grass.
+func _route(a: Vector2, b: Vector2) -> Array:
+	var raw := Array(_nav.get_point_path(map.world_to_tile(a), map.world_to_tile(b)))
+	if raw.is_empty():
+		return [b] if _clear(a, b) else []
+	raw.append(b)
+	var out := []
+	var at := a
+	var i := 0
+	while i < raw.size():
+		var j := i
+		while j + 1 < raw.size() and j - i < 4 and _clear(at, raw[j + 1]):
+			j += 1
+		at = raw[j]
+		out.append(at)
+		i = j + 1
+	return out
 
 
 ## The nearest open ground to p (p itself when it is open): a keeper never stands inside a wall.
@@ -360,7 +509,7 @@ func spot_here() -> String:
 	var best := ""
 	var best_d := SPOT_RADIUS
 	for pair in [["chief", plan.spots.chief], ["keeper", plan.spots.granary], ["smith", plan.spots.forge]]:
-		if pair[0] == "smith" and not _hot_forge():
+		if pair[0] == "smith" and not _forge_open():
 			continue
 		var d := avatar.position.distance_to(pair[1])
 		if d <= best_d:
@@ -424,15 +573,15 @@ func talk(who: String) -> void:
 		"keeper":
 			line = strings.t("vil.keeper." + m)
 		"smith":
-			line = strings.t("vil.smith." + m)
+			line = strings.t("vil.smith." + ("night" if _night and m in ["calm", "resistance"] else m))
 	_show()
 
 
 func who_name(who: String) -> String:
 	match who:
 		"chief": return _chief_name
-		"keeper": return strings.t("vil.name.keeper")
-	return strings.t("vil.name.smith")
+		"keeper": return KEEPERS[absi(settlement_id.hash()) % KEEPERS.size()]
+	return SMITHS[absi(settlement_id.hash()) / 4 % SMITHS.size()]
 
 
 ## [{id, label, enabled, why}] for the person being spoken to; at most four.
@@ -451,15 +600,20 @@ func options(who: String) -> Array:
 			var n := maxi(1, mini(BUY_N, mini(floori(Settlements.spare_food(s)), floori(float(state.company.silver) / maxf(price, 0.01)))))
 			var cost := ceili(float(n) * price) if price >= 0.0 else 0
 			var trade: Dictionary = acts.get("trade", {"enabled": false, "why": "refuses"})
-			out.append({"id": "buy", "label": strings.t("vil.opt.buy", {"n": n, "cost": cost}), "enabled": trade.enabled, "why": trade.why})
+			out.append({"id": "buy", "label": _measures("vil.opt.buy", n if trade.enabled else 0, cost), "enabled": trade.enabled, "why": trade.why})
 			var has_food := floori(float(state.company.food)) >= 1
-			out.append({"id": "give", "label": strings.t("vil.opt.give", {"n": mini(GIVE_N, floori(float(state.company.food)))}), "enabled": has_food, "why": "no_food"})
+			out.append({"id": "give", "label": _measures("vil.opt.give", mini(GIVE_N, floori(float(state.company.food)))), "enabled": has_food, "why": "no_food"})
 		"smith":
 			var kind := Interactions.smith_item(state, ctx, settlement_id)
 			var a: Dictionary = acts.get("smith", {"enabled": false, "why": "refuses"})
 			out.append({"id": "forge", "label": strings.t("vil.opt.forge", {"item": strings.t("item." + kind), "cost": Interactions.smith_price(state, ctx, settlement_id)}),
 				"enabled": a.enabled, "why": a.why})
+	out.append({"id": "leave", "label": strings.t("vil.opt.leave"), "enabled": true, "why": ""})
 	return out
+
+
+func _measures(key: String, n: int, cost := 0) -> String:
+	return strings.t(key + (".none" if n < 1 else ".one" if n == 1 else ""), {"n": n, "cost": cost})
 
 
 ## Answers option number `i` (0-based) of the open dialogue. Returns the campaign command's result.
@@ -471,12 +625,15 @@ func choose(i: int) -> Dictionary:
 		return {}
 	var o: Dictionary = opts[i]
 	if not o.enabled:
-		line = strings.t("why." + str(o.why))
+		line = _refusal(str(o.why))
 		_show()
 		return {"ok": false, "why": o.why}
 	var r := {}
 	var reply := ""
 	match str(o.id):
+		"leave":
+			close_dialogue()
+			return {}
 		"recruit":
 			r = Interactions.run(state, ctx, settlement_id, "recruit")
 			reply = strings.t("vil.reply.recruit", {"n": r.get("joined", []).size()})
@@ -500,9 +657,17 @@ func choose(i: int) -> Dictionary:
 	return r
 
 
+## Why not, in the speaker's own words where we have them.
+func _refusal(why: String) -> String:
+	for key in ["vil.no.%s.%s" % [why, talking], "vil.no." + why]:
+		if strings.has(key):
+			return strings.t(key)
+	return strings.t("why." + why)
+
+
 func _show() -> void:
-	var opts := options(talking)
-	hud.show_dialogue(who_name(talking), line, opts.map(func(o): return {"label": o.label + ("" if o.enabled else "  (" + strings.t("why." + str(o.why)) + ")"), "enabled": o.enabled}))
+	hud.show_dialogue(who_name(talking), strings.t("vil.role." + talking), line, options(talking).map(func(o):
+		return {"label": o.label, "note": "" if o.enabled else strings.t("why." + str(o.why)), "enabled": o.enabled}))
 
 
 func _update_prompt() -> void:

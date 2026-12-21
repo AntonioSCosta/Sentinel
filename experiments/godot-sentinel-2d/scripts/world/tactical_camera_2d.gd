@@ -13,6 +13,7 @@ var goal_zoom := 2.35
 var world_size := Vector2(EaglesRoadMap.W_PX, EaglesRoadMap.H_PX)
 var min_zoom := MIN_ZOOM
 var max_zoom := MAX_ZOOM
+var view_margin := 24.0  # how far past the map's edge the view may go
 var terrain_apron := 0  # exploration only: a continuous ground border is available
 var _dragging := false
 var _drag_last := Vector2.ZERO
@@ -51,7 +52,7 @@ func set_zoom_limits(lo: float, hi: float) -> void:
 func visible_min_zoom(view_size: Vector2) -> float:
 	if terrain_apron <= 0:
 		return min_zoom
-	var visible_margin := minf(24.0, float(terrain_apron))
+	var visible_margin := minf(view_margin, float(terrain_apron))
 	var extent := world_size + Vector2.ONE * visible_margin * 2.0
 	return maxf(min_zoom, maxf(view_size.x / extent.x, view_size.y / extent.y))
 
@@ -139,9 +140,9 @@ func world_to_screen(world_pos: Vector2) -> Vector2:
 func _clamp_pos(p: Vector2, z: float) -> Vector2:
 	var vp := get_viewport_rect().size
 	var half := (vp * 0.5) / maxf(z, 0.5)
-	var min_x := minf(half.x - 24.0, world_size.x * 0.5)
-	var max_x := maxf(world_size.x - half.x + 24.0, world_size.x * 0.5)
-	var min_y := minf(half.y - 24.0, world_size.y * 0.5)
-	var max_y := maxf(world_size.y - half.y + 24.0, world_size.y * 0.5)
+	var min_x := minf(half.x - view_margin, world_size.x * 0.5)
+	var max_x := maxf(world_size.x - half.x + view_margin, world_size.x * 0.5)
+	var min_y := minf(half.y - view_margin, world_size.y * 0.5)
+	var max_y := maxf(world_size.y - half.y + view_margin, world_size.y * 0.5)
 	return Vector2(clampf(p.x, min_x, max_x), clampf(p.y, min_y, max_y))
 

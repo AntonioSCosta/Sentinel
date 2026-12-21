@@ -45,7 +45,7 @@ func build(plan: Dictionary, look: Dictionary, sky: int, depth: Node2D, grade: M
 	var pen := Rect2(plan.pen.position * VillageLayout.T, plan.pen.size * VillageLayout.T)
 	for i in 10:                   # hooves churn the pen most by the trough and the rail
 		_dab(pen.position + pen.size * Vector2(0.15 + 0.7 * _h01(i, 9), 0.25 + 0.55 * _h01(i, 10)), 15.0 + 9.0 * _h01(i, 11), 0, 0.7)
-	for f: Rect2i in plan.fields:
+	for f: Rect2i in plan.fields + plan.far_fields:
 		_plough(Rect2(f.position * VillageLayout.T, f.size * VillageLayout.T))
 		_crops(f, look, depth, grade)
 
@@ -66,6 +66,11 @@ func build(plan: Dictionary, look: Dictionary, sky: int, depth: Node2D, grade: M
 ## Keeps the cloud shadows in step with the renderer's.
 func set_time(t: float) -> void:
 	_mat.set_shader_parameter("time", t)
+
+
+## How trodden the ground is at p, 0..1.
+func worn_at(p: Vector2) -> float:
+	return _at(p, 0)
 
 
 static func _h01(a: int, b: int) -> float:

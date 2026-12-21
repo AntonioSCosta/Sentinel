@@ -23,5 +23,8 @@
  "v_quern": 5,
  "v_rack": 2,
  "v_spears": 6,
- "v_trough": 4
+ "v_trough": 4,
+ "v_wall_a": 5,
+ "v_wall_b": 4,
+ "v_wall_side": 7
 }

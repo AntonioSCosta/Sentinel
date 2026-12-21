@@ -16,9 +16,10 @@ const ROLE_ROW := {
 	"centuriao": 6, "boi": 7, "carroca": 8, "estandarte": 9,
 }
 
-## Village people (civil32.png, tools/vau_art/civil.js): 6 roles x 4 looks, same cell. Columns 0-7 walk, 8 and 11 idle,
-## 9 and 10 the two halves of their work.
-const CIVIL_ROW := {"homem": 0, "mulher": 1, "anciao": 2, "ferreiro": 3, "lavrador": 4, "chefe": 5}
+## Village people and their sheep (civil32.png, tools/vau_art/civil.js): 13 roles x 4 looks, same cell. Columns 0-7 walk,
+## 8 and 11 idle, 9 and 10 the two halves of their work. "portadora" and "carregador" are "mulher" and "homem" with a load.
+const CIVIL_ROW := {"homem": 0, "mulher": 1, "anciao": 2, "ferreiro": 3, "lavrador": 4, "chefe": 5, "portadora": 6,
+	"carregador": 7, "moleira": 8, "lenhador": 9, "sentado": 10, "pastor": 11, "ovelha": 12}
 const FRAME_IDLE_B := 11
 
 const SKY_DAY := 0

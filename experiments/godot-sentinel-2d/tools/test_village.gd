@@ -60,6 +60,13 @@ func make_scene(state: Dictionary, ctx: SimContext, id: String) -> VillageScene2
 	sc.set_process(false)
 	return sc
 
+## Walks from the square in one of sixteen directions until something stops it.
+func quiet_map_walk(sc: VillageScene2D, dir: int) -> void:
+	sc.avatar.position = sc.plan.plaza + Vector2(0, 30)
+	for i in 600:
+		sc.avatar.step(0.05, Vector2.from_angle(TAU * float(dir) / 16.0), false)
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -153,19 +160,6 @@ func _run() -> void:
 	sc.avatar.place_at(sc.plan.spots.chief)
 	sc.advance(0.05)
 	check(sc.spot_here() == "chief" and sc.hud.prompt.visible and "Speak with" in sc.hud.prompt.text, "At the chief's door the prompt names the chief (%s)" % sc.hud.prompt.text)
-	var folk_ok := true
-	for f in sc.folk:
-		if not sc.map.passable(f.pos):
-			print("  stands blocked: ", f.habit, f.pos)
-			folk_ok = false
-		var prev: Vector2 = f.route[f.route.size() - 1] if not f.route.is_empty() else Vector2.INF
-		for w in f.route:
-			if prev != Vector2.INF and not sc._clear(prev, w):
-				print("  blocked leg: ", f.habit, prev, w)
-				folk_ok = false
-			prev = w
-	check(folk_ok, "Everyone stands on open ground and walks only clear routes")
-
 	# what each speaker says follows the mood
 	var said := {}
 	for mood in VillageLook.MOODS:
@@ -181,10 +175,25 @@ func _run() -> void:
 		distinct[said[m]] = true
 	check(distinct.size() == 5 and said.values().all(func(t): return t != "" and not t.begins_with("vil.")), "The chief says something different in each of the five moods")
 	sc.talk("chief")
-	check(sc.hud.panel.visible and sc.hud.speaker.text == "ARCO" or sc.hud.panel.visible, "Speaking opens one dialogue panel (%s)" % sc.hud.speaker.text)
+	check(sc.hud.panel.visible and sc.hud.speaker.text == "Arco" and sc.hud.role.text == "Chief of the village", "Speaking opens one dialogue panel with a name and an office (%s, %s)" % [sc.hud.speaker.text, sc.hud.role.text])
 	var opts_n := sc.options("chief").size()
 	check(opts_n >= 1 and opts_n <= 4, "At most four things to answer")
-	sc.close_dialogue()
+	sc.hud.move(1)
+	check(sc.hud.options.get_child(1).has_focus(), "The answers can be walked with the keys, and the chosen one is lit")
+	sc.choose(opts_n - 1)
+	check(sc.talking == "" and not sc.hud.panel.visible, "The last answer is always to take our leave")
+	var voices := {}
+	for m in VillageLook.MOODS:
+		for who in ["chief", "keeper", "smith"]:
+			var key: String = "vil.%s.%s" % [who, m] + (".0" if who == "chief" else "")
+			for loc in ["en", "pt-PT"]:
+				voices[str(sc.strings._all[loc].get(key, ""))] = true
+	check(voices.size() == 30 and not voices.has(""), "Chief, keeper and smith never share a line, in either language")
+	var vil_en: Array = sc.strings._all["en"].keys().filter(func(k): return k.begins_with("vil."))
+	var vil_pt: Array = sc.strings._all["pt-PT"].keys().filter(func(k): return k.begins_with("vil."))
+	vil_en.sort()
+	vil_pt.sort()
+	check(vil_en == vil_pt, "Every village line exists in both languages")
 
 	# --- real decisions, through the campaign's own commands --------------------------------------------------------------------
 	at_village(state, ctx, "vau")
@@ -271,22 +280,157 @@ func _run() -> void:
 	stage(ctx, Settlements.by_id(rs, "vau"), "resistance")
 	var scg := make_scene(rs, ctx, "vau")
 	await process_frame
-	var greeter: VillageFolk = scg.folk.filter(func(f): return f.habit == "greet")[0]
-	scg.avatar.place_at(greeter.pos + Vector2(110, 0))
-	var gap0 := greeter.pos.distance_to(scg.avatar.position)
-	for i in 80:
+	var greeter: VillageFolk = scg.folk.filter(func(f): return f.steps_out)[0]
+	for i in 40:                          # let them get on with it first
 		scg.advance(0.05)
-	check(greeter.pos.distance_to(scg.avatar.position) < gap0 - 30.0, "In a village that backs the cause, people come out to meet the company")
+	var left_at := greeter.pos
+	scg.avatar.position = greeter.pos + Vector2(100, 0)
+	var seen_states := {}
+	var furthest := 0.0
+	for i in 400:
+		scg.advance(0.05)
+		seen_states[greeter.state] = true
+		if greeter.state in ["greet", "wave", "back"]:
+			furthest = maxf(furthest, greeter.pos.distance_to(left_at))
+	check(seen_states.has("wave") and furthest > 15.0 and furthest <= VillageFolk.GREET_PACES + 2.0, "In a village that backs the cause someone comes a few paces to greet the company (%.0f px)" % furthest)
+	check(greeter.state == "busy", "...and goes back to work while the company is still there")
+	var greetings := 0
+	for lap in 3:                         # leave, stay away, come back, and dog their steps
+		scg.avatar.position = Vector2(560, 760)
+		for i in 500:
+			scg.advance(0.05)
+		scg.avatar.position = greeter.pos + Vector2(80, 0)
+		for i in 60:
+			scg.advance(0.05)
+			greetings += int(greeter.state in ["greet", "wave"])
+	check(greetings == 0, "Nobody greets the company twice in one visit")
+	scg.queue_free()
+
+	# the company walks about for two minutes and drags nobody along
+	var walked := {}
+	for mood in ["calm", "resistance", "scarce", "fearful", "punished", "night"]:
+		var ws := WorldGen.new_campaign(147, ctx)
+		at_village(ws, ctx, "vau")
+		stage(ctx, Settlements.by_id(ws, "vau"), "resistance" if mood == "night" else mood)
+		if mood == "night":
+			ws.hours = 23.0
+		var w := make_scene(ws, ctx, "vau")
+		await process_frame
+		var blocked := 0
+		var followed := 0
+		var turns := 0
+		var near := {}
+		var last := {}
+		var since := {}
+		for step in 2400:
+			var u := float(step) * 0.05
+			w.set_scripted_input(Vector2(cos(u * 0.21), sin(u * 0.34)))
+			w.advance(0.05)
+			for f in w.folk:
+				if not w.map.passable(f.pos):
+					blocked += 1
+				# following = staying within reach of a moving company for longer than a crossing of paths takes
+				near[f] = near.get(f, 0.0) + 0.05 if w.avatar.moving and f.moving and f.pos.distance_to(w.avatar.position) < 60.0 else maxf(0.0, near.get(f, 0.0) - 0.05)
+				followed += int(near[f] > 8.0)
+				if f.moving and last.has(f) and last[f] != f.facing_left:
+					turns += int(u - float(since.get(f, -9.0)) < 0.6)
+					since[f] = u
+				last[f] = f.facing_left
+		walked[mood] = {"blocked": blocked, "followed": followed, "turns": turns, "folk": w.folk.filter(func(f): return not f.role in ["boi", "ovelha"]).size(), "forge": w._hot_forge(), "smith": w._forge_open(),
+			"till": w.folk.filter(func(f): return f.act == "till").size(), "rest": w.folk.filter(func(f): return f.act == "rest").size()}
+		w.queue_free()
+	check(walked.values().all(func(r): return r.blocked == 0), "In two minutes nobody walks through a wall, in any mood or at night")
+	check(walked.values().all(func(r): return r.followed == 0), "...nobody follows the company")
+	check(walked.values().all(func(r): return r.turns == 0), "...and nobody dithers left and right")
+	check(walked.calm.folk >= 12 and walked.calm.folk <= 18 and walked.scarce.folk < walked.calm.folk and walked.fearful.folk < walked.scarce.folk and walked.punished.folk < walked.fearful.folk,
+		"People out of doors follow the state: calm %d, scarce %d, fearful %d, punished %d" % [walked.calm.folk, walked.scarce.folk, walked.fearful.folk, walked.punished.folk])
+	check(walked.night.folk < walked.calm.folk * 0.6 and walked.night.till == 0 and walked.night.rest >= 2 and not walked.night.forge and walked.night.smith,
+		"At night: %d outside, none in the fields, some by the fire, the forge cold but the smith still there" % walked.night.folk)
+
+	# a glance, then back to work, with the company still standing there
+	var gs := WorldGen.new_campaign(147, ctx)
+	at_village(gs, ctx, "vau")
+	stage(ctx, Settlements.by_id(gs, "vau"), "calm")
+	var scl := make_scene(gs, ctx, "vau")
+	await process_frame
+	var looked := true
+	for role in ["ferreiro", "lenhador", "moleira", "lavrador"]:
+		var worker: VillageFolk = scl.folk.filter(func(f): return f.role == role)[0]
+		scl.avatar.position = worker.pos + Vector2(40, 12)
+		var states := []
+		for i in 120:
+			scl.advance(0.05)
+			if states.is_empty() or states[-1] != worker.state:
+				states.append(worker.state)
+		looked = looked and states[-1] == "busy" and "look" in states
+	check(looked, "Smith, woodcutter, miller and ploughman look up once and take the work up again beside the company")
+	var acts := {}
+	for f in scl.folk:
+		acts[f.role + "/" + f.act] = true
+	check(["ferreiro/craft", "lavrador/till", "portadora/carry", "pastor/beat", "moleira/craft", "sentado/rest"].all(func(a): return acts.has(a)), "The six trades of the day are all to be seen")
+	scl.talk("smith")
+	for i in 60:
+		scl.advance(0.05)
+	var smith: VillageFolk = scl.folk.filter(func(f): return f.speaks == "smith")[0]
+	check(smith.held and not smith.striking(), "Whoever is being spoken to stops and listens")
+	scl.queue_free()
+
+	# doors, the road and the three places stay clear in every village
+	var clear_ok := true
+	for s in rs.settlements:
+		if s.kind != "village":
+			continue
+		var vs2 := make_scene(rs, ctx, s.id)
+		await process_frame
+		for f in vs2.folk:
+			if f.act in ["carry", "beat", "graze"]:
+				if f.legs.any(func(l): return l.is_empty()):
+					print("  no way: ", s.id, " ", f.role, f.post)
+					clear_ok = false
+				continue
+			for h in vs2.plan.houses:
+				if f.post.distance_to(h.front) < 12.0:
+					print("  in a doorway: ", s.id, " ", f.role, f.post)
+					clear_ok = false
+			for q: Vector2 in vs2.plan.paths[0].points.slice(0, -2):
+				if f.post.distance_to(q) < 12.0:
+					print("  on the road: ", s.id, " ", f.role, f.post)
+					clear_ok = false
+		vs2.queue_free()
+	check(clear_ok, "Nobody is posted in a doorway or in the middle of the road, and every carrier has a way, in all eleven villages")
+
+	var said_ok := true
+	for m in VillageLook.MOODS:
+		var ps := WorldGen.new_campaign(147, ctx)
+		at_village(ps, ctx, "vau")
+		stage(ctx, Settlements.by_id(ps, "vau"), m)
+		var pt := make_scene(ps, ctx, "vau")
+		pt.strings.locale = "pt-PT"
+		for who in ["chief", "keeper", "smith"]:
+			for o in pt.options(who):
+				if (not o.enabled and not pt.strings._all["pt-PT"].has("why." + str(o.why))) or " 0 " in o.label or " 1 " in o.label:
+					print("  ", m, " ", who, " ", o)
+					said_ok = false
+			pt.talk(who)
+			said_ok = said_ok and pt.options(who)[pt.hud._picked].enabled
+			pt.close_dialogue()
+		pt.queue_free()
+	check(said_ok, "Every refusal is given in Portuguese, nothing is sold by the nought, and the first lit answer is one that can be taken")
 	var fs := WorldGen.new_campaign(147, ctx)
 	at_village(fs, ctx, "vau")
 	stage(ctx, Settlements.by_id(fs, "vau"), "fearful")
 	var scf := make_scene(fs, ctx, "vau")
 	await process_frame
-	var shy: VillageFolk = scf.folk.filter(func(f): return f.habit == "retreat")[0]
-	scf.avatar.place_at(shy.pos + Vector2(60, 0))
-	for i in 80:
+	var shy: VillageFolk = scf.folk.filter(func(f): return f.manner == "shy" and f.act == "craft")[0]
+	scf.avatar.position = shy.pos + Vector2(60, 0)
+	for i in 400:
 		scf.advance(0.05)
-	check(shy.pos.distance_to(shy.home) < 5.0, "In a fearful village they withdraw to their doorways when the company comes near")
+	check(shy.pos.distance_to(shy.home) < 5.0 and shy.sprite.modulate.a < 0.05, "In a fearful village they go indoors when the company comes near")
+	scf.avatar.position = Vector2(560, 760)
+	for i in 700:
+		scf.advance(0.05)
+	check(shy.pos.distance_to(shy.post) < 5.0 and shy.sprite.modulate.a > 0.95 and shy.state == "busy", "...and come out to their work again once it has gone")
+	scf.queue_free()
 	var hashes := []
 	for k in 2:
 		var ds := WorldGen.new_campaign(147, ctx)
@@ -299,6 +443,12 @@ func _run() -> void:
 		hashes.append(str(dsc.folk.map(func(f): return f.pos)).sha256_text() + str(dsc.avatar.position))
 		dsc.queue_free()
 	check(hashes[0] == hashes[1], "Same village, same steps, same people in the same places")
+	# --- the edge ---------------------------------------------------------------------------------------------------------------------
+	var held_in := true
+	for dir in 16:
+		quiet_map_walk(sc, dir)
+		held_in = held_in and Rect2(16, 16, VillageLayout.W * 16 - 32, VillageLayout.H * 16 - 32).has_point(sc.avatar.position) or not sc.exit_here().is_empty()
+	check(held_in, "Whichever way the company walks, wall, rail, thicket or rock stops it, or the road out does")
 
 	# --- what the village shows ------------------------------------------------------------------------------------------------------
 	var shown := {}

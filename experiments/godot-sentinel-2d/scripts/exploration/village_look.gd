@@ -31,7 +31,8 @@ static func of(ctx: SimContext, s: Dictionary) -> Dictionary:
 	var houses := clampi(roundi(float(families) / 6.0), 4, 9)
 	if mood == "punished":
 		burnt = clampi(roundi(houses * 0.6), 1, houses - 1) if s.situation != "burnt" else houses
-	var folk := 6 if mood in ["calm", "resistance"] else (4 if mood in ["scarce", "fearful"] else 3)
+	# people out of doors by day, the three who speak included: a village of thirty families shows about fifteen
+	var folk := clampi(roundi((8.0 + families * 0.22) * {"scarce": 0.7, "fearful": 0.55, "punished": 0.3}.get(mood, 1.0)), 4, 18)
 	return {
 		"mood": mood,
 		"stock": 0 if mood == "punished" else stock,        # baskets stacked at the granary

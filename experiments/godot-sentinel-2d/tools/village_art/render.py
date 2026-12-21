@@ -547,6 +547,18 @@ def haystack():
         straw(Vector((.7 * math.cos(a), .65 * math.sin(a), .48)), Vector((math.cos(a), math.sin(a), -1.3)), .17, .52, quant(hay[i % 4], .1))
 
 
+def field_wall(n):       # knee-high dry-stone run between the plots; n breaks the crest differently
+    wall([(-1.32, 0), (0, .04 * n), (1.32, 0)], .62, .5, .24, ragged=.16)
+    for i in range(3):
+        boulder((rng.uniform(-1.2, 1.2), -.36, .06), rng.uniform(.09, .16), quant(rng.choice(STONE), .08))
+    grass([(-1.1, -.34), (-.2, -.36), (.8, -.34)], 2)
+
+
+def field_wall_side():   # the same wall running away from us
+    wall([(0, -.62), (.03, .62)], .62, .5, .24, ragged=.12)
+    grass([(-.34, -.5), (.34, -.2)], 2)
+
+
 PIECES = {
     "v_hut_a": hut_a, "v_hut_b": hut_b, "v_hut_c": hut_c, "v_chief": chief, "v_hut_burnt": hut_burnt,
     "v_forge_lit": lambda: forge("lit"), "v_forge_cold": lambda: forge("cold"), "v_forge_burnt": lambda: forge("burnt"),
@@ -554,6 +566,7 @@ PIECES = {
     "v_granary_low": lambda: granary("low"), "v_granary_burnt": lambda: granary("burnt"),
     "v_quern": quern, "v_chopping": chopping, "v_rack": rack, "v_trough": trough, "v_haystack": haystack,
     "v_fence_side": fence_side, "v_bench_a": lambda: bench(0), "v_bench_b": lambda: bench(1),
+    "v_wall_a": lambda: field_wall(0), "v_wall_b": lambda: field_wall(2), "v_wall_side": field_wall_side,
     "v_hearth_cold": hearth_cold, "v_spears": spears,
     "v_fence_a": lambda: fence(0), "v_fence_b": lambda: fence(1), "v_fence_c": lambda: fence(2),
 }
