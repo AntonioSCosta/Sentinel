@@ -57,7 +57,11 @@ static func raid_possible(req: Dictionary) -> bool:
 static func raid_options(req: Dictionary) -> Dictionary:
 	var src: Dictionary = req.sides[1].source
 	var cap: Variant = req.sides[1].get("captives")
-	return {"profile": str(src.kind), "army_id": str(src.id), "captives": int((cap as Dictionary).get("count", 0)) if cap is Dictionary else 0}
+	var out := {"profile": str(src.kind), "army_id": str(src.id), "captives": int((cap as Dictionary).get("count", 0)) if cap is Dictionary else 0}
+	var sup: Variant = req.sides[1].get("supply")
+	if sup is Dictionary:
+		out.rations = int((sup as Dictionary).get("stores", 0))   # V0.9d: the stores hold the column's real food
+	return out
 
 static func mission_requirement(req: Dictionary) -> int:
 	return mini(3 if mission_for(req) == "camp_assault" else 5, req.sides[0].warriors.size())

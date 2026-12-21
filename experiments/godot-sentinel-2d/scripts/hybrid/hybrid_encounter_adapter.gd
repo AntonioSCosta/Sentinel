@@ -232,6 +232,9 @@ static func raid_objectives(raid: Dictionary, opts := {}) -> Array:
 		if g.kind == "prisoners" and opts.has("captives"):
 			g.count = int(opts.captives)
 		if g.kind == "prisoners" and int(g.get("count", 0)) <= 0: continue
+		if g.kind == "stores" and opts.has("rations"):
+			g.amount = int(opts.rations)
+		if g.kind == "stores" and int(g.get("amount", 0)) <= 0: continue   # nothing in the stores, nothing to burn
 		out.append(g)
 	return out
 

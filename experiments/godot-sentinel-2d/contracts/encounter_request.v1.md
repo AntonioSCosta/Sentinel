@@ -34,3 +34,14 @@ Since World Experience V2 a patrol that has collected a village's tribute carrie
 is an `assalto-coluna`, `sides[1].source.kind` stays `patrol`, and `sides[1].cargo` is filled exactly as for a
 convoy. No field was added or renamed: a provider that handles convoy cargo handles this case. Recovering the cargo
 adds a `tribute_recovered` consequence on the campaign side only (the result contract does not change).
+
+## V0.9b and V0.9d notes: the praetor's camp (optional fields, version unchanged)
+
+For an `assalto-acampamento` (the praetor's column camped for the night) `sides[1]` may carry two optional fields.
+Providers that ignore them behave as before.
+
+- `captives`, `{count, from[]}` (V0.9b): men the column holds from punished villages, which a raid could free.
+- `supply`, `{stores}` (V0.9d): the rations in the camp's stores. This is a share (`logistics.camp_stores_share`) of
+  the food the column really carries. A raid result may burn at most this many
+  (`telemetry.raid.provisions_destroyed <= stores`, refused as `raid_counts`). Whatever burns is taken off the
+  column's stores once, when the result is applied.
