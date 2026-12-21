@@ -57,4 +57,13 @@ result changes nothing: field types, `outcome` and `withdrawal` among the known 
 objectives, the army id, `provisions_destroyed <= supply.stores`, `prisoners.held` equal to the request's count with
 `evacuated <= freed <= held` and `not_recovered = held - evacuated`, `losses.lusitanian_dead` equal to the warriors
 reported dead, and `equipment_recovered` equal to `loot` kind by kind and within `arms`. Reasons: `raid_shape`,
-`raid_outcome`, `raid_priority`, `raid_army`, `raid_counts`, `raid_losses`, `raid_loot`.
+`raid_outcome`, `raid_priority`, `raid_army`, `raid_counts`, `raid_losses`, `raid_loot`, `raid_rows`.
+
+Also (PR #76 follow-up): every quantity is a whole number of a numeric type (`5` or `5.0`, never `5.5`, `"5"`, `true` or
+null); `losses.roman_dead` equals the sum of `roman_groups[].dead`; `outcome = defeat` if and only if
+`withdrawal = defeat`, and never alongside a field `vitoria`; a field `derrota` leaves no warrior standing. When the
+objective rows carry a `state` (RaidWatch output; earlier bare `id`/`kind` rows are exempt), the rows must agree with the
+totals (`provisions_destroyed`, `prisoners.held/freed/evacuated`, `equipment_recovered`), each row's `state` must be
+`done` exactly when its quantity is met, and `outcome` must be the one the rows give: `complete` when the priority row is
+done, else `partial` when anything was gained, else `none`. Reason for a row that contradicts itself or the totals:
+`raid_rows`.

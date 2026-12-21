@@ -22,6 +22,24 @@ sequence. `test_micro` fails on both.
 The consolidation found one more defect: the campaign result strip read a raid as a "Neck held 0/0" mission. It now
 shows the raid's graded outcome (`ui.res.camp_raid.*`, in en and pt-PT).
 
+## PR #76 follow-up: stricter result validation and the armoury refit
+
+`tools/test_raid_validation.gd` (40 checks; 20 failed on the previous commit, 0 now).
+
+**Confirmed and fixed** in `Encounters._validate_raid`: fractional quantities were truncated and accepted (2.5 rations
+burnt, 1.5 captives freed, 0.5 casualties); a `null` or text quantity crashed the validator (`int(null)`) or was coerced
+(`"1"`); `outcome` was never compared with the objective rows, so a partial raid could be reported complete (or the
+reverse), and `defeat` could pair with an orderly withdrawal or a field victory; `roman_dead` was not compared with the
+Roman groups' dead; a lost field could leave warriors standing; the totals were not compared with the rows. All are now
+refused before any change (`raid_shape`, `raid_outcome`, `raid_losses`, `raid_rows`). Real RaidWatch results pass
+(`e2e_campaign_raid`, `test_raid_objectives`); earlier bare-row results are exempt from the row checks.
+
+**Armoury refit: a deliberate abstraction, not a conservation bug.** Rome has no equipment economy yet, so the
+column's armoury (`raid.armoury`) is restored in full when the column is resupplied at its own fort (arrival home,
+sortie start, resting there). It never refits in the field (tested: six days out, the stock stays at 3), and only for a
+column that has lost arms. What the company carries off stays taken. A real Roman equipment economy (fort stock, cost,
+delivery by convoy) is left for a later version. The code comment, rules `about` and this note state it.
+
 ## Branch ancestry
 
 `main`, `experiment/sentinel-v05b-guerrilla-warfare`, `feat/v09a-raid-infiltration`, `feat/v09b-raid-objectives` and

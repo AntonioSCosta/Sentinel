@@ -572,8 +572,11 @@ static func _resupply_from_fort(state: Dictionary, ctx: SimContext, p: Dictionar
 	f.food = float(f.food) - take
 	sp.food = float(sp.food) + take
 	sp.from = f.id
+	# Deliberate abstraction (no Roman equipment economy yet): the column's armoury refits in full whenever it is resupplied
+	# at its own fort (arrival home, sortie start, resting there), and never in the field. Only a column that has lost arms
+	# has a record to refit. Arms the company carried off stay taken; Rome does not count what the fort spends on the refit.
 	if p.has("arms"):
-		p.arms = (ctx.rules.raid.armoury as Array).duplicate()   # consolidation: the fort's armoury refits the column
+		p.arms = (ctx.rules.raid.armoury as Array).duplicate()
 	if autonomy(ctx, p) >= float(ctx.rules.logistics.low_days):
 		sp.state = "supplied"
 	return take

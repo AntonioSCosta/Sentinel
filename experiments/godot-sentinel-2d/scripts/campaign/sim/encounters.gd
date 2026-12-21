@@ -232,7 +232,14 @@ static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
 	for k in ["prisoners", "losses", "camp"]:
 		if not raid.get(k) is Dictionary:
 			return "raid_shape"
-	if not (raid.get("provisions_destroyed") is int or raid.get("provisions_destroyed") is float):
+	# Quantities are whole numbers (a JSON round trip may make them 5.0, never 5.5) of the right type.
+	var pq: Dictionary = raid.prisoners
+	var lq: Dictionary = raid.losses
+	for v in [raid.get("provisions_destroyed"), pq.get("held"), pq.get("freed"), pq.get("evacuated"), pq.get("not_recovered"),
+			lq.get("roman_dead"), lq.get("lusitanian_dead")]:
+		if not _whole(v):
+			return "raid_shape"
+	if not raid.equipment_recovered.all(func(k): return k is String) or not raid.objectives.all(func(o): return o is Dictionary):
 		return "raid_shape"
 	if not (str(raid.get("outcome")) in RAID_OUTCOMES) or not (str(raid.get("withdrawal")) in RAID_WITHDRAWALS):
 		return "raid_outcome"
@@ -248,8 +255,19 @@ static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
 			or int(pr.get("not_recovered", -1)) != held - out:
 		return "raid_counts"
 	var dead: int = result.warriors.filter(func(w): return w.status == "dead").size()
-	if int(raid.losses.get("roman_dead", -1)) < 0 or int(raid.losses.get("lusitanian_dead", -1)) != dead:
+	var roman_dead := 0
+	for g in result.roman_groups:
+		roman_dead += int(g.dead)
+	if int(raid.losses.get("roman_dead", -1)) != roman_dead or int(raid.losses.get("lusitanian_dead", -1)) != dead:
 		return "raid_losses"
+	# The raid's verdict and the field's must agree: a defeat is a defeat in both, a lost field leaves nobody standing.
+	if (str(raid.outcome) == "defeat") != (str(raid.withdrawal) == "defeat") or (str(raid.outcome) == "defeat" and result.outcome == "vitoria"):
+		return "raid_outcome"
+	if result.outcome == "derrota" and result.warriors.any(func(w): return w.status != "dead"):
+		return "raid_losses"
+	var rows := _raid_rows(raid)
+	if rows != "":
+		return rows
 	# Equipment comes in once, through `loot`: the same kinds, and never more of a kind than the smithy holds.
 	var counts := {}
 	for kind in raid.equipment_recovered:
@@ -266,6 +284,68 @@ static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
 		if counts.values().any(func(n): return n > 0):
 			return "raid_loot"
 	return ""
+
+
+## Whole number: an int, or a finite float with no fraction (what a JSON round trip makes of one).
+static func _whole(v: Variant) -> bool:
+	return v is int or (v is float and is_finite(v) and v == floorf(v))
+
+
+## Result rows written by RaidWatch (they carry a `state`) must say what the totals say, and the graded outcome must be the
+## one those rows give: complete = the priority row done, partial = anything gained, none = nothing. Earlier results with
+## bare rows (id and kind only) have nothing to compare and are left to the checks above.
+static func _raid_rows(raid: Dictionary) -> String:
+	var rows: Array = raid.objectives
+	if not rows.any(func(o): return o.has("state")):
+		return ""
+	var burnt := 0
+	var freed := 0
+	var out := 0
+	var held := 0
+	var arms := []
+	var gained := false
+	var prow := {}
+	for o: Dictionary in rows:
+		var done: bool = o.get("state") == "done"
+		if o.get("id") == raid.priority:
+			prow = o
+		match str(o.get("kind")):
+			"scout":
+				gained = gained or done
+			"stores":
+				if not (_whole(o.get("destroyed")) and _whole(o.get("amount"))):
+					return "raid_shape"
+				if int(o.destroyed) < 0 or int(o.destroyed) > int(o.amount) or done != (int(o.destroyed) >= int(o.amount)):
+					return "raid_rows"
+				burnt += int(o.destroyed)
+				gained = gained or int(o.destroyed) > 0
+			"prisoners":
+				if not (_whole(o.get("held")) and _whole(o.get("freed")) and _whole(o.get("evacuated"))):
+					return "raid_shape"
+				if int(o.evacuated) < 0 or int(o.evacuated) > int(o.freed) or int(o.freed) > int(o.held) or done != (int(o.evacuated) >= int(o.held)):
+					return "raid_rows"
+				held += int(o.held)
+				freed += int(o.freed)
+				out += int(o.evacuated)
+				gained = gained or int(o.evacuated) > 0
+			"arms":
+				if not (o.get("recovered") is Array and _whole(o.get("goal"))):
+					return "raid_shape"
+				if done != (o.recovered.size() >= int(o.goal)):
+					return "raid_rows"
+				arms.append_array(o.recovered)
+				gained = gained or not o.recovered.is_empty()
+	if int(raid.provisions_destroyed) != burnt or int(raid.prisoners.held) != held or int(raid.prisoners.freed) != freed \
+			or int(raid.prisoners.evacuated) != out:
+		return "raid_rows"
+	var a := arms.map(func(k): return str(k))
+	var b: Array = raid.equipment_recovered.map(func(k): return str(k))
+	a.sort()
+	b.sort()
+	if a != b:
+		return "raid_rows"
+	var expected := "defeat" if str(raid.withdrawal) == "defeat" else ("complete" if prow.get("state") == "done" else ("partial" if gained else "none"))
+	return "" if str(raid.outcome) == expected else "raid_outcome"
 
 
 ## Validates a result against the pending request. Returns "" when valid, else the reason.
