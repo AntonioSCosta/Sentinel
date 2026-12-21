@@ -61,6 +61,8 @@ static func raid_options(req: Dictionary) -> Dictionary:
 	var sup: Variant = req.sides[1].get("supply")
 	if sup is Dictionary:
 		out.rations = int((sup as Dictionary).get("stores", 0))   # V0.9d: the stores hold the column's real food
+	if req.sides[1].get("arms") is Array:
+		out.arms = (req.sides[1].arms as Array).duplicate()   # consolidation: the smithy holds the column's real arms
 	return out
 
 static func mission_requirement(req: Dictionary) -> int:

@@ -235,6 +235,10 @@ static func raid_objectives(raid: Dictionary, opts := {}) -> Array:
 		if g.kind == "stores" and opts.has("rations"):
 			g.amount = int(opts.rations)
 		if g.kind == "stores" and int(g.get("amount", 0)) <= 0: continue   # nothing in the stores, nothing to burn
+		if g.kind == "arms" and opts.has("arms"):
+			g.items = (opts.arms as Array).duplicate()
+			g.goal = mini(int(g.get("goal", 1)), g.items.size())
+		if g.kind == "arms" and (g.get("items", []) as Array).is_empty(): continue   # an empty smithy offers nothing
 		out.append(g)
 	return out
 
