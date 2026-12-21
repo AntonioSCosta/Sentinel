@@ -595,6 +595,8 @@ func options(who: String) -> Array:
 		"chief":
 			var a: Dictionary = acts.get("recruit", {"enabled": false, "why": "no_recruits"})
 			out.append({"id": "recruit", "label": strings.t("vil.opt.recruit"), "enabled": a.enabled, "why": a.why})
+			if acts.has("leave_wounded"):
+				out.append({"id": "leave_wounded", "label": strings.t("vil.opt.wounded"), "enabled": acts.leave_wounded.enabled, "why": acts.leave_wounded.why})
 		"keeper":
 			var price := Settlements.food_price(ctx, s, state.company)
 			var n := maxi(1, mini(BUY_N, mini(floori(Settlements.spare_food(s)), floori(float(state.company.silver) / maxf(price, 0.01)))))
@@ -637,6 +639,9 @@ func choose(i: int) -> Dictionary:
 		"recruit":
 			r = Interactions.run(state, ctx, settlement_id, "recruit")
 			reply = strings.t("vil.reply.recruit", {"n": r.get("joined", []).size()})
+		"leave_wounded":
+			r = Interactions.run(state, ctx, settlement_id, "leave_wounded")
+			reply = strings.t("vil.reply.wounded")
 		"buy":
 			r = Commands.buy_food(state, ctx, settlement_id, BUY_N)
 			reply = strings.t("vil.reply.buy", {"n": r.get("bought", 0), "cost": r.get("cost", 0)})

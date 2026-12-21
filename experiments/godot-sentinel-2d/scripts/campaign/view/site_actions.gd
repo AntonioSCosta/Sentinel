@@ -85,8 +85,8 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),
 			s.raid.get("kind") if s.raid != null else null])
-		if ctx.rules.has("valley"):
-			parts.append(Interactions._wounded(state, ctx))
+		parts.append([Interactions._wounded(state, ctx), Company.mending(state).size(),
+			CompanyWords.camp(state, ctx, strings, ctx.region.site_pos(id), true) if _matters(state, ctx) else ""])
 		if Settlements.profile(ctx, id).has("smith"):
 			parts.append([Interactions.smith_item(state, ctx, id), Interactions.smith_price(state, ctx, id)])
 	var f: Dictionary = state.intel.get("forts", {}).get(id, {})
@@ -170,8 +170,14 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 		_text(_strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
 	if s.raid != null:
 		_text(_strings.t("ui.raid", {"kind": _strings.t("raid." + str(s.raid.kind))}), RED)
-	if at_it and ctx.rules.has("valley") and s.kind == "village" and Interactions._wounded(state, ctx) > 0:
-		_text("Rest · 1 food per wounded warrior each hour", GOLD, 12)
+	var mend := PackedStringArray()
+	for w in Company.mending(state):
+		if w.at == s.id:
+			mend.append(w.name)
+	if not mend.is_empty():
+		_text(_strings.t("ui.mending", {"names": ", ".join(mend)}), INK, 12)
+	if _matters(state, ctx):
+		_text(CompanyWords.camp(state, ctx, _strings, ctx.region.site_pos(s.id), true), GOLD, 12)
 	if not at_it:
 		_text(_strings.t("ui.far"), DIM)
 		return
@@ -179,6 +185,12 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 	_box.add_child(row)
 	_button(row, _strings.t("ui.sell"), "sell", [s.id], Settlements.food_price(ctx, s, state.company) >= 0.0)
 	_button(row, _strings.t("ui.give"), "give", [s.id], true)
+
+
+## A bed is only worth a sentence to a company that is hurt, tired or short of food.
+static func _matters(state: Dictionary, ctx: SimContext) -> bool:
+	var c: Dictionary = state.company
+	return float(c.get("fatigue", 0.0)) >= 30.0 or float(c.food) < 8.0 or Company.fit_count(state, ctx) < c.warriors.size()
 
 
 ## Who these people are: trade, chief, what the place is to the band, what it needs, who it gives.

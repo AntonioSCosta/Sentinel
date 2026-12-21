@@ -102,7 +102,7 @@ static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, 
 
 static func _free_name(state: Dictionary, ctx: SimContext) -> String:
 	var used := {}
-	for w in state.company.warriors:
+	for w in state.company.warriors + mending(state):
 		used[w.name] = true
 	for w in state.company.fallen:
 		used[w.name] = true
@@ -137,7 +137,7 @@ static func warrior(state: Dictionary, id: String) -> Dictionary:
 
 static func equipped_ids(state: Dictionary) -> Dictionary:
 	var out := {}
-	for w in state.company.warriors:
+	for w in state.company.warriors + mending(state):   # a man left behind keeps his weapons
 		for slot in w.equipment:
 			if w.equipment[slot] != "":
 				out[w.equipment[slot]] = w.id
@@ -232,11 +232,11 @@ static func size_factor(ctx: SimContext, men: int) -> float:
 	return maxf(float(tr.size_min), 1.0 - maxf(0.0, men - float(tr.size_free)) * float(tr.size_slow))
 
 
-## Carrying more food and spare gear than the men can bear slows the march, down to load_min.
+## Carrying more food and spare gear than the men on their feet can bear slows the march, down to load_min.
 static func load_factor(state: Dictionary, ctx: SimContext) -> float:
 	var tr: Dictionary = ctx.rules.get("travel", {})
 	var c: Dictionary = state.company
-	var cap := maxf(1.0, c.warriors.size() * float(tr.carry_per_man))
+	var cap := maxf(1.0, fit_count(state, ctx) * float(tr.carry_per_man))
 	var load := float(c.food) + spare_items(state, ctx).size() * float(tr.item_load)
 	if load <= cap:
 		return 1.0
@@ -261,7 +261,8 @@ static func tire(state: Dictionary, ctx: SimContext, dt: float, marching: bool, 
 	c.fatigue = clampf(f, 0.0, 100.0)
 
 
-## Food eaten per day: foodPerDay from state.js (1 per 12 men, at least 1), plus gluttons, minus what hunters bring.
+## Food eaten per day: foodPerDay from state.js (1 per 12 men, at least 1), plus gluttons, minus what hunters bring; less on
+## short rations.
 static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
 	var c: Dictionary = state.company
 	var n: int = c.warriors.size()
@@ -269,6 +270,8 @@ static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: Strin
 	for w in c.warriors:
 		if w.trait == "glutao":
 			f += float(ctx.rules.traits.glutao.extra_food_day)
+	if c.get("short_rations", false):
+		f *= float(ctx.rules.care.short_ration)
 	if terrain_kind in ["forest", "hills", "refuge"] and has_trait(ctx, c, "cacador"):
 		f -= float(ctx.rules.traits.cacador.forage_food_day)
 	return maxf(0.0, f)
@@ -280,6 +283,8 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	var pos := Vector2(c.pos[0], c.pos[1])
 	var kind := ctx.region.kind_for(Region.cell_of(pos), state.intel.paths)
 	var need := food_per_day(state, ctx, kind)
+	need -= _guest_night(state, ctx, pos, need)
+	var short: bool = c.get("short_rations", false)
 	var hungry := float(c.food) < need
 	var was_enough := float(c.food) >= need * 3.0
 	c.food = maxf(0.0, float(c.food) - need)
@@ -290,15 +295,17 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	var heal := float(ctx.rules.health.heal_day[rest_kind])
 	if has_trait(ctx, c, "curandeiro"):
 		heal *= float(ctx.rules.traits.curandeiro.heal_mult)
+	if short:
+		heal *= float(ctx.rules.care.short_heal)
 	var mr: Dictionary = ctx.rules.morale
 	var gone := []
 	var wavering := 0
 	for w in c.warriors:
 		if hungry:
-			w.health = maxf(1.0, float(w.health) + float(ctx.rules.health.starving_day))
+			w.health = minf(float(w.health), maxf(float(ctx.rules.health.wounded_below), float(w.health) + float(ctx.rules.health.starving_day)))
 		elif float(w.health) < 100.0 and (not ctx.rules.has("valley") or is_fit(ctx, w)):
 			w.health = minf(100.0, float(w.health) + heal)
-		var dm := float(mr.hunger_day) if hungry else 0.0
+		var dm := float(mr.hunger_day) if hungry else (float(ctx.rules.care.short_morale_day) if short else 0.0)
 		if c.stance == "rest":
 			dm += float(mr.haven_day) if haven else float(mr.rest_day)
 		if w.trait == "saudoso" and w.origin != "" and ctx.region.sites.has(w.origin):
@@ -321,6 +328,115 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		Chronicle.add(state, ctx, "men_wavering", {"n": wavering})   # one more bad day and they go
 	for w in gone:
 		leave(state, ctx, w, "deserted")
+	_mend(state, ctx)
+
+
+## What the company has cost the village it rests in tonight: its hosts feed it from what they have above their winter
+## reserve, and tire of a band that stays. Returns the food they put on the table; nights away are forgiven one by one.
+static func _guest_night(state: Dictionary, ctx: SimContext, pos: Vector2, need: float) -> float:
+	var care: Dictionary = ctx.rules.care
+	var fed := 0.0
+	var here := settlement_here(state, ctx, pos) if state.company.stance == "rest" else {}
+	for s in state.settlements:
+		if s.id != here.get("id", ""):
+			if int(s.get("guest_nights", 0)) > 0:
+				s.guest_nights = int(s.guest_nights) - 1
+	var share := host_share(ctx, here)
+	if share <= 0.0:
+		return 0.0
+	fed = minf(need * share, Settlements.spare_food(here))
+	here.food = float(here.food) - fed
+	here.guest_nights = int(here.get("guest_nights", 0)) + 1
+	here.helped_day = Clock.day_of(state.hours)   # Rome hears who sheltered the band
+	if int(here.guest_nights) > int(care.host_nights):
+		Settlements.shift(state, ctx, here, float(care.host_trust), 0.0, "overstayed")
+		if int(here.guest_nights) == int(care.host_nights) + 1:
+			Chronicle.add(state, ctx, "overstayed", {"id": here.id})
+	return fed
+
+
+## The share of the company's meals a village offers while it rests there: 0 unless it is a friend with food to spare.
+static func host_share(ctx: SimContext, s: Dictionary) -> float:
+	if s.is_empty() or s.hungry or s.situation == "burnt" or Settlements.spare_food(s) < 1.0:
+		return 0.0
+	return float(ctx.rules.care.host_table.get(s.posture, 0.0))
+
+
+## Warriors left to mend in villages: [{...warrior, "at": settlement id}]. Absent in saves made before V0.10b.1.
+static func mending(state: Dictionary) -> Array:
+	return state.company.get("mending", [])
+
+
+## Whether a village still takes care of the men left with it. If it burns or turns to Rome they lie low there, with no
+## food and no healing, until the company comes for them: nobody crosses the map on his own.
+static func _shelters(ctx: SimContext, s: Dictionary) -> bool:
+	return s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
+
+
+## Once a day each one eats left_food_day from what his hosts have above the winter reserve, the worst hurt first; only
+## those who ate mend. A hungry village, or one with less than a ration to spare, feeds nobody.
+static func _mend(state: Dictionary, ctx: SimContext) -> void:
+	var ration := float(ctx.rules.care.left_food_day)
+	var men := mending(state).duplicate()
+	men.sort_custom(func(a, b): return a.id < b.id if a.health == b.health else a.health < b.health)
+	for w in men:
+		var s := Settlements.by_id(state, w.at)
+		if not _shelters(ctx, s) or s.hungry or Settlements.spare_food(s) < ration:
+			continue
+		s.food = float(s.food) - ration
+		w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven))
+
+
+## The company is at `s`: whoever can stand joins it again; from a village that no longer shelters them, all of them.
+static func rejoin(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
+	for w in mending(state).duplicate():
+		if w.at == s.id and (is_fit(ctx, w) or not _shelters(ctx, s)):
+			_return(state, ctx, w)
+
+
+static func _return(state: Dictionary, ctx: SimContext, w: Dictionary) -> void:
+	Chronicle.add(state, ctx, "mended", {"warrior": w.id, "name": w.name, "id": w.at})
+	state.company.mending.erase(w)
+	w.erase("at")
+	state.company.warriors.append(w)
+	state.revision = int(state.revision) + 1
+
+
+## Rome punished village `s`: the men it was hiding are hurt in the search, and the weakest do not live through it.
+static func searched(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
+	for w in mending(state).duplicate():
+		if w.at != s.id:
+			continue
+		w.health = float(w.health) + float(ctx.rules.care.left_raid_health)
+		if float(w.health) > 0.0:
+			continue
+		state.company.mending.erase(w)
+		state.company.fallen.append({"id": w.id, "name": w.name, "origin": w.origin, "day": Clock.day_of(state.hours),
+			"encounter": "", "archetype": w.archetype, "xp": w.xp})
+		var home := Settlements.by_id(state, w.origin)
+		if not home.is_empty():
+			home.away = maxi(0, int(home.away) - 1)
+			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
+		Chronicle.add(state, ctx, "found_and_killed", {"warrior": w.id, "name": w.name, "id": s.id})
+
+
+## True while the men sleep on a march ordered to camp at night. They walk on when a hunt is on their heels, when they
+## are following somebody, or when the end of the march is near.
+static func camped(state: Dictionary, ctx: SimContext) -> bool:
+	var c: Dictionary = state.company
+	if not c.get("night_camp", false) or c.path.is_empty() or c.target != null or not Clock.is_night(ctx, float(state.hours)):
+		return false
+	var end: Array = c.path[-1]
+	if Vision.company_pos(state).distance_to(Vector2(end[0], end[1])) <= float(ctx.rules.care.camp_near_km):
+		return false
+	return not hunted(state, ctx)
+
+
+## A party last seen coming after the company is taken to be still coming for as long as Rome's parties keep up a chase
+## without contact. Only what was seen or reported counts, never the party's real orders.
+static func hunted(state: Dictionary, ctx: SimContext) -> bool:
+	var keep := float(ctx.rules.patrol.lose_track_hours)
+	return state.intel.known.values().any(func(k): return k.get("goal", "") == "pursue" and float(state.hours) - float(k.h) <= keep)
 
 
 static func set_morale(ctx: SimContext, w: Dictionary, v: float) -> void:
@@ -343,7 +459,7 @@ static func _in_haven(state: Dictionary, ctx: SimContext, pos: Vector2) -> bool:
 		if ctx.region.sites[id].kind in ["refuge", "cave"] and Exploration.knows(state, id) and pos.distance_to(ctx.region.site_pos(id)) <= 1.0:
 			return true
 	var s := settlement_here(state, ctx, pos)
-	if s.is_empty():
+	if s.is_empty() or s.hungry or s.situation == "burnt":   # people who cannot feed themselves cannot nurse a band
 		return false
 	if Settlements.profile(ctx, s.id).get("haven", false) and s.posture != "colabora":
 		return true   # the serra village hides the band even when not yet friendly
@@ -356,6 +472,59 @@ static func settlement_here(state: Dictionary, ctx: SimContext, pos: Vector2) ->
 		if pos.distance_to(ctx.region.site_pos(s.id)) <= 1.0:
 			return s
 	return {}
+
+
+## What a camp at `pos` would mean, for the view to put into words. Same numbers the days are played with; changes
+## nothing. place: refuge | haven | hungry | village | cover | open. fit_hours: until every wounded man can fight (-1:
+## not here). romans: the nearest known party seen within a day and 8 km. better: the nearest place that would take the
+## company in, when this one would not. meals: food the healing itself takes (valley only).
+static func outlook(state: Dictionary, ctx: SimContext, pos: Vector2) -> Dictionary:
+	var c: Dictionary = state.company
+	var s := settlement_here(state, ctx, pos)
+	var haven := _in_haven(state, ctx, pos)
+	var kind := ctx.region.kind_for(Region.cell_of(pos), state.intel.paths)
+	var place := "open"
+	if s.is_empty():
+		place = "refuge" if haven else ("cover" if float(ctx.region.terrain_at(pos).cover) >= 0.3 else "open")
+	else:
+		place = "haven" if haven else ("hungry" if s.hungry else "village")
+	var worst := 100.0
+	for w in c.warriors:
+		worst = minf(worst, float(w.health))
+	var missing := float(ctx.rules.health.wounded_below) - worst
+	var fit_hours := 0
+	if missing > 0.0:
+		if ctx.rules.has("valley"):
+			var tended: bool = s.get("kind", "") == "village" and s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
+			fit_hours = ceili(missing / float(ctx.rules.valley.care_heal)) * ceili(float(ctx.rules.valley.care_hours)) if tended and float(c.food) >= float(ctx.rules.valley.care_food) else -1
+		else:
+			var heal := float(ctx.rules.health.heal_day["haven" if haven else "rest"])
+			if has_trait(ctx, c, "curandeiro"):
+				heal *= float(ctx.rules.traits.curandeiro.heal_mult)
+			if c.get("short_rations", false):
+				heal *= float(ctx.rules.care.short_heal)
+			fit_hours = ceili(missing / heal) * 24
+	var share := host_share(ctx, s)
+	var romans := {}
+	for id in state.intel.known:
+		var k: Dictionary = state.intel.known[id]
+		var km := pos.distance_to(Vector2(k.pos[0], k.pos[1]))
+		if float(state.hours) - float(k.h) <= 24.0 and km <= 8.0 and km < float(romans.get("km", INF)):
+			romans = {"id": id, "km": km}
+	var better := {}
+	if not haven:
+		for id in ctx.region.sites:
+			var at := ctx.region.site_pos(id)
+			var km := pos.distance_to(at)
+			if km <= 40.0 and km < float(better.get("km", INF)) and Exploration.knows(state, id) and _in_haven(state, ctx, at):
+				better = {"id": id, "km": km}
+	var meals := 0   # the valley's healing is paid in food, by the hour and the man
+	if fit_hours > 0 and ctx.rules.has("valley"):
+		for w in c.warriors:
+			meals += maxi(0, ceili((float(ctx.rules.health.wounded_below) - float(w.health)) / float(ctx.rules.valley.care_heal))) * int(ctx.rules.valley.care_food)
+	return {"place": place, "id": s.get("id", ""), "fit_hours": fit_hours, "meals": meals, "share": share,
+		"nights": int(ctx.rules.care.host_nights) - int(s.get("guest_nights", 0)),
+		"food_days": float(c.food) / maxf(0.1, food_per_day(state, ctx, kind) * (1.0 - share)), "romans": romans, "better": better}
 
 
 ## Adds XP and logs a promotion when the rank changes.
