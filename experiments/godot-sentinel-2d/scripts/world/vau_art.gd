@@ -16,6 +16,12 @@ const ROLE_ROW := {
 	"centuriao": 6, "boi": 7, "carroca": 8, "estandarte": 9,
 }
 
+## Village people and their sheep (civil32.png, tools/vau_art/civil.js): 13 roles x 4 looks, same cell. Columns 0-7 walk,
+## 8 and 11 idle, 9 and 10 the two halves of their work. "portadora" and "carregador" are "mulher" and "homem" with a load.
+const CIVIL_ROW := {"homem": 0, "mulher": 1, "anciao": 2, "ferreiro": 3, "lavrador": 4, "chefe": 5, "portadora": 6,
+	"carregador": 7, "moleira": 8, "lenhador": 9, "sentado": 10, "pastor": 11, "ovelha": 12}
+const FRAME_IDLE_B := 11
+
 const SKY_DAY := 0
 const SKY_RAIN := 1
 const SKY_NIGHT := 2
@@ -46,6 +52,15 @@ static func make_person(role: String, look: int, px: int) -> Sprite2D:
 		sp.vframes = 1
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sp.set_meta("row", 0)
+		sp.offset.y = -25.0
+		set_frame(sp, FRAME_IDLE)
+		return sp
+	if CIVIL_ROW.has(role):
+		sp.texture = tex("civil32")
+		sp.hframes = COLUMNS
+		sp.vframes = CIVIL_ROW.size() * 4
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sp.set_meta("row", int(CIVIL_ROW[role]) * 4 + (look & 3))
 		sp.offset.y = -25.0
 		set_frame(sp, FRAME_IDLE)
 		return sp

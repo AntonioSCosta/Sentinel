@@ -369,6 +369,9 @@ func _on_command(name: String, args: Array) -> void:
 				return
 			var before := ResultStrip.snapshot(state)
 			var r := Interactions.run(state, ctx, args[0], args[1])
+			if r.ok and r.get("scene", "") == "village":
+				_open_village(args[0])
+				return
 			if micro and r.ok and args[1] in ["rest", "help", "scout", "treat", "council"]:
 				hud.paused = false
 			if args[1] == "leave":
@@ -504,6 +507,25 @@ func _open_place(req: Dictionary) -> void:
 	p.visit_finished.connect(_on_visit_finished)
 	p.returned.connect(_close_place)
 	_place_before = ResultStrip.snapshot(state)
+	world.visible = false
+	hud_layer.visible = false
+	place = p
+	add_child(p)
+	_fade_in()
+
+
+## V0.10a: walks into a village. The scene reads and changes the campaign state itself through the campaign's own commands
+## (it holds no state of its own), so a deal is saved the moment it is struck; leaving costs no time and the map is as the
+## company left it, with the new silver, food, men and trust.
+func _open_village(id: String) -> void:
+	var p := VillageScene2D.new()
+	p.state = state
+	p.ctx = ctx
+	p.strings = strings
+	p.settlement_id = id
+	p.acted.connect(_autosave)
+	p.returned.connect(_close_place)
+	_place_before = {}
 	world.visible = false
 	hud_layer.visible = false
 	place = p

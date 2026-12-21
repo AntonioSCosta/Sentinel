@@ -72,6 +72,7 @@ var _authored_ground: Texture2D
 var _o3_ruins := false
 var _roman_camp := false
 var battle_lighting := false
+var open_country := false           # the scene composes its own surroundings: no wall of trees around the map
 var _ambient: CanvasModulate
 var _battle_lights: Array[Dictionary] = []
 const BATTLE_AMBIENT := [Color(1.0, 0.94, 0.87), Color(0.91, 0.95, 1.0), Color(0.79, 0.85, 0.96)]
@@ -557,7 +558,7 @@ func _build_scenery() -> void:
 	if not landscape.channels.is_empty() and _authored_ground == null:
 		_build_banks()
 	# 4) the border of the valley: a wall of trees outside the playable area
-	for i in 180:
+	for i in 0 if open_country else 180:
 		var side := i % 4
 		var q := Vector2.ZERO
 		match side:
