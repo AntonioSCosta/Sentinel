@@ -128,7 +128,7 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 		if h >= float(g.until):
 			set_goal(p, g.resume.duplicate(true))
 		return
-	if p.kind == "praetor" and g.kind in ["hunt", "return"] and Clock.is_night(ctx, h) and not Vision._loaded(p):
+	if p.kind == "praetor" and g.kind in ["hunt", "return", "await"] and Clock.is_night(ctx, h) and not Vision._loaded(p):
 		var night_day := Clock.day_of(h - float(ctx.rules.night.to))
 		if int(p.get("camp_night", -999)) != night_day and here.distance_to(ctx.region.site_pos(p.home)) > 1.0:
 			p.camp_night = night_day
@@ -182,10 +182,16 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 			elif h >= float(g.ends):
 				var taken := Settlements.raid_done(state, ctx, s, g.raid)
 				s.raid = null
-				if g.raid == "tribute":
-					var tr: Dictionary = ctx.rules.tribute
-					p.cargo = {"food": snappedf(taken, 1.0), "silver": int(s.families) / 10 * int(tr.silver_per_10_families),
-						"items": [], "from": s.id}
+				if p.kind == "praetor":   # V0.9d: a foraging column eats what it takes, on the spot
+					supply(ctx, p).food = float(supply(ctx, p).food) + taken
+					_ledger(state, "taken", taken)
+					_back_to_work(state, ctx, p)
+					return
+				if g.raid == "tribute" or (g.raid == "requisition" and ctx.rules.has("logistics")):
+					var tr: Dictionary = ctx.rules.tribute   # V0.9d: requisitioned food reaches the fort too
+					var silver := int(s.families) / 10 * int(tr.silver_per_10_families) if g.raid == "tribute" else 0
+					p.cargo = {"food": snappedf(taken, 1.0), "silver": silver, "items": [], "from": s.id}
+					_ledger(state, "taken", float(p.cargo.food))
 				_go_home(p)
 		"return":
 			if p.path.is_empty() and p.dest == null:
@@ -196,6 +202,8 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 					hf.food = float(hf.food) + float(p.cargo.food)
 					Chronicle.add(state, ctx, "tribute_delivered", {"id": p.id, "to": p.home, "from": p.cargo.get("from", "")})
 					p.cargo = {"food": 0, "silver": 0, "items": []}
+				if p.kind == "praetor" and ctx.rules.has("logistics"):
+					_resupply_from_fort(state, ctx, p, fort(state, p.home))
 				if p.kind == "praetor" and (not band_at_least(ctx, state, "castigo") or g.get("sortie_over", false)):
 					p.active = false
 					set_goal(p, {"kind": "idle"})
@@ -222,6 +230,10 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 
 static func _back_to_work(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
 	if p.kind == "praetor":
+		var at_home := pos_of(p).distance_to(ctx.region.site_pos(p.home)) <= 1.0
+		if ctx.rules.has("logistics") and at_home and autonomy(ctx, p) < float(ctx.rules.logistics.low_days):
+			set_goal(p, {"kind": "rest", "until": float(state.hours) + float(ctx.rules.patrol.rest_hours)})   # not out again unfed
+			return
 		set_goal(p, {"kind": "hunt", "until_day": int(state.rome.get("praetor_until", 1 << 30))} if band_at_least(ctx, state, "pretor") else {"kind": "return"})
 	else:
 		set_goal(p, {"kind": "route"})
@@ -278,13 +290,16 @@ static func _convoy(state: Dictionary, ctx: SimContext, p: Dictionary, dt: float
 				Chronicle.add(state, ctx, "convoy_left", {"id": p.id, "to": p.to})
 		"travel":
 			if p.path.is_empty() and p.dest == null:
-				head_to(ctx, p, ctx.region.site_pos(p.to))
+				head_to(ctx, p, Vector2(p.rv[0], p.rv[1]) if p.has("rv") else ctx.region.site_pos(p.to))
 			if h - float(g.get("rut_h", -99.0)) >= float(ctx.rules.traces.rut_hours):
 				g.rut_h = h
 				Exploration.leave_trace(state, ctx, "ruts", pos_of(p), {"id": p.id, "to": p.to})
 			if walk(ctx, p, dt, _speed(ctx, p)):
+				if p.has("rv") and _hand_over(state, ctx, p):
+					return   # food left over: the convoy goes on to its fort with it
 				var f := fort(state, p.to)
 				f.food = float(f.food) + float(p.cargo.food)
+				_ledger(state, "convoyed", float(p.cargo.food))
 				p.cargo = {"food": 0, "silver": 0, "items": []}
 				f.convoy_due = false
 				Chronicle.add(state, ctx, "convoy_arrived", {"id": p.id, "to": p.to})
@@ -293,11 +308,15 @@ static func _convoy(state: Dictionary, ctx: SimContext, p: Dictionary, dt: float
 			if p.path.is_empty() and p.dest == null:
 				head_to(ctx, p, ctx.region.site_pos("depot"))
 			if walk(ctx, p, dt, _speed(ctx, p)):
+				if ctx.rules.has("logistics") and float(p.cargo.get("food", 0.0)) > 0.0:   # V0.9d: unloaded, not lost
+					state.rome.depot_food = depot_food(state, ctx) + float(p.cargo.food)
+					p.cargo.food = 0.0
 				set_goal(p, {"kind": "idle"})
 
 
-## Loads a convoy at the depot: cargo from rules, escort grows with Rome's attention.
-static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
+## Loads a convoy at the depot: cargo from rules, escort grows with Rome's attention. V0.9d: the food comes out of the
+## depot's stock (never more than it holds); `for_party` sends it to a field column instead (only the food it lacks).
+static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary, for_party: Dictionary = {}) -> void:
 	var spec: Dictionary = {}
 	for c in ctx.rules.convoys:
 		if c.id == p.id:
@@ -306,7 +325,22 @@ static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary) -> vo
 	p.men = int(spec.men) + int(bonus.get(band(ctx, float(state.rome.attention)), 0))
 	var m: Dictionary = SimRng.weighted(state, ctx.rules.convoy_manifests)
 	p.manifest = m.id
-	p.cargo = {"food": roundi(float(spec.food) * float(m.food_mult)), "silver": roundi(float(spec.silver) * float(m.silver_mult)),
+	var food := float(roundi(float(spec.food) * float(m.food_mult)))
+	if ctx.rules.has("logistics"):
+		var lg: Dictionary = ctx.rules.logistics
+		if Clock.day_of(state.hours) < int(state.rome.get("route_guard_until", -1)):
+			p.men = int(p.men) + int(lg.route_guard_bonus)   # Rome lost a convoy lately: more spears on the road
+		p.erase("for")
+		p.erase("rv")
+		if not for_party.is_empty():
+			var sp := supply(ctx, for_party)
+			food = maxf(0.0, ceilf(float(sp.carry) - float(sp.food)))
+			p["for"] = for_party.id
+			p.rv = for_party.pos.duplicate()
+		food = minf(food, depot_food(state, ctx))
+		state.rome.depot_food = depot_food(state, ctx) - food
+		_ledger(state, "convoys", 1.0)
+	p.cargo = {"food": food, "silver": roundi(float(spec.silver) * float(m.silver_mult)),
 		"items": spec.items.duplicate() + m["items"]}
 	p.pos = [ctx.region.site_pos("depot").x, ctx.region.site_pos("depot").y]
 	p.active = true
@@ -319,8 +353,12 @@ static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary) -> vo
 static func day(state: Dictionary, ctx: SimContext) -> void:
 	var d := Clock.day_of(state.hours)
 	var fr: Dictionary = ctx.rules.forts
+	if ctx.rules.has("logistics"):
+		_logistics_day(state, ctx)
 	for f in state.forts:
 		var eat := fort_eat(ctx, f)
+		if ctx.rules.has("logistics"):
+			_ledger(state, "eaten", minf(eat, maxf(0.0, float(f.food))))
 		f.food = float(f.food) - eat
 		if float(f.food) <= 0.0:
 			f.food = 0.0
@@ -331,7 +369,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		var days_left := float(f.food) / maxf(0.1, eat)
 		if days_left < float(fr.convoy_below_days) and not f.convoy_due:
 			for p in state.romans:
-				if p.kind == "convoy" and p.to == f.id and p.goal.kind == "idle":
+				if p.kind == "convoy" and p.to == f.id and p.goal.kind == "idle" and d >= int(p.get("ready_day", 0)):
 					load_convoy(state, ctx, p)
 					f.convoy_due = true
 					Chronicle.add(state, ctx, "convoy_ordered", {"id": p.id, "to": f.id})
@@ -339,6 +377,8 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		if p.kind == "patrol" and not p.active and d >= int(p.goal.get("at", 0)):
 			_reform(state, ctx, p)
 		elif p.kind == "convoy" and not p.active and d >= int(p.goal.get("until_day", 0)):
+			if ctx.rules.has("logistics"):
+				_ledger(state, "lost", float(p.cargo.get("food", 0.0)))   # what the wrecked convoy still had is gone
 			p.active = true
 			p.men = 0
 			p.cargo = {"food": 0, "silver": 0, "items": []}
@@ -465,9 +505,260 @@ static func _praetor(state: Dictionary, ctx: SimContext) -> void:
 	var p := party(state, ctx.rules.praetor.id)
 	var d := Clock.day_of(state.hours)
 	if not p.active and band_at_least(ctx, state, "pretor") and d >= int(state.rome.get("praetor_next_day", 0)):
+		if ctx.rules.has("logistics"):
+			_resupply_from_fort(state, ctx, p, fort(state, p.home))
+			if autonomy(ctx, p) < float(ctx.rules.logistics.low_days):
+				return   # the fort cannot feed a sortie yet: wait for its convoy
+			state.intel.praetor_losses = 0.0   # the company's tally of what this sortie has lost
 		p.active = true
 		p.pos = [ctx.region.site_pos(p.home).x, ctx.region.site_pos(p.home).y]
 		state.rome.praetor_until = d + int(ctx.rules.praetor.sortie_days)
 		set_goal(p, {"kind": "hunt", "until_day": state.rome.praetor_until})
 		Chronicle.add(state, ctx, "praetor_out", {})
 
+
+
+# --- logistics (V0.9d) ----------------------------------------------------------------------------------------------
+# Food has one source outside the valley (the province feeds the depot) and moves only by transfer: depot -> convoy ->
+# fort or column, village -> tribute/requisition -> fort or column. It leaves by being eaten, burnt or captured.
+# state.rome.ledger keeps the running totals (province, taken, convoyed, delivered, eaten, lost, convoys, breakoffs).
+
+static func _ledger(state: Dictionary, key: String, amount: float) -> void:
+	if not state.rome.has("ledger"):
+		state.rome.ledger = {}
+	state.rome.ledger[key] = float(state.rome.ledger.get(key, 0.0)) + amount
+
+
+## Food the depot holds (older saves have none recorded: they start with logistics.depot_start).
+static func depot_food(state: Dictionary, ctx: SimContext) -> float:
+	if not state.rome.has("depot_food"):
+		state.rome.depot_food = float(ctx.rules.logistics.depot_start)
+	return float(state.rome.depot_food)
+
+
+## Food a party eats per day at what it is doing now.
+static func party_eat(ctx: SimContext, p: Dictionary) -> float:
+	var kind: String = p.goal.kind
+	var mult := float(ctx.rules.logistics.eat_mult.get(kind, 1.0))
+	return float(p.men) / 10.0 * float(ctx.rules.forts.food_per_10_men_day) * mult
+
+
+## Days the column can keep the field at hunting pace with what it carries.
+static func autonomy(ctx: SimContext, p: Dictionary) -> float:
+	var lg: Dictionary = ctx.rules.logistics
+	var hunt := float(p.men) / 10.0 * float(ctx.rules.forts.food_per_10_men_day) * float(lg.eat_mult.hunt)
+	return float(supply(ctx, p).food) / maxf(0.1, hunt)
+
+
+## The column's supplies {food, carry, from, state, convoy}. A save from before V0.9d has none: a column already out
+## starts full (it left its fort fed), one at home starts empty and loads from its fort like any sortie.
+static func supply(ctx: SimContext, p: Dictionary) -> Dictionary:
+	if not p.has("supply"):
+		var lg: Dictionary = ctx.rules.logistics
+		var carry := float(lg.carry_days) * float(ctx.rules.praetor.men) / 10.0 * float(ctx.rules.forts.food_per_10_men_day) * float(lg.eat_mult.hunt)
+		p.supply = {"food": carry if p.active else 0.0, "carry": carry, "from": p.home, "state": "supplied", "convoy": ""}
+	return p.supply
+
+
+## Loads the column from a fort's stores (a real transfer), leaving the fort fort_keep_days of its own food.
+static func _resupply_from_fort(state: Dictionary, ctx: SimContext, p: Dictionary, f: Dictionary) -> float:
+	if f.is_empty():
+		return 0.0
+	var sp := supply(ctx, p)
+	var keep := float(ctx.rules.logistics.fort_keep_days) * fort_eat(ctx, f)
+	var take := maxf(0.0, minf(float(sp.carry) - float(sp.food), float(f.food) - keep))
+	f.food = float(f.food) - take
+	sp.food = float(sp.food) + take
+	sp.from = f.id
+	if autonomy(ctx, p) >= float(ctx.rules.logistics.low_days):
+		sp.state = "supplied"
+	return take
+
+
+## A supply convoy reaches its meeting point. The column takes what it can carry if it is there; the rest goes on to the
+## convoy's fort. Returns true when food is left over (the convoy keeps travelling).
+static func _hand_over(state: Dictionary, ctx: SimContext, cv: Dictionary) -> bool:
+	var col := party(state, str(cv.get("for", "")))
+	cv.erase("for")
+	cv.erase("rv")
+	if not col.is_empty() and col.active and pos_of(col).distance_to(pos_of(cv)) <= 3.0:
+		var sp := supply(ctx, col)
+		var took := minf(float(cv.cargo.food), maxf(0.0, float(sp.carry) - float(sp.food)))
+		sp.food = float(sp.food) + took
+		cv.cargo.food = float(cv.cargo.food) - took
+		_ledger(state, "delivered", took)
+		if sp.convoy == cv.id:
+			sp.convoy = ""
+		Chronicle.add(state, ctx, "supply_delivered", {"id": cv.id})
+	if float(cv.cargo.food) > 0.0:
+		cv.path = []
+		cv.dest = null
+		return true
+	cv.cargo = {"food": 0, "silver": 0, "items": []}
+	set_goal(cv, {"kind": "back"})
+	return false
+
+
+## Every day: the province feeds the depot, the column eats and decides.
+static func _logistics_day(state: Dictionary, ctx: SimContext) -> void:
+	var lg: Dictionary = ctx.rules.logistics
+	var inflow := minf(float(lg.depot_inflow_day), float(lg.depot_cap) - depot_food(state, ctx))
+	if inflow > 0.0:
+		state.rome.depot_food = depot_food(state, ctx) + inflow
+		_ledger(state, "province", inflow)
+	var p := party(state, ctx.rules.praetor.id)
+	if p.is_empty() or not p.active:
+		return
+	var sp := supply(ctx, p)
+	var eat := minf(float(sp.food), party_eat(ctx, p))
+	sp.food = float(sp.food) - eat
+	_ledger(state, "eaten", eat)
+	_ledger(state, "column_eaten", eat)
+	logistics(state, ctx, p)
+
+
+## The column's logistic decision, from what Rome itself knows: its own stores, whether its convoy is still on the road,
+## the villages around it. Never from where the company is. Also called when Rome sees its stores burn.
+static func logistics(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
+	if not ctx.rules.has("logistics") or p.is_empty() or not p.active or p.kind != "praetor":
+		return
+	var lg: Dictionary = ctx.rules.logistics
+	var sp := supply(ctx, p)
+	var h := float(state.hours)
+	var g: Dictionary = p.goal
+	var cur: Dictionary = g.resume if g.kind == "camp" else g   # a camped column acts at dawn
+	if cur.kind == "return" and cur.get("supply", false) and autonomy(ctx, p) >= float(lg.low_days):
+		sp.state = "supplied"   # broke off hungry, then fed (a late convoy, a village): back to the hunt
+		_decide(p, g, {"kind": "hunt", "until_day": int(state.rome.get("praetor_until", 1 << 30))})
+		return
+	if cur.kind in ["return", "raid", "pursue"]:
+		return   # already going home, foraging, or after the company: decided tomorrow
+	var at_home := pos_of(p).distance_to(ctx.region.site_pos(p.home)) <= 1.0
+	if at_home:
+		_resupply_from_fort(state, ctx, p, fort(state, p.home))
+	var days := autonomy(ctx, p)
+	var cv := party(state, str(sp.get("convoy", "")))
+	var coming: bool = not cv.is_empty() and str(cv.get("for", "")) == p.id and cv.goal.kind in ["prepare", "travel"] and Vision._loaded(cv)
+	if not coming:
+		sp.convoy = ""
+	if days >= float(lg.low_days):
+		sp.state = "supplied"
+		if cur.kind == "await":
+			_decide(p, g, {"kind": "hunt", "until_day": int(state.rome.get("praetor_until", 1 << 30))})
+		return
+	if at_home:
+		return   # resting at its fort until the fort can feed it (Rome._back_to_work)
+	if days < float(lg.critical_days) and not (coming and cv.goal.kind == "travel"):
+		_break_off(state, ctx, p, g)   # a convoy already on the road is worth a hungry day's wait
+		return
+	if coming:
+		if cur.kind != "await":
+			_decide(p, g, {"kind": "await", "until": h + float(lg.await_hours)})
+			sp.state = "awaiting"
+			Chronicle.add(state, ctx, "praetor_awaits", {})
+			return
+		if h < float(cur.until):
+			return
+	elif sp.convoy == "" and cur.kind != "await":
+		var free: Array = state.romans.filter(func(o): return o.kind == "convoy" and o.active and o.goal.kind == "idle" \
+				and Clock.day_of(h) >= int(o.get("ready_day", 0)))
+		free.sort_custom(func(a, b): return a.to == p.home and b.to != p.home)   # its own fort's convoy first
+		for o in free:
+			if depot_food(state, ctx) >= 1.0:
+				load_convoy(state, ctx, o, p)
+				sp.convoy = o.id
+				_decide(p, g, {"kind": "await", "until": h + float(lg.await_hours)})
+				sp.state = "awaiting"
+				Chronicle.add(state, ctx, "supply_convoy_ordered", {"id": o.id})
+				return
+	var s := _forage_target(state, ctx, pos_of(p))
+	if s.is_empty():
+		_break_off(state, ctx, p, g)
+		return
+	sp.state = "foraging"
+	set_goal(p, {"kind": "raid", "village": s.id, "raid": "requisition", "ends": null})
+	s.raid = {"by": p.id, "kind": "requisition", "state": "coming", "since": state.hours}
+	Chronicle.add(state, ctx, "threat", {"id": s.id, "by": p.id, "kind": "requisition"})
+
+
+## Sets the column's next goal now, or at dawn when it is camped.
+static func _decide(p: Dictionary, g: Dictionary, next: Dictionary) -> void:
+	if g.kind == "camp":
+		g.resume = next
+	else:
+		set_goal(p, next)
+
+
+static func _break_off(state: Dictionary, ctx: SimContext, p: Dictionary, g: Dictionary) -> void:
+	supply(ctx, p).state = "returning"
+	_decide(p, g, {"kind": "return", "sortie_over": true, "supply": true})
+	_ledger(state, "breakoffs", 1.0)
+	Chronicle.add(state, ctx, "praetor_breaks_off", {})
+
+
+## The nearest village within forage_km that has food to spare and is not already being raided.
+static func _forage_target(state: Dictionary, ctx: SimContext, from: Vector2) -> Dictionary:
+	var best := {}
+	var bd := float(ctx.rules.logistics.forage_km)
+	for s in state.settlements:
+		if s.situation == "burnt" or s.raid != null or s.kind == "castro" or Settlements.spare_food(s) <= 0.0:
+			continue
+		var d := from.distance_to(ctx.region.site_pos(s.id))
+		if d <= bd:
+			bd = d
+			best = s
+	return best
+
+
+## Food the camp's stores hold (what a night raid could burn): a share of what the column carries.
+static func camp_stores(ctx: SimContext, p: Dictionary) -> int:
+	if not ctx.rules.has("logistics") or p.kind != "praetor":
+		return -1
+	return floori(float(supply(ctx, p).food) * float(ctx.rules.logistics.camp_stores_share))
+
+
+## The column's stores burn (a raid result, applied once by Encounters). Never more than it has. Rome saw the fire, so
+## it reconsiders at once. Returns the food actually lost.
+static func supplies_burnt(state: Dictionary, ctx: SimContext, p: Dictionary, amount: float) -> float:
+	if not ctx.rules.has("logistics") or p.kind != "praetor":
+		return 0.0
+	var sp := supply(ctx, p)
+	var lost := clampf(amount, 0.0, float(sp.food))
+	sp.food = float(sp.food) - lost
+	_ledger(state, "lost", lost)
+	state.intel.praetor_losses = float(state.intel.get("praetor_losses", 0.0)) + lost
+	logistics(state, ctx, p)
+	return lost
+
+
+## A convoy's cargo is gone (captured or destroyed). Rome learns it on that road, so the next convoys go better guarded.
+static func convoy_lost(state: Dictionary, ctx: SimContext, cv: Dictionary) -> void:
+	if not ctx.rules.has("logistics"):
+		return
+	var food := float(cv.cargo.get("food", 0.0))
+	_ledger(state, "lost", food)
+	if str(cv.get("for", "")) == ctx.rules.praetor.id:
+		state.intel.praetor_losses = float(state.intel.get("praetor_losses", 0.0)) + food
+	cv.erase("for")
+	cv.erase("rv")
+	state.rome.route_guard_until = Clock.day_of(state.hours) + int(ctx.rules.logistics.route_guard_days)
+	cv.ready_day = Clock.day_of(state.hours) + int(ctx.rules.logistics.regroup_days)   # the survivors regroup first
+	Chronicle.add(state, ctx, "route_guarded", {"id": cv.id})
+
+
+## What the company can tell of a column's supplies: {id, sure}. Behaviour seen (or reported) is confirmed; otherwise
+## it is an estimate from the losses the company itself inflicted this sortie. Never reads the column's stores.
+static func supply_read(state: Dictionary, ctx: SimContext, p: Dictionary) -> Dictionary:
+	if not ctx.rules.has("logistics") or p.kind != "praetor":
+		return {}
+	var g: Dictionary = p.goal
+	var cur: Dictionary = g.resume if g.kind == "camp" else g
+	if cur.kind == "raid" and cur.get("raid", "") == "requisition":
+		return {"id": "foraging", "sure": true}
+	if cur.kind == "return":
+		return {"id": "retreating", "sure": g.kind != "camp"}
+	if cur.kind == "await":
+		return {"id": "awaiting", "sure": g.kind == "await"}
+	var carry := float(supply(ctx, p).carry)
+	var reduced := float(state.intel.get("praetor_losses", 0.0)) >= float(ctx.rules.logistics.estimate_reduced_share) * carry
+	return {"id": "reduced" if reduced else "well_supplied", "sure": false}

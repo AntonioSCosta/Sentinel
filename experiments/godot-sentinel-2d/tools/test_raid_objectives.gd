@@ -228,6 +228,9 @@ func _campaign() -> void:
 	var day_req := req.duplicate(true)
 	day_req.world_time.night = false
 	check(not HybridCampaignAdapter.raid_possible(day_req), "By day the camp can only be assaulted")
+	var stores := int(req.sides[1].supply.stores)
+	var food_before := float(Rome.supply(ctx, general).food)
+	check(stores == floori(food_before * float(ctx.rules.logistics.camp_stores_share)) and stores > 0, "V0.9d: the camp's stores hold a share of the column's real food (%d of %.1f)" % [stores, food_before])
 
 	var map := EaglesRoadMap.new()
 	var base: Dictionary = HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.ROMAN_CAMP_PATH, map).encounter
@@ -239,6 +242,7 @@ func _campaign() -> void:
 	check(v.ok and sim.raid != null and sim.stats.lus_total == req.sides[0].at_start and sim.stats.rom_total == req.sides[1].at_start, "Company and praetor's army conserved: %d vs %d" % [int(sim.stats.lus_total), int(sim.stats.rom_total)])
 	check(sim.fighters.filter(func(f): return f.side == "lus").all(func(f): return f.warrior_id != ""), "Every raider is a campaign warrior")
 	check(sim.raid.army_id == general.id and sim.raid.goal("captives_pen").count == 2, "Raid knows the army id and the campaign's captives")
+	check(int(sim.raid.goal("grain_stores").amount) == stores, "The stores to burn are the campaign's real rations (%d)" % stores)
 	blind(sim)
 	sim.raid.goal("captives_pen").known = true
 	sim.raid.set_priority("grain_stores")
@@ -251,7 +255,7 @@ func _campaign() -> void:
 	check(sim.ended, "Raid finished by withdrawal (%s)" % str(sim.stats.get("mission_outcome", "")))
 	var result := HybridCampaignAdapter.to_result(sim, req, ctx.rules)
 	var raid: Dictionary = result.telemetry.raid
-	check(raid.camp.army_id == general.id and raid.camp.id != "" and raid.provisions_destroyed == 40, "Result names the army and camp, 40 rations burnt")
+	check(raid.camp.army_id == general.id and raid.camp.id != "" and raid.provisions_destroyed == stores, "Result names the army and camp, all %d rations burnt" % stores)
 	check(result.loot.size() == raid.equipment_recovered.size() and result.outcome == "retirada", "Recovered arms travel once, as loot; the campaign reads a withdrawal")
 	check(raid.losses.has("lusitanian_dead") and raid.losses.has("roman_dead") and raid.withdrawal != "", "Losses and withdrawal recorded")
 	check(Encounters.validate(state, result) == "", "Result is valid (%s)" % Encounters.validate(state, result))
@@ -260,17 +264,20 @@ func _campaign() -> void:
 	check(Encounters.validate(state, bad) == "raid_counts", "More captives out than the camp held is refused")
 	var items_before: int = state.company.items.size() if state.company.has("items") else 0
 	var vol_before := int(punished.volunteers)
-	var until_before := int(state.rome.praetor_until)
+	var bad_burn := result.duplicate(true)
+	bad_burn.telemetry.raid.provisions_destroyed = stores + 1
+	check(Encounters.validate(state, bad_burn) == "raid_counts", "Burning more than the stores held is refused")
 	var applied := Encounters.apply(state, ctx, result)
 	check(applied.ok, "Campaign applies the raid")
-	check(int(state.rome.praetor_until) == until_before - 5 and general.goal.kind == "return", "40 rations burnt: the praetor's sortie is cut by 5 days and he turns home")
+	check(is_equal_approx(float(Rome.supply(ctx, general).food), food_before - stores), "The burnt rations leave the column's own stores (%.1f -> %.1f)" % [food_before, float(Rome.supply(ctx, general).food)])
+	check(general.active and general.goal.kind != "return", "One raid hurts but does not send a full column home (%s)" % general.goal.kind)
 	var out := int(raid.prisoners.evacuated)
 	check(int(punished.volunteers) == mini(vol_before + out, Settlements.youth(ctx, punished)) and (out == 0 or applied.consequences.any(func(c): return c.code == "captives_returned")), "Evacuated captives (%d) go home as volunteers" % out)
 	if state.company.has("items"):
 		check(state.company.items.size() == items_before + result.loot.size(), "Company gains exactly the arms carried out (%d)" % result.loot.size())
 	var receipt: Dictionary = state.encounter.receipts[req.encounter_id]
-	check(receipt.raid.army_id == general.id and receipt.raid.provisions_destroyed == 40 and receipt.mission.kind == "camp_raid", "Receipt records the raid")
+	check(receipt.raid.army_id == general.id and receipt.raid.provisions_destroyed == stores and receipt.mission.kind == "camp_raid", "Receipt records the raid")
 	check(Encounters.apply(state, ctx, result).why == "already_applied", "The raid result cannot be applied twice")
 	var reloaded := SaveGame.deserialize(SaveGame.serialize(state), ctx)
-	check(reloaded.ok and reloaded.state.encounter.receipts[req.encounter_id].raid.provisions_destroyed == 40, "Receipt survives save and load")
+	check(reloaded.ok and reloaded.state.encounter.receipts[req.encounter_id].raid.provisions_destroyed == stores and is_equal_approx(float(reloaded.state.romans.filter(func(p): return p.id == general.id)[0].supply.food), float(general.supply.food)), "Receipt and the column's stores survive save and load")
 	check(Encounters.apply(reloaded.state, ctx, result).why == "already_applied", "...and still refuses a second application after loading")

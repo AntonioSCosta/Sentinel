@@ -58,6 +58,8 @@ func _run() -> void:
 	s.hours = 22.0
 	Rome._soldiers(s, ctx, general, 1.0)
 	s.company.target = {"party": general.id}
+	Vision.update_intel(s, ctx)   # the company sees the camp before it closes in
+	var food_before := float(Rome.supply(ctx, general).food)
 	Encounters.detect(s, ctx)
 	for i in 4: await process_frame
 	var req: Variant = s.encounter.pending
@@ -68,6 +70,8 @@ func _run() -> void:
 	var items_before: int = s.company.items.size()
 	var raid_btn := find_button(game.hud, game.strings.t("ui.enc.night_raid"))
 	check(raid_btn != null and not raid_btn.disabled, "The encounter card offers a night raid")
+	var read := game.strings.t("ui.supply.line", {"what": Hud.supply_text(game.strings, s.intel.known.get(general.id, {}))})
+	check(game.hud.find_children("*", "Label", true, false).any(func(l): return (l as Label).text == read), "V0.9d: the card reads the column's supplies qualitatively (%s)" % read)
 	await snap("c01_encounter_card")
 	if raid_btn == null:
 		quit(1)
@@ -134,8 +138,7 @@ func _run() -> void:
 	if s.encounter.receipts.has(req.encounter_id):
 		var receipt: Dictionary = s.encounter.receipts[req.encounter_id]
 		check(receipt.has("raid") and receipt.raid.army_id == general.id and int(receipt.raid.provisions_destroyed) == int(raid.provisions_destroyed), "Receipt: army %s, %d rations burnt, captives %s, arms %s" % [general.id, int(receipt.raid.provisions_destroyed), str(receipt.raid.prisoners), str(receipt.raid.equipment_recovered)])
-		if int(raid.get("provisions_destroyed", 0)) >= int(ctx.rules.raid.return_if_destroyed):
-			check(general.goal.kind == "return" and int(s.rome.praetor_until) < 5, "Burnt stores send the praetor home early (sortie until day %d)" % int(s.rome.praetor_until))
+		check(is_equal_approx(float(general.supply.food), food_before - float(raid.get("provisions_destroyed", 0))), "V0.9d: burnt rations leave the column's real stores (%.1f -> %.1f)" % [food_before, float(general.supply.food)])
 		check(str(raid.get("outcome", "")) == "complete" and raid.equipment_recovered.size() >= 3, "Priority met: %s carried out (%s)" % [str(raid.equipment_recovered), str(raid.get("outcome", ""))])
 		check(int(sim.stats.rom_alive) > 15, "Strategic gain without defeating the garrison (%d Romans left)" % int(sim.stats.rom_alive))
 		check(s.company.items.size() == items_before + raid.equipment_recovered.size(), "The company's stores gain exactly those arms (%d -> %d)" % [items_before, s.company.items.size()])

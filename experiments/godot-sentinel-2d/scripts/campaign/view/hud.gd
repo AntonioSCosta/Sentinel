@@ -320,6 +320,9 @@ func _refresh_card() -> void:
 		elif HybridCampaignAdapter.raid_possible(req):
 			# V0.9b: the same praetor's camp, entered by night with the same company (no separate campaign).
 			_text(box, strings.t("ui.enc.raid_hint"), INK, 13)
+			var read := supply_text(strings, state.intel.known.get(str(req.sides[1].source.id), {}))
+			if read != "":   # V0.9d: what the company can tell of the column's supplies, never the stores themselves
+				_text(box, strings.t("ui.supply.line", {"what": read}), INK, 13)
 			_button(row, strings.t("ui.enc.night_raid"), "fight_raid")
 	else:
 		_button(row, strings.t("ui.enc.fight"), "fight")
@@ -357,3 +360,10 @@ func _refresh_strip(delta: float) -> void:
 	_strip.relocalize(strings, ctx)
 	_strip.tick(delta)
 
+
+## V0.9d: a column's supplies as the company knows them ("" when nothing is known), with "(estimate)" when inferred.
+static func supply_text(strings: Strings, known: Dictionary) -> String:
+	var r: Dictionary = known.get("supply", {})
+	if r.is_empty():
+		return ""
+	return strings.t("ui.supply." + str(r.id)) + ("" if r.sure else " " + strings.t("ui.supply.estimate"))

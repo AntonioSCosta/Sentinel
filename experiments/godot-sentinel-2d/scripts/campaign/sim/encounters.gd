@@ -188,6 +188,8 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	}
 	if type == "assalto-acampamento":
 		request.sides[1]["captives"] = captives(state, ctx)   # V0.9b, additive: whom a raid on the camp could free
+		if Rome.camp_stores(ctx, p) >= 0:
+			request.sides[1]["supply"] = {"stores": Rome.camp_stores(ctx, p)}   # V0.9d, additive: what the stores really hold
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []
@@ -216,7 +218,9 @@ static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
 		return "raid_army"
 	var held := int((req.sides[1].get("captives", {}) as Dictionary).get("count", 0)) if req.sides[1].get("captives") is Dictionary else 0
 	var pr: Dictionary = raid.get("prisoners", {})
-	if int(raid.get("provisions_destroyed", 0)) < 0 or int(pr.get("evacuated", 0)) < 0 or int(pr.get("evacuated", 0)) > held:
+	var stores := int((req.sides[1].get("supply", {}) as Dictionary).get("stores", 1 << 30)) if req.sides[1].get("supply") is Dictionary else 1 << 30
+	if int(raid.get("provisions_destroyed", 0)) < 0 or int(raid.get("provisions_destroyed", 0)) > stores \
+			or int(pr.get("evacuated", 0)) < 0 or int(pr.get("evacuated", 0)) > held:
 		return "raid_counts"
 	var items: Array = raid.get("equipment_recovered", [])
 	if items.size() != result.loot.size():
@@ -340,6 +344,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				if not robbed.is_empty():   # the village's own tribute taken back from Rome
 					Settlements.shift(state, ctx, robbed, float(ctx.rules.tribute.recovered_trust), 0.0, "tribute_recovered")
 					cons.append({"code": "tribute_recovered", "id": robbed.id})
+				Rome.convoy_lost(state, ctx, p)   # V0.9d: the recipient never gets it; Rome guards that road
 				p.cargo = {"food": 0, "silver": 0, "items": []}
 				Rome.gain(state, ctx, ctx.rules.rome.convoy_taken)
 				fame += float(er.fame.convoy)
@@ -403,19 +408,15 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	return {"ok": true, "why": "", "consequences": cons}
 
 
-## V0.9b raid gains on the campaign (inside `apply`, so they happen once): burnt rations cut the praetor's sortie short
-## (or send him home), evacuated captives go back to their villages as volunteers. Returns the fame earned.
-## Full Roman logistics is a later PR: only the praetor's sortie length is touched here.
+## V0.9b raid gains on the campaign (inside `apply`, so they happen once): burnt rations are lost from the column's real
+## stores (V0.9d: Rome.supplies_burnt, which also makes Rome reconsider), evacuated captives go back to their villages
+## as volunteers. Returns the fame earned.
 static func _apply_raid(state: Dictionary, ctx: SimContext, req: Dictionary, raid: Dictionary, p: Dictionary, cons: Array) -> float:
 	var rr: Dictionary = ctx.rules.raid
 	var burnt := int(raid.provisions_destroyed)
 	if burnt > 0:
-		var days := floori(float(burnt) / float(rr.rations_per_day))
-		if p.kind == "praetor":
-			state.rome.praetor_until = int(state.rome.get("praetor_until", Clock.day_of(state.hours))) - days
-			if burnt >= int(rr.return_if_destroyed) and p.active:
-				Rome.set_goal(p, {"kind": "return"})
-		cons.append({"code": "provisions_burnt", "rations": burnt, "sortie_days_lost": days, "army": p.id})
+		var lost := Rome.supplies_burnt(state, ctx, p, float(burnt))
+		cons.append({"code": "provisions_burnt", "rations": burnt, "lost": lost, "army": p.id})
 	var out := int(raid.prisoners.get("evacuated", 0))
 	var from: Array = (req.sides[1].get("captives", {}) as Dictionary).get("from", []) if req.sides[1].get("captives") is Dictionary else []
 	var share := {}   # round-robin over the villages they were taken from, in request order
