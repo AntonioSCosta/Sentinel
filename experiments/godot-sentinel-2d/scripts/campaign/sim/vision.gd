@@ -81,7 +81,8 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 			if known.is_empty() or float(known.h) < float(state.hours) - 6.0:
 				Chronicle.add(state, ctx, "sighted", {"id": party.id, "kind": party.kind, "how": how})
 			intel.known[party.id] = {"pos": [pp.x, pp.y], "h": state.hours, "kind": party.kind, "men": party.men, "how": how,
-				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party)}
+				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party),
+				"supply": Rome.supply_read(state, ctx, party)}   # V0.9d: qualitative, never the stores themselves
 
 
 ## Whether a party is carrying goods worth taking (a loaded convoy or tribute collectors on their way back).

@@ -321,7 +321,8 @@ func _draw_parties() -> void:
 		if k.kind == "praetor" and k.goal == "camp":
 			var icon := RomanCampArt.tex("command")
 			draw_texture_rect(icon, Rect2(at - Vector2(24, 34), Vector2(48, 38)), false, Color(1,1,1,a))
-			_tag(at + Vector2(32,-19), "Camp · " + str(k.men) + ("" if fresh else " ?"), Color(1,0.85,0.8,a))
+			var camp_read := Hud.supply_text(strings, k) if strings != null else ""
+			_tag(at + Vector2(32,-19), "Camp · " + str(k.men) + ("" if fresh else " ?") + ("" if camp_read == "" else " · " + camp_read), Color(1,0.85,0.8,a))
 			continue
 		var motion := _march_sample(id, at, fresh)
 		at = motion.pos
@@ -347,7 +348,8 @@ func _draw_parties() -> void:
 			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6*direction,10),0.67,a,moving,false,left,phase)
 		# a party on our trail: its count blinks red (P4: no ring around the figures)
 		var hunting: bool = k.goal in ["investigate", "pursue", "hunt"] and age < 0.01
-		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?"),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
+		var read := Hud.supply_text(strings, k) if strings != null and k.kind == "praetor" else ""
+		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?")+("" if read == "" else " · " + read),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
 
 
 func _draw_company() -> void:
