@@ -67,7 +67,11 @@ func _ready() -> void:
 	_chronicle.add_theme_color_override("font_color", DIM)
 	chron.add_child(_chronicle)
 	chron.resized.connect(func() -> void: chron.position.y = 892 - chron.size.y)
-	_toast = _label(Vector2(16, 48), 14, GOLD)
+	_toast = _label(Vector2(8, 46), 14, GOLD)
+	var back := StyleBoxFlat.new()   # it sits on the map: a few sentences need the same dark ground as the panels
+	back.bg_color = Color(0.06, 0.055, 0.045, 0.86)
+	back.set_content_margin_all(8)
+	_toast.add_theme_stylebox_override("normal", back)
 	_help = _label(Vector2(0, 0), 12, INK)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var help_panel := _panel(Rect2(1152, 700, 432, 0))
@@ -142,7 +146,10 @@ func _text(parent: Control, text: String, col: Color = INK, size_px: int = 13) -
 
 func toast(text: String) -> void:
 	_toast.text = text
-	_toast_left = 4.0
+	var wide := _toast.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > 640.0
+	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
+	_toast.custom_minimum_size.x = 640.0 if wide else 0.0
+	_toast_left = maxf(4.0, text.length() * 0.055)   # a camp takes a few sentences: long enough to read them
 
 
 func toggle_roster() -> void:
@@ -157,6 +164,7 @@ func refresh(delta: float) -> void:
 		return
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
+	_toast.size = _toast.custom_minimum_size   # shrinks back to the text; its height is only known once it is on screen
 	_draw_top()
 	_draw_chronicle()
 	_refresh_field()
@@ -194,20 +202,20 @@ func status_line() -> String:
 	var c: Dictionary = state.company
 	var kind := ctx.region.kind_at(Region.cell_of(Vision.company_pos(state)))
 	var days := int(float(c.food) / maxf(Company.food_per_day(state, ctx, kind), 0.1))
-	var stance := strings.t("ui.stance." + str(c.stance))
+	var stance := strings.t("ui.stance.camped" if Company.camped(state, ctx) else "ui.stance." + str(c.stance))
 	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:
-			stance = "Regrouping · %d min" % ceili(remaining * 60)
+			stance = strings.t("ui.stance.busy", {"n": ceili(remaining * 60)})
 		elif c.stance == "march" and c.path.is_empty() and c.target == null:
-			stance = "Standing by"
+			stance = strings.t("ui.stance.idle")
 	var parts := PackedStringArray([stance,
 		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
 		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
 	if ctx.rules.has("valley"):
 		var hurt := Interactions._wounded(state, ctx)
 		if hurt:
-			parts.append("[color=#ffad7b]%d wounded  −%d%% march[/color]" % [hurt, roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))])
+			parts.append("[color=#ffad7b]%s[/color]" % strings.t("ui.hurt", {"n": hurt, "slow": roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))}))
 	var tired := int(c.get("fatigue", 0.0))
 	if tired >= 30:
 		parts.append(_warn(strings.t("ui.fatigue", {"n": tired}), tired >= 70, true))
