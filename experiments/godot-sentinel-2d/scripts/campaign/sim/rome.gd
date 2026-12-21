@@ -182,6 +182,8 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 			elif h >= float(g.ends):
 				var taken := Settlements.raid_done(state, ctx, s, g.raid)
 				s.raid = null
+				if g.raid == "punish":
+					take_captives(state, ctx, s.id)
 				if p.kind == "praetor":   # V0.9d: a foraging column eats what it takes, on the spot
 					supply(ctx, p).food = float(supply(ctx, p).food) + taken
 					_ledger(state, "taken", taken)
@@ -570,6 +572,11 @@ static func _resupply_from_fort(state: Dictionary, ctx: SimContext, p: Dictionar
 	f.food = float(f.food) - take
 	sp.food = float(sp.food) + take
 	sp.from = f.id
+	# Deliberate abstraction (no Roman equipment economy yet): the column's armoury refits in full whenever it is resupplied
+	# at its own fort (arrival home, sortie start, resting there), and never in the field. Only a column that has lost arms
+	# has a record to refit. Arms the company carried off stay taken; Rome does not count what the fort spends on the refit.
+	if p.has("arms"):
+		p.arms = (ctx.rules.raid.armoury as Array).duplicate()
 	if autonomy(ctx, p) >= float(ctx.rules.logistics.low_days):
 		sp.state = "supplied"
 	return take
@@ -708,6 +715,40 @@ static func _forage_target(state: Dictionary, ctx: SimContext, from: Vector2) ->
 			bd = d
 			best = s
 	return best
+
+
+## Consolidation: the arms the praetor's camp holds, a persistent stock. Lazily set to the armoury in the rules (also for
+## saves made before it existed); a raid takes from it, and only a refit at the column's fort restores it.
+static func arms(ctx: SimContext, p: Dictionary) -> Array:
+	if not p.has("arms"):
+		p.arms = (ctx.rules.get("raid", {}).get("armoury", []) as Array).duplicate()
+	return p.arms
+
+
+## Consolidation: men the praetor holds, by village ({id: n}), taken only when a punitive raid ends (`take_captives`).
+## Saves made before the record existed hold what the old rule implied: captives_per_punished per punished village.
+static func captives_held(state: Dictionary, ctx: SimContext) -> Dictionary:
+	if not state.rome.has("captives"):
+		var rr: Dictionary = ctx.rules.get("raid", {})
+		state.rome.captives = {}
+		var room := int(rr.get("max_captives", 0))
+		for s in state.settlements:
+			if s.situation == "punished" and room > 0:
+				state.rome.captives[s.id] = mini(room, int(rr.get("captives_per_punished", 0)))
+				room -= int(state.rome.captives[s.id])
+	return state.rome.captives
+
+
+## A punitive raid on `id` ends: the praetor takes captives_per_punished of its men, up to max_captives held in all.
+static func take_captives(state: Dictionary, ctx: SimContext, id: String) -> void:
+	var rr: Dictionary = ctx.rules.get("raid", {})
+	var held := captives_held(state, ctx)
+	var total := 0
+	for k in held:
+		total += int(held[k])
+	var n := mini(int(rr.get("captives_per_punished", 0)), int(rr.get("max_captives", 0)) - total)
+	if n > 0:
+		held[id] = int(held.get(id, 0)) + n
 
 
 ## Food the camp's stores hold (what a night raid could burn): a share of what the column carries.

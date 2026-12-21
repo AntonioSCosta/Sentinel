@@ -875,10 +875,14 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	if raid.has("outcome"):   # V0.9b: what the raid actually gained, as the campaign will count it
 		var pr: Dictionary = raid.get("prisoners", {})
 		var items: Array = raid.get("equipment_recovered", [])
-		_end_body.text += "\nRaid: %s  ·  rations burnt %d  ·  captives out %d/%d  ·  arms out %d%s" % [
-			{"complete": "COMPLETE SUCCESS", "partial": "PARTIAL SUCCESS", "none": "NO OBJECTIVE MET", "defeat": "DEFEAT"}.get(str(raid.outcome), str(raid.outcome)),
-			int(raid.get("provisions_destroyed", 0)), int(pr.get("evacuated", 0)), int(pr.get("held", 0)), items.size(),
-			(" (" + ", ".join(items) + ")") if not items.is_empty() else ""]
+		var found := {}   # consolidation: only what the raiders found is told (the result itself holds everything)
+		for o in raid.get("objectives", []):
+			if o.get("known", true): found[str(o.get("kind"))] = true
+		var parts := ["Raid: " + {"complete": "COMPLETE SUCCESS", "partial": "PARTIAL SUCCESS", "none": "NO OBJECTIVE MET", "defeat": "DEFEAT"}.get(str(raid.outcome), str(raid.outcome))]
+		if found.has("stores"): parts.append("rations burnt %d" % int(raid.get("provisions_destroyed", 0)))
+		if found.has("prisoners"): parts.append("captives out %d/%d" % [int(pr.get("evacuated", 0)), int(pr.get("held", 0))])
+		if found.has("arms"): parts.append("arms out %d%s" % [items.size(), (" (" + ", ".join(items) + ")") if not items.is_empty() else ""])
+		_end_body.text += "\n" + "  ·  ".join(parts)
 	_end_overlay.visible = true
 
 func sync(sim: HybridSim) -> void:

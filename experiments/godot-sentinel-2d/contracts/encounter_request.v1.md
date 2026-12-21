@@ -40,8 +40,30 @@ adds a `tribute_recovered` consequence on the campaign side only (the result con
 For an `assalto-acampamento` (the praetor's column camped for the night) `sides[1]` may carry two optional fields.
 Providers that ignore them behave as before.
 
-- `captives`, `{count, from[]}` (V0.9b): men the column holds from punished villages, which a raid could free.
+- `captives`, `{count, from[], by{}}` (V0.9b; `by` added in the consolidation): men the column holds, by village.
+  They come from Rome's persistent record (`state.rome.captives`), filled when a punitive raid ends, and leave it
+  when a raid evacuates them, so the same men are never freed twice.
+- `arms`, `[kind]` (consolidation): the arms the camp's smithy holds, the column's persistent stock (`p.arms`).
+  Recovered arms leave it; only a refit at the column's fort restores it (`raid.armoury`).
 - `supply`, `{stores}` (V0.9d): the rations in the camp's stores. This is a share (`logistics.camp_stores_share`) of
   the food the column really carries. A raid result may burn at most this many
   (`telemetry.raid.provisions_destroyed <= stores`, refused as `raid_counts`). Whatever burns is taken off the
   column's stores once, when the result is applied.
+
+### Raid result checks (consolidation)
+
+`telemetry.raid` (`sentinel.raid.result/1`, unchanged) is checked in full before anything is applied, so a refused
+result changes nothing: field types, `outcome` and `withdrawal` among the known values, `priority` among the
+objectives, the army id, `provisions_destroyed <= supply.stores`, `prisoners.held` equal to the request's count with
+`evacuated <= freed <= held` and `not_recovered = held - evacuated`, `losses.lusitanian_dead` equal to the warriors
+reported dead, and `equipment_recovered` equal to `loot` kind by kind and within `arms`. Reasons: `raid_shape`,
+`raid_outcome`, `raid_priority`, `raid_army`, `raid_counts`, `raid_losses`, `raid_loot`, `raid_rows`.
+
+Also (PR #76 follow-up): every quantity is a whole number of a numeric type (`5` or `5.0`, never `5.5`, `"5"`, `true` or
+null); `losses.roman_dead` equals the sum of `roman_groups[].dead`; `outcome = defeat` if and only if
+`withdrawal = defeat`, and never alongside a field `vitoria`; a field `derrota` leaves no warrior standing. When the
+objective rows carry a `state` (RaidWatch output; earlier bare `id`/`kind` rows are exempt), the rows must agree with the
+totals (`provisions_destroyed`, `prisoners.held/freed/evacuated`, `equipment_recovered`), each row's `state` must be
+`done` exactly when its quantity is met, and `outcome` must be the one the rows give: `complete` when the priority row is
+done, else `partial` when anything was gained, else `none`. Reason for a row that contradicts itself or the totals:
+`raid_rows`.

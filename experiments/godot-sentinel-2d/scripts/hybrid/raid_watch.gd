@@ -371,6 +371,7 @@ func fulfilled(id: String) -> bool:
 
 func set_priority(id: String) -> bool:
 	if id != objective_id and (goal(id).is_empty() or not goal(id).known): return false   # never a target not yet found
+	if id != priority and fulfilled(id): return false   # consolidation: a goal already met earns its gain, not 'complete'
 	priority = id
 	if sim.sim_time <= 0.0: priority_initial = id
 	return true

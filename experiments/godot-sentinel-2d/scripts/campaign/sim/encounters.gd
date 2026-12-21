@@ -9,6 +9,8 @@ const RESULT := "sentinel.encounter.result"
 const VERSION := 1
 const RULESET := "sentinel-world-v1"
 const OUTCOMES := ["vitoria", "derrota", "retirada", "escapou"]
+const RAID_OUTCOMES := ["complete", "partial", "none", "defeat"]   # RaidWatch.raid_outcome
+const RAID_WITHDRAWALS := ["", "organised", "under_pressure", "held_field", "defeat"]   # RaidWatch.withdrawal
 
 
 static func campaign_id(state: Dictionary) -> String:
@@ -190,6 +192,8 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		request.sides[1]["captives"] = captives(state, ctx)   # V0.9b, additive: whom a raid on the camp could free
 		if Rome.camp_stores(ctx, p) >= 0:
 			request.sides[1]["supply"] = {"stores": Rome.camp_stores(ctx, p)}   # V0.9d, additive: what the stores really hold
+		if p.kind == "praetor":
+			request.sides[1]["arms"] = Rome.arms(ctx, p).duplicate()   # consolidation, additive: what the smithy really holds
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []
@@ -197,14 +201,19 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	return request
 
 
-## V0.9b: the praetor holds men taken from punished villages ({count, from[]}). Pure: draws no random numbers.
+## V0.9b: the men the praetor holds ({count, from[], by{id: n}}), read from Rome's persistent record (consolidation:
+## they are taken by punitive raids and leave it when freed). Draws no random numbers.
 static func captives(state: Dictionary, ctx: SimContext) -> Dictionary:
-	var rr: Dictionary = ctx.rules.get("raid", {})
+	var held := Rome.captives_held(state, ctx)
 	var from := []
+	var by := {}
+	var count := 0
 	for s in state.settlements:
-		if s.situation == "punished":
+		if int(held.get(s.id, 0)) > 0:
 			from.append(s.id)
-	return {"count": mini(int(rr.get("max_captives", 0)), int(rr.get("captives_per_punished", 0)) * from.size()), "from": from}
+			by[s.id] = int(held[s.id])
+			count += int(held[s.id])
+	return {"count": count, "from": from, "by": by}
 
 
 ## V0.9b raid block (`telemetry.raid`, sentinel.raid.result/1) checked against the request: "" when absent or valid.
@@ -216,16 +225,127 @@ static func _validate_raid(req: Dictionary, result: Dictionary) -> String:
 		return "raid"
 	if str(raid.get("camp", {}).get("army_id", "")) != str(req.sides[1].source.id):
 		return "raid_army"
+	# Consolidation: every field the campaign reads is checked here, so a refused result changes nothing.
+	for k in ["objectives", "equipment_recovered"]:
+		if not raid.get(k) is Array:
+			return "raid_shape"
+	for k in ["prisoners", "losses", "camp"]:
+		if not raid.get(k) is Dictionary:
+			return "raid_shape"
+	# Quantities are whole numbers (a JSON round trip may make them 5.0, never 5.5) of the right type.
+	var pq: Dictionary = raid.prisoners
+	var lq: Dictionary = raid.losses
+	for v in [raid.get("provisions_destroyed"), pq.get("held"), pq.get("freed"), pq.get("evacuated"), pq.get("not_recovered"),
+			lq.get("roman_dead"), lq.get("lusitanian_dead")]:
+		if not _whole(v):
+			return "raid_shape"
+	if not raid.equipment_recovered.all(func(k): return k is String) or not raid.objectives.all(func(o): return o is Dictionary):
+		return "raid_shape"
+	if not (str(raid.get("outcome")) in RAID_OUTCOMES) or not (str(raid.get("withdrawal")) in RAID_WITHDRAWALS):
+		return "raid_outcome"
+	if not raid.objectives.any(func(o): return o is Dictionary and o.get("id") == raid.get("priority")):
+		return "raid_priority"
 	var held := int((req.sides[1].get("captives", {}) as Dictionary).get("count", 0)) if req.sides[1].get("captives") is Dictionary else 0
-	var pr: Dictionary = raid.get("prisoners", {})
+	var pr: Dictionary = raid.prisoners
+	var freed := int(pr.get("freed", -1))
+	var out := int(pr.get("evacuated", -1))
 	var stores := int((req.sides[1].get("supply", {}) as Dictionary).get("stores", 1 << 30)) if req.sides[1].get("supply") is Dictionary else 1 << 30
-	if int(raid.get("provisions_destroyed", 0)) < 0 or int(raid.get("provisions_destroyed", 0)) > stores \
-			or int(pr.get("evacuated", 0)) < 0 or int(pr.get("evacuated", 0)) > held:
+	if int(raid.provisions_destroyed) < 0 or int(raid.provisions_destroyed) > stores \
+			or int(pr.get("held", -1)) != held or freed < 0 or freed > held or out < 0 or out > freed \
+			or int(pr.get("not_recovered", -1)) != held - out:
 		return "raid_counts"
-	var items: Array = raid.get("equipment_recovered", [])
-	if items.size() != result.loot.size():
-		return "raid_loot"   # equipment comes in once, through `loot`
+	var dead: int = result.warriors.filter(func(w): return w.status == "dead").size()
+	var roman_dead := 0
+	for g in result.roman_groups:
+		roman_dead += int(g.dead)
+	if int(raid.losses.get("roman_dead", -1)) != roman_dead or int(raid.losses.get("lusitanian_dead", -1)) != dead:
+		return "raid_losses"
+	# The raid's verdict and the field's must agree: a defeat is a defeat in both, a lost field leaves nobody standing.
+	if (str(raid.outcome) == "defeat") != (str(raid.withdrawal) == "defeat") or (str(raid.outcome) == "defeat" and result.outcome == "vitoria"):
+		return "raid_outcome"
+	if result.outcome == "derrota" and result.warriors.any(func(w): return w.status != "dead"):
+		return "raid_losses"
+	var rows := _raid_rows(raid)
+	if rows != "":
+		return rows
+	# Equipment comes in once, through `loot`: the same kinds, and never more of a kind than the smithy holds.
+	var counts := {}
+	for kind in raid.equipment_recovered:
+		counts[str(kind)] = int(counts.get(str(kind), 0)) + 1
+	for l in result.loot:
+		counts[str(l.get("kind"))] = int(counts.get(str(l.get("kind")), 0)) - 1
+	if counts.values().any(func(n): return n != 0):
+		return "raid_loot"
+	if req.sides[1].get("arms") is Array:
+		for kind in raid.equipment_recovered:
+			counts[str(kind)] = int(counts.get(str(kind), 0)) + 1
+		for kind in req.sides[1].arms:
+			counts[str(kind)] = int(counts.get(str(kind), 0)) - 1
+		if counts.values().any(func(n): return n > 0):
+			return "raid_loot"
 	return ""
+
+
+## Whole number: an int, or a finite float with no fraction (what a JSON round trip makes of one).
+static func _whole(v: Variant) -> bool:
+	return v is int or (v is float and is_finite(v) and v == floorf(v))
+
+
+## Result rows written by RaidWatch (they carry a `state`) must say what the totals say, and the graded outcome must be the
+## one those rows give: complete = the priority row done, partial = anything gained, none = nothing. Earlier results with
+## bare rows (id and kind only) have nothing to compare and are left to the checks above.
+static func _raid_rows(raid: Dictionary) -> String:
+	var rows: Array = raid.objectives
+	if not rows.any(func(o): return o.has("state")):
+		return ""
+	var burnt := 0
+	var freed := 0
+	var out := 0
+	var held := 0
+	var arms := []
+	var gained := false
+	var prow := {}
+	for o: Dictionary in rows:
+		var done: bool = o.get("state") == "done"
+		if o.get("id") == raid.priority:
+			prow = o
+		match str(o.get("kind")):
+			"scout":
+				gained = gained or done
+			"stores":
+				if not (_whole(o.get("destroyed")) and _whole(o.get("amount"))):
+					return "raid_shape"
+				if int(o.destroyed) < 0 or int(o.destroyed) > int(o.amount) or done != (int(o.destroyed) >= int(o.amount)):
+					return "raid_rows"
+				burnt += int(o.destroyed)
+				gained = gained or int(o.destroyed) > 0
+			"prisoners":
+				if not (_whole(o.get("held")) and _whole(o.get("freed")) and _whole(o.get("evacuated"))):
+					return "raid_shape"
+				if int(o.evacuated) < 0 or int(o.evacuated) > int(o.freed) or int(o.freed) > int(o.held) or done != (int(o.evacuated) >= int(o.held)):
+					return "raid_rows"
+				held += int(o.held)
+				freed += int(o.freed)
+				out += int(o.evacuated)
+				gained = gained or int(o.evacuated) > 0
+			"arms":
+				if not (o.get("recovered") is Array and _whole(o.get("goal"))):
+					return "raid_shape"
+				if done != (o.recovered.size() >= int(o.goal)):
+					return "raid_rows"
+				arms.append_array(o.recovered)
+				gained = gained or not o.recovered.is_empty()
+	if int(raid.provisions_destroyed) != burnt or int(raid.prisoners.held) != held or int(raid.prisoners.freed) != freed \
+			or int(raid.prisoners.evacuated) != out:
+		return "raid_rows"
+	var a := arms.map(func(k): return str(k))
+	var b: Array = raid.equipment_recovered.map(func(k): return str(k))
+	a.sort()
+	b.sort()
+	if a != b:
+		return "raid_rows"
+	var expected := "defeat" if str(raid.withdrawal) == "defeat" else ("complete" if prow.get("state") == "done" else ("partial" if gained else "none"))
+	return "" if str(raid.outcome) == expected else "raid_outcome"
 
 
 ## Validates a result against the pending request. Returns "" when valid, else the reason.
@@ -417,12 +537,27 @@ static func _apply_raid(state: Dictionary, ctx: SimContext, req: Dictionary, rai
 	if burnt > 0:
 		var lost := Rome.supplies_burnt(state, ctx, p, float(burnt))
 		cons.append({"code": "provisions_burnt", "rations": burnt, "lost": lost, "army": p.id})
+	if p.kind == "praetor":
+		var stock := Rome.arms(ctx, p)
+		for kind in raid.equipment_recovered:
+			stock.erase(str(kind))   # carried out of the camp: the smithy no longer holds it
 	var out := int(raid.prisoners.get("evacuated", 0))
-	var from: Array = (req.sides[1].get("captives", {}) as Dictionary).get("from", []) if req.sides[1].get("captives") is Dictionary else []
-	var share := {}   # round-robin over the villages they were taken from, in request order
-	for j in (out if not from.is_empty() else 0):
-		share[str(from[j % from.size()])] = int(share.get(str(from[j % from.size()]), 0)) + 1
+	var cap: Dictionary = req.sides[1].get("captives", {}) if req.sides[1].get("captives") is Dictionary else {}
+	var from: Array = cap.get("from", [])
+	var share := {}   # round-robin over the villages they were taken from, in request order, never more than each gave
+	var by: Dictionary = cap.get("by", {})
+	var j := 0
+	while out > 0 and not from.is_empty() and j < out * from.size() + from.size():
+		var id := str(from[j % from.size()])
+		j += 1
+		if by.has(id) and int(share.get(id, 0)) >= int(by[id]): continue
+		share[id] = int(share.get(id, 0)) + 1
+		out -= 1
+	var held := Rome.captives_held(state, ctx)
 	for id in share:
+		held[id] = maxi(0, int(held.get(id, 0)) - int(share[id]))   # freed: they leave Rome's record
+		if int(held[id]) == 0:
+			held.erase(id)
 		var s := Settlements.by_id(state, id)
 		if s.is_empty(): continue
 		s.volunteers = mini(int(s.volunteers) + int(share[id]), Settlements.youth(ctx, s))
