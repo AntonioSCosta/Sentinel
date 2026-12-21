@@ -5,6 +5,7 @@ extends RefCounted
 ## Strict authoring discipline: NEVER silently relocates invalid deployment positions or interaction points.
 
 const ROMAN_CAMP_PATH := "res://data/scenarios/roman-camp.json"
+const ROMAN_CAMP_RAID_PATH := "res://data/scenarios/roman-camp-raid.json"
 const MOUNTAIN_PASS_PATH := "res://data/scenarios/mountain-pass-ambush.json"
 
 ## Loads an imported `sentinel.godot2d.scenario/1` file into `map` via `ScenarioMapLoader` and returns
@@ -171,6 +172,57 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 		enc.mission_hold_s = float(battle.mission_hold_s)
 	return enc
 
+## V0.9a camp raid: the Roman camp encounter (`enc`, already loaded on its map) re-garrisoned for a night
+## infiltration from `raid` (roman-camp-raid.json). Sentries, patrols and sleeping tents replace the assault
+## garrison; the map, exits and the Lusitanian bands are kept. Positions are used verbatim (strict validation).
+static func apply_raid(enc: Dictionary, raid: Dictionary) -> Dictionary:
+	var out := enc.duplicate(true)
+	out.id = str(raid.get("id", "roman-camp-raid"))
+	out.title = str(raid.get("title", out.title))
+	out.subtitle = str(raid.get("subtitle", ""))
+	out.mission_kind = "camp_raid"
+	out.allow_extract_victory = false
+	out.time_limit_s = float(raid.get("time_limit_s", 480.0))
+	out.camera_focus = ScenarioSource2D.vec2(raid.get("camera_focus", [out.camera_focus.x, out.camera_focus.y]))
+	out.camera_zoom = float(raid.get("camera_zoom", out.camera_zoom))
+	var spawns: Dictionary = raid.get("spawns", {})
+	for sq: Dictionary in out.squads:
+		if spawns.has(sq.name):
+			var delta: Vector2 = ScenarioSource2D.vec2(spawns[sq.name]) - sq.pos
+			sq.pos += delta
+			if sq.key == 1: out.hero.pos += delta   # Viriato deploys with the first band
+	var romans: Array[Dictionary] = []
+	for r: Dictionary in raid.get("romans", []):
+		var rr: Array[String] = []
+		for role in r.get("roles", []): rr.append(str(role))
+		var route: Array[Vector2] = []
+		for wp in r.get("route", []): route.append(ScenarioSource2D.vec2(wp))
+		romans.append({"id": int(r.id), "name": str(r.name), "pos": ScenarioSource2D.vec2(r.px), "heading": float(r.get("heading", PI)),
+			"formation": Formation2D.FormationType.LINE, "roles": rr, "officer": bool(r.get("officer", false)),
+			"scout": false, "order": "defend", "raid_role": str(r.raid_role), "tower": bool(r.get("tower", false)),
+			"sweep": float(r.get("sweep", 0.0)), "route": route})
+	out.romans = romans
+	for ex: Dictionary in out.exits:   # withdraw at any approach: Viriato with E, bands with V (Retreat)
+		out.objects.append({"id": "withdraw_" + str(ex.id), "kind": "withdrawal", "label": "WITHDRAW", "pos": ex.center,
+			"impact_pos": ex.center, "radius": 46.0, "effect": {}})
+	var o: Dictionary = raid.get("objective", {})
+	out.mission_zone = ScenarioSource2D.vec2(o.get("pos", [0, 0]))
+	out.mission_radius = float(o.get("radius", 44.0))
+	out.mission_required = 1
+	var lights: Array = []
+	for l: Dictionary in raid.get("lights", []):
+		lights.append({"pos": ScenarioSource2D.vec2(l.pos), "r": float(l.r)})
+	out.raid = {"night": bool(raid.get("night", true)), "perception": (raid.get("perception", {}) as Dictionary).duplicate(),
+		"objective": {"id": str(o.get("id", "scout")), "label": str(o.get("label", "")), "scout_s": float(o.get("scout_s", 4.0))},
+		"lights": lights, "start_stealth": bool(raid.get("start_stealth", true))}
+	return out
+
+static func load_raid_data(path := ROMAN_CAMP_RAID_PATH) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null: return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
+
 ## Canonical O Vau demonstration encounter (preserves the original O Vau regression test as pure data!).
 static func o_vau_encounter(map: EaglesRoadMap) -> Dictionary:
 	var w_pos := map.tile_to_world(11, 16)
@@ -295,7 +347,11 @@ static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) 
 
 	if enc.has("roman_exit"):
 		_check_point(errors, "roman_exit", enc["roman_exit"], map)
-	if str(enc.get("mission_kind", "")) in ["hold_zone", "camp_assault"]:
+	if str(enc.get("mission_kind", "")) == "camp_raid":
+		for r: Dictionary in romans:
+			for wp: Vector2 in r.get("route", []):
+				_check_point(errors, "route:%s" % str(r.get("name", "?")), wp, map)
+	if str(enc.get("mission_kind", "")) in ["hold_zone", "camp_assault", "camp_raid"]:
 		_check_point(errors, "mission_zone", enc.get("mission_zone", Vector2.INF), map)
 	if str(enc.get("mission_kind", "")) == "raid_extract" and (enc.get("cart", {}) as Dictionary).is_empty():
 		errors.append("Supply raid requires a cart")

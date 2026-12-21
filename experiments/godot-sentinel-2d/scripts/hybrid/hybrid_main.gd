@@ -117,16 +117,21 @@ func _ready() -> void:
 
 ## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp", "roman-camp-raid"] else "o-vau"
 	_teardown_world()
 
 	map = EaglesRoadMap.new()
-	if current_scenario_id == "roman-camp":
+	if current_scenario_id in ["roman-camp", "roman-camp-raid"]:
 		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.ROMAN_CAMP_PATH, map)
 		if not bool(loaded.get("ok", false)):
 			push_error("Failed to load Roman camp: %s" % str(loaded.get("errors", [])))
 			return false
 		current_encounter = loaded["encounter"]
+		if current_scenario_id == "roman-camp-raid":
+			current_encounter = HybridEncounterAdapter.apply_raid(current_encounter, HybridEncounterAdapter.load_raid_data())
+			_sky_idx = 2   # the raid is a night action; reuse the existing night grade
+			_atmo_mat.set_shader_parameter("mood", _sky_idx)
+			hud.set_sky_name(MOOD_NAMES[_sky_idx])
 	elif current_scenario_id in ["mountain-pass", "mountain-hold"]:
 		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.MOUNTAIN_PASS_PATH, map)
 		if not bool(loaded.get("ok", false)):
@@ -306,6 +311,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	# Free play and player-initiated campaign ambushes start with an optional plan.
 	# Scripted/headless starts keep their previous no-pause behaviour.
 	var can_prepare := campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
+	can_prepare = can_prepare and sim.raid == null   # a raid has no trap planning: it starts quiet, Space pauses
 	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
@@ -349,7 +355,7 @@ func _toggle_pause() -> void:
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
 func _can_prepare() -> bool:
-	return _started and _paused and sim != null and not sim.ended and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args())
+	return _started and _paused and sim != null and sim.raid == null and not sim.ended and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args())
 
 func _refresh_preparation(status: String) -> void:
 	var placed := sim.prepared_trap()
@@ -466,6 +472,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var cur_world := cam.screen_to_world(get_viewport().get_mouse_position())
 		if kc == KEY_G:
 			_on_quick_order("ambush"); return
+		if kc == KEY_T:
+			_on_quick_order("stealth"); return
 		if kc == KEY_Z:
 			sim.cmd_follow_hero(sel); hud.sync(sim); return
 		if kc == KEY_X:
@@ -628,6 +636,10 @@ func _use_war_horn() -> void:
 func _on_quick_order(kind: String) -> void:
 	if kind == "horn":
 		_use_war_horn()
+		return
+	if kind == "stealth":   # works with no band selected: Viriato sneaks with his own
+		if not sim.cmd_toggle_stealth(sim.selected_squads()): _on_sfx("invalid", cam.position)
+		hud.sync(sim)
 		return
 	var sel := sim.selected_squads()
 	if sel.is_empty():

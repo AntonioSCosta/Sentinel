@@ -8,4 +8,6 @@ if not exist "%GODOT_BIN%" (
     pause
     exit /b 1
 )
+rem Refresh .godot (global class cache + imports): a stale cache hides new class_name scripts (RaidWatch) and the scene fails to parse.
+"%GODOT_BIN:_win64.exe=_win64_console.exe%" --headless --path "%PROJECT%" --import >nul 2>&1
 start "" "%GODOT_BIN%" --path "%PROJECT%" "res://scenes/hybrid_combat.tscn"
