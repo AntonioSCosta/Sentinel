@@ -175,7 +175,9 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 ## V0.9a camp raid: the Roman camp encounter (`enc`, already loaded on its map) re-garrisoned for a night
 ## infiltration from `raid` (roman-camp-raid.json). Sentries, patrols and sleeping tents replace the assault
 ## garrison; the map, exits and the Lusitanian bands are kept. Positions are used verbatim (strict validation).
-static func apply_raid(enc: Dictionary, raid: Dictionary) -> Dictionary:
+## V0.9b `opts`: {profile, army_id, captives}. The profile picks which of the data's objectives this camp has (not every
+## camp has the same ones); `captives` (from the campaign request) replaces the pen's count, and an empty pen is dropped.
+static func apply_raid(enc: Dictionary, raid: Dictionary, opts := {}) -> Dictionary:
 	var out := enc.duplicate(true)
 	out.id = str(raid.get("id", "roman-camp-raid"))
 	out.title = str(raid.get("title", out.title))
@@ -214,7 +216,23 @@ static func apply_raid(enc: Dictionary, raid: Dictionary) -> Dictionary:
 		lights.append({"pos": ScenarioSource2D.vec2(l.pos), "r": float(l.r)})
 	out.raid = {"night": bool(raid.get("night", true)), "perception": (raid.get("perception", {}) as Dictionary).duplicate(),
 		"objective": {"id": str(o.get("id", "scout")), "label": str(o.get("label", "")), "scout_s": float(o.get("scout_s", 4.0))},
-		"lights": lights, "start_stealth": bool(raid.get("start_stealth", true))}
+		"lights": lights, "start_stealth": bool(raid.get("start_stealth", true)),
+		"objectives": raid_objectives(raid, opts), "camp_id": str(raid.get("camp_id", out.id)),
+		"army_id": str(opts.get("army_id", ""))}
+	return out
+
+## The objectives one camp offers: the profile's ids, in data order, with campaign overrides applied.
+static func raid_objectives(raid: Dictionary, opts := {}) -> Array:
+	var profiles: Dictionary = raid.get("profiles", {})
+	var ids: Array = profiles.get(str(opts.get("profile", "default")), profiles.get("default", []))
+	var out := []
+	for o: Dictionary in raid.get("objectives", []):
+		if not ids.has(o.id): continue
+		var g := o.duplicate(true)
+		if g.kind == "prisoners" and opts.has("captives"):
+			g.count = int(opts.captives)
+		if g.kind == "prisoners" and int(g.get("count", 0)) <= 0: continue
+		out.append(g)
 	return out
 
 static func load_raid_data(path := ROMAN_CAMP_RAID_PATH) -> Dictionary:

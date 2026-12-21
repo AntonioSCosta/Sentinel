@@ -5,6 +5,8 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 -s res://tools/play_camp_raid.gd -- --out=DIR [--plan=quiet|loud]
 ## quiet: the Bears sneak round to the unwatched north gate, scout the praetor's tent and everyone withdraws.
 ## loud:  the Wolves walk upright at the south gate, the camp raises the alarm and the band withdraws under pressure.
+## arms:  V0.9b — the raid plan's priority is set to the smithy; the Bears slip in by the north gate, carry arms off
+##        and everyone withdraws without fighting the garrison.
 ## Proves the wiring and gives evidence to look at; it is not a balance test.
 
 var main: HybridMain
@@ -101,7 +103,15 @@ func _run() -> void:
 	await click(main.hud._btn_sc_camp_raid)
 	await click(find_button(main.hud, "MODE A"))
 	var sim := main.sim
-	check(main.current_scenario_id == "roman-camp-raid" and sim.raid != null and main._started, "Raid chosen and started from the menu")
+	check(main.current_scenario_id == "roman-camp-raid" and sim.raid != null and main._started, "Raid chosen and started from the menu (%s, started=%s)" % [main.current_scenario_id, str(main._started)])
+	check(main._paused and main.hud._raid_panel.visible and sim.tick_count == 0, "The raid opens on its plan, paused")
+	check(main.hud.raid_priority_button("captives_pen") == null, "The plan does not reveal the undiscovered captives' pen")
+	if plan == "arms":
+		await click(main.hud.raid_priority_button("smithy_arms"))
+		check(sim.raid.priority == "smithy_arms" and main.hud.raid_priority_button("smithy_arms").text.begins_with("★"), "Priority chosen in the plan: smithy arms")
+	await snap("00_raid_plan")
+	await key(KEY_SPACE)
+	check(not main._paused and not main.hud._raid_panel.visible, "GO closes the plan and the night begins")
 	check(main.battle_renderer != null and main._sky_idx == 2, "Night grade is on")
 	await wait_game(2.0)
 	check(sim.raid.alert == RaidWatch.Alert.CALM and not sim.ended, "The raid opens quietly")
@@ -111,6 +121,8 @@ func _run() -> void:
 	await snap("01_raid_start_night")
 	if plan == "loud":
 		await _loud(sim)
+	elif plan == "arms":
+		await _arms(sim)
 	else:
 		await _quiet(sim)
 	var avg := 0.0
@@ -184,3 +196,35 @@ func _loud(sim: HybridSim) -> void:
 	check(sim.ended, "The band disengages and the raid ends (%s, %s)" % [str(sim.stats.get("verdict", "")), str(sim.stats.get("raid", {}).get("withdrawal", ""))])
 	check(int(sim.stats.rom_alive) > 15, "The garrison is still standing (%d)" % int(sim.stats.rom_alive))
 	await snap("05_end_screen")
+
+func _arms(sim: HybridSim) -> void:
+	var bears := squad("Bears")
+	var smithy: Dictionary = sim.raid.goal("smithy_arms")
+	await key(KEY_2)
+	while bears.formation != Formation2D.FormationType.COLUMN:
+		await key(KEY_TAB)
+	var ditch: HybridSim.Squad = sim.rom_squads.filter(func(q): return q.name == "Ditch Patrol")[0]
+	for wp in [Vector2(1010, 610), Vector2(1010, 40), Vector2(768, 40), Vector2(768, 104), smithy.pos]:
+		if wp == Vector2(1010, 40):
+			await wait_game(40.0, func(): return ditch.raid_route_i == 1 and ditch.centroid().x < 820.0)
+		await order_move(wp)
+		await wait_game(60.0, func(): return bears.centroid().distance_to(wp) < 30.0 or sim.raid.alert >= RaidWatch.Alert.ALARM)
+		if sim.raid.alert >= RaidWatch.Alert.ALARM: break
+	await wait_game(25.0, func(): return int(smithy.carried) >= int(smithy.goal) or sim.raid.alert >= RaidWatch.Alert.ALARM)
+	main.cam.frame(smithy.pos, 2.2)
+	await snap("02_taking_arms_at_the_smithy")
+	check(int(smithy.carried) >= int(smithy.goal), "The Bears carry %d items from the smithy (alert %s)" % [int(smithy.carried), RaidWatch.ALERT_NAMES[sim.raid.alert]])
+	# Back out the way they came, then everyone withdraws (` then V).
+	await order_move(Vector2(768, 40))
+	await wait_game(30.0, func(): return bears.centroid().distance_to(Vector2(768, 40)) < 40.0)
+	await key(KEY_QUOTELEFT)
+	await key(KEY_V)
+	await wait_game(12.0)
+	main.cam.frame(bears.centroid(), 1.8)
+	await snap("03_carrying_arms_out")
+	await wait_game(200.0, func(): return sim.ended)
+	var res: Dictionary = sim.stats.get("raid", {})
+	check(sim.ended and sim.stats.verdict == "WITHDRAWAL", "The raid ends by withdrawal (%s)" % str(sim.stats.get("mission_outcome", "")))
+	check(res.get("equipment_recovered", []).size() >= int(smithy.goal) and res.get("outcome", "") == "complete", "Arms carried out: %s, outcome %s" % [str(res.get("equipment_recovered", [])), str(res.get("outcome", ""))])
+	check(int(sim.stats.rom_alive) > 20, "Strategic gain without defeating the garrison (%d Romans left)" % int(sim.stats.rom_alive))
+	await snap("04_end_screen")

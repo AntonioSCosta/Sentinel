@@ -17,6 +17,7 @@ signal quit_requested()
 signal trap_selected(kind: String)
 signal trap_removed()
 signal trap_markers_toggled(enabled: bool)
+signal raid_priority_chosen(id: String)
 
 const C_BG := Color(0.06, 0.065, 0.07, 0.86)
 const C_BG_SEL := Color(0.14, 0.13, 0.11, 0.94)
@@ -72,6 +73,9 @@ var _btn_help: Button
 var _pause_badge: PanelContainer
 var _pause_label: Label
 var _prep_panel: PanelContainer
+var _raid_panel: PanelContainer   ## V0.9b raid plan: shown only while a raid is paused
+var _raid_intel: Label
+var _raid_choices: VBoxContainer
 var _prep_status: Label
 var _prep_slot: Label
 var _prep_stakes: Button
@@ -125,6 +129,7 @@ func _ready() -> void:
 	_build_top_bar()
 	_build_pause_badge()
 	_build_preparation_panel()
+	_build_raid_panel()
 	_build_bottom_dock()
 	_build_start_overlay()
 	_build_help_overlay()
@@ -317,8 +322,64 @@ func _build_preparation_panel() -> void:
 	col.add_child(begin)
 	_prep_panel.hide()
 
+## V0.9b raid plan. Opens when a raid starts (paused) and on every pause during it: the player picks or changes the
+## priority among the objectives the band knows about. Temporary, so the in-game dock gains no permanent button.
+func _build_raid_panel() -> void:
+	_raid_panel = PanelContainer.new()
+	_raid_panel.position = Vector2(12, 79)
+	_raid_panel.custom_minimum_size.x = 268
+	add_child(_raid_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_raid_panel.add_child(col)
+	var title := Label.new()
+	title.text = "RAID PLAN"
+	title.add_theme_color_override("font_color", C_ACCENT)
+	title.add_theme_font_size_override("font_size", 15)
+	col.add_child(title)
+	_raid_intel = Label.new()
+	_raid_intel.custom_minimum_size = Vector2(250, 0)
+	_raid_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_raid_intel.add_theme_font_size_override("font_size", 12)
+	_raid_intel.add_theme_color_override("font_color", C_BONE)
+	col.add_child(_raid_intel)
+	_raid_choices = VBoxContainer.new()
+	col.add_child(_raid_choices)
+	var begin := Button.new()
+	begin.text = "GO  [SPACE]"
+	begin.custom_minimum_size.y = 34
+	_style_btn(begin, true)
+	begin.pressed.connect(func(): pause_toggled.emit())
+	col.add_child(begin)
+	_raid_panel.hide()
+
+## Shows what the band knows of the camp (never hidden objectives or unseen Romans) and one button per known objective.
+func set_raid_plan_ui(raid: RaidWatch) -> void:
+	_pause_label.text = "RAID PLAN  ·  Choose a priority, then go"
+	var seen := raid.sim.rom_squads.filter(func(q): return q.members.any(func(m): return m.alive and m.lus_seen)).size()
+	_raid_intel.text = "Watch groups in sight: %d. The rest of the garrison is unknown.\nCamp: %s.\nObjectives found so far are listed; others may be discovered inside. Withdraw (V) at any time: one objective is enough." % [
+		seen, RaidWatch.ALERT_NAMES[raid.known_alert()] if raid.known_alert() >= 0 else "no alarm heard"]
+	for ch in _raid_choices.get_children():
+		_raid_choices.remove_child(ch)   # free the names now, so the rebuilt buttons keep "Priority_<id>"
+		ch.queue_free()
+	for o in raid.known_objectives():
+		var b := Button.new()
+		b.name = "Priority_" + str(o.id)
+		b.text = "%s%s  ·  %s" % ["★ " if raid.priority == o.id else "", str(o.label), raid.progress_text(str(o.id))]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(250, 30)
+		_style_btn(b, raid.priority == o.id)
+		b.add_theme_font_size_override("font_size", 12)
+		var id := str(o.id)
+		b.pressed.connect(func(): raid_priority_chosen.emit(id))
+		_raid_choices.add_child(b)
+	_raid_panel.show()
+
+func raid_priority_button(id: String) -> Button:
+	return _raid_choices.get_node_or_null("Priority_" + id) as Button
+
 func pointer_over_battle_ui(p: Vector2) -> bool:
-	return (_prep_panel.visible and _prep_panel.get_global_rect().has_point(p)) or (_top_bar.visible and _top_bar.get_global_rect().has_point(p)) or (_bottom_dock.visible and _bottom_dock.get_global_rect().has_point(p))
+	return (_raid_panel.visible and _raid_panel.get_global_rect().has_point(p)) or (_prep_panel.visible and _prep_panel.get_global_rect().has_point(p)) or (_top_bar.visible and _top_bar.get_global_rect().has_point(p)) or (_bottom_dock.visible and _bottom_dock.get_global_rect().has_point(p))
 
 func _build_bottom_dock() -> void:
 	_bottom_dock = VBoxContainer.new()
@@ -742,7 +803,9 @@ func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "") -> voi
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
 	_bottom_dock.visible = v
-	if not v: _prep_panel.hide()
+	if not v:
+		_prep_panel.hide()
+		_raid_panel.hide()
 
 func show_start_picker() -> void:
 	_start_overlay.visible = true
@@ -767,6 +830,7 @@ func set_paused_ui(paused: bool) -> void:
 	_pause_label.text = "PAUSED"
 	_pause_badge.visible = paused
 	_prep_panel.hide()
+	_raid_panel.hide()
 	_btn_pause.text = "▶" if paused else "❚❚"
 	_style_btn(_btn_pause, paused)
 
@@ -807,6 +871,14 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	]
 	if res.has("mission_outcome"):
 		_end_body.text += "\n" + str(res["mission_outcome"])
+	var raid: Dictionary = res.get("raid", {})
+	if raid.has("outcome"):   # V0.9b: what the raid actually gained, as the campaign will count it
+		var pr: Dictionary = raid.get("prisoners", {})
+		var items: Array = raid.get("equipment_recovered", [])
+		_end_body.text += "\nRaid: %s  ·  rations burnt %d  ·  captives out %d/%d  ·  arms out %d%s" % [
+			{"complete": "COMPLETE SUCCESS", "partial": "PARTIAL SUCCESS", "none": "NO OBJECTIVE MET", "defeat": "DEFEAT"}.get(str(raid.outcome), str(raid.outcome)),
+			int(raid.get("provisions_destroyed", 0)), int(pr.get("evacuated", 0)), int(pr.get("held", 0)), items.size(),
+			(" (" + ", ".join(items) + ")") if not items.is_empty() else ""]
 	_end_overlay.visible = true
 
 func sync(sim: HybridSim) -> void:

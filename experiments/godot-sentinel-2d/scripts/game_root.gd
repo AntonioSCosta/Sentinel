@@ -326,7 +326,7 @@ func _on_map_clicked(km: Vector2, button: int) -> void:
 func _on_command(name: String, args: Array) -> void:
 	if _away():
 		return
-	if micro and name not in ["ambush", "fight", "fight_hybrid"]:
+	if micro and name not in ["ambush", "fight", "fight_hybrid", "fight_raid"]:
 		map.feedback.sound("order", 1.28)
 	match name:
 		"rest":
@@ -384,6 +384,7 @@ func _on_command(name: String, args: Array) -> void:
 				_report(r, feedback)
 		"fight": fight()
 		"fight_hybrid": fight(true)
+		"fight_raid": fight(true, "raid")
 		"withdraw": _report(Encounters.withdraw(state, ctx))
 		"save":
 			hud.toast(strings.t("ui.saved") if SaveGame.write(save_path, state, ctx) else strings.t("ui.load_failed", {"why": "write"}))
@@ -398,7 +399,7 @@ func _on_command(name: String, args: Array) -> void:
 
 ## "Fight" on the encounter card: the real battle (or, only with --test-adapter, the labelled stand-in).
 ## `hybrid`: the player chose the EXPERIMENTAL Hybrid Combat V2 engine on the card; the default engine stays the default.
-func fight(hybrid := false) -> void:
+func fight(hybrid := false, approach := "") -> void:
 	var req: Variant = state.encounter.pending
 	if req == null:
 		_report({"ok": false, "why": "no_pending"})
@@ -413,10 +414,10 @@ func fight(hybrid := false) -> void:
 		return
 	if micro:
 		map.feedback.sound("clash", 0.87, -9.0)
-	_open_battle(req, hybrid or req.encounter_type == "assalto-acampamento")
+	_open_battle(req, hybrid or req.encounter_type == "assalto-acampamento", approach)
 
 
-func _open_battle(req: Dictionary, hybrid := false) -> void:
+func _open_battle(req: Dictionary, hybrid := false, approach := "") -> void:
 	var b   # untyped: both engines share the campaign surface (request, rules, the three signals)
 	if hybrid:
 		b = HybridMain.new()
@@ -424,6 +425,8 @@ func _open_battle(req: Dictionary, hybrid := false) -> void:
 		b = TacticalMain.new()
 	b.name = "TacticalBattle"
 	b.campaign_request = req.duplicate(true)
+	if hybrid and approach != "":
+		b.campaign_approach = approach   # V0.9b: "raid" — the player's choice on the card; the request is unchanged
 	b.campaign_rules = ctx.rules
 	b.encounter_finished.connect(_on_encounter_finished)
 	b.encounter_failed.connect(_on_encounter_failed)

@@ -776,7 +776,8 @@ func _draw_raid(c: Node2D) -> void:
 	c.draw_arc(obj, sim.mission_radius, 0, TAU, 40, oc, 1.2)
 	if r.scout_progress > 0.0:
 		c.draw_arc(obj, sim.mission_radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * r.scout_progress / r.scout_s, 40, oc, 2.4)
-	c.draw_string(_font, obj + Vector2(-38, -sim.mission_radius - 6.0), r.objective_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, oc)
+	c.draw_string(_font, obj + Vector2(-38, -sim.mission_radius - 6.0), ("★ " if r.priority == r.objective_id else "") + r.objective_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, oc)
+	_draw_raid_goals(c, r)
 	var sight: float = r.t.sight_night if r.night else r.t.sight_day
 	var half := deg_to_rad(float(r.t.fov_deg)) * 0.5
 	for sq in sim.rom_squads:
@@ -818,6 +819,47 @@ func _draw_raid(c: Node2D) -> void:
 		c.draw_arc(p, 5.0, 0, TAU, 12, Color(0, 0, 0, 0.5), 2.6)
 		c.draw_arc(p, 5.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(f.exposure, 0.15, 1.0), 12, ec, 1.8)
 		c.draw_circle(p, 1.4, ec)
+
+## V0.9b objectives the band has found: a ring with work progress, the entity's state (burning stores, captives at
+## their stakes or following their escort, arms left), and a small bundle over each warrior carrying equipment.
+func _draw_raid_goals(c: Node2D, r: RaidWatch) -> void:
+	for g in r.goals:
+		if not g.known: continue
+		var p: Vector2 = g.pos
+		var rad: float = g.radius
+		var col := Color(0.62, 0.86, 0.62, 0.9) if r.fulfilled(g.id) else (Color(0.6, 0.6, 0.6, 0.7) if g.state == "locked" else Color(0.95, 0.83, 0.48, 0.85))
+		c.draw_arc(p, rad, 0, TAU, 32, Color(0, 0, 0, 0.35), 3.0)
+		c.draw_arc(p, rad, 0, TAU, 32, col, 1.2)
+		var prog: float = g.progress
+		if g.kind == "arms": prog = float(g.recovered.size() + int(g.carried)) / maxf(1.0, float(g.get("goal", 1)))
+		if prog > 0.0:
+			c.draw_arc(p, rad + 4.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(prog, 0.0, 1.0), 32, col, 2.4)
+		var title: String = ("★ " if r.priority == g.id else "") + str(g.label).to_upper()
+		c.draw_string(_font, p + Vector2(-34, -rad - 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		c.draw_string(_font, p + Vector2(-34, rad + 12.0), r.progress_text(g.id), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(col.r, col.g, col.b, 0.8))
+		match str(g.kind):
+			"stores":
+				if g.progress > 0.0:   # smouldering, then burning: simple flame blobs, no fire spread
+					var flick := 0.5 + 0.5 * sin(sim.sim_time * 9.0 + p.x)
+					for i in 3:
+						var o := Vector2(-8 + i * 8, -2 - 3.0 * flick * float(i % 2))
+						c.draw_circle(p + o, 3.0 + 4.0 * g.progress, Color(1.0, 0.55 + 0.2 * flick, 0.15, 0.35 + 0.4 * g.progress))
+			"prisoners":
+				var n := int(g.count)
+				if not g.freed:
+					for i in n:
+						var q := p + Vector2(-9 + i * 6, 4)
+						c.draw_line(q, q + Vector2(0, -9), Color(0.45, 0.32, 0.2, 0.9), 1.5)   # stake
+						c.draw_circle(q + Vector2(0, -10), 2.2, Color(0.86, 0.80, 0.68, 0.95))
+				elif g.escort != null and g.escort.raid_escort > 0:
+					var back: Vector2 = g.escort.centroid() - Vector2.from_angle(g.escort.heading) * 18.0
+					for i in n:
+						c.draw_circle(back + Vector2(-6 + (i % 2) * 8, (i / 2) * 7), 2.4, Color(0.86, 0.80, 0.68, 0.95))
+			"arms":
+				c.draw_string(_font, p + Vector2(-6, 4), str(g.items.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	for f in sim.fighters:
+		if f.side == "lus" and f.alive and not f.extracted and not f.raid_carry.is_empty():
+			c.draw_rect(Rect2(f.pos + Vector2(4, -30), Vector2(6, 4)), Color(0.75, 0.75, 0.8, 0.95))
 
 func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 	var u := clampf(float(o["t"]) / maxf(float(o["dur"]), 0.01), 0.0, 1.0)

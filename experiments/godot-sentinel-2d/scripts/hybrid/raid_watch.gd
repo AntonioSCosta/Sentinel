@@ -18,7 +18,9 @@ const DEFAULTS := {
 	"suspicious": 0.25, "investigate": 0.55, "investigate_s": 6.0, "memory_s": 4.0, "witness_r": 90.0,
 	"sleeper_hear": 30.0, "shout_s": 1.2, "mobilise_s": 12.0, "hunt_r": 240.0, "sweep_rate": 0.45,
 	"lus_sight_day": 230.0, "lus_sight_night": 135.0, "stealth_speed": 0.55,
+	"escort_speed": 0.8, "escort_range": 1.3,
 }
+const GOAL_KINDS := ["stores", "prisoners", "arms"]
 
 var sim: HybridSim
 var t := DEFAULTS.duplicate()
@@ -39,6 +41,16 @@ var scout_progress := 0.0         ## seconds a warrior has spent observing the o
 var withdrawal := ""              ## organised | under_pressure | defeat | held_field (set at the end)
 var contact_after_alarm := false  ## a band fought once the camp was roused: any withdrawal after that is hard-pressed
 var events: Array[String] = []    ## short log of observable escalations (HUD / telemetry)
+## V0.9b objectives tied to camp entities, one Dictionary each (data: roman-camp-raid.json `objectives`, picked by the
+## camp's profile). Common keys: id, kind (stores|prisoners|arms), label, entity, pos, radius, until_alert, reward,
+## consequence; runtime: known (seen by a warrior, or briefed), progress 0..1, state (hidden|available|locked|done).
+## stores: amount, destroyed, work_s, smoke_at. prisoners: count, freed, evacuated, escort. arms: items (left in the
+## depot), carried (on warriors), recovered, lost, goal. Work happens while an unhurried warrior stands at the entity.
+var goals: Array[Dictionary] = []
+var priority := ""                ## the objective the player chose to put first (scout id or a goal id)
+var priority_initial := ""        ## the briefed priority, before any change during the raid
+var camp_id := ""
+var army_id := ""
 
 func _init(p_sim: HybridSim, cfg: Dictionary) -> void:
 	sim = p_sim
@@ -52,9 +64,29 @@ func _init(p_sim: HybridSim, cfg: Dictionary) -> void:
 	scout_s = float(o.get("scout_s", 4.0))
 	for sq in sim.rom_squads:
 		sq.raid_base_heading = sq.heading
+	camp_id = str(cfg.get("camp_id", ""))
+	army_id = str(cfg.get("army_id", ""))
+	for od: Dictionary in cfg.get("objectives", []):
+		if not (str(od.get("kind", "")) in GOAL_KINDS): continue
+		var g := od.duplicate(true)
+		g.pos = Vector2(float(od.pos[0]), float(od.pos[1]))
+		g.radius = float(od.get("radius", 28.0))
+		g.until_alert = ALERT_NAMES.map(func(n): return n.to_lower()).find(str(od.get("until_alert", "mobilised")))
+		if g.until_alert < 0: g.until_alert = Alert.MOBILISED
+		g.known = bool(od.get("known", false))
+		g.progress = 0.0
+		g.state = "available" if g.known else "hidden"
+		match str(g.kind):
+			"stores": g.destroyed = 0; g.smoke_at = -1.0
+			"prisoners": g.freed = false; g.evacuated = 0; g.escort = null
+			"arms": g.items = (od.get("items", []) as Array).duplicate(); g.carried = 0; g.recovered = []; g.lost = []
+		goals.append(g)
+	priority = str(cfg.get("priority", objective_id))
+	priority_initial = priority
 	if bool(cfg.get("start_stealth", true)):
 		for sq in sim.lus_squads: sq.stealth = true
 		if sim.hero_squad != null: sim.hero_squad.stealth = true
+	_lusitanian_perception()   # V0.9b: the plan is made before the first tick; show only what the band already sees
 
 # ─────────────────────────── Tick (HybridSim AI cadence) ───────────────────────────
 
@@ -76,6 +108,7 @@ func tick(dt: float) -> void:
 	_roman_perception(dt)
 	_lusitanian_perception()
 	_update_objective(dt)
+	_update_goals(dt)
 	_update_alert()
 
 func is_awake(sq: HybridSim.Squad) -> bool:
@@ -144,6 +177,8 @@ func _range_for(f: HybridSim.Fighter) -> float:
 		r *= t.stealth_range
 	elif f.running or f.retreating:
 		r *= t.run_range
+	if f.group != null and f.group.raid_escort > 0:
+		r *= t.escort_range                   # a file of freed captives is hard to hide
 	if f.concealed:
 		r *= t.concealed_range
 	return r
@@ -211,6 +246,148 @@ func _update_objective(dt: float) -> void:
 
 func objective_done() -> bool:
 	return scout_progress >= scout_s
+
+# ─────────────────────────── V0.9b objectives on camp entities ───────────────────────────
+
+func goal(id: String) -> Dictionary:
+	for g in goals:
+		if g.id == id: return g
+	return {}
+
+## A warrior who can work at an objective: alive, on the field, not panicking and not locked in a fight, and either
+## inside the ring or in a band anchored on it (a band ordered to the smithy spreads in formation around it).
+func _workers(g: Dictionary) -> Array:
+	var out := []
+	for f in sim.fighters:
+		if f.side != "lus" or not f.alive or f.extracted or f.panicking: continue
+		var d := f.pos.distance_to(g.pos)
+		var anchored: bool = f.group != null and f.group.anchor.distance_to(g.pos) <= g.radius and d <= g.radius * 2.2
+		if (d <= g.radius or anchored) and not (f.group != null and sim.in_melee(f.group)):
+			out.append(f)
+	return out
+
+func _update_goals(dt: float) -> void:
+	for g in goals:
+		if g.kind == "stores" and g.smoke_at >= 0.0 and sim.sim_time >= g.smoke_at:
+			g.smoke_at = -1.0
+			raise_alarm(g.pos, "Smoke rises from the %s" % str(g.label).to_lower())
+		if not g.known and _seen_by_raiders(g.pos):
+			g.known = true
+			g.state = "available"
+			events.append("Found: %s" % g.label)
+		if g.state == "done" or not g.known: continue
+		if alert >= g.until_alert:
+			g.state = "locked"            # guarded once the camp is roused this far: no more work here
+			continue
+		g.state = "available"
+		var ws := _workers(g)
+		if ws.is_empty(): continue
+		match str(g.kind):
+			"stores":
+				if g.progress <= 0.0:
+					g.smoke_at = sim.sim_time + float(g.get("smoke_alarm_s", 35.0))   # the fire will be seen: a clock starts
+					sim.sfx_requested.emit("trap_snap", g.pos)
+				g.progress = minf(1.0, g.progress + dt * mini(ws.size(), 3) / float(g.work_s))
+				g.destroyed = floori(float(g.amount) * g.progress + 0.0001)
+				if g.progress >= 1.0:
+					g.state = "done"
+					lights.append({"pos": g.pos, "r": float(g.get("fire_r", 70.0))})   # the stores burn: the spot is lit
+					events.append("%s destroyed" % g.label)
+					sim.sfx_requested.emit("loot", g.pos)
+			"prisoners":
+				g.progress = minf(1.0, g.progress + dt / float(g.work_s))
+				if g.progress >= 1.0:
+					g.state = "done"
+					g.freed = true
+					g.escort = ws[0].group
+					g.escort.raid_escort += int(g.count)
+					events.append("%d captives freed: get them out" % int(g.count))
+					sim.sfx_requested.emit("free_prisoner", g.pos)
+			"arms":
+				var porter: HybridSim.Fighter = null
+				for f in ws:
+					if f.raid_carry.size() < int(g.get("carry_max", 1)): porter = f; break
+				if porter == null or g.items.is_empty(): continue
+				g.progress = minf(1.0, g.progress + dt / float(g.work_s))
+				if g.progress >= 1.0:
+					g.progress = 0.0
+					porter.raid_carry.append(str(g.items.pop_front()))
+					g.carried += 1
+					sim.sfx_requested.emit("loot", g.pos)
+					if g.items.is_empty():
+						g.state = "done"
+						events.append("%s emptied" % g.label)
+
+func _seen_by_raiders(p: Vector2) -> bool:
+	var r: float = t.lus_sight_night if night else t.lus_sight_day
+	for f in sim.fighters:
+		if f.side == "lus" and f.alive and not f.extracted and f.pos.distance_to(p) <= r and line_of_sight(f.pos, p, false):
+			return true
+	return false
+
+## A warrior leaving the field takes out what he carries; the first of an escort band out brings the captives.
+func on_extract(f: HybridSim.Fighter) -> void:
+	for g in goals:
+		if g.kind == "arms" and not f.raid_carry.is_empty():
+			g.recovered.append_array(f.raid_carry)
+			g.carried -= f.raid_carry.size()
+			f.raid_carry.clear()
+		elif g.kind == "prisoners" and g.freed and g.escort == f.group and f.group.raid_escort > 0:
+			g.evacuated += int(g.count)
+			f.group.raid_escort = 0
+			events.append("%d captives evacuated" % int(g.count))
+
+## A raider who falls drops what he carries; captives whose whole band falls scatter in the camp (not recovered).
+func _on_lus_down(f: HybridSim.Fighter) -> void:
+	for g in goals:
+		if g.kind == "arms" and not f.raid_carry.is_empty():
+			g.lost.append_array(f.raid_carry)
+			g.carried -= f.raid_carry.size()
+			f.raid_carry.clear()
+		elif g.kind == "prisoners" and g.escort != null and g.escort == f.group and f.group.alive_count() == 0:
+			f.group.raid_escort = 0
+
+## The amount actually gained so far for an objective (units destroyed, captives out, items out, scouting done).
+func gained(id: String) -> int:
+	if id == objective_id: return 1 if objective_done() else 0
+	var g := goal(id)
+	if g.is_empty(): return 0
+	match str(g.kind):
+		"stores": return int(g.destroyed)
+		"prisoners": return int(g.evacuated)
+		"arms": return g.recovered.size()
+	return 0
+
+## Whether an objective was fully met: all stores burnt, all captives out, `goal` items out, tent scouted.
+func fulfilled(id: String) -> bool:
+	if id == objective_id: return objective_done()
+	var g := goal(id)
+	if g.is_empty(): return false
+	match str(g.kind):
+		"stores": return int(g.destroyed) >= int(g.amount)
+		"prisoners": return int(g.evacuated) >= int(g.count)
+		"arms": return g.recovered.size() >= int(g.get("goal", 1))
+	return false
+
+func set_priority(id: String) -> bool:
+	if id != objective_id and (goal(id).is_empty() or not goal(id).known): return false   # never a target not yet found
+	priority = id
+	if sim.sim_time <= 0.0: priority_initial = id
+	return true
+
+## Objectives the player can know about now: the briefed tent and every goal a warrior has found.
+func known_objectives() -> Array:
+	var out := [{"id": objective_id, "kind": "scout", "label": objective_label}]
+	for g in goals:
+		if g.known: out.append({"id": g.id, "kind": g.kind, "label": g.label})
+	return out
+
+## complete | partial | none | defeat. Complete = the priority fully met; partial = something was gained.
+func raid_outcome() -> String:
+	if withdrawal == "defeat": return "defeat"
+	if fulfilled(priority): return "complete"
+	if gained(objective_id) > 0 or goals.any(func(g): return gained(g.id) > 0): return "partial"
+	return "none"
 
 ## A suspicious observer sends the nearest awake patrol (or itself, if it is one) to look.
 func _dispatch(seer: HybridSim.Squad) -> void:
@@ -282,6 +459,9 @@ func on_hit(victim: HybridSim.Fighter, attacker: HybridSim.Fighter) -> void:
 		victim.group.shout_t = t.shout_s
 
 func on_death(victim: HybridSim.Fighter) -> void:
+	if victim.side == "lus":
+		_on_lus_down(victim)
+		return
 	if victim.side != "rom" or alert >= Alert.ALARM: return
 	for sq in sim.rom_squads:
 		for m in sq.alive_members():
@@ -407,7 +587,7 @@ func check_end(lus_n: int, rom_n: int) -> bool:
 		var scattered := sim.fighters.any(func(f): return f.side == "lus" and f.alive and not f.extracted)   # fled in panic
 		var pressed := alert >= Alert.ALARM and (lost > 0 or scattered or contact_after_alarm or sim.fighters.any(func(f): return f.side == "lus" and f.has_rallied))
 		withdrawal = "under_pressure" if pressed else "organised"
-		var obj := "the praetor's tent scouted" if objective_done() else "without scouting the tent"
+		var obj: String = {"complete": "objective achieved", "partial": "partial success", "none": "nothing gained"}[raid_outcome()]
 		_finish("WITHDRAWAL", "%s withdrawal, %s." % ["Orderly" if not pressed else "Hard-pressed", obj])
 	return true
 
@@ -415,8 +595,41 @@ func _finish(verdict: String, reason: String) -> void:
 	sim.stats["raid"] = result()
 	sim._finish_mission(verdict, reason)
 
-## Result contract (`sentinel.raid.result/1`), stable for future partial objectives (fires, prisoners, theft).
+## Result contract (`sentinel.raid.result/1`). V0.9b adds fields only (old readers keep working): the camp and army
+## identity, the priority, the graded outcome, what was destroyed, freed, evacuated and carried off, and the losses.
 func result() -> Dictionary:
+	var objs := [{"id": objective_id, "kind": "scout", "label": objective_label,
+		"progress": snappedf(scout_progress / scout_s, 0.01), "state": "done" if objective_done() else ("partial" if scout_progress > 0.0 else "missed")}]
+	var destroyed := 0
+	var held := 0
+	var freed := 0
+	var evacuated := 0
+	var recovered: Array = []
+	var lost_items: Array = []
+	for g in goals:
+		var row := {"id": g.id, "kind": g.kind, "label": g.label, "entity": g.get("entity", {}), "known": g.known,
+			"reward": g.get("reward", {}), "consequence": g.get("consequence", {}), "gained": gained(g.id),
+			"state": "done" if fulfilled(g.id) else ("partial" if gained(g.id) > 0 or g.progress > 0.0 or (g.kind == "prisoners" and g.freed) else ("hidden" if not g.known else "missed"))}
+		match str(g.kind):
+			"stores":
+				destroyed += int(g.destroyed)
+				row.merge({"amount": int(g.amount), "destroyed": int(g.destroyed), "progress": snappedf(g.progress, 0.01)})
+			"prisoners":
+				held += int(g.count)
+				freed += int(g.count) if g.freed else 0
+				evacuated += int(g.evacuated)
+				row.merge({"held": int(g.count), "freed": int(g.count) if g.freed else 0, "evacuated": int(g.evacuated),
+					"progress": snappedf(float(g.evacuated) / maxf(1.0, float(g.count)), 0.01)})
+			"arms":
+				recovered.append_array(g.recovered)
+				lost_items.append_array(g.lost)
+				row.merge({"recovered": g.recovered.duplicate(), "left": g.items.size(), "goal": int(g.get("goal", 1)),
+					"progress": snappedf(float(g.recovered.size()) / maxf(1.0, float(g.get("goal", 1))), 0.01)})
+		objs.append(row)
+	for f in sim.fighters:   # still carried at the end (never got out): not recovered
+		if f.side == "lus" and not f.extracted: lost_items.append_array(f.raid_carry)
+	var lus_dead := sim.fighters.filter(func(f): return f.side == "lus" and not f.alive).size()
+	var rom_dead := sim.fighters.filter(func(f): return f.side == "rom" and not f.alive).size()
 	return {
 		"format": "sentinel.raid.result/1",
 		"withdrawal": withdrawal,
@@ -426,16 +639,45 @@ func result() -> Dictionary:
 		"first_suspicion_s": snappedf(first_suspicion_s, 0.1),
 		"silenced": silenced,
 		"night": night,
-		"objectives": [{"id": objective_id, "kind": "scout", "label": objective_label,
-			"progress": snappedf(scout_progress / scout_s, 0.01), "state": "done" if objective_done() else ("partial" if scout_progress > 0.0 else "missed")}],
+		"objectives": objs,
+		"camp": {"id": camp_id, "army_id": army_id},
+		"priority": priority, "priority_initial": priority_initial,
+		"outcome": raid_outcome(),
+		"provisions_destroyed": destroyed,
+		"prisoners": {"held": held, "freed": freed, "evacuated": evacuated, "not_recovered": held - evacuated},
+		"equipment_recovered": recovered,
+		"equipment_lost": lost_items,
+		"losses": {"lusitanian_dead": lus_dead, "roman_dead": rom_dead},
 	}
 
 func briefing() -> String:
-	return "Night raid: scout the %s, then withdraw (V). Stay unseen (T toggles stealth), or fight." % objective_label.to_lower()
+	var known := known_objectives().map(func(o): return str(o.label).to_lower())
+	return "Night raid: choose a priority (%s), get it done and withdraw (V). Stay unseen (T toggles stealth)." % ", ".join(known)
+
+func label_of(id: String) -> String:
+	if id == objective_id: return objective_label
+	return str(goal(id).get("label", id))
+
+## Progress of one objective as the player reads it.
+func progress_text(id: String) -> String:
+	if id == objective_id:
+		return "scouted" if objective_done() else "%d%%" % roundi(100.0 * scout_progress / scout_s)
+	var g := goal(id)
+	if g.is_empty(): return ""
+	var lock := " (guarded)" if g.state == "locked" else ""
+	match str(g.kind):
+		"stores": return "%d/%d burnt%s" % [int(g.destroyed), int(g.amount), lock]
+		"prisoners": return ("%d out" % int(g.evacuated) if g.evacuated > 0 else ("%d freed, escort them out" % int(g.count) if g.freed else "%d held%s" % [int(g.count), lock]))
+		"arms": return "%d out, %d carried / %d%s" % [g.recovered.size(), int(g.carried), int(g.get("goal", 1)), lock]
+	return ""
 
 func status_text() -> String:
 	var k := known_alert()
 	var camp: String = "Camp: " + (ALERT_NAMES[k] if k >= 0 else "no alarm heard")
-	var obj: String = "Tent scouted" if objective_done() else ("Scouting %d%%" % roundi(100.0 * scout_progress / scout_s) if scout_progress > 0.0 else "Scout the " + objective_label.to_lower())
+	var obj := "★ %s %s" % [label_of(priority), progress_text(priority)]
+	var risk := ""
+	for g in goals:
+		if g.kind == "stores" and g.smoke_at >= 0.0:
+			risk = " · Smoke seen in %ds" % ceili(g.smoke_at - sim.sim_time)
 	var left := maxi(0, ceili(sim.time_limit_s - sim.sim_time))
-	return "%s · %s · Dawn in %d:%02d" % [camp, obj, left / 60, left % 60]
+	return "%s · %s%s · V withdraw · Dawn in %d:%02d" % [camp, obj, risk, left / 60, left % 60]
