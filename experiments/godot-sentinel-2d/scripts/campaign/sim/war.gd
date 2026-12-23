@@ -568,15 +568,15 @@ static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 		if w.levy != null and w.levy.id == id:
 			out.append(_o("war_pay", "" if int(c.silver) >= int(w.levy.silver) else "no_silver", {"silver": w.levy.silver}))
 			out.append(_o("war_refuse", "" if s.posture != "colabora" else "refuses", {}))
-		if s.kind == "village" and not w.hidden.has(id) and (w.levy != null and w.levy.id == id or w.pacts.has(id) or w.target == id \
-				or w.reprisal != null and w.reprisal.id == id):
-			out.append(_o("war_hide", "" if Settlements.spare_food(s) >= 5.0 and s.raid == null else "no_spare", {"hours": r.hide_hours}))
 		if w.get("offer") != null and w.offer.id == id:
 			var price: Array = r.offer_price[id]
 			var have: int = int(c.silver) if price[0] == "silver" else (int(c.food) if price[0] == "food" else Company.spare_items(state, ctx, "weapon").size())
 			out.append(_o("war_match_" + str(price[0]), "" if have >= int(price[1]) else "no_" + str(price[0]), {"n": price[1]}))
 			out.append(_o("war_remind", "reminded" if w.get("reminded", {}).has(id) else ("" if float(s.trust) >= float(r.heed_trust) else "unheard"),
 				{"hours": r.remind_hours}))
+		if s.kind == "village" and not w.hidden.has(id) and (w.levy != null and w.levy.id == id or w.pacts.has(id) or w.target == id \
+				or w.reprisal != null and w.reprisal.id == id):
+			out.append(_o("war_hide", "" if Settlements.spare_food(s) >= 5.0 and s.raid == null else "no_spare", {"hours": r.hide_hours}))
 		if not w.pacts.has(id):
 			if w.deeds.has(id):
 				out.append(_o("war_swear", "", {}))

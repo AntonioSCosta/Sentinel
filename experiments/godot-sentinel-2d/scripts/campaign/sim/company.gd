@@ -317,7 +317,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		set_morale(ctx, w, float(w.morale) + dm)
 		if w.archetype != "chefe" and float(w.morale) < float(mr.desert_below):
 			w.low_days = int(w.low_days) + 1
-			if int(w.low_days) >= int(mr.desert_days):
+			if int(w.low_days) >= int(mr.desert_days) and state.encounter.pending == null:   # the frozen request counts on him
 				gone.append(w)
 			elif int(w.low_days) == int(mr.desert_days) - 1:
 				wavering += 1

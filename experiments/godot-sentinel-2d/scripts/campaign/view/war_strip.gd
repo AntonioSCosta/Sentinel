@@ -15,6 +15,7 @@ const TINT := {"submitted": Color("c8463a"), "siege": Color("ff8a68"), "raid": C
 
 var _bar: PanelContainer
 var _row: HBoxContainer
+var _counsel: Label
 var _card: PanelContainer
 var _key := ""
 var _shown := ""       # the page on the card: "", "intro" or an ending id
@@ -27,7 +28,16 @@ func _ready() -> void:
 	_bar = _panel(6)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", 16)
-	_bar.add_child(_row)
+	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 1)
+	_bar.add_child(lines)
+	lines.add_child(_row)
+	_counsel = Label.new()
+	_counsel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_counsel.add_theme_font_size_override("font_size", 13)
+	_counsel.add_theme_color_override("font_color", INK)
+	lines.add_child(_counsel)
 	_bar.resized.connect(func() -> void: _bar.position = Vector2(roundf(800.0 - _bar.size.x * 0.5), 44))
 	_card = _panel(26)
 	_card.resized.connect(func() -> void: _card.position = (Vector2(1600, 900) * 0.5 - _card.size * 0.5).round())
@@ -64,7 +74,7 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 		_card.visible = page != ""
 		if page != "":
 			_page(state, ctx, strings, page)
-	var key := str([strings.locale, Clock.day_of(state.hours), War.IDS.map(func(id): return War.status(state, id)), War.stage(state),
+	var key := str([strings.locale, state.over, Company.fit_count(state, ctx), Clock.day_of(state.hours), War.IDS.map(func(id): return War.status(state, id)), War.stage(state),
 		state.war.came, state.war.failures, state.war.hungry, state.intel.get("forts", {}), state.revision])
 	if key == _key:
 		return
@@ -75,7 +85,7 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 	var w: Dictionary = state.war
 	var d := Clock.day_of(state.hours)
 	var left := maxi(0, (int(w.end) if w.came else int(w.arrive)) - d)
-	var when := strings.t("war.strip.here" if w.came else ("war.strip.day" if left <= 1 else "war.strip.days"), {"n": left})
+	var when := strings.t(("war.strip.here.one" if left == 1 else "war.strip.here") if w.came else ("war.strip.day" if left <= 1 else "war.strip.days"), {"n": left})
 	_label(when, RED if w.came or left <= 4 else GOLD, _vetilius_tip(state, ctx, strings))
 	_label(strings.t("war.stage." + War.STAGES[War.stage(state)]), DIM, strings.t("war.stage.tip"))
 	for id in War.IDS:
@@ -90,7 +100,60 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 		b.tooltip_text = resolve_text(state, ctx, strings, id)
 		b.pressed.connect(func(): command.emit("select", [id]))
 		_row.add_child(b)
+	_counsel.text = counsel(state, ctx, strings)
+	_counsel.visible = _counsel.text != ""
 	_bar.reset_size()
+
+
+## R3: the one thing worth weighing now, in a sentence. It says what is at stake, not which answer to give.
+static func counsel(state: Dictionary, ctx: SimContext, strings: Strings) -> String:
+	var w: Dictionary = state.war
+	if state.over != null:
+		return ""
+	var d := Clock.day_of(state.hours)
+	var tell := func(code: String, id := "", day := 0) -> String:
+		var n := maxi(1, day - d)
+		return strings.t("war.counsel." + code, {"id": strings.name_of(ctx, id) if id != "" else "", "per_cart": int(ctx.rules.war.men_per_cart),
+			"days": strings.t("war.days.one" if n == 1 else "war.days", {"n": n})})
+	if Company.fit_count(state, ctx) * 2 < state.company.warriors.size():
+		return tell.call("hurt")
+	if w.get("offer") != null:
+		return tell.call("offer", w.offer.id, int(w.offer.day))
+	if w.came and w.target != "":
+		var r := War.resolve_of(state, ctx, w.target)
+		return tell.call("target_yes" if int(r.score) >= int(r.need) else "target_no", w.target)
+	if w.reprisal != null:
+		return tell.call("reprisal", w.reprisal.id)
+	if w.levy != null:
+		return tell.call("levy", w.levy.id, int(w.levy.day))
+	for id in War.IDS:
+		if w.deeds.has(id) and not w.pacts.has(id) and not w.submitted.has(id):
+			return tell.call("ready", id)
+	for id in ["vau", "penedo"]:
+		if not w.pacts.has(id) and not w.submitted.has(id):
+			return tell.call(id)
+	if w.pacts.size() == War.IDS.size() and not w.council:
+		return tell.call("council")
+	return tell.call("hungry" if w.came else "carts")
+
+
+## What an answer to a chief changed, in every community it touched: nobody should have to guess what it cost.
+static func changes(before: Array, state: Dictionary, ctx: SimContext, strings: Strings) -> String:
+	var out := PackedStringArray()
+	for b in before:
+		var s := Settlements.by_id(state, b[0])
+		var bits := PackedStringArray()
+		for k in [["trust", b[1]], ["fear", b[2]]]:
+			var n := roundi(float(s[k[0]])) - int(k[1])
+			if n != 0:
+				bits.append("%s %s%d" % [strings.t("war.change." + k[0]), "+" if n > 0 else "−", absi(n)])
+		if not bits.is_empty():
+			out.append("%s: %s" % [strings.name_of(ctx, b[0]), ", ".join(bits)])
+	return " · ".join(out)
+
+
+static func feelings(state: Dictionary) -> Array:
+	return War.IDS.map(func(id): return [id, roundi(float(Settlements.by_id(state, id).trust)), roundi(float(Settlements.by_id(state, id).fear))])
 
 
 ## "If he came today, Vau would waver" and the reasons, or "" where the question is already settled.

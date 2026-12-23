@@ -3,7 +3,7 @@ extends SceneTree
 ## each ends, when, and how the time went. Fights use the labelled test adapter, so results say what the campaign
 ## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
 
-const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer"]
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless"]
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
 	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
 const WALK := 0.4       ## h/s while marching (speed 3)
@@ -13,6 +13,7 @@ const FIGHT := 150.0    ## seconds a real battle takes
 
 var ctx: SimContext
 var trace := false
+var words := Strings.new()
 
 
 func _initialize() -> void:
@@ -53,7 +54,9 @@ func play(plan: String, seed: int) -> Dictionary:
 	while s.over == null and t < 3 * 3600.0:
 		if s.encounter.pending != null:
 			var strong: bool = int(s.encounter.pending.sides[1].at_start) <= Company.fit_count(s, ctx) * (1.3 if s.encounter.pending.initiative == "prepared" else 0.9)
-			if (strong and plan in ["road", "guerrilla", "arms", "hunger"]) or not s.encounter.pending.conditions.withdrawal_allowed:
+			if plan == "reckless":
+				strong = true
+			if (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer"]) or not s.encounter.pending.conditions.withdrawal_allowed:
 				if Commands.fight(s, ctx, fighter).ok:
 					fights += 1
 					t += FIGHT
@@ -103,6 +106,14 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		if c.path.is_empty() and int(s.ticks) % 60 == 0:
 			return Commands.move_to(s, ctx, ctx.region.site_pos(War.IDS[(int(s.ticks) / 60) % 3])).ok
 		return false
+	if plan == "reckless":   # after every Roman in sight, wounded or not, and never a word with anybody
+		return c.path.is_empty() and c.stance != "ambush" and _hunt(s)
+	if plan == "carer" and at != "":   # men first: rest until all are fit, half rations when short, wounded left in good hands
+		var short: bool = float(c.food) < 6.0
+		if bool(c.get("short_rations", false)) != short:
+			return Commands.standing_order(s, "short_rations", short).ok
+		if s.war.levy == null and s.war.target != at and Company.fit_count(s, ctx) < c.warriors.size():
+			return c.stance != "rest" and Commands.rest(s).ok
 	if at != "":
 		for o in War.options(s, ctx, at):
 			if o.enabled and _wants(plan, s, o.id, at):
@@ -122,7 +133,7 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		for o in War.options(s, ctx, "penedo"):
 			if o.id == want and o.enabled:
 				return War.act(s, ctx, "penedo", want).ok
-	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger"] and Company.fit_count(s, ctx) >= 8:
+	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger", "newcomer"] and Company.fit_count(s, ctx) >= 8:
 		return false
 	if Company.fit_count(s, ctx) < c.warriors.size() * 0.7:
 		if at in ["vau", "ribeira"]:
@@ -143,11 +154,22 @@ func _decide(plan: String, s: Dictionary) -> bool:
 	return at != "" and c.stance != "rest" and Commands.rest(s).ok
 
 
+func _hunt(s: Dictionary) -> bool:
+	var best := Vector2.ZERO
+	var near := 99.0
+	var here := Vision.company_pos(s)
+	for p in s.romans:
+		if p.active and int(p.men) > 0 and here.distance_to(Rome.pos_of(p)) < near:
+			near = here.distance_to(Rome.pos_of(p))
+			best = Rome.pos_of(p)
+	return near < 99.0 and Commands.move_to(s, ctx, best).ok
+
+
 func _wants(plan: String, s: Dictionary, id: String, _at: String) -> bool:
 	if id.begins_with("war_band_"):
 		return false   # ordered below, one at a time
 	match id:
-		"war_pay": return plan in ["diplomat", "hunger"]
+		"war_pay": return plan in ["diplomat", "hunger", "newcomer", "carer"]
 		"war_refuse": return plan in ["refusal", "guerrilla", "arms"] or plan == "diplomat" and int(s.company.silver) < 10
 		"war_boats_silver": return plan != "road"
 	return true
@@ -155,6 +177,14 @@ func _wants(plan: String, s: Dictionary, id: String, _at: String) -> bool:
 
 func _goal(plan: String, s: Dictionary, at: String) -> String:
 	var w: Dictionary = s.war
+	if plan == "newcomer":   # goes where the line on top of the map points, and waits there
+		var text := WarStrip.counsel(s, ctx, words)
+		if "Penedo respects" in text and Company.fit_count(s, ctx) >= 10:
+			return "road"
+		for id in War.IDS:
+			if words.name_of(ctx, id) in text:
+				return id
+		return at
 	if plan == "road":
 		return "road" if float(s.company.food) >= 4.0 else "vau"
 	if plan == "hunger" and w.target != "" and w.came:   # hide the grain ahead of him, then back to the road

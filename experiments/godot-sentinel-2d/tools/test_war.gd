@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_offers()
 	_carts()
 	_no_leash()
+	_eve_of_battle()
 	_endings()
 	_overrun()
 	_rome_is_finite()
@@ -178,6 +179,21 @@ func _no_leash() -> void:
 	check(p.goal.kind == "pursue", "a fed one does")
 
 
+## Contact at midnight, then the new day: a man who deserted between the two left a request naming somebody gone.
+func _eve_of_battle() -> void:
+	var s := fresh()
+	var men: int = s.company.warriors.size()
+	for w in s.company.warriors:
+		w.morale = 1.0
+		w.low_days = 5
+	s.encounter.pending = {"encounter_id": "x"}
+	Company.day(s, ctx)
+	check(s.company.warriors.size() == men, "nobody walks out of a battle already joined")
+	s.encounter.pending = null
+	Company.day(s, ctx)
+	check(s.company.warriors.size() < men, "they do the day after")
+
+
 func _vetilius(s: Dictionary) -> Dictionary:
 	var p := Rome.party(s, ctx.rules.praetor.id)
 	s.war.came = true
@@ -290,6 +306,12 @@ func _words() -> void:
 		check(all["pt-PT"].has(k), "pt-PT lacks " + k)
 	for k in all["pt-PT"]:
 		check(all.en.has(k), "en lacks " + k)
+	var strip := FileAccess.get_file_as_string("res://scripts/campaign/view/war_strip.gd")
+	for m in RegEx.create_from_string("tell\\.call\\(\"(\\w+)\"").search_all(strip):
+		check(all.en.has("war.counsel." + m.get_string(1)), "no counsel for " + m.get_string(1))
+	var say := Strings.new()
+	var first := WarStrip.counsel(fresh(), ctx, say)
+	check(first != "" and not "{" in first and not "war." in first, "the first counsel reads as a sentence: " + first)
 	var battle: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/battle_pt.json"))
 	var re := RegEx.create_from_string("[^\\w.]tr\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
 	for f in ["hybrid/hybrid_hud", "hybrid/hybrid_main", "hybrid/hybrid_renderer", "hybrid/hybrid_sim", "hybrid/raid_watch",

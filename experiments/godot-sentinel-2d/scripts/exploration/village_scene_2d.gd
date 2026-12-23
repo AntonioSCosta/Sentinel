@@ -658,8 +658,9 @@ func choose(i: int) -> Dictionary:
 			r = Interactions.run(state, ctx, settlement_id, "smith")
 			reply = strings.t("vil.reply.forge", {"item": strings.t("item." + kind), "cost": r.get("cost", 0)})
 		_ when str(o.id).begins_with("war_"):
+			var felt := WarStrip.feelings(state)
 			r = Interactions.run(state, ctx, settlement_id, str(o.id))
-			reply = SiteActions.word(state, ctx, strings, settlement_id)
+			reply = SiteActions.word(state, ctx, strings, settlement_id) + "\n" + WarStrip.changes(felt, state, ctx, strings)
 	last_reply = r
 	if r.get("ok", false):
 		line = reply

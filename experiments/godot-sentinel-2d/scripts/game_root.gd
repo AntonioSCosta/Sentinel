@@ -58,7 +58,7 @@ func _ready() -> void:
 	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
 	if micro:
-		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.8"
+		get_window().title = "Sentinel: Eagles’ Road"
 		map.cell_px = 112.0
 		map.scale = Vector2.ONE * _zoom_target
 	world.add_child(map)
@@ -125,6 +125,7 @@ func _start(s: Dictionary) -> void:
 		_clamp_map()
 		selected = "vau" if state.ticks == 0 else ""
 		_stood_at = selected
+	hud.start_over()
 	for n in [map, hud]:
 		n.state = state
 		n.ctx = ctx
@@ -419,6 +420,7 @@ func _on_command(name: String, args: Array) -> void:
 					_report(v)
 				return
 			var before := ResultStrip.snapshot(state)
+			var felt := WarStrip.feelings(state) if War.on(state) else []
 			var r := Interactions.run(state, ctx, args[0], args[1])
 			if r.ok and r.get("scene", "") == "village":
 				_open_village(args[0])
@@ -440,6 +442,8 @@ func _on_command(name: String, args: Array) -> void:
 					feedback = strings.t("ui.service." + str(args[1]))
 				elif r.ok and args[1] in ["rest", "shelter"]:
 					feedback = CompanyWords.camp(state, ctx, strings, Vision.company_pos(state))
+				elif r.ok and args[1].begins_with("war_"):
+					feedback = WarStrip.changes(felt, state, ctx, strings)
 				_report(r, feedback)
 		"fight": fight()
 		"fight_hybrid": fight(true)

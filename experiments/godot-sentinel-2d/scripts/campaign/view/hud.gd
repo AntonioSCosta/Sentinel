@@ -152,14 +152,23 @@ func _text(parent: Control, text: String, col: Color = INK, size_px: int = 13) -
 
 func toast(text: String) -> void:
 	_toast.text = text
-	var wide := _toast.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > 640.0
+	var room := 420.0 if War.on(state) else 640.0   # the campaign line sits in the middle
+	var wide := _toast.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > room
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
-	_toast.custom_minimum_size.x = 640.0 if wide else 0.0
+	_toast.custom_minimum_size.x = room if wide else 0.0
 	_toast_left = maxf(4.0, text.length() * 0.055)   # a camp takes a few sentences: long enough to read them
+
+
+## A new or loaded campaign starts without the last one's news on screen.
+func start_over() -> void:
+	_strip.visible = false
+	_toast_left = 0.0
+	_snap = {}
 
 
 func toggle_roster() -> void:
 	_roster.visible = not _roster.visible
+	_roster.position.y = 110.0 if War.on(state) else 60.0   # below the campaign line
 	_strip.visible = false   # the company panel covers the same band of screen
 	_roster_rev = -1
 
@@ -176,7 +185,7 @@ func refresh(delta: float) -> void:
 	_refresh_field()
 	# one panel at a time: the encounter card and the company panel take the place panel's room
 	var open_place := "" if state.encounter.pending != null or _roster.visible else selected
-	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, Rect2(8, 92, 1584, 712) if War.on(state) else Rect2(8, 44, 1584, 760))
+	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, Rect2(8, 110, 1584, 694) if War.on(state) else Rect2(8, 44, 1584, 760))
 	war.refresh(state, ctx, strings)
 	_refresh_card()
 	_refresh_strip(delta)
@@ -376,7 +385,7 @@ func _refresh_strip(delta: float) -> void:
 	elif pending == null and not _snap.is_empty():
 		_strip.show_chips(ResultStrip.summarize(_snap, state, ctx), strings, ctx)
 		_snap = {}
-	_strip.position.y = 92.0 if War.on(state) else 40.0   # below the campaign line
+	_strip.position.y = 110.0 if War.on(state) else 40.0   # below the campaign line
 	_strip.relocalize(strings, ctx)
 	_strip.tick(delta)
 
