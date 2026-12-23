@@ -100,4 +100,4 @@ Cada perfil jogou 8 sementes em simulação e uma campanha em janela, em inglês
 
 ## Experimentar
 
-Abrir `Play-Eagles-Road.bat` na pasta `experiments/godot-sentinel-2d` e carregar em **Begin**. Se abrir uma gravação antiga, começar uma campanha nova para ver as regras da R3 desde o início.
+Abrir `Play-Eagles-Road.bat` na pasta `experiments/godot-sentinel-2d` e carregar em **Begin**. Abre sempre uma campanha nova. F5 grava e F9 carrega.
