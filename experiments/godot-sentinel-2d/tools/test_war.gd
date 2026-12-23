@@ -132,6 +132,42 @@ func _endings() -> void:
 	wait(s, 96 * 40)
 	check(s.over != null and s.war.ending != null, "doing nothing ends too, and badly")
 	check(s.war.came and said(s, "war_arrived"), "Vetilius came")
+	for id in ["broken", "starved", "held", "partial", "submitted", "lost"]:
+		s = _to_end(id)
+		check(s.over != null and s.war.ending != null and s.war.ending.id == id, "the war can end: " + id)
+		check(s.war.ending.kind == {"partial": "partial", "submitted": "defeat", "lost": "defeat"}.get(id, "victory"), id + " is graded")
+		var back := SaveGame.deserialize(SaveGame.serialize(s), ctx)
+		check(back.ok and back.state.war.ending.id == id and back.state.over == s.over, id + " survives a save")
+		var ticks: int = s.ticks
+		WorldSim.step(s, ctx, 96)
+		check(s.ticks == ticks and War.options(s, ctx, "vau").is_empty(), "nothing moves after " + id)
+
+
+## Vetilius in the field, one day from the ending `id`, reached through the simulation's own clock.
+func _to_end(id: String) -> Dictionary:
+	var s := fresh()
+	wait(s, 96)
+	s.war.came = true
+	var p := Rome.party(s, ctx.rules.praetor.id)
+	p.active = true
+	p.men = 28
+	Rome.set_goal(p, {"kind": "rest", "until": 1e9})
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	match id:
+		"broken":
+			p.men = int(ctx.rules.war.broken_men)
+		"starved":
+			s.war.hungry = int(ctx.rules.war.hungry_days) - 1
+			Rome.supply(ctx, p).food = 0.0
+			p.pos = [2.5, 9.5]
+		"lost":
+			s.company.warriors.clear()
+		_:
+			s.war.end = Clock.day_of(s.hours) + 1
+			for k in {"held": 0, "partial": 1, "submitted": 3}[id]:
+				s.war.submitted[War.IDS[k]] = 1
+	wait(s, 97)
+	return s
 
 
 func _overrun() -> void:
