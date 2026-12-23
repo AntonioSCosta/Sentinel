@@ -78,9 +78,18 @@ func passable(c: Vector2i) -> bool:
 ## Cell centres from `from` to `to` (excluding the start cell), or [] if unreachable. `open` = the hidden paths the
 ## company has found (intel.paths); they are opened for this query only, so the shared grid never holds campaign state.
 ## Romans never get them.
-func path(from: Vector2, to: Vector2, side: String, open: Dictionary = {}) -> Array:
+## `shut`: terrain kinds closed for this query only (a ford its boatmen have ruined).
+func path(from: Vector2, to: Vector2, side: String, open: Dictionary = {}, shut: Array = []) -> Array:
 	var g: AStarGrid2D = _astar[side]
 	var opened := []
+	var closed := []
+	if not shut.is_empty():
+		for y in height:
+			for x in width:
+				var c := Vector2i(x, y)
+				if kind_at(c) in shut and c != cell_of(from):
+					g.set_point_solid(c, true)
+					closed.append(c)
 	if side == "lus":
 		for c in hidden:
 			if open.has(hidden[c].id):
@@ -92,6 +101,8 @@ func path(from: Vector2, to: Vector2, side: String, open: Dictionary = {}) -> Ar
 	if not passable(a) and not opened.has(a):
 		a = _nearest_passable(a)
 	var ids := g.get_id_path(a, b)
+	for c in closed:
+		g.set_point_solid(c, false)
 	for c in opened:   # back to the base terrain
 		var t: Dictionary = terrain[kind_at(c)]
 		g.set_point_solid(c, float(t.speed) <= 0.0)

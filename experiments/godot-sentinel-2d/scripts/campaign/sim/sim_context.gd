@@ -38,9 +38,14 @@ static func micro_valley() -> SimContext:
 	var c := _json(dir + "campaign_rules.json")
 	r.patrols = g.patrols
 	r.valley = g.valley
+	r.war = g.war
+	r.convoy.rebuild_days = 4
+	r.convoy.escort_bonus = g.escort_bonus
 	r.health.wounded_below = 75
 	r.company.wounded_speed_factor = 0.72
 	c.rome.attention_gain.cobradores = 24
+	r.forts.merge(g.forts, true)
+	r.logistics.merge(g.logistics, true)
 	r.convoys = [r.convoys[0]]
 	r.convoys[0].to = "fort_alta"
 	r.convoys[0].silver = 40

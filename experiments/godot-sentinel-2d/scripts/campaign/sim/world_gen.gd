@@ -18,6 +18,8 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	}
 	if ctx.scenario != "r2h":
 		state.scenario = ctx.scenario
+	if ctx.rules.has("war"):
+		state.hours = float(ctx.rules.war.start_day) * 24.0 + START_HOUR
 	_settlements(state, ctx)
 	_company(state, ctx)
 	_rome(state, ctx)
@@ -26,6 +28,9 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	Vision.update_intel(state, ctx)
 	Exploration.tick(state, ctx)
 	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})
+	if ctx.rules.has("war"):
+		War.init(state, ctx)
+		state.chronicle[-1].code = "war_start"
 	return state
 
 

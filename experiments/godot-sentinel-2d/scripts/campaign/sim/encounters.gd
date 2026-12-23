@@ -26,6 +26,7 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 	var er: Dictionary = ctx.rules.encounter
 	if ctx.rules.has("valley"):
 		if Company.fit_count(state, ctx) == 0:
+			_overrun(state, ctx, before)
 			return
 		if c.stance == "ambush":
 			for observer in state.romans:
@@ -46,7 +47,7 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 		if p.goal.kind == "camp":
 			if following and d <= float(er.contact_km):
 				initiative = "player"
-		elif c.stance == "ambush" and d <= float(ctx.rules.company.ambush_road_km) and p.goal.kind != "pursue":
+		elif c.stance == "ambush" and d <= float(ctx.rules.company.ambush_road_km) and p.goal.kind != "pursue" and not War.scouted(state, ctx, cp):
 			initiative = "prepared"
 		elif d <= float(er.contact_km):
 			if following:
@@ -58,6 +59,41 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 		if initiative != "":
 			freeze(state, ctx, p, initiative)
 			return
+
+
+## R2: Romans who catch a company with nobody fit to fight do not stand beside it for days. They take food and silver,
+## lead some wounded away (the praetor's captives, who can still be freed) and leave; the rest crawl into cover.
+static func _overrun(state: Dictionary, ctx: SimContext, before: Dictionary) -> void:
+	var c: Dictionary = state.company
+	var cp := Vision.company_pos(state)
+	for p in state.romans:
+		if not p.active or int(p.men) <= 0 or p.kind == "convoy" or p.goal.kind in ["camp", "raid"] \
+				or float(state.encounter.cooldowns.get(p.id, -1.0)) > float(state.hours):
+			continue
+		if closest_approach(before.get("company", cp), cp, before.get(p.id, Rome.pos_of(p)), Rome.pos_of(p)) > float(ctx.rules.encounter.contact_km):
+			continue
+		var taken := []
+		var held := Rome.captives_held(state, ctx)
+		var by_health: Array = c.warriors.filter(func(w): return w.archetype != "chefe")
+		by_health.sort_custom(func(a, b): return a.id < b.id if a.health == b.health else a.health < b.health)
+		for w in by_health.slice(0, int(ctx.rules.valley.overrun_captives)):
+			c.warriors.erase(w)
+			for slot in w.equipment:   # what he carried goes with him
+				c.items.erase(Company.item(state, w.equipment[slot]))
+			held[w.origin] = int(held.get(w.origin, 0)) + 1
+			taken.append(w.name)
+		if taken.is_empty():
+			c.warriors.clear()   # only the chief was left: the war ends with him (WorldSim._new_day)
+		var food := floorf(float(c.food) * 0.5)
+		var silver := int(c.silver) / 2
+		c.food = float(c.food) - food
+		c.silver = int(c.silver) - silver
+		state.encounter.cooldowns[p.id] = float(state.hours) + float(ctx.rules.encounter.cooldown_hours)
+		Rome.set_goal(p, {"kind": "return"})
+		_fall_back(state, ctx)
+		state.revision = int(state.revision) + 1
+		Chronicle.add(state, ctx, "overrun", {"by": p.id, "n": taken.size(), "food": int(food), "silver": silver})
+		return
 
 
 ## Closest distance between two parties moving in straight lines during one tick (a fast party cannot pass through).
@@ -444,6 +480,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	cons.append({"code": "romans_killed", "n": killed})
 	var er: Dictionary = ctx.rules.encounter
 	var fame := 0.0
+	var robbed_of := ""
 	match req.encounter_type:
 		"assalto-coluna":
 			if result.cargo.disposition == "captured":
@@ -462,6 +499,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 					f.convoy_due = false
 				var robbed := Settlements.by_id(state, str(cargo.get("from", "")))
 				if not robbed.is_empty():   # the village's own tribute taken back from Rome
+					robbed_of = robbed.id
 					Settlements.shift(state, ctx, robbed, float(ctx.rules.tribute.recovered_trust), 0.0, "tribute_recovered")
 					cons.append({"code": "tribute_recovered", "id": robbed.id})
 				Rome.convoy_lost(state, ctx, p)   # V0.9d: the recipient never gets it; Rome guards that road
@@ -523,6 +561,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			experience += int(w.xp_gained)
 		receipt["mission"]["xp_gained"] = experience
 	_close(state, ctx, req, receipt)
+	War.fought(state, ctx, req, result, robbed_of)
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
 	return {"ok": true, "why": "", "consequences": cons}

@@ -1,0 +1,174 @@
+extends SceneTree
+## R2 measurement: plays the first campaign with scripted captains, one per strategy, on several seeds, and prints how
+## each ends, when, and how the time went. Fights use the labelled test adapter, so results say what the campaign
+## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
+
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer"]
+const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
+	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
+const WALK := 0.4       ## h/s while marching (speed 3)
+const ADVANCE := 1.0    ## h/s while waiting ("until something happens")
+const THINK := 6.0      ## seconds a player spends on one decision
+const FIGHT := 150.0    ## seconds a real battle takes
+
+var ctx: SimContext
+var trace := false
+
+
+func _initialize() -> void:
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=")
+		args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	ctx = SimContext.micro_valley()
+	trace = args.has("trace")
+	var seeds := int(args.get("seeds", 8))
+	for plan in PLANS:
+		if args.has("plan") and args.plan != plan:
+			continue
+		var tally := {}
+		var sums := {"min": 0.0, "acts": 0, "fights": 0, "wait": 0.0, "first": 0.0}
+		for i in seeds:
+			var r := play(plan, 101 + i * 37)
+			tally[r.end] = int(tally.get(r.end, 0)) + 1
+			for k in sums:
+				sums[k] += r[k]
+			if args.has("v"):
+				print("  ", plan, " ", r)
+		print("%-10s %s | min %.0f acts %.0f fights %.1f longest wait %.0fs first act %.0fs" % [plan, tally, sums.min / seeds,
+			sums.acts / float(seeds), sums.fights / float(seeds), sums.wait / seeds, sums.first / seeds])
+	quit()
+
+
+func play(plan: String, seed: int) -> Dictionary:
+	var s := WorldGen.new_campaign(seed, ctx)
+	var fighter := TestTacticalAdapter.new(ctx.rules)
+	var t := 0.0
+	var quiet := 0.0
+	var longest := 0.0
+	var first := -1.0
+	var acts := 0
+	var fights := 0
+	var seen: int = s.chronicle.size()
+	while s.over == null and t < 3 * 3600.0:
+		if s.encounter.pending != null:
+			var strong: bool = int(s.encounter.pending.sides[1].at_start) <= Company.fit_count(s, ctx) * (1.3 if s.encounter.pending.initiative == "prepared" else 0.9)
+			if (strong and plan in ["road", "guerrilla", "arms", "hunger"]) or not s.encounter.pending.conditions.withdrawal_allowed:
+				if Commands.fight(s, ctx, fighter).ok:
+					fights += 1
+					t += FIGHT
+			else:
+				Encounters.withdraw(s, ctx)
+			t += THINK
+			longest = maxf(longest, quiet)
+			quiet = 0.0
+			continue
+		if _decide(plan, s):
+			acts += 1
+			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
+			t += THINK
+			if first < 0.0:
+				first = t
+			longest = maxf(longest, quiet)
+			quiet = 0.0
+		WorldSim.step(s, ctx, 1)
+		if trace and int(s.ticks) % 96 == 0:
+			var p := Rome.party(s, "praetor")
+			print("DAY ", Clock.day_of(s.hours) - 167, " fort ", int(s.forts[0].food), "/", s.forts[0].garrison, " depot ", int(s.rome.depot_food), " att ", int(s.rome.attention), " V ", p.men if p.active else 0,
+				" food ", int(Rome.supply(ctx, p).food), " aut ", snappedf(Rome.autonomy(ctx, p), 0.1), " ", p.goal.kind, " losses ", s.war.losses, " trust ", s.settlements.map(func(x): return [x.id, int(x.trust), int(x.fear), int(x.food)]),
+				" ", s.chronicle.slice(-5).map(func(e): return e.code))
+		var dt := 0.25 / (WALK if not s.company.path.is_empty() else ADVANCE)
+		t += dt
+		quiet += dt
+		if s.chronicle.size() != seen:
+			if s.chronicle.slice(maxi(0, s.chronicle.size() - 3)).any(func(e): return e.h == s.hours and e.code in NEWS):
+				longest = maxf(longest, quiet)
+				quiet = 0.0
+			seen = s.chronicle.size()
+	var e: Variant = s.war.ending
+	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
+		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
+		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food)}
+
+
+## One order, or false to let time pass.
+func _decide(plan: String, s: Dictionary) -> bool:
+	var c: Dictionary = s.company
+	if plan == "idle" or float(c.busy_until) > float(s.hours):
+		return false
+	var w: Dictionary = s.war
+	var at: String = Company.settlement_here(s, ctx, Vision.company_pos(s)).get("id", "")
+	if plan == "wanderer":   # goes round the villages and answers nothing
+		if c.path.is_empty() and int(s.ticks) % 60 == 0:
+			return Commands.move_to(s, ctx, ctx.region.site_pos(War.IDS[(int(s.ticks) / 60) % 3])).ok
+		return false
+	if at != "":
+		for o in War.options(s, ctx, at):
+			if o.enabled and _wants(plan, s, o.id, at):
+				return War.act(s, ctx, at, o.id).ok
+		if float(c.food) < 10.0 and Commands.buy_food(s, ctx, at, 5).ok:
+			return true
+		var here := Settlements.by_id(s, at)
+		if int(here.volunteers) > 0 and c.warriors.size() < 18 and Commands.recruit(s, ctx, at, 2).ok:
+			return true
+		if plan in ["diplomat", "refusal"] and c.path.is_empty() and Commands.help(s, ctx, at).ok:
+			return true
+	if w.band != null and w.band.task == "":
+		var want := "war_band_road"
+		var danger: String = w.target if w.target != "" else (w.reprisal.id if w.reprisal != null else (w.levy.id if w.levy != null else ""))
+		if danger != "" and plan != "road":
+			want = "war_band_" + danger
+		for o in War.options(s, ctx, "penedo"):
+			if o.id == want and o.enabled:
+				return War.act(s, ctx, "penedo", want).ok
+	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger"] and Company.fit_count(s, ctx) >= 8:
+		return false
+	if Company.fit_count(s, ctx) < c.warriors.size() * 0.7:
+		if at in ["vau", "ribeira"]:
+			return c.stance != "rest" and Commands.rest(s).ok
+		return Commands.move_to(s, ctx, ctx.region.site_pos("vau")).ok
+	var goal := _goal(plan, s, at)
+	if goal == "road":
+		var post := Vector2(5.5, 6.5)
+		for at_km in [Vector2(5.5, 6.5), Vector2(2.5, 8.5), Vector2(10.5, 8.5)]:
+			if not War.scouted(s, ctx, at_km):
+				post = at_km
+				break
+		if Vision.company_pos(s).distance_to(post) > 0.2:
+			return Commands.move_to(s, ctx, post).ok
+		return c.stance != "ambush" and Commands.ambush(s, ctx).ok
+	if goal != "" and goal != at:
+		return Commands.move_to(s, ctx, ctx.region.site_pos(goal)).ok
+	return at != "" and c.stance != "rest" and Commands.rest(s).ok
+
+
+func _wants(plan: String, s: Dictionary, id: String, _at: String) -> bool:
+	if id.begins_with("war_band_"):
+		return false   # ordered below, one at a time
+	match id:
+		"war_pay": return plan in ["diplomat", "hunger"]
+		"war_refuse": return plan in ["refusal", "guerrilla", "arms"] or plan == "diplomat" and int(s.company.silver) < 10
+		"war_boats_silver": return plan != "road"
+	return true
+
+
+func _goal(plan: String, s: Dictionary, at: String) -> String:
+	var w: Dictionary = s.war
+	if plan == "road":
+		return "road" if float(s.company.food) >= 4.0 else "vau"
+	if plan == "hunger" and w.target != "" and w.came:   # hide the grain ahead of him, then back to the road
+		var pit: bool = w.target != "penedo" and not w.hidden.has(w.target) and Settlements.spare_food(Settlements.by_id(s, w.target)) >= 5.0
+		return w.target if pit and Settlements.by_id(s, w.target).raid == null else "road"
+	if plan == "guerrilla" and w.came:   # wear his column down on the way to whoever he threatens
+		return "road" if int(Rome.party(s, "praetor").men) > 24 or w.target == "" else w.target
+	if w.target != "" and War.sworn(s, w.target):
+		return w.target
+	if w.levy != null and plan != "guerrilla":
+		return w.levy.id
+	for id in ["vau", "ribeira", "penedo"]:
+		if War.options(s, ctx, id).any(func(o): return (o.enabled or o.why == "too_far") and o.id in ["war_swear", "war_council", "war_boats_silver", "war_boats_work", "war_rally"]):
+			if id != at:
+				return id
+	if plan in ["guerrilla", "arms"] and not w.came or plan == "hunger" and (w.pacts.size() >= 2 or w.came):
+		return "road"
+	return at

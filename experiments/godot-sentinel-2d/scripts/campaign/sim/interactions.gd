@@ -92,6 +92,8 @@ static func smith_price(state: Dictionary, ctx: SimContext, id: String) -> int:
 
 ## Runs action `action` at site `id`. Returns the command's {ok, why, ...}. `resolver` plays location visits.
 static func run(state: Dictionary, ctx: SimContext, id: String, action: String, resolver: Variant = null) -> Dictionary:
+	if action.begins_with("war_"):
+		return War.act(state, ctx, id, action)
 	var offered := false
 	for a in available(state, ctx, id):
 		if a.id == action:

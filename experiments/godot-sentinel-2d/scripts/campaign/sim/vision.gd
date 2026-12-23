@@ -49,6 +49,8 @@ static func sees_company(state: Dictionary, ctx: SimContext, from: Vector2, km: 
 ## Same omnidirectional threshold for observation and map telegraphing.
 static func detection_reach(state: Dictionary, ctx: SimContext, from: Vector2, km: float) -> float:
 	var p := company_pos(state)
+	if War.sheltered(state, ctx):
+		return 0.0
 	var reach := (km + float(ctx.region.terrain_at(from).sight)) * _conditions(state, ctx) * (1.0 - cover_at(state, ctx, p, true))
 	return maxf(0.5, reach)
 
@@ -98,6 +100,8 @@ static func _village_news(state: Dictionary, ctx: SimContext, pp: Vector2) -> St
 		if rule == null or float(rule.chance) < 1.0 or s.situation == "burnt":
 			continue
 		var reach := float(ctx.rules.villages.sight_km) + float(Settlements.profile(ctx, s.id).get("news_km", 0.0))
+		if s.id == "vau" and War.sworn(state, "vau"):
+			reach += float(ctx.rules.war.vau_news_km)
 		if ctx.region.site_pos(s.id).distance_to(pp) <= reach:
 			return "news:" + s.id
 	return ""
