@@ -2,8 +2,8 @@ class_name CompanyPanel
 extends PanelContainer
 ## PROVISIONAL company management view (P3): the band as cards in group columns, with the modular O Vau sprites. It
 ## reads the state and only emits `command` ("group", "equip", "roster"); the HUD forwards it like any other button.
-## A warrior's card shows what a player decides on: who is hurt, who is tired of the war, who is close to the next
-## rank, who carries what. Drag a card onto another column (or press its group button) to regroup.
+## V0.10b.1: it opens with the company's condition in a few sentences and its two standing orders. A warrior's card says
+## only what is out of the ordinary (hurt, losing heart, unarmed); his numbers are in its tooltip. Drag a card onto another column (or press its group button) to regroup.
 ## Above `COMPACT_FROM` warriors the cards shrink to one line so dozens still fit without scrolling forever.
 
 signal command(name: String, args: Array)
@@ -13,8 +13,6 @@ const INK := Color("ddd3b8")
 const DIM := Color("9a917a")
 const GOLD := Color("e3c167")
 const RED := Color("c8463a")
-const GREEN := Color("7fa35a")
-const BLUE := Color("6d8fb0")
 ## Campaign archetype → sprite role on the O Vau sheet (the battle fields scouts as spearmen too).
 const ROLE := {"chefe": "viriato", "espadeiro": "espadeiro", "lanceiro": "lanceiro", "fundeiro": "fundeiro",
 	"batedor": "lanceiro"}
@@ -59,9 +57,28 @@ func rebuild() -> void:
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(func(): command.emit("roster", []))
 	head.add_child(close)
-	_label(_box, strings.t("ui.co.hint"), DIM, 11)
+	var words := _label(_box, CompanyWords.condition(state, ctx, strings), INK, 15)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.custom_minimum_size.x = 1030
+	for id in ["night_camp", "short_rations"]:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		_box.add_child(line)
+		var said := CompanyWords.order(state, ctx, strings, id)
+		var o := Button.new()
+		o.text = said[0]
+		o.custom_minimum_size.x = 210
+		o.add_theme_font_size_override("font_size", 14)
+		var raised := StyleBoxFlat.new()   # it can be pressed: say so
+		raised.bg_color = Color(0.25, 0.2, 0.12)
+		raised.set_content_margin_all(5)
+		o.add_theme_stylebox_override("normal", raised)
+		o.focus_mode = Control.FOCUS_NONE
+		o.pressed.connect(func(): command.emit("order", [id, not state.company.get(id, false)]))
+		line.add_child(o)
+		_label(line, said[1], DIM, 13)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1036, 600)
+	scroll.custom_minimum_size = Vector2(1036, 540)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_box.add_child(scroll)
 	var cols := HBoxContainer.new()
@@ -152,11 +169,11 @@ func _card(w: Dictionary, groups: int, spare: Array) -> Control:
 	row.add_child(info)
 	var rk := Company.rank(ctx, w)
 	_label(info, "%s  %s" % [w.name, _pips(rk.id)], INK, 13)
-	_label(info, "%s · %s%s" % [strings.t("arch." + str(w.archetype)), strings.t("trait." + str(w.trait)),
-		"" if fit else " · " + strings.t("ui.wounded")], DIM if fit else RED, 10)
-	_bar(info, float(w.health) / 100.0, GREEN if fit else RED, strings.t("ui.hp", {"n": int(w.health)}))
-	_bar(info, float(w.morale) / 100.0, BLUE, strings.t("ui.morale", {"n": int(w.morale)}))
-	_bar(info, xp_frac(ctx, w), GOLD, strings.t("ui.co.xp", {"n": int(w.xp)}))
+	_label(info, "%s · %s" % [strings.t("arch." + str(w.archetype)), strings.t("trait." + str(w.trait))], DIM if fit else RED, 10)
+	var odd := _out_of_the_ordinary(w)
+	if odd != "":
+		_label(info, odd, RED if not fit else GOLD, 11)
+	card.tooltip_text = _numbers(w)
 	var kit := HBoxContainer.new()
 	info.add_child(kit)
 	for slot in ["weapon", "shield", "armor"]:
@@ -178,7 +195,25 @@ func _card(w: Dictionary, groups: int, spare: Array) -> Control:
 	return card
 
 
-## One line per warrior for big bands: small sprite, name, rank, three thin bars.
+## What sets this man apart today: "" when he is well, armed and in good heart.
+func _out_of_the_ordinary(w: Dictionary) -> String:
+	var out := PackedStringArray()
+	if not Company.is_fit(ctx, w):
+		out.append(strings.t("man.wounded"))
+	elif float(w.health) < 80.0:
+		out.append(strings.t("man.sore"))
+	if float(w.morale) < 30.0:
+		out.append(strings.t("man.waver"))
+	if str(w.equipment.weapon) == "":
+		out.append(strings.t("man.unarmed"))
+	return " · ".join(out)
+
+
+func _numbers(w: Dictionary) -> String:
+	return " · ".join([strings.t("ui.hp", {"n": int(w.health)}), strings.t("ui.morale", {"n": int(w.morale)}), strings.t("ui.co.xp", {"n": int(w.xp)})])
+
+
+## One line per warrior for big bands: small sprite, name, rank, and what is out of the ordinary.
 func _compact_card(w: Dictionary, groups: int) -> Control:
 	var fit := Company.is_fit(ctx, w)
 	var row := HBoxContainer.new()
@@ -194,9 +229,8 @@ func _compact_card(w: Dictionary, groups: int) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
 	_label(info, "%s %s" % [w.name, _pips(Company.rank(ctx, w).id)], INK if fit else RED, 11)
-	_bar(info, float(w.health) / 100.0, GREEN if fit else RED, "")
-	_bar(info, float(w.morale) / 100.0, BLUE, "")
-	_bar(info, xp_frac(ctx, w), GOLD, "")
+	_label(info, _out_of_the_ordinary(w), RED if not fit else GOLD, 10)
+	row.tooltip_text = _numbers(w)
 	_small_button(row, "G%d" % int(w.group), "group", [w.id, int(w.group) % groups + 1])
 	return row
 
@@ -212,37 +246,10 @@ func portrait(w: Dictionary, px: int) -> AtlasTexture:
 	return at
 
 
-## Progress from the current rank to the next (1.0 at the top rank).
-static func xp_frac(c: SimContext, w: Dictionary) -> float:
-	var ranks: Array = c.rules.xp.ranks
-	for i in ranks.size() - 1:
-		if int(w.xp) < int(ranks[i + 1].xp):
-			return clampf(float(int(w.xp) - int(ranks[i].xp)) / float(int(ranks[i + 1].xp) - int(ranks[i].xp)), 0.0, 1.0)
-	return 1.0
-
-
 func _pips(rank_id: String) -> String:
 	var ranks: Array = ctx.rules.xp.ranks
 	var i := ranks.map(func(r): return r.id).find(rank_id)
 	return "◆".repeat(i + 1) + "◇".repeat(ranks.size() - i - 1)
-
-
-func _bar(parent: Control, frac: float, col: Color, text: String) -> void:
-	var h := HBoxContainer.new()
-	parent.add_child(h)
-	var back := ColorRect.new()
-	back.color = Color(0.05, 0.05, 0.04)
-	back.custom_minimum_size = Vector2(110, 5)
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.mouse_filter = Control.MOUSE_FILTER_PASS
-	h.add_child(back)
-	var fill := ColorRect.new()
-	fill.color = col
-	fill.size = Vector2(110.0 * clampf(frac, 0.0, 1.0), 5)
-	fill.mouse_filter = Control.MOUSE_FILTER_PASS
-	back.add_child(fill)
-	if text != "":
-		_label(h, text, DIM, 9)
 
 
 func _chip(parent: Control, text: String, roman: bool) -> void:
@@ -258,7 +265,7 @@ func _small_button(parent: Control, text: String, cmd: String, args: Array) -> v
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 10)
-	b.tooltip_text = strings.t("ui.group", {"n": args[1]})
+	b.tooltip_text = strings.t("ui.group", {"n": args[1]}) + "\n" + strings.t("ui.co.hint")
 	b.pressed.connect(func(): command.emit(cmd, args))
 	parent.add_child(b)
 

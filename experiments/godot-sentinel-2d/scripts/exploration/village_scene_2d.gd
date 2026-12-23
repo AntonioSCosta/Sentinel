@@ -598,6 +598,8 @@ func options(who: String) -> Array:
 			var a: Dictionary = acts.get("recruit", {"enabled": false, "why": "no_recruits"})
 			for o in War.options(state, ctx, settlement_id).slice(0, 3):
 				out.append({"id": o.id, "label": strings.t("act." + str(o.id), o.args), "enabled": o.enabled, "why": o.why})
+			if acts.has("leave_wounded") and out.size() < 3:
+				out.append({"id": "leave_wounded", "label": strings.t("vil.opt.wounded"), "enabled": acts.leave_wounded.enabled, "why": acts.leave_wounded.why})
 			if out.size() < 3:
 				out.append({"id": "recruit", "label": strings.t("vil.opt.recruit"), "enabled": a.enabled, "why": a.why})
 		"keeper":
@@ -642,6 +644,9 @@ func choose(i: int) -> Dictionary:
 		"recruit":
 			r = Interactions.run(state, ctx, settlement_id, "recruit")
 			reply = strings.t("vil.reply.recruit", {"n": r.get("joined", []).size()})
+		"leave_wounded":
+			r = Interactions.run(state, ctx, settlement_id, "leave_wounded")
+			reply = strings.t("vil.reply.wounded")
 		"buy":
 			r = Commands.buy_food(state, ctx, settlement_id, BUY_N)
 			reply = strings.t("vil.reply.buy", {"n": r.get("bought", 0), "cost": r.get("cost", 0)})
@@ -653,8 +658,9 @@ func choose(i: int) -> Dictionary:
 			r = Interactions.run(state, ctx, settlement_id, "smith")
 			reply = strings.t("vil.reply.forge", {"item": strings.t("item." + kind), "cost": r.get("cost", 0)})
 		_ when str(o.id).begins_with("war_"):
+			var felt := WarStrip.feelings(state)
 			r = Interactions.run(state, ctx, settlement_id, str(o.id))
-			reply = SiteActions.word(state, ctx, strings, settlement_id)
+			reply = SiteActions.word(state, ctx, strings, settlement_id) + "\n" + WarStrip.changes(felt, state, ctx, strings)
 	last_reply = r
 	if r.get("ok", false):
 		line = reply

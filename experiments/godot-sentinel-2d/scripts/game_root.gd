@@ -31,6 +31,7 @@ var _fade: ColorRect             # a short fade from black whenever the view cha
 var use_real_battle := true
 var test_provider: TacticalProvider
 var _acc := 0.0
+var _waited := 0.0   # hours gone by in this "wait for news"
 var _saved_pending := ""         # encounter id whose freeze was already autosaved
 var _applied_note := ""
 var _tour: ShotTour
@@ -57,7 +58,7 @@ func _ready() -> void:
 	map.position = VIEW.position
 	map.scale = Vector2(0.75, 0.75)
 	if micro:
-		get_window().title = "Sentinel: Eagles’ Road | Two Crossings • V0.8"
+		get_window().title = "Sentinel: Eagles’ Road"
 		map.cell_px = 112.0
 		map.scale = Vector2.ONE * _zoom_target
 	world.add_child(map)
@@ -124,6 +125,7 @@ func _start(s: Dictionary) -> void:
 		_clamp_map()
 		selected = "vau" if state.ticks == 0 else ""
 		_stood_at = selected
+	hud.start_over()
 	for n in [map, hud]:
 		n.state = state
 		n.ctx = ctx
@@ -144,6 +146,9 @@ func _process(delta: float) -> void:
 	if not hud.paused and state.encounter.pending == null and state.over == null:
 		var speeds: Array = ctx.rules.speeds_hours_per_second
 		var pace := float(speeds[-1] if hud.advancing else speeds[hud.speed])
+		_waited = _waited + delta * pace if hud.advancing else 0.0
+		if _waited > float(ctx.rules.get("valley", {}).get("wait_hours", INF)):   # a long quiet goes by faster; any news still stops it
+			pace *= float(ctx.rules.valley.wait_mult)
 		_acc += delta * pace / float(ctx.rules.tick_hours)
 		map.step_seconds = clampf(float(ctx.rules.tick_hours) / pace, 0.05, 4.0 if micro else 0.6)
 		var n := mini(int(_acc), 64)
@@ -179,7 +184,7 @@ func _process(delta: float) -> void:
 
 
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
-const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken",
+const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "deserted", "volunteer", "scouted"]
 
@@ -375,7 +380,7 @@ func _on_command(name: String, args: Array) -> void:
 		"new_campaign":
 			_start(WorldGen.new_campaign(int(Time.get_unix_time_from_system()) % 1000000, ctx))
 		"rest":
-			_report(Commands.rest(state))
+			_report(Commands.rest(state), CompanyWords.camp(state, ctx, strings, Vision.company_pos(state)))
 			if micro:
 				hud.paused = false
 		"halt": _report(Commands.halt(state))
@@ -400,6 +405,8 @@ func _on_command(name: String, args: Array) -> void:
 		"give": _report(Commands.give_food(state, ctx, args[0], 5))
 		"group": _report(Commands.set_group(state, ctx, args[0], args[1]))
 		"equip": _report(Commands.equip(state, ctx, args[0], args[1]))
+		"order":
+			_report(Commands.standing_order(state, args[0], args[1]))
 		"roster": hud.toggle_roster()
 		# shortcut: local scenes are only a hook (no settlement names one yet); upgrade when Astra's maps exist —
 		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
@@ -413,6 +420,7 @@ func _on_command(name: String, args: Array) -> void:
 					_report(v)
 				return
 			var before := ResultStrip.snapshot(state)
+			var felt := WarStrip.feelings(state) if War.on(state) else []
 			var r := Interactions.run(state, ctx, args[0], args[1])
 			if r.ok and r.get("scene", "") == "village":
 				_open_village(args[0])
@@ -432,6 +440,10 @@ func _on_command(name: String, args: Array) -> void:
 				var feedback := ""
 				if r.ok and args[1] in ["provisions", "council"]:
 					feedback = strings.t("ui.service." + str(args[1]))
+				elif r.ok and args[1] in ["rest", "shelter"]:
+					feedback = CompanyWords.camp(state, ctx, strings, Vision.company_pos(state))
+				elif r.ok and args[1].begins_with("war_"):
+					feedback = WarStrip.changes(felt, state, ctx, strings)
 				_report(r, feedback)
 		"fight": fight()
 		"fight_hybrid": fight(true)

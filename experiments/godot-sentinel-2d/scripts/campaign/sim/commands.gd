@@ -276,6 +276,40 @@ static func treat(state: Dictionary, ctx: SimContext, settlement_id: String) -> 
 	return _ok(state, {"treated": n})
 
 
+## Leaves every wounded warrior (never Viriato) with a village that takes the band in. The company marches at full pace
+## with fewer spears; they mend there and join it when it comes back.
+static func leave_wounded(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	if s.raid != null or not Company._in_haven(state, ctx, ctx.region.site_pos(s.id)):
+		return _no("cannot_nurse")
+	var hurt: Array = state.company.warriors.filter(func(w): return w.archetype != "chefe" and not Company.is_fit(ctx, w))
+	if hurt.is_empty():
+		return _no("no_wounded")
+	var kept: Array = Company.mending(state)
+	for w in hurt:
+		state.company.warriors.erase(w)
+		w["at"] = s.id
+		kept.append(w)
+	state.company.mending = kept
+	s.helped_day = Clock.day_of(state.hours)
+	Chronicle.add(state, ctx, "left_wounded", {"id": s.id, "n": hurt.size()})
+	return _ok(state, {"left": hurt.size()})
+
+
+## A standing order of the company: "night_camp" (sleep on the march) or "short_rations". They hold until changed.
+static func standing_order(state: Dictionary, order: String, on: bool) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	if not order in ["night_camp", "short_rations"]:
+		return _no("invalid")
+	state.company[order] = on
+	return _ok(state)
+
+
 ## Pays for news: one more rumour from this village, once a day.
 static func ask(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
 	if _free(state) != "":

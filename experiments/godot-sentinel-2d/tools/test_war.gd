@@ -50,6 +50,10 @@ func _initialize() -> void:
 	_pacts()
 	_levy()
 	_answers()
+	_offers()
+	_carts()
+	_no_leash()
+	_eve_of_battle()
 	_endings()
 	_overrun()
 	_rome_is_finite()
@@ -110,12 +114,93 @@ func _answers() -> void:
 	v.fear = 0.0
 	s.war.pacts.vau = 1
 	War.answer(s, ctx, p, "vau")
-	check(s.war.failures == 1 and p.men == 25 and said(s, "war_refused"), "a community that trusts us shuts its gates")
+	check(s.war.failures == 1 and p.men == 28 - int(ctx.rules.war.refused_men) and said(s, "war_refused"), "a community that trusts us shuts its gates")
 	v.trust = 10.0
 	v.fear = 90.0
 	War.answer(s, ctx, p, "vau")
 	check(s.war.submitted.has("vau") and not s.war.pacts.has("vau"), "a frightened one submits and the oath is gone")
 	check(not opt(s, "vau", "war_rally").is_empty(), "and can be won back")
+
+
+## He courts one sworn community, never the one he marches on, and only an answer in person keeps it.
+func _offers() -> void:
+	for how in ["taken", "match", "remind", "hungry"]:
+		var s := fresh()
+		var p := _vetilius(s)
+		s.war.pacts = {"vau": 1, "ribeira": 1}
+		s.war.target = "ribeira"
+		s.war.end = Clock.day_of(s.hours) + 20
+		var d := Clock.day_of(s.hours)
+		War._offers(s, ctx, d)
+		check(s.war.offer != null and s.war.offer.id == "vau" and War.status(s, "vau") == "offer", "the envoys go to who is not besieged")
+		var back: Dictionary = SaveGame.deserialize(SaveGame.serialize(s), ctx).state
+		check(back.war.offer.id == "vau", "terms on the table survive a save")
+		at(s, "vau")
+		s.company.food = 20.0
+		Settlements.by_id(s, "vau").trust = 60.0
+		var day := int(s.war.offer.day)
+		match how:
+			"match":
+				check(War.act(s, ctx, "vau", "war_match_food").ok and s.company.food == 8.0, "matching costs what Rome promised")
+			"remind":
+				check(War.act(s, ctx, "vau", "war_remind").ok, "a survivor of Galba is heard")
+				s.war.offer = {"id": "vau", "day": day}
+				s.company.busy_until = 0.0
+				check(opt(s, "vau", "war_remind").why == "reminded", "once")
+				s.war.offer = null
+			"hungry":
+				Rome.supply(ctx, p).state = "awaiting"
+		War._offers(s, ctx, day if how in ["taken", "hungry"] else day - 1)
+		check(s.war.pacts.has("vau") == (how != "taken"), "offer " + how)
+		check(s.war.offer == null and int(s.war.next_offer) > d, "and Rome takes a while to try again")
+
+
+## Every convoy lost before he lands is men he leaves behind; nobody meets fewer Romans for doing nothing.
+func _carts() -> void:
+	var men := []
+	for carts in [0, 2]:
+		var s := fresh()
+		s.war.carts = carts
+		War._arrival(s, ctx, int(s.war.arrive))
+		men.append(int(Rome.party(s, ctx.rules.praetor.id).men))
+	check(men[1] == men[0] - 2 * int(ctx.rules.war.men_per_cart), "carts that never arrived are men who never came: %s" % [men])
+
+
+## A band in plain sight used to lead the column about until it starved with full stores at home.
+func _no_leash() -> void:
+	var s := fresh()
+	var p := _vetilius(s)
+	Rome.supply(ctx, p).food = 0.5
+	Rome.set_goal(p, {"kind": "march", "village": "vau"})
+	Rome._spotted(s, ctx, p)
+	check(p.goal.kind != "pursue", "a hungry column does not give chase")
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	Rome._spotted(s, ctx, p)
+	check(p.goal.kind == "pursue", "a fed one does")
+
+
+## Contact at midnight, then the new day: a man who deserted between the two left a request naming somebody gone.
+func _eve_of_battle() -> void:
+	var s := fresh()
+	var men: int = s.company.warriors.size()
+	for w in s.company.warriors:
+		w.morale = 1.0
+		w.low_days = 5
+	s.encounter.pending = {"encounter_id": "x"}
+	Company.day(s, ctx)
+	check(s.company.warriors.size() == men, "nobody walks out of a battle already joined")
+	s.encounter.pending = null
+	Company.day(s, ctx)
+	check(s.company.warriors.size() < men, "they do the day after")
+
+
+func _vetilius(s: Dictionary) -> Dictionary:
+	var p := Rome.party(s, ctx.rules.praetor.id)
+	s.war.came = true
+	p.active = true
+	p.men = 28
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	return p
 
 
 func _endings() -> void:
@@ -132,6 +217,42 @@ func _endings() -> void:
 	wait(s, 96 * 40)
 	check(s.over != null and s.war.ending != null, "doing nothing ends too, and badly")
 	check(s.war.came and said(s, "war_arrived"), "Vetilius came")
+	for id in ["broken", "starved", "held", "partial", "submitted", "lost"]:
+		s = _to_end(id)
+		check(s.over != null and s.war.ending != null and s.war.ending.id == id, "the war can end: " + id)
+		check(s.war.ending.kind == {"partial": "partial", "submitted": "defeat", "lost": "defeat"}.get(id, "victory"), id + " is graded")
+		var back := SaveGame.deserialize(SaveGame.serialize(s), ctx)
+		check(back.ok and back.state.war.ending.id == id and back.state.over == s.over, id + " survives a save")
+		var ticks: int = s.ticks
+		WorldSim.step(s, ctx, 96)
+		check(s.ticks == ticks and War.options(s, ctx, "vau").is_empty(), "nothing moves after " + id)
+
+
+## Vetilius in the field, one day from the ending `id`, reached through the simulation's own clock.
+func _to_end(id: String) -> Dictionary:
+	var s := fresh()
+	wait(s, 96)
+	s.war.came = true
+	var p := Rome.party(s, ctx.rules.praetor.id)
+	p.active = true
+	p.men = 28
+	Rome.set_goal(p, {"kind": "rest", "until": 1e9})
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	match id:
+		"broken":
+			p.men = int(ctx.rules.war.broken_men)
+		"starved":
+			s.war.hungry = int(ctx.rules.war.hungry_days) - 1
+			Rome.supply(ctx, p).food = 0.0
+			p.pos = [2.5, 9.5]
+		"lost":
+			s.company.warriors.clear()
+		_:
+			s.war.end = Clock.day_of(s.hours) + 1
+			for k in {"held": 0, "partial": 1, "submitted": 3}[id]:
+				s.war.submitted[War.IDS[k]] = 1
+	wait(s, 97)
+	return s
 
 
 func _overrun() -> void:
@@ -185,6 +306,12 @@ func _words() -> void:
 		check(all["pt-PT"].has(k), "pt-PT lacks " + k)
 	for k in all["pt-PT"]:
 		check(all.en.has(k), "en lacks " + k)
+	var strip := FileAccess.get_file_as_string("res://scripts/campaign/view/war_strip.gd")
+	for m in RegEx.create_from_string("tell\\.call\\(\"(\\w+)\"").search_all(strip):
+		check(all.en.has("war.counsel." + m.get_string(1)), "no counsel for " + m.get_string(1))
+	var say := Strings.new()
+	var first := WarStrip.counsel(fresh(), ctx, say)
+	check(first != "" and not "{" in first and not "war." in first, "the first counsel reads as a sentence: " + first)
 	var battle: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/battle_pt.json"))
 	var re := RegEx.create_from_string("[^\\w.]tr\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
 	for f in ["hybrid/hybrid_hud", "hybrid/hybrid_main", "hybrid/hybrid_renderer", "hybrid/hybrid_sim", "hybrid/raid_watch",

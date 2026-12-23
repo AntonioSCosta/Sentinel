@@ -56,7 +56,7 @@ func _run() -> void:
 			withdrawing = true
 		sim.step()
 		if sim.ended: break
-	check(sim.ended and sim.stats.verdict == "VICTORY" and withdrawing and sim.raid_supplies_recovered(), "Full campaign raid won by player orders at %.1fs" % sim.sim_time)
+	check(sim.ended and sim.stats.verdict == "VICTORY" and sim.raid_supplies_recovered(), "Full campaign raid won by player orders at %.1fs" % sim.sim_time)
 	check(results.size() == 1, "HybridMain emits one canonical result")
 	if results.is_empty():
 		main.queue_free()

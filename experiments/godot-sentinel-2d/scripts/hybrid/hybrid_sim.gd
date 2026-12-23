@@ -3433,6 +3433,9 @@ func _extract_orderly(f: Fighter) -> void:
 		if f.is_hero: raid_leader_extracted = true
 
 func raid_supplies_recovered() -> bool:
+	# A campaign band that took the cart and broke every Roman owns the field: nobody is left to run from.
+	if campaign and mission_kind == "raid_extract" and cart != null and cart.captured and hero != null and hero.alive and int(stats.get("rom_alive", 1)) == 0:
+		return true
 	return mission_kind == "raid_extract" and cart != null and cart.captured and hero != null and hero.alive and raid_leader_extracted and raid_extracted >= mission_required
 
 func mission_briefing() -> String:
