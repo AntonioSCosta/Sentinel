@@ -544,7 +544,7 @@ func _draw_under(c: Node2D) -> void:
 		var text_label := "WITHDRAW" if sim.cart.captured else "SEIZE SUPPLIES"
 		var col := Color(0.93, 0.77, 0.45, 0.85)
 		c.draw_arc(mark_pos, 16.0, 0.0, TAU, 32, col, 1.5)
-		c.draw_string(_font, mark_pos + Vector2(-25, 28), text_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		c.draw_string(_font, mark_pos + Vector2(-25, 28), tr(text_label), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 
 	# Subtle singed ground follows the path, with no dotted circles. Once the
 	# ball stops, at most two neighbouring vegetation tiles burn in place.
@@ -776,7 +776,7 @@ func _draw_raid(c: Node2D) -> void:
 	c.draw_arc(obj, sim.mission_radius, 0, TAU, 40, oc, 1.2)
 	if r.scout_progress > 0.0:
 		c.draw_arc(obj, sim.mission_radius + 4.0, -PI * 0.5, -PI * 0.5 + TAU * r.scout_progress / r.scout_s, 40, oc, 2.4)
-	c.draw_string(_font, obj + Vector2(-38, -sim.mission_radius - 6.0), ("★ " if r.priority == r.objective_id else "") + r.objective_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, oc)
+	c.draw_string(_font, obj + Vector2(-38, -sim.mission_radius - 6.0), ("★ " if r.priority == r.objective_id else "") + tr(r.objective_label).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, oc)
 	_draw_raid_goals(c, r)
 	var sight: float = r.t.sight_night if r.night else r.t.sight_day
 	var half := deg_to_rad(float(r.t.fov_deg)) * 0.5
@@ -789,7 +789,7 @@ func _draw_raid(c: Node2D) -> void:
 			if sq.lus_seen_at >= 0.0 and age < 12.0:
 				var ga := 0.55 * (1.0 - age / 12.0)
 				c.draw_arc(sq.lus_last_pos, 10.0, 0, TAU, 16, Color(0.9, 0.86, 0.75, ga), 1.2)
-				c.draw_string(_font, sq.lus_last_pos + Vector2(-20, -14), "last seen", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.9, 0.86, 0.75, ga))
+				c.draw_string(_font, sq.lus_last_pos + Vector2(-20, -14), tr("last seen"), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.9, 0.86, 0.75, ga))
 			continue
 		var st := r.squad_state(sq)
 		if st < 0:
@@ -894,13 +894,13 @@ func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 		var col := Color(0.62, 0.78, 0.92, a * 0.94) if kind == "stealth_on" else Color(0.94, 0.79, 0.49, a * 0.94)
 		c.draw_arc(pos, 9.0, 0, TAU, 20, sh, 3.0)
 		c.draw_arc(pos, 9.0, 0, TAU, 20, col, 1.6)
-		c.draw_string(_font, pos + Vector2(14, -4), "SNEAKING" if kind == "stealth_on" else "UPRIGHT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		c.draw_string(_font, pos + Vector2(14, -4), tr("SNEAKING" if kind == "stealth_on" else "UPRIGHT"), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 	elif kind in ["ambush_hold", "ambush_release"]:
 		var col := Color(0.60, 0.84, 0.64, a * 0.94) if kind == "ambush_hold" else Color(0.94, 0.79, 0.49, a * 0.94)
 		var diamond := PackedVector2Array([pos + Vector2(0, -6), pos + Vector2(8, 0), pos + Vector2(0, 6), pos + Vector2(-8, 0), pos + Vector2(0, -6)])
 		c.draw_polyline(diamond, sh, 3.0)
 		c.draw_polyline(diamond, col, 1.8)
-		c.draw_string(_font, pos + Vector2(14, -4), "AMBUSH HOLD" if kind == "ambush_hold" else "RELEASED", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		c.draw_string(_font, pos + Vector2(14, -4), tr("AMBUSH HOLD" if kind == "ambush_hold" else "RELEASED"), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 	elif kind == "attack":
 		var col := Color(0.92, 0.28, 0.22, a * 0.92)
 		var sz := 6.5 + (1.0 - u) * 2.5
@@ -957,7 +957,7 @@ func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String
 		for i in range(-4, 5):
 			var p := target + axis * i * (HybridSim.STAKE_HALF_LENGTH / 4.0)
 			c.draw_line(p - normal, p + normal, col, 1.2)
-		c.draw_string(_font, target + Vector2(10, -20), "Stakes · -35% speed · " + status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		c.draw_string(_font, target + Vector2(10, -20), tr("Stakes · -35% speed · ") + tr(status), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 		return
 	var r := HybridSim.FIRE_ROLL_CONTACT_R
 	c.draw_circle(target, r, Color(col.r, col.g, col.b, 0.08))
@@ -973,8 +973,8 @@ func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String
 	c.draw_circle(trigger, 10.0, Color(0.09, 0.08, 0.06, 0.90))
 	c.draw_arc(trigger, 10.0, 0, TAU, 24, col, 1.7)
 	_draw_interact_glyph(c, kind, trigger)
-	c.draw_string(_font, trigger + Vector2(14, -5), "E  Straw ball", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
-	c.draw_string(_font, target + Vector2(7, -6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	c.draw_string(_font, trigger + Vector2(14, -5), tr("E  Straw ball"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	c.draw_string(_font, target + Vector2(7, -6), tr(status), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 
 func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 	var col := Color(0.90, 0.84, 0.70, 0.95)

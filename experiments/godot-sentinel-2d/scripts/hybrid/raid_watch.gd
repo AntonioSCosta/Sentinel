@@ -589,7 +589,7 @@ func check_end(lus_n: int, rom_n: int) -> bool:
 		var pressed := alert >= Alert.ALARM and (lost > 0 or scattered or contact_after_alarm or sim.fighters.any(func(f): return f.side == "lus" and f.has_rallied))
 		withdrawal = "under_pressure" if pressed else "organised"
 		var obj: String = {"complete": "objective achieved", "partial": "partial success", "none": "nothing gained"}[raid_outcome()]
-		_finish("WITHDRAWAL", "%s withdrawal, %s." % ["Orderly" if not pressed else "Hard-pressed", obj])
+		_finish("WITHDRAWAL", tr("Orderly withdrawal, %s." if not pressed else "Hard-pressed withdrawal, %s.") % tr(obj))
 	return true
 
 func _finish(verdict: String, reason: String) -> void:
@@ -652,33 +652,33 @@ func result() -> Dictionary:
 	}
 
 func briefing() -> String:
-	var known := known_objectives().map(func(o): return str(o.label).to_lower())
-	return "Night raid: choose a priority (%s), get it done and withdraw (V). Stay unseen (T toggles stealth)." % ", ".join(known)
+	var known := known_objectives().map(func(o): return tr(str(o.label)).to_lower())
+	return tr("Night raid: choose a priority (%s), get it done and withdraw (V). Stay unseen (T toggles stealth).") % ", ".join(known)
 
 func label_of(id: String) -> String:
-	if id == objective_id: return objective_label
-	return str(goal(id).get("label", id))
+	if id == objective_id: return tr(objective_label)
+	return tr(str(goal(id).get("label", id)))
 
 ## Progress of one objective as the player reads it.
 func progress_text(id: String) -> String:
 	if id == objective_id:
-		return "scouted" if objective_done() else "%d%%" % roundi(100.0 * scout_progress / scout_s)
+		return tr("scouted") if objective_done() else "%d%%" % roundi(100.0 * scout_progress / scout_s)
 	var g := goal(id)
 	if g.is_empty(): return ""
-	var lock := " (guarded)" if g.state == "locked" else ""
+	var lock := tr(" (guarded)") if g.state == "locked" else ""
 	match str(g.kind):
-		"stores": return "%d/%d burnt%s" % [int(g.destroyed), int(g.amount), lock]
-		"prisoners": return ("%d out" % int(g.evacuated) if g.evacuated > 0 else ("%d freed, escort them out" % int(g.count) if g.freed else "%d held%s" % [int(g.count), lock]))
-		"arms": return "%d out, %d carried / %d%s" % [g.recovered.size(), int(g.carried), int(g.get("goal", 1)), lock]
+		"stores": return tr("%d/%d burnt%s") % [int(g.destroyed), int(g.amount), lock]
+		"prisoners": return (tr("%d out") % int(g.evacuated) if g.evacuated > 0 else (tr("%d freed, escort them out") % int(g.count) if g.freed else tr("%d held%s") % [int(g.count), lock]))
+		"arms": return tr("%d out, %d carried / %d%s") % [g.recovered.size(), int(g.carried), int(g.get("goal", 1)), lock]
 	return ""
 
 func status_text() -> String:
 	var k := known_alert()
-	var camp: String = "Camp: " + (ALERT_NAMES[k] if k >= 0 else "no alarm heard")
+	var camp: String = tr("Camp: ") + tr(ALERT_NAMES[k] if k >= 0 else "no alarm heard")
 	var obj := "★ %s %s" % [label_of(priority), progress_text(priority)]
 	var risk := ""
 	for g in goals:
 		if g.kind == "stores" and g.smoke_at >= 0.0:
-			risk = " · Smoke seen in %ds" % ceili(g.smoke_at - sim.sim_time)
+			risk = tr(" · Smoke seen in %ds") % ceili(g.smoke_at - sim.sim_time)
 	var left := maxi(0, ceili(sim.time_limit_s - sim.sim_time))
-	return "%s · %s%s · V withdraw · Dawn in %d:%02d" % [camp, obj, risk, left / 60, left % 60]
+	return tr("%s · %s%s · V withdraw · Dawn in %d:%02d") % [camp, obj, risk, left / 60, left % 60]
