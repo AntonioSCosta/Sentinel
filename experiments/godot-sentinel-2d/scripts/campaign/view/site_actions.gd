@@ -82,6 +82,8 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	# Presentation data only. Ordinary commands and repeated sightings must not destroy hovered buttons.
 	var parts := [id, strings.locale, _info, actions, _at(state, ctx, id)]
 	var s := Settlements.by_id(state, id)
+	if War.on(state):
+		parts.append([War.status(state, id), War.options(state, ctx, id), state.war.levy, WarStrip.resolve_text(state, ctx, strings, id)])
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),
 			s.raid.get("kind") if s.raid != null else null])
@@ -112,7 +114,12 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
 	if not history.is_empty() and (_info or ctx.scenario != "micro04"):
 		_text(_strings.t("history." + str(history.category)), DIM, 11)
-	_actions(state, ctx, actions)
+	if War.on(state) and site in War.IDS:
+		_chief(state, ctx)
+		if _at(state, ctx, site):
+			_actions(state, ctx, actions.filter(func(a): return a.enabled or a.why in WORTH_SAYING))
+	else:
+		_actions(state, ctx, actions)
 	if not Exploration.knows(state, site):
 		_text(_strings.t("ui.rumoured"), DIM)
 	else:
@@ -128,6 +135,40 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 		_heard(state, ctx)
 	if _info:
 		_story(ctx, history)
+
+
+## R2: in the campaign the chief speaks first and the answers to him come before everything else.
+const WORTH_SAYING := ["no_silver", "no_food", "no_meals", "no_spare", "need_allied"]
+
+
+func _chief(state: Dictionary, ctx: SimContext) -> void:
+	_text(Settlements.identity_of(ctx, site).chief.name + ": " + word(state, ctx, _strings, site), INK, 14)
+	var tip := WarStrip.resolve_text(state, ctx, _strings, site)
+	if tip != "":
+		var hold := _text(tip.split("\n")[0], GOLD, 12)
+		hold.tooltip_text = tip
+		hold.mouse_filter = Control.MOUSE_FILTER_STOP
+	for o in War.options(state, ctx, site):
+		var b := _button(_box, _strings.t("act." + o.id, o.args), "act", [site, o.id], o.enabled)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.tooltip_text = option_tip(_strings, site, o)
+
+
+static func option_tip(strings: Strings, id: String, o: Dictionary) -> String:
+	var key := "act.tip." + str(o.id)
+	var text := strings.t(key + "." + id if strings.has(key + "." + id) else key, o.args)
+	return text if o.enabled else text + "\n" + strings.t("why." + str(o.why))
+
+
+## What the chief says about how things stand: his own words where he has them, else what anyone would say.
+static func word(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
+	var st := War.status(state, id)
+	var args := {}
+	if st == "levy":
+		var n := maxi(1, int(state.war.levy.day) - Clock.day_of(state.hours))
+		args = {"days": strings.t("war.days.one" if n == 1 else "war.days", {"n": n}), "silver": state.war.levy.silver}
+	var own := "war.word.%s.%s" % [id, st]
+	return strings.t(own if strings.has(own) else "war.word." + st, args)
 
 
 ## The place's actions as a wrapping row of icon buttons, then "?" for its story.
@@ -171,7 +212,7 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 	if s.raid != null:
 		_text(_strings.t("ui.raid", {"kind": _strings.t("raid." + str(s.raid.kind))}), RED)
 	if at_it and ctx.rules.has("valley") and s.kind == "village" and Interactions._wounded(state, ctx) > 0:
-		_text("Rest · 1 food per wounded warrior each hour", GOLD, 12)
+		_text(_strings.t("ui.care_free" if War.sworn(state, s.id) else "ui.care_food"), GOLD, 12)
 	if not at_it:
 		_text(_strings.t("ui.far"), DIM)
 		return
@@ -288,8 +329,8 @@ func _tip(a: Dictionary, state: Dictionary, ctx: SimContext) -> String:
 				"silver": Interactions.smith_price(state, ctx, site)}
 	var tip := _strings.t("act.tip." + str(a.id), args)
 	if ctx.rules.has("valley") and a.id == "treat":
-		tip = "Start rest and treat now · %d silver + %d food" % [args.silver, Interactions._wounded(state, ctx)]
+		tip = _strings.t("ui.treat_now", {"silver": args.silver, "food": Interactions._wounded(state, ctx)})
 		if a.why == "no_meals":
-			return tip + " · Not enough food"
+			return tip + " · " + _strings.t("ui.no_meals")
 	return tip if a.enabled else "%s — %s" % [tip, _strings.t("why." + str(a.why))]
 

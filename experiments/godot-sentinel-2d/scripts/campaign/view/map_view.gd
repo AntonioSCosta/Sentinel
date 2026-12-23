@@ -193,6 +193,8 @@ func _draw() -> void:
 			_draw_marks()
 		_draw_cues()
 	_draw_sites()
+	if War.on(state):
+		_draw_war()
 	_draw_parties()
 	_draw_company()
 	if state.weather.id=="rain":
@@ -282,6 +284,44 @@ func _draw_sites() -> void:
 			_tag(p+Vector2(0,-38 if cell_px > CELL else (40 if site.kind in ["castro","fort"] else 33)),strings.name_of(ctx,id),GOLD if id==selected else Color("fff0cb"),dot)
 
 
+## R2: what the campaign has changed on the ground: our pennant over sworn places, Rome's over those that submitted,
+## stakes in the ford Vau closed, covered grain pits, Penedo's men on the march and where Vetilius is going.
+func _draw_war() -> void:
+	var w: Dictionary = state.war
+	for id in War.IDS:
+		var p := _relief.site_center(id)
+		if w.pacts.has(id) or w.submitted.has(id):
+			var ours: bool = w.pacts.has(id)
+			var pole := p + Vector2(27, 12)
+			draw_line(pole, pole + Vector2(0, -44), Color("2c1f16"), 3.0)
+			draw_colored_polygon(PackedVector2Array([pole + Vector2(1, -44), pole + Vector2(22, -39 + sin(_time * 4.0 + p.x) * 2.0), pole + Vector2(1, -30)])
+				if ours else PackedVector2Array([pole + Vector2(-9, -42), pole + Vector2(10, -42), pole + Vector2(10, -20), pole + Vector2(-9, -20)]),
+				GOLD if ours else ROMAN)
+		if w.hidden.has(id):
+			for i in 3:
+				var pit := p + Vector2(-34 + i * 11, 25 + (i % 2) * 5)
+				draw_circle(pit, 5.0, Color("3a2c1c"))
+				draw_line(pit + Vector2(-4, -2), pit + Vector2(4, 1), Color("a58a52"), 2.0)
+	if w.pacts.has("vau"):
+		for y in ctx.region.height:
+			for x in ctx.region.width:
+				if ctx.region.kind_at(Vector2i(x, y)) == "ford":
+					for i in 7:
+						var foot := to_px(Vector2(x + 0.5, y + 0.16 + i * 0.11)) + Vector2(sin(i * 9.0) * 5.0, 0)
+						draw_line(foot, foot + Vector2(5, -15), Color("2c1f16"), 4.0)
+						draw_line(foot, foot + Vector2(5, -15), Color("a5794a"), 2.0)
+	if w.came and w.target != "":
+		var v: Dictionary = state.intel.known.get("praetor", {})
+		if not v.is_empty() and float(state.hours) - float(v.h) < 24.0:
+			draw_dashed_line(to_px(Vector2(v.pos[0], v.pos[1])), _relief.site_center(w.target), Color(ROMAN, 0.75), 2.5, 9.0)
+	if w.band != null and (w.band.task != "" or not w.band.path.is_empty()):
+		var at := to_px(Vector2(w.band.pos[0], w.band.pos[1]))
+		var step := _march_sample("warband", at, true)
+		for q in [[2, Vector2(-11, 4)], [1, Vector2(11, 5)], [2, Vector2(0, 11)]]:
+			_actor(q[0], step.pos + q[1], 0.6, 1.0, step.moving, false, step.left, step.phase)
+		_tag(step.pos + Vector2(22, -18), str(int(w.band.men)), Color("d9e8b8"))
+
+
 func _draw_settlement(s: Dictionary,p: Vector2) -> void:
 	if s.situation=="burnt":
 		for i in 4:
@@ -322,7 +362,7 @@ func _draw_parties() -> void:
 			var icon := RomanCampArt.tex("command")
 			draw_texture_rect(icon, Rect2(at - Vector2(24, 34), Vector2(48, 38)), false, Color(1,1,1,a))
 			var camp_read := Hud.supply_text(strings, k) if strings != null else ""
-			_tag(at + Vector2(32,-19), "Camp · " + str(k.men) + ("" if fresh else " ?") + ("" if camp_read == "" else " · " + camp_read), Color(1,0.85,0.8,a))
+			_tag(at + Vector2(32,-19), tr("Camp") + " · " + str(k.men) + ("" if fresh else " ?") + ("" if camp_read == "" else " · " + camp_read), Color(1,0.85,0.8,a))
 			continue
 		var motion := _march_sample(id, at, fresh)
 		at = motion.pos

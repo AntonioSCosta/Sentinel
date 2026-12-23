@@ -56,14 +56,14 @@ func _process(delta: float) -> void:
 				continue
 			if key == "Wounded" and diff < 0:
 				if snapshot.Fallen == previous.Fallen:
-					changes.append("+%d Recovered" % -diff)
+					changes.append(tr("+%d Recovered") % -diff)
 			elif key in ["Wounded", "Fallen", "Vigilance"]:
 				if diff > 0:
-					costs.append("+%d %s" % [diff, key])
+					costs.append("+%d %s" % [diff, tr(key)])
 			elif diff < 0:
-				costs.append("−%d %s" % [-diff, key])
+				costs.append("−%d %s" % [-diff, tr(key)])
 			else:
-				changes.append("+%d %s" % [diff, key])
+				changes.append("+%d %s" % [diff, tr(key)])
 		if not changes.is_empty():
 			_note("   ·   ".join(changes), GOLD)
 		if not costs.is_empty():
@@ -116,10 +116,10 @@ func _draw() -> void:
 		var radius := Vision.detection_reach(s, ctx, reported, Rome.sight(s, ctx, p))
 		if waiting or pos.distance_to(reported) < radius + 1.8:
 			_circle(centre, radius * atlas.cell_px, ALERT, seen)
-			var label := "Escort" if p.kind == "convoy" else "Patrol"
+			var label := tr("Escort") if p.kind == "convoy" else tr("Patrol")
 			if p.goal.get("guard", false):
-				label = "Guard"
-			_badge(centre + Vector2(0, 29), ("Spotted" if seen else label) + "  %.1f km" % radius, ALERT, 13)
+				label = tr("Guard")
+			_badge(centre + Vector2(0, 29), (tr("Spotted") if seen else label) + "  %.1f km" % radius, ALERT, 13)
 	if s.encounter.pending == null:
 		var kind := ctx.region.kind_at(Region.cell_of(pos))
 		var status := ""
@@ -142,7 +142,7 @@ func _draw() -> void:
 				status = "Tending wounds" if s.company.food >= 1 else "Food needed"
 		last_status = status
 		if status != "":
-			_badge(at + Vector2(0, 48), status, tone, 15)
+			_badge(at + Vector2(0, 48), tr(status), tone, 15)
 	for i in notices.size():
 		var note: Dictionary = notices[i]
 		var age := t - float(note.start)
@@ -206,9 +206,9 @@ func _aftermath() -> void:
 		else:
 			draw_texture_rect(VauArt.tex("rock"), Rect2(at-Vector2(11,7), Vector2(22,16)), false)
 		if atlas.scale.x >= 0.84:
-			_badge(at+Vector2(0, -28), "Broken cart" if rc.wreck == "cart" else "Battle site", GOLD, 13)
+			_badge(at+Vector2(0, -28), tr("Broken cart") if rc.wreck == "cart" else tr("Battle site"), GOLD, 13)
 		if rc.has("guard") and s.hours < rc.guard_until:
 			var unit := Rome.party(s, rc.guard)
 			if unit.get("goal", {}).get("guard", false):
 				var crossing := atlas.to_px(Vector2(rc.crossing[0], rc.crossing[1]))
-				_badge(crossing + Vector2(0,-47), "Crossing watch", ALERT, 13)
+				_badge(crossing + Vector2(0,-47), tr("Crossing watch"), ALERT, 13)

@@ -567,6 +567,8 @@ func talk(who: String) -> void:
 	var m := mood()
 	var day := Clock.day_of(state.hours)
 	match who:
+		"chief" when War.on(state) and settlement_id in War.IDS:
+			line = SiteActions.word(state, ctx, strings, settlement_id)
 		"chief":
 			var variant := (absi(settlement_id.hash()) + day) % 2
 			line = strings.t("vil.chief.%s.%d" % [m, variant]) + " " + strings.t("vil.want." + str(Settlements.profile(ctx, settlement_id).get("needs", "food")))
@@ -594,7 +596,10 @@ func options(who: String) -> Array:
 	match who:
 		"chief":
 			var a: Dictionary = acts.get("recruit", {"enabled": false, "why": "no_recruits"})
-			out.append({"id": "recruit", "label": strings.t("vil.opt.recruit"), "enabled": a.enabled, "why": a.why})
+			for o in War.options(state, ctx, settlement_id).slice(0, 3):
+				out.append({"id": o.id, "label": strings.t("act." + str(o.id), o.args), "enabled": o.enabled, "why": o.why})
+			if out.size() < 3:
+				out.append({"id": "recruit", "label": strings.t("vil.opt.recruit"), "enabled": a.enabled, "why": a.why})
 		"keeper":
 			var price := Settlements.food_price(ctx, s, state.company)
 			var n := maxi(1, mini(BUY_N, mini(floori(Settlements.spare_food(s)), floori(float(state.company.silver) / maxf(price, 0.01)))))
@@ -647,6 +652,9 @@ func choose(i: int) -> Dictionary:
 			var kind := Interactions.smith_item(state, ctx, settlement_id)   # read before the deal moves the smith on
 			r = Interactions.run(state, ctx, settlement_id, "smith")
 			reply = strings.t("vil.reply.forge", {"item": strings.t("item." + kind), "cost": r.get("cost", 0)})
+		_ when str(o.id).begins_with("war_"):
+			r = Interactions.run(state, ctx, settlement_id, str(o.id))
+			reply = SiteActions.word(state, ctx, strings, settlement_id)
 	last_reply = r
 	if r.get("ok", false):
 		line = reply
