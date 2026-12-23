@@ -3,6 +3,7 @@
     "shock": 20, "guard_hours": 6, "wreck_hours": 30,
     "crossings": [[7.5, 3.5], [8.5, 7.5]],
     "overrun_captives": 2, "care_hours": 4.0, "care_heal": 20, "care_food": 1,
+    "wait_hours": 12, "wait_mult": 3,
     "retreat_food": 6, "defeat_food": 12
   },
   "logistics": {
@@ -18,11 +19,14 @@
   "forts": {
     "reserve": 24,
     "reserve_per_convoy": 4,
-    "magazine": 90,
-    "patrol_min_garrison": 8
+    "magazine": 60,
+    "magazine_cap": 70,
+    "cart_min": 10,
+    "patrol_min_garrison": 8,
+    "food_per_10_men_day": 1.6
   },
   "war": {
-    "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
+    "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man (at most max), less men_per_cart for every convoy lost, never under min. offer_*: once he is here he courts sworn communities; offer_price is what it takes to match him. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
     "start_day": 167,
     "days_to_arrival": 17,
     "days_to_rains": 35,
@@ -39,20 +43,32 @@
       "vau": 10
     },
     "reprisal_days": 2,
-    "vetilius_base": 16,
+    "vetilius_base": 24,
+    "vetilius_min": 16,
     "vetilius_max": 32,
     "food_per_man": 10,
+    "men_per_cart": 3,
     "broken_men": 12,
-    "refused_men": 3,
-    "failures_end": 4,
+    "refused_men": 2,
+    "failures_end": 6,
+    "offer_first": 2,
+    "offer_gap": 3,
+    "offer_notice": 3,
+    "offer_price": {
+      "ribeira": ["silver", 20],
+      "vau": ["food", 12],
+      "penedo": ["arms", 3]
+    },
+    "heed_trust": 40,
+    "remind_hours": 4,
     "muster_hours": 24,
     "demand_hours": 24,
-    "hungry_below": 1.5,
+    "hungry_below": 2,
     "hungry_days": 3,
     "resolve": {
-      "base": 21,
+      "base": 18,
       "submitted": 5,
-      "anger": 5,
+      "anger": 4,
       "hungry_column": 8,
       "pact": 20,
       "council": 15,

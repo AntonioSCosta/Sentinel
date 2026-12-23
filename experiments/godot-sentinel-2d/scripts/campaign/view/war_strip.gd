@@ -11,7 +11,7 @@ const DIM := Color("9a917a")
 const GOLD := Color("e3c167")
 const RED := Color("d9604f")
 const TINT := {"submitted": Color("c8463a"), "siege": Color("ff8a68"), "raid": Color("ff8a68"), "target": Color("ff8a68"),
-	"reprisal": Color("f0a35e"), "levy": Color("f0a35e"), "ready": Color("e3c167"), "pact": Color("a7cf86"), "ask": Color("b8ae94")}
+	"reprisal": Color("f0a35e"), "levy": Color("f0a35e"), "offer": Color("f0a35e"), "ready": Color("e3c167"), "pact": Color("a7cf86"), "ask": Color("b8ae94")}
 
 var _bar: PanelContainer
 var _row: HBoxContainer
@@ -65,7 +65,7 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 		if page != "":
 			_page(state, ctx, strings, page)
 	var key := str([strings.locale, Clock.day_of(state.hours), War.IDS.map(func(id): return War.status(state, id)), War.stage(state),
-		state.war.came, state.war.failures, state.intel.get("forts", {}), state.revision])
+		state.war.came, state.war.failures, state.war.hungry, state.intel.get("forts", {}), state.revision])
 	if key == _key:
 		return
 	_key = key
@@ -76,7 +76,7 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 	var d := Clock.day_of(state.hours)
 	var left := maxi(0, (int(w.end) if w.came else int(w.arrive)) - d)
 	var when := strings.t("war.strip.here" if w.came else ("war.strip.day" if left <= 1 else "war.strip.days"), {"n": left})
-	_label(when, RED if w.came or left <= 4 else GOLD, _vetilius_tip(state, strings))
+	_label(when, RED if w.came or left <= 4 else GOLD, _vetilius_tip(state, ctx, strings))
 	_label(strings.t("war.stage." + War.STAGES[War.stage(state)]), DIM, strings.t("war.stage.tip"))
 	for id in War.IDS:
 		var st := War.status(state, id)
@@ -105,9 +105,10 @@ static func resolve_text(state: Dictionary, ctx: SimContext, strings: Strings, i
 	return "\n".join(lines)
 
 
-func _vetilius_tip(state: Dictionary, strings: Strings) -> String:
+func _vetilius_tip(state: Dictionary, ctx: SimContext, strings: Strings) -> String:
 	if state.war.came:
-		return strings.t("war.strip.tip_here", {"n": state.war.failures})
+		return strings.t("war.strip.tip_here", {"n": state.war.failures, "max": int(ctx.rules.war.failures_end),
+			"hungry": state.war.hungry, "days": int(ctx.rules.war.hungry_days)})
 	var known: Dictionary = state.intel.get("forts", {}).get("fort_alta", {})
 	var stock := strings.t("war.strip.tip_nostock")
 	if not known.is_empty():

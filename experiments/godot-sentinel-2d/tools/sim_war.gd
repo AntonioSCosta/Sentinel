@@ -77,7 +77,8 @@ func play(plan: String, seed: int) -> Dictionary:
 			print("DAY ", Clock.day_of(s.hours) - 167, " fort ", int(s.forts[0].food), "/", s.forts[0].garrison, " depot ", int(s.rome.depot_food), " att ", int(s.rome.attention), " V ", p.men if p.active else 0,
 				" food ", int(Rome.supply(ctx, p).food), " aut ", snappedf(Rome.autonomy(ctx, p), 0.1), " ", p.goal.kind, " losses ", s.war.losses, " trust ", s.settlements.map(func(x): return [x.id, int(x.trust), int(x.fear), int(x.food)]),
 				" ", s.chronicle.slice(-5).map(func(e): return e.code))
-		var dt := 0.25 / (WALK if not s.company.path.is_empty() else ADVANCE)
+		var fast: bool = quiet > float(ctx.rules.valley.get("wait_hours", INF)) / ADVANCE   # GameRoot does the same
+		var dt := 0.25 / (WALK if not s.company.path.is_empty() else ADVANCE * (float(ctx.rules.valley.wait_mult) if fast else 1.0))
 		t += dt
 		quiet += dt
 		if s.chronicle.size() != seen:
@@ -161,6 +162,9 @@ func _goal(plan: String, s: Dictionary, at: String) -> String:
 		return w.target if pit and Settlements.by_id(s, w.target).raid == null else "road"
 	if plan == "guerrilla" and w.came:   # wear his column down on the way to whoever he threatens
 		return "road" if int(Rome.party(s, "praetor").men) > 24 or w.target == "" else w.target
+	var offer: Variant = w.get("offer")   # answer Rome's terms, but not while the praetor stands at a sworn gate, unless time runs out
+	if offer != null and (w.target == "" or not War.sworn(s, w.target) or int(offer.day) - Clock.day_of(s.hours) <= 1):
+		return offer.id
 	if w.target != "" and War.sworn(s, w.target):
 		return w.target
 	if w.levy != null and plan != "guerrilla":

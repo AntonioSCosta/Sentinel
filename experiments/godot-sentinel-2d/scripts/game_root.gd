@@ -31,6 +31,7 @@ var _fade: ColorRect             # a short fade from black whenever the view cha
 var use_real_battle := true
 var test_provider: TacticalProvider
 var _acc := 0.0
+var _waited := 0.0   # hours gone by in this "wait for news"
 var _saved_pending := ""         # encounter id whose freeze was already autosaved
 var _applied_note := ""
 var _tour: ShotTour
@@ -144,6 +145,9 @@ func _process(delta: float) -> void:
 	if not hud.paused and state.encounter.pending == null and state.over == null:
 		var speeds: Array = ctx.rules.speeds_hours_per_second
 		var pace := float(speeds[-1] if hud.advancing else speeds[hud.speed])
+		_waited = _waited + delta * pace if hud.advancing else 0.0
+		if _waited > float(ctx.rules.get("valley", {}).get("wait_hours", INF)):   # a long quiet goes by faster; any news still stops it
+			pace *= float(ctx.rules.valley.wait_mult)
 		_acc += delta * pace / float(ctx.rules.tick_hours)
 		map.step_seconds = clampf(float(ctx.rules.tick_hours) / pace, 0.05, 4.0 if micro else 0.6)
 		var n := mini(int(_acc), 64)
@@ -179,7 +183,7 @@ func _process(delta: float) -> void:
 
 
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
-const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken",
+const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "deserted", "volunteer", "scouted"]
 

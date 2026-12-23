@@ -50,6 +50,9 @@ func _initialize() -> void:
 	_pacts()
 	_levy()
 	_answers()
+	_offers()
+	_carts()
+	_no_leash()
 	_endings()
 	_overrun()
 	_rome_is_finite()
@@ -110,12 +113,78 @@ func _answers() -> void:
 	v.fear = 0.0
 	s.war.pacts.vau = 1
 	War.answer(s, ctx, p, "vau")
-	check(s.war.failures == 1 and p.men == 25 and said(s, "war_refused"), "a community that trusts us shuts its gates")
+	check(s.war.failures == 1 and p.men == 28 - int(ctx.rules.war.refused_men) and said(s, "war_refused"), "a community that trusts us shuts its gates")
 	v.trust = 10.0
 	v.fear = 90.0
 	War.answer(s, ctx, p, "vau")
 	check(s.war.submitted.has("vau") and not s.war.pacts.has("vau"), "a frightened one submits and the oath is gone")
 	check(not opt(s, "vau", "war_rally").is_empty(), "and can be won back")
+
+
+## He courts one sworn community, never the one he marches on, and only an answer in person keeps it.
+func _offers() -> void:
+	for how in ["taken", "match", "remind", "hungry"]:
+		var s := fresh()
+		var p := _vetilius(s)
+		s.war.pacts = {"vau": 1, "ribeira": 1}
+		s.war.target = "ribeira"
+		s.war.end = Clock.day_of(s.hours) + 20
+		var d := Clock.day_of(s.hours)
+		War._offers(s, ctx, d)
+		check(s.war.offer != null and s.war.offer.id == "vau" and War.status(s, "vau") == "offer", "the envoys go to who is not besieged")
+		var back: Dictionary = SaveGame.deserialize(SaveGame.serialize(s), ctx).state
+		check(back.war.offer.id == "vau", "terms on the table survive a save")
+		at(s, "vau")
+		s.company.food = 20.0
+		Settlements.by_id(s, "vau").trust = 60.0
+		var day := int(s.war.offer.day)
+		match how:
+			"match":
+				check(War.act(s, ctx, "vau", "war_match_food").ok and s.company.food == 8.0, "matching costs what Rome promised")
+			"remind":
+				check(War.act(s, ctx, "vau", "war_remind").ok, "a survivor of Galba is heard")
+				s.war.offer = {"id": "vau", "day": day}
+				s.company.busy_until = 0.0
+				check(opt(s, "vau", "war_remind").why == "reminded", "once")
+				s.war.offer = null
+			"hungry":
+				Rome.supply(ctx, p).state = "awaiting"
+		War._offers(s, ctx, day if how in ["taken", "hungry"] else day - 1)
+		check(s.war.pacts.has("vau") == (how != "taken"), "offer " + how)
+		check(s.war.offer == null and int(s.war.next_offer) > d, "and Rome takes a while to try again")
+
+
+## Every convoy lost before he lands is men he leaves behind; nobody meets fewer Romans for doing nothing.
+func _carts() -> void:
+	var men := []
+	for carts in [0, 2]:
+		var s := fresh()
+		s.war.carts = carts
+		War._arrival(s, ctx, int(s.war.arrive))
+		men.append(int(Rome.party(s, ctx.rules.praetor.id).men))
+	check(men[1] == men[0] - 2 * int(ctx.rules.war.men_per_cart), "carts that never arrived are men who never came: %s" % [men])
+
+
+## A band in plain sight used to lead the column about until it starved with full stores at home.
+func _no_leash() -> void:
+	var s := fresh()
+	var p := _vetilius(s)
+	Rome.supply(ctx, p).food = 0.5
+	Rome.set_goal(p, {"kind": "march", "village": "vau"})
+	Rome._spotted(s, ctx, p)
+	check(p.goal.kind != "pursue", "a hungry column does not give chase")
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	Rome._spotted(s, ctx, p)
+	check(p.goal.kind == "pursue", "a fed one does")
+
+
+func _vetilius(s: Dictionary) -> Dictionary:
+	var p := Rome.party(s, ctx.rules.praetor.id)
+	s.war.came = true
+	p.active = true
+	p.men = 28
+	Rome.supply(ctx, p).food = Rome.supply(ctx, p).carry
+	return p
 
 
 func _endings() -> void:
