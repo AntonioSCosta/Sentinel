@@ -420,7 +420,7 @@ func _draw_company() -> void:
 	_actor(0,at+Vector2(0,13),0.96,a,moving,_weary,left,phase)
 	draw_line(at+Vector2(-4,-10),at+Vector2(-4,-36),Color("543728"),2)
 	draw_colored_polygon(PackedVector2Array([at+Vector2(-3,-36),at+Vector2(13,-32+sin(_time*5)),at+Vector2(-3,-27)]),Color(GOLD,a))
-	if c.stance=="rest":
+	if c.stance=="rest" or Company.camped(state, ctx):
 		draw_texture_rect(VauArt.tex("fire"),Rect2(at+Vector2(17,1),Vector2(15,15)),false)
 
 

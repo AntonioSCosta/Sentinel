@@ -119,6 +119,7 @@ var _help_overlay: Control
 var _end_overlay: Control
 var _end_title: Label
 var _end_body: Label
+var _btn_scenarios_end: Button
 var _btn_switch_end: Button
 
 var _cur_mode := HybridSim.ControlMode.MODE_B_HYBRID
@@ -781,6 +782,7 @@ func _build_end_overlay() -> void:
 	brow.add_child(br)
 
 	var bm := Button.new()
+	_btn_scenarios_end = bm
 	bm.text = "Scenarios"
 	_style_btn(bm, false)
 	bm.pressed.connect(func():
@@ -810,6 +812,7 @@ func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev :=
 	_scenarios_container.visible = false   # the campaign chose the ground; no other map from here
 	_btn_map.visible = false
 	_btn_replay.visible = false
+	_btn_scenarios_end.visible = false
 	_btn_switch_end.visible = false
 	_btn_quit.text = "Return to the map"
 

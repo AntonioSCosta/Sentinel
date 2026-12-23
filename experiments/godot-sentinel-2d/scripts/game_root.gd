@@ -375,7 +375,7 @@ func _on_command(name: String, args: Array) -> void:
 		"new_campaign":
 			_start(WorldGen.new_campaign(int(Time.get_unix_time_from_system()) % 1000000, ctx))
 		"rest":
-			_report(Commands.rest(state))
+			_report(Commands.rest(state), CompanyWords.camp(state, ctx, strings, Vision.company_pos(state)))
 			if micro:
 				hud.paused = false
 		"halt": _report(Commands.halt(state))
@@ -400,6 +400,8 @@ func _on_command(name: String, args: Array) -> void:
 		"give": _report(Commands.give_food(state, ctx, args[0], 5))
 		"group": _report(Commands.set_group(state, ctx, args[0], args[1]))
 		"equip": _report(Commands.equip(state, ctx, args[0], args[1]))
+		"order":
+			_report(Commands.standing_order(state, args[0], args[1]))
 		"roster": hud.toggle_roster()
 		# shortcut: local scenes are only a hook (no settlement names one yet); upgrade when Astra's maps exist —
 		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
@@ -432,6 +434,8 @@ func _on_command(name: String, args: Array) -> void:
 				var feedback := ""
 				if r.ok and args[1] in ["provisions", "council"]:
 					feedback = strings.t("ui.service." + str(args[1]))
+				elif r.ok and args[1] in ["rest", "shelter"]:
+					feedback = CompanyWords.camp(state, ctx, strings, Vision.company_pos(state))
 				_report(r, feedback)
 		"fight": fight()
 		"fight_hybrid": fight(true)

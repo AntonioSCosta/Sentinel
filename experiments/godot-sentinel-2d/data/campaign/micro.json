@@ -2,7 +2,7 @@
   "valley": {
     "shock": 20, "guard_hours": 6, "wreck_hours": 30,
     "crossings": [[7.5, 3.5], [8.5, 7.5]],
-    "overrun_captives": 2, "care_hours": 1.0, "care_heal": 30, "care_food": 1,
+    "overrun_captives": 2, "care_hours": 4.0, "care_heal": 20, "care_food": 1,
     "retreat_food": 6, "defeat_food": 12
   },
   "logistics": {

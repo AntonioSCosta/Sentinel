@@ -131,7 +131,7 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 		out.append({"key": "ui.res.path", "args": {}, "good": true})
 	var news := int(state.intel.get("next_rumour", 0)) - int(before.rumours)
 	if news > 0:
-		out.append({"key": "ui.res.rumours", "args": {"n": news}, "good": true})
+		out.append({"key": "ui.res.rumours" if news > 1 else "ui.res.rumours.one", "args": {"n": news}, "good": true})
 	return out
 
 
