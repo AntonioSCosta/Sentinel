@@ -204,10 +204,10 @@ func leave(exit_id: String, hours_override := -1.0) -> Dictionary:
 	ended = true
 	_prompt_text = ""
 	hud.set_prompt("")
-	hud.show_end("YOU LEAVE %s" % location_title, "The %s." % _exit_name(exit_id), found_ids.size(),
+	hud.show_end(tr("YOU LEAVE %s") % location_title, tr("The %s.") % tr(_exit_name(exit_id)), found_ids.size(),
 		visit.total_found(), discoveries.size())
 	if not campaign_entry.is_empty():
-		hud.end_lines.text += "\n\n[E] Return to the map"
+		hud.end_lines.text += "\n\n" + tr("[E] Return to the map")
 	visit_finished.emit(exit_result)
 	return exit_result
 
@@ -281,12 +281,12 @@ func _update_context() -> void:
 	_near = nearest_discovery()
 	var text := ""
 	if not _near.is_empty():
-		var suffix := " · read before" if visit.is_discovered(str(_near.id)) else ""
-		text = "[E] %s%s" % [str(_near.label), suffix]
+		var suffix := tr(" · read before") if visit.is_discovered(str(_near.id)) else ""
+		text = "[E] %s%s" % [tr(str(_near.label)), suffix]
 	else:
 		var here := exit_under_player()
 		if not here.is_empty():
-			text = "[E] Leave by the %s" % str(here.name)
+			text = tr("[E] Leave by the %s") % tr(str(here.name))
 	if text != _prompt_text:
 		_prompt_text = text
 		hud.set_prompt(text)

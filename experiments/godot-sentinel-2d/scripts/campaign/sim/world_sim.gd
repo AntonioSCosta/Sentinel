@@ -20,6 +20,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		if ctx.rules.has("valley"):
 			Company.village_care(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
+		War.tick(state, ctx, dt)
 		Atmosphere.tick(state, ctx, dt)
 		_fort_watch(state, ctx)
 		Vision.update_intel(state, ctx)
@@ -45,8 +46,10 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Settlements.day(state, ctx)
 	Company.day(state, ctx)
 	Rome.day(state, ctx)
+	War.day(state, ctx)
 	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
+		War.lost(state, ctx)
 		state.over = "defeat"
 		Chronicle.add(state, ctx, "company_lost", {})
 
