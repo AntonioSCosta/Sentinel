@@ -148,9 +148,9 @@ func _lusitanian_heavy(outfit: String) -> Node3D:
 
 | # | Teste | Comando | Estado |
 |---|---|---|---|
-| A1 | Restauro a partir de um checkout limpo, com hashes | `python character_integration/tools/lusitanian_heavy/restore_assets.py` | ver `LUSITANIAN-HEAVY-CHECKPOINT.md` |
-| A2 | Validação da personagem: rig, clips, pulsos, ombros, transições, equipamento e capacete | `godot --headless --path <abs>/character_integration/tools/lusitanian_heavy/godot -s validate.gd -- --glb <abs glb> --kit <abs>/assets/kit/models --helmet <abs helmet> --report <abs json>` | 258/258 |
-| A3 | Contrato atualizado com o GLB | `export_contract.gd` (ver o cabeçalho); `git diff` vazio | igual |
+| A1 | Restauro a partir de um checkout limpo, com hashes | `python character_integration/tools/lusitanian_heavy/restore_assets.py` | 272/272 num clone limpo (`LUSITANIAN-HEAVY-CHECKPOINT.md`, secção 4) |
+| A2 | Validação da personagem: rig, clips, pulsos, ombros, transições, equipamento e capacete | `godot --headless --path <abs>/character_integration/tools/lusitanian_heavy/godot -s validate.gd -- --glb <abs glb> --kit <abs>/assets/kit/models --ref <abs V1 glb> --helmet <abs helmet> --report <abs json>` | 258/258 sobre os recursos restaurados |
+| A3 | Contrato atualizado com o GLB | `export_contract.gd` (ver o cabeçalho); `git diff` vazio | idêntico byte a byte no clone limpo |
 | A4 | **Corpo isolado contra a fachada**: mapeamento dos 17 clips Tribola, kit por clip, sincronia dos one-shots com pausa, sem saltos, sem NaN, morte, determinismo, recusa de cena errada | `godot --headless --path <abs>/experiments/godot-tribola -s res://character_integration/lh_example/test_lh_integration.gd -- --glb <abs glb> --helmet <abs helmet> --report <abs json>` | 220/220 |
 | A5 | Paridade three.js e Godot | `pose_parity.mjs` | ≤ 0,001 mm, ≤ 0,105° |
 | A6 | Na batalha (depois da aprovação): a escaramuça 3v3 da CP5.1 com o LH ligado; contagem por perfil sem fallback; capturas de guarda, estocada e bloqueio | suite `combat_cp51` da Codex e capturas Forward+ | **não executado** (fora de âmbito) |

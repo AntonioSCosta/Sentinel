@@ -22,10 +22,11 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 
 | Verificação | Resultado |
 |---|---|
-| Restauro a partir de um clone limpo desta branch (`restore_assets.py`) | ver secção 4 |
-| Validador sobre o GLB restaurado (`validate.gd --helmet`) | ver secção 4 |
-| Contrato regenerado a partir do GLB restaurado, igual ao do Git | ver secção 4 |
-| Exemplo de integração isolado (`lh_example/test_lh_integration.gd`) | 220/220, determinístico |
+| Restauro a partir de um clone limpo desta branch (`restore_assets.py`) | **272/272** ficheiros conferidos (manifestos V1 a V1.5) |
+| Validador sobre o GLB restaurado (`validate.gd --ref V1 --helmet`) | **258/258**, 0 avisos |
+| Contrato regenerado a partir do GLB restaurado | **idêntico byte a byte** ao `data/lusitanian-heavy-integration.json` do Git |
+| Exemplo de integração isolado sobre os recursos restaurados | **220/220**, determinístico |
+| Testes da migração do D: no clone limpo | 7/7 |
 | Paridade three.js e Godot (V1.5) | 2052 poses, ≤ 0,001 mm, ≤ 0,105° (sem alterações desde `6ed6414`) |
 
 ## 3. Limitações que ficam
@@ -43,4 +44,23 @@ O desenvolvimento individual terminou a 2026-12-12. A V1.5 é o último checkpoi
 
 ## 4. Restauro a partir de um checkout limpo
 
-_Preenchido depois do push desta branch, com os comandos e os resultados reais._
+Executado a 2026-12-12 num clone novo de `architecture/character-integration-standard` (`2257e98`), sem nada do checkout de trabalho:
+
+```sh
+git clone --depth 1 --branch architecture/character-integration-standard https://github.com/AntonioSCosta/Sentinel.git
+cd Sentinel/experiments/godot-tribola/character_integration
+python tools/lusitanian_heavy/restore_assets.py                      # 272/272 files verified
+A=$PWD/local/sentinel-assets
+godot --headless --path $PWD/tools/lusitanian_heavy/godot -s validate.gd -- \
+  --glb $A/lusitanian_heavy_v1_5/runtime/lusitanian_heavy_v1_5.glb --kit $PWD/../assets/kit/models \
+  --ref $A/lusitanian_heavy_v1/runtime/lusitanian_heavy_v1.glb \
+  --helmet $A/lusitanian_heavy_v1_3/runtime/lusitanian_helmet_v1_3.glb --report <abs json>   # 258/258
+godot --headless --path $PWD/tools/lusitanian_heavy/godot -s export_contract.gd -- \
+  --glb $A/lusitanian_heavy_v1_5/runtime/lusitanian_heavy_v1_5.glb \
+  --manifest $PWD/data/lusitanian-heavy-v1.5-manifest.json --out <abs json> --kit $PWD/../assets/kit/models   # = Git
+cd .. && godot --headless --path $PWD -s res://character_integration/lh_example/test_lh_integration.gd -- \
+  --glb $A/lusitanian_heavy_v1_5/runtime/lusitanian_heavy_v1_5.glb \
+  --helmet $A/lusitanian_heavy_v1_3/runtime/lusitanian_helmet_v1_3.glb   # 220/220
+```
+
+Sem o `--ref`, o validador salta as 5 verificações "igual à V1" e dá 253/253.
