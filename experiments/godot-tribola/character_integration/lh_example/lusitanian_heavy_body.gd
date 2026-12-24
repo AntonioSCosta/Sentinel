@@ -59,6 +59,8 @@ func build(p_contract: Dictionary, scene: Node3D, kit: Dictionary) -> bool:
 			return false
 		if absf(player.get_animation(clip).length - float(contract["clips"][clip]["length_s"])) > 0.002:
 			return false
+		# glTF carries no loop flag: every clip imports as LOOP_NONE and a loop would stop on its last frame.
+		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if contract["clips"][clip]["loop"] else Animation.LOOP_NONE
 	for m: MeshInstance3D in character.find_children("*", "MeshInstance3D", true, false):
 		if m.mesh != null and m.mesh.get_blend_shape_count() > 0:
 			mesh = m

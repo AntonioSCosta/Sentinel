@@ -151,7 +151,8 @@ Há duas maneiras comprovadas de pôr uma personagem equipada a mexer-se.
   - os testes correm com `--fixed-fps 60`;
   - o executável de release ignora `-s`; para testar o pack usar `--main-pack`;
   - `--path` e `--report` levam caminhos absolutos;
-  - usar `preload` em vez de `class_name` nas ferramentas.
+  - usar `preload` em vez de `class_name` nas ferramentas;
+  - **o glTF não guarda o modo de loop**: todos os clips entram com `LOOP_NONE` e um loop para no último frame. O contrato declara `loop` por clip (`kind: loop` → `true`, one-shots → `false`) e o corpo aplica-o no `build` (`LOOP_LINEAR` ou `LOOP_NONE`). Nunca pôr loop em todos os clips. Encontrado no LH a 2026-12-13.
 
 ## 15. Visualização em three.js — **comum para revisão**
 
@@ -180,7 +181,7 @@ Há duas maneiras comprovadas de pôr uma personagem equipada a mexer-se.
 2. Todos os clips com fases (ataques), loops sem costura, transições sem saltos e pulsos dentro dos limites anatómicos.
 3. Paridade three.js e Godot ≤ 0,01 mm e ≤ 0,5°.
 4. Manifesto com SHA-256 de cada ficheiro, publicação privada e restauro a partir de um checkout limpo verificado.
-5. Contrato gerado e corpo isolado a passar o teste de aceitação.
+5. Contrato gerado e corpo isolado a passar o teste de aceitação. O teste mantém cada estado contínuo pelo menos dois ciclos e verifica que o leitor está em loop, que nenhum troço fica parado mais de 0,25 s, que cada loop fecha sem salto (último→primeiro frame ≤ 1,5× o maior passo interno, fim contra início < 12°) e que os one-shots não repetem.
 6. **Aprovação visual humana registada**, antes de qualquer ligação à `UnitFactory`.
 
 ## 19. O que fica por padronizar (próximos passos, sem prazo)

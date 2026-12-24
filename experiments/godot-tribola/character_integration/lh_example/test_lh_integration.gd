@@ -4,7 +4,8 @@ extends SceneTree
 ## caetra and the V1.3 helmet, builds the facade from the real Tribola clip library (UAL1 + UAL2, CC0), then plays a
 ## scripted sequence on the facade the way Agent and PresentationBridge do, at a fixed 60 Hz, and checks:
 ## contract and GLB match, clip mapping and coverage, one-shot sync with the facade (including a held windup), kit
-## placement and visibility per clip, regrip speed, pops in every switch, no NaN, the death fallback, determinism.
+## placement and visibility per clip, regrip speed, pops in every switch, no NaN, the death fallback, determinism,
+## and the loops: each loop state held for several cycles keeps moving (no freeze) and wraps without a pop.
 ##
 ## usage (from experiments/godot-tribola, nothing imported: every GLB is read at runtime):
 ##   godot --headless --path . -s res://character_integration/lh_example/test_lh_integration.gd -- \
@@ -21,6 +22,8 @@ const TRIBOLA := ["Idle", "Crouch_Idle", "Idle_Shield", "Sword_Idle", "Walk", "C
 	"Death01", "OverhandThrow"]
 ## Bone speed that counts as a pop, as validate.gd: above 25° per frame at 60 Hz, at 1.0x clip rate.
 const POP_DPS := 1500.0
+## A loop state that holds still this long is frozen (a clip that stopped at its last frame).
+const FREEZE_S := 0.25
 
 var args := {}
 var results := []
@@ -92,7 +95,7 @@ func _run(record: bool) -> String:
 	var h := HashingContext.new()
 	h.start(HashingContext.HASH_SHA256)
 	var ctx := {"body": body, "facade": facade, "mover": mover, "hash": h, "record": record, "worst": 0.0, "worst_at": "",
-		"spin": 0.0, "nan": false, "sync": 0.0, "frames": 0}
+		"spin": 0.0, "nan": false, "sync": 0.0, "frames": 0, "still": 0, "frozen": {}}
 	# [label, facade clip, seconds, agent speed m/s, high guard, facade speed scale, expected LH clip after]
 	var plan := [
 		["idle", "Idle", 1.0, 0.0, false, 1.0, "LH_idle_spear"],
@@ -114,6 +117,18 @@ func _run(record: bool) -> String:
 		["hit (no clip: loop continues)", "Hit_Chest", 0.4, 0.0, true, 1.0, "LH_guard_high"],
 		["low guard", "Idle_Shield", 0.8, 0.0, false, 1.0, "LH_guard"],
 		["relaxed", "Idle", 1.0, 0.0, false, 1.0, "LH_idle_spear"],
+		# held loops: three cycles or more of each continuous state, then consecutive thrusts back to the guard
+		["held idle", "Idle", 8.0, 0.0, false, 1.0, "LH_idle_spear"],
+		["held walk", "Walk", 3.5, 1.4, false, 1.0, "LH_walk_armed"],
+		["held run", "Jog_Fwd", 2.5, 4.6, false, 1.0, "LH_run_armed"],
+		["held guard", "Idle_Shield", 5.5, 0.0, false, 1.0, "LH_guard"],
+		["held defensive run", "Jog_Fwd", 2.5, 4.6, false, 1.0, "LH_defrun"],
+		["held guard again", "Idle_Shield", 1.0, 0.0, false, 1.0, "LH_guard"],
+		["thrust 1 of 3", "Sword_Regular_A", -1.0, 0.0, false, 1.0, "LH_attack"],
+		["thrust 2 of 3", "Sword_Regular_A", -1.0, 0.0, false, 1.0, "LH_attack"],
+		["thrust 3 of 3", "Sword_Regular_B", -1.0, 0.0, false, 1.0, "LH_attack_high"],
+		["guard after the thrusts", "Idle_Shield", 4.0, 0.0, false, 1.0, "LH_guard"],
+		["held walk after the guard", "Walk", 2.5, 1.4, false, 1.0, "LH_walk_armed"],
 	]
 	for step: Array in plan:
 		_step(ctx, step)
@@ -128,6 +143,9 @@ func _run(record: bool) -> String:
 		_check("regrip and carry switches: kit turns ≤ 720 °/s", ctx["spin"] <= 720.0, "peak %.0f °/s" % ctx["spin"])
 		_check("no NaN in bones or kit", not ctx["nan"], "")
 		_check("one-shots end with the facade (≤ 2 frames)", ctx["sync"] <= 2.0 * DT + 1e-6, "worst %.3f s" % ctx["sync"])
+		_check("loops never freeze (no still stretch over %.2f s outside one-shots)" % FREEZE_S, ctx["frozen"].is_empty(),
+			"frozen: %s" % ctx["frozen"])
+		_check_seams()
 	var digest := h.finish().hex_encode()
 	mover.free()
 	return digest
@@ -170,6 +188,12 @@ func _step(ctx: Dictionary, step: Array) -> void:
 		return
 	for f in int(step[2] * 60.0):
 		_frame(ctx, step[0])
+	if ctx["record"] and step[0].begins_with("held"):
+		var c: Dictionary = contract["clips"][body.current]
+		_check("%s: %s loops in the player (%.1f cycles)" % [step[0], body.current, step[2] / float(c["length_s"])],
+			body.player.is_playing() and body.player.current_animation == body.current
+			and body.player.get_animation(body.current).loop_mode == Animation.LOOP_LINEAR,
+			"playing %s, loop_mode %d" % [body.player.current_animation, body.player.get_animation(body.current).loop_mode])
 	if ctx["record"]:
 		_check("%s plays %s" % [step[0], step[6]], body.current == step[6], "playing %s" % body.current)
 		_check_kit(body, step[0])
@@ -190,11 +214,13 @@ func _frame(ctx: Dictionary, label: String) -> void:
 	for att: BoneAttachment3D in skel.find_children("*", "BoneAttachment3D", false, false):
 		att.on_skeleton_update()
 	var h: HashingContext = ctx["hash"]
+	var still := true
 	for i in skel.get_bone_count():
 		var q := skel.get_bone_pose_rotation(i)
 		if not q.is_finite():
 			ctx["nan"] = true
 		var dps := rad_to_deg(before[i].angle_to(q)) / DT
+		still = still and q == before[i]
 		# frame 0 leaves the bind pose; a clip played faster turns its bones faster in proportion (thrust x1.4)
 		dps /= maxf(1.0, body.player.speed_scale)
 		if dps > ctx["worst"] and not body.dead and ctx["frames"] > 0:
@@ -207,6 +233,11 @@ func _frame(ctx: Dictionary, label: String) -> void:
 			ctx["nan"] = true
 		ctx["spin"] = maxf(ctx["spin"], rad_to_deg(kit_before[slot].angle_to(q)) / DT)
 	ctx["frames"] += 1
+	# a loop holding still: every bone exactly unchanged (angle_to reads ~0.03° of float noise on equal quaternions),
+	# for FREEZE_S in a row; one-shots and the death are excluded
+	ctx["still"] = ctx["still"] + 1 if still and body.oneshot == "" and not body.dead else 0
+	if ctx["still"] * DT > FREEZE_S:
+		ctx["frozen"][label] = body.current
 
 
 ## Kit per clip: visibility from the contract, grips on the hands, the spear point ahead in guard, the caetra face to
@@ -254,6 +285,46 @@ func _perf(body, facade: AnimationPlayer, record: bool) -> void:
 		return
 	results.append({"name": "cost per body and frame (report only)", "pass": true, "detail": "%.0f µs" % us})
 	print("INFO cost per body and frame: %.0f µs" % us)
+
+
+## Every loop clip wraps without a pop: the step from the last frame (1/30 s before the end) to the first is no larger
+## than 1.5x the clip's largest step between neighbouring frames (a run turns a foot ~39° in 1/30 s), and the end pose
+## is within 12° of the start pose on every bone (validate.gd's seam bound).
+## The one-shots must stay one-shots.
+func _check_seams() -> void:
+	var scene := _scene(args["glb"])
+	root.add_child(scene)
+	var player: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
+	var skel: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for clip: String in contract["clips"]:
+		var c: Dictionary = contract["clips"][clip]
+		if c["kind"] != "loop":
+			_check("%s is a one-shot (does not loop)" % clip, not c["loop"], "contract loop %s" % c["loop"])
+			continue
+		_check("%s is a loop in the contract" % clip, c["loop"], "contract loop %s" % c["loop"])
+		var length: float = c["length_s"]
+		var n := int(round(length * 30.0))
+		var poses := []
+		for f in n + 1:
+			player.play(clip)
+			player.seek(minf(f / 30.0, length), true)
+			var pose := []
+			for i in skel.get_bone_count():
+				pose.append(skel.get_bone_pose_rotation(i))
+			poses.append(pose)
+		var inner := 0.0
+		for f in range(1, n):
+			for i in skel.get_bone_count():
+				inner = maxf(inner, rad_to_deg(poses[f - 1][i].angle_to(poses[f][i])))
+		var seam := 0.0
+		var end := 0.0
+		for i in skel.get_bone_count():
+			seam = maxf(seam, rad_to_deg(poses[n - 1][i].angle_to(poses[0][i])))
+			end = maxf(end, rad_to_deg(poses[n][i].angle_to(poses[0][i])))
+		_check("%s wraps without a pop" % clip, seam <= maxf(1.5 * inner, 1.0) and end < 12.0,
+			"last→first step %.2f°, largest inner step %.2f°, end vs start %.2f°" % [seam, inner, end])
+	scene.free()
 
 
 ## A scene without the contract's clips is refused, so UnitFactory can keep the legacy body.

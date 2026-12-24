@@ -96,7 +96,7 @@ func _contract(model: Node3D, manifest: Dictionary) -> Dictionary:
 		var armed := clip not in UNARMED
 		var c := {
 			"length_s": snappedf(anim.length, 0.0001),
-			"loop": anim.loop_mode != Animation.LOOP_NONE,
+			"loop": clip not in ONESHOT,  # how the body must play it: glTF has no loop flag, the GLB imports LOOP_NONE
 			"kind": "oneshot" if clip in ONESHOT else "loop",
 			"kit": {"spear": armed, "caetra": armed, "helmet": true},
 			"sockets": {"spear": ("spear_over" if clip in OVERHAND else "spear_diag") if armed else null,
