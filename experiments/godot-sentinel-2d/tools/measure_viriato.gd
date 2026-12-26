@@ -1,7 +1,7 @@
 extends SceneTree
 ## R4: how much of a battle Viriato wins by himself. Real HybridSim fights, the hero played by scripted hands through the
 ## same inputs the mouse and keyboard use. Run it before and after touching the hero, the AI or the kit rules.
-##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality] [--only=clicker]
+##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality] [--only=clicker] [--men=bare|start|veteran]
 ##
 ## Hands: "clicker" walks at the nearest Roman and never stops clicking; "fencer" does the same from the edge of his own
 ## reach, steps back from raised swords, blocks what he cannot avoid and rests when winded; "captain" fights only beside his men.
@@ -12,6 +12,7 @@ const LIMIT_S := 120.0
 var ctx: SimContext
 var seeds := 10
 var only := ""
+var company := ""
 
 
 func _initialize() -> void:
@@ -20,6 +21,7 @@ func _initialize() -> void:
 		if a.begins_with("--seeds="): seeds = int(a.get_slice("=", 1))
 		if a.begins_with("--part="): part = a.get_slice("=", 1)
 		if a.begins_with("--only="): only = a.get_slice("=", 1)
+		if a.begins_with("--men="): company = a.get_slice("=", 1)
 	ctx = SimContext.micro_valley()
 	if part in ["", "alone"]:
 		print("ALONE: Viriato against one Roman maniple (a centurion leads from 5 up)")
@@ -33,7 +35,7 @@ func _initialize() -> void:
 	if part in ["", "quality"]:
 		print("QUALITY: the same patrol, other companions")
 		for how in ["clicker", "captain", "tactical"].filter(_wanted):
-			for men in ["bare", "start", "veteran"]:
+			for men in ["bare", "start", "veteran"].filter(func(m): return company in ["", m]):
 				_print(how + " + " + men, range(seeds).map(func(i): return battle(how, men, 400 + i)))
 	quit()
 

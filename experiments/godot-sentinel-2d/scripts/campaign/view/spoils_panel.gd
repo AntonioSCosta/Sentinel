@@ -8,7 +8,8 @@ signal command(name: String, args: Array)
 
 const W := 900.0
 const REPORT_ALONE := 620.0    # tallest report on the 900-line screen, by itself
-const REPORT_BESIDE := 180.0   # and with a division under it
+const REPORT_BESIDE := 550.0   # and over a division, less the lines that one takes
+const LINE := 31.0
 
 var state: Dictionary
 var ctx: SimContext
@@ -27,7 +28,10 @@ func rebuild() -> void:
 	if not r.is_empty():
 		var at := Pane.scroller(box, Vector2(W + 14.0, 0.0))
 		_report(at, r)
-		_cap.call_deferred(at, REPORT_BESIDE if Spoils.due(state, ctx) else REPORT_ALONE)
+		var arms := {}
+		for it in Spoils.left(state, ctx)["items"]:
+			arms[it.kind] = true
+		_cap.call_deferred(at, REPORT_BESIDE - LINE * (2 + arms.size()) if Spoils.due(state, ctx) else REPORT_ALONE)
 	if Spoils.due(state, ctx):
 		if _pot != str(p.encounters):
 			_pot = str(p.encounters)
