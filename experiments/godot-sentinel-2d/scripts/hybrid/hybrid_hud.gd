@@ -827,6 +827,9 @@ const HELP_PLAY := """  WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl 
   T                  Night raid: stealth on / off (selected bands + Viriato)
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
 
+  Men beside Viriato strike harder and guard better. Alone among many he dies.
+  Striking tires him: he gets his breath back only while he does not strike.
+
 PREPARATION (optional, before combat)
   P / B              Select stakes / burning straw ball
   Left click         Confirm green placement preview (one choice)

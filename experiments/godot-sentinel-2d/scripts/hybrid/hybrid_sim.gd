@@ -3627,8 +3627,10 @@ func _check_end() -> void:
 
 	var rom_broken := int(stats.get("rom_dead", 0)) + int(stats.get("rom_routed", 0))
 	var lus_ext := int(stats.get("lus_extracted", 0))
+	# R4: in the campaign leaving the field is a victory only with the convoy taken. Five dead Romans and a withdrawal are not one.
 	var extract_win := allow_extract_victory and lus_n == 0 and (
-		(cart != null and ((cart.captured and lus_ext >= 1) or (lus_ext >= 5 and rom_broken >= 10))) or (cart == null and lus_ext >= 6 and rom_broken >= 5)
+		(cart != null and ((cart.captured and lus_ext >= 1) or (not campaign and lus_ext >= 5 and rom_broken >= 10)))
+		or (not campaign and cart == null and lus_ext >= 6 and rom_broken >= 5)
 	)
 	if rom_n == 0 or extract_win:
 		_finish("VICTORY")
