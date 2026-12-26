@@ -29,8 +29,11 @@ var _toast: Label
 var _toast_left := 0.0
 var _field_key := ""
 var _roster: CompanyPanel
-var _roster_rev := -1
+var _window_key := ""   # what the open window was built from
 var _strip: ResultStrip
+var _spoils: SpoilsPanel
+var _shade: ColorRect      # under an open window: the map, the campaign line and the field orders wait
+var _was_paused := true    # what time was doing when the window opened
 var _snap := {}   # taken while an encounter is pending; compared with the state once it closes
 var _card: PanelContainer
 var _card_id := ""
@@ -80,18 +83,16 @@ func _ready() -> void:
 	var help_panel := _panel(Rect2(1152, 700, 432, 0))
 	help_panel.name = "Help"
 	help_panel.visible = false
-	_help.reparent(help_panel)
+	var help_row := Pane.row(help_panel)
+	_help.reparent(help_row)
+	_help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_row.add_child(Pane.cross(toggle_help, ""))
 	help_panel.resized.connect(func() -> void: help_panel.position.y = 846 - help_panel.size.y)
 	var field := _panel(Rect2(1300, 852, 0, 0))
 	field.get_theme_stylebox("panel").set_content_margin_all(4)
 	_field_row = HBoxContainer.new()
 	field.add_child(_field_row)
 	field.resized.connect(func() -> void: field.position = Vector2(1592, 892) - field.size)
-	_roster = CompanyPanel.new()
-	_roster.position = Vector2(40, 60)
-	_roster.command.connect(func(n, a): command.emit(n, a))
-	add_child(_roster)
-	_roster.visible = false
 	_strip = ResultStrip.new()
 	_strip.position = Vector2(16, 40)
 	add_child(_strip)
@@ -103,6 +104,20 @@ func _ready() -> void:
 	war = WarStrip.new()
 	war.command.connect(func(n, a): command.emit(n, a))
 	add_child(war)
+	_shade = ColorRect.new()
+	_shade.color = Color(0.03, 0.028, 0.02, 0.55)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.visible = false
+	add_child(_shade)
+	_roster = CompanyPanel.new()
+	_spoils = SpoilsPanel.new()
+	for w: Pane in [_roster, _spoils]:
+		w.connect("command", func(n, a): command.emit(n, a))
+		w.closed.connect(close_window)
+		w.resized.connect(func(): w.position = Vector2(roundf(800.0 - w.size.x * 0.5), maxf(8.0, roundf(478.0 - w.size.y * 0.5))))   # between the campaign line and the field orders
+		w.visible = false
+		add_child(w)
+	_toast.move_to_front()   # what an order answered is read over the window that gave it
 
 
 func _label(at: Vector2, size_px: int, col: Color) -> Label:
@@ -162,15 +177,70 @@ func toast(text: String) -> void:
 ## A new or loaded campaign starts without the last one's news on screen.
 func start_over() -> void:
 	_strip.visible = false
+	_show_window(null)
 	_toast_left = 0.0
 	_snap = {}
 
 
 func toggle_roster() -> void:
-	_roster.visible = not _roster.visible
-	_roster.position.y = 110.0 if War.on(state) else 60.0   # below the campaign line
-	_strip.visible = false   # the company panel covers the same band of screen
-	_roster_rev = -1
+	if _roster.visible:
+		close_window()
+	else:
+		open_window(_roster)
+
+
+## The last battle's report and, while there is something to divide, the division.
+func toggle_spoils() -> void:
+	if _spoils.visible:
+		close_window()
+	else:
+		open_window(_spoils)
+
+
+## The window over the map, or null.
+func window() -> Pane:
+	return _roster if _roster.visible else (_spoils if _spoils.visible else null)
+
+
+## One window at a time, and time holds while it is read.
+func open_window(w: Pane) -> void:
+	if window() == null:
+		_was_paused = paused
+	_show_window(w)
+	paused = true
+	_rebuild_window()
+
+
+## Puts the window away and lets time go on as it was. Nothing in it is decided by closing it.
+func close_window() -> void:
+	if window() != null:
+		_show_window(null)
+		paused = _was_paused
+
+
+func _show_window(w: Pane) -> void:
+	_roster.visible = w == _roster
+	_spoils.visible = w == _spoils
+	_shade.visible = w != null
+	if w != null:
+		_strip.visible = false
+
+
+## Escape: closes what is on top, one thing at a time. False when nothing was open. A waiting encounter is not a window.
+func close_top() -> bool:
+	if window() != null:
+		close_window()
+	elif war.reading():
+		war.put_away()
+	elif (get_node("Help") as Control).visible:
+		toggle_help()
+	elif _strip.visible:
+		_strip.visible = false
+	elif _acts.visible:
+		command.emit("select", [""])
+	else:
+		return false
+	return true
 
 
 ## Rebuilds what changed. Cheap labels every frame, panels with buttons only when their content key changes.
@@ -180,17 +250,20 @@ func refresh(delta: float) -> void:
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.size = _toast.custom_minimum_size   # shrinks back to the text; its height is only known once it is on screen
+	_toast.position = Vector2(8, 46) if window() == null else Vector2(480, 856)
+	if window() != null and not paused:
+		_show_window(null)   # letting time run puts the window away
 	_draw_top()
 	_draw_chronicle()
 	_refresh_field()
 	# one panel at a time: the encounter card and the company panel take the place panel's room
-	var open_place := "" if state.encounter.pending != null or _roster.visible else selected
+	var open_place := "" if state.encounter.pending != null or window() != null else selected
 	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, Rect2(8, 110, 1584, 694) if War.on(state) else Rect2(8, 44, 1584, 760))
 	war.refresh(state, ctx, strings)
 	_refresh_card()
 	_refresh_strip(delta)
-	if _roster.visible and _roster_rev != int(state.revision):
-		_rebuild_roster()
+	if window() != null and _window_key != str(state.revision) + strings.locale:
+		_rebuild_window()
 
 
 func _draw_top() -> void:
@@ -266,7 +339,7 @@ func _draw_chronicle() -> void:
 
 ## Field orders, bottom right: rebuilt only when the language changes. The place itself is in SiteActions (V0.6).
 func _refresh_field() -> void:
-	var key := strings.locale + str(advancing)
+	var key := strings.locale + str(advancing) + str(Spoils.due(state, ctx))
 	if _field_key == key:
 		return
 	_field_key = key
@@ -285,6 +358,8 @@ func _field_buttons() -> void:
 	_button(_field_row, strings.t("ui.ambush"), "ambush")
 	_button(_field_row, strings.t("ui.halt"), "halt")
 	_button(_field_row, strings.t("ui.roster"), "roster")
+	if Spoils.due(state, ctx):
+		_button(_field_row, strings.t("ui.spoils"), "spoils").add_theme_color_override("font_color", GOLD)
 	_button(_field_row, strings.t("ui.lang"), "lang")
 	var q := _button(_field_row, "?", "")
 	q.pressed.connect(toggle_help)
@@ -297,9 +372,9 @@ func _refresh_card() -> void:
 		_card_id = ""
 		return
 	var key: String = req.encounter_id + strings.locale
-	if key != _card_id and _roster.visible:
-		toggle_roster()   # a new encounter interrupts: it closes the company panel once
-	_card.visible = not _roster.visible   # reopened, the company panel covers the card instead of sharing the screen
+	if key != _card_id and window() != null:
+		close_window()   # a new encounter interrupts: it closes the open window once
+	_card.visible = window() == null   # reopened, the window covers the card instead of sharing the screen
 	if key == _card_id:
 		return
 	_card_id = key
@@ -364,12 +439,13 @@ static func _ground(req: Dictionary) -> String:
 	return "o_vau" if bf == null else str(bf.id)
 
 
-func _rebuild_roster() -> void:
-	_roster_rev = int(state.revision)
-	_roster.state = state
-	_roster.ctx = ctx
-	_roster.strings = strings
-	_roster.rebuild()
+func _rebuild_window() -> void:
+	_window_key = str(state.revision) + strings.locale
+	for w in [_roster, _spoils]:
+		w.state = state
+		w.ctx = ctx
+		w.strings = strings
+	window().call("rebuild")
 
 
 ## V3: the same ribbon after a location visit (the game passes the snapshot it took before the visit).
@@ -383,7 +459,11 @@ func _refresh_strip(delta: float) -> void:
 	if pending != null and _snap.get("encounter_id", "") != pending.encounter_id:
 		_snap = ResultStrip.snapshot(state)
 	elif pending == null and not _snap.is_empty():
-		_strip.show_chips(ResultStrip.summarize(_snap, state, ctx), strings, ctx)
+		var chips := ResultStrip.summarize(_snap, state, ctx)
+		_strip.show_chips(chips, strings, ctx)
+		if ctx.rules.has("war") and str(state.company.get("report", {}).get("encounter", "")) == str(_snap.encounter_id):
+			_spoils.extra = chips.filter(func(ch): return not ch.key in ResultStrip.IN_REPORT)
+			open_window(_spoils)   # a battle was fought: its report, with the spoils still to divide
 		_snap = {}
 	_strip.position.y = 110.0 if War.on(state) else 40.0   # below the campaign line
 	_strip.relocalize(strings, ctx)

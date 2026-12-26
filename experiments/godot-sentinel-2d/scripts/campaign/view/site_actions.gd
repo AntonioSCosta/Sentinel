@@ -111,7 +111,11 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 		ch.queue_free()
 	var spec: Dictionary = ctx.region.sites[site]
 	var history: Dictionary = spec.get("history", {})
-	_text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
+	var title := _text("%s — %s" % [_strings.name_of(ctx, site), _strings.t("kind." + str(spec.kind))], GOLD, 15)
+	var top := Pane.row(_box, 4)
+	title.reparent(top)
+	title.custom_minimum_size.x -= 34
+	top.add_child(Pane.cross(func(): command.emit("select", [""]), _strings.t("ui.close")))
 	if not history.is_empty() and (_info or ctx.scenario != "micro04"):
 		_text(_strings.t("history." + str(history.category)), DIM, 11)
 	if War.on(state) and site in War.IDS:

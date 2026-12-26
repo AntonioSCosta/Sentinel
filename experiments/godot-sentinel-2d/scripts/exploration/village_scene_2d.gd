@@ -131,6 +131,7 @@ func _ready() -> void:
 	hud = VillageHud.new()
 	add_child(hud)
 	hud.chosen.connect(choose)
+	hud.dismissed.connect(close_dialogue)
 	hud.show_title(strings.name_of(ctx, settlement_id), strings.t("vil.hint"))
 	_update_prompt()
 

@@ -186,7 +186,7 @@ func _process(delta: float) -> void:
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
-	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "deserted", "volunteer", "scouted"]
+	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted"]
 
 
 func _news(since_h: float) -> bool:
@@ -225,7 +225,7 @@ var _follow := true   # the map keeps the company in view until the player pans
 ## Arrow keys pan; the camera follows the company until the player pans, C returns to it. While the company marches
 ## the camera leads a little along its path, so the ground ahead is in view.
 func _camera(delta: float) -> void:
-	var pan := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var pan := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") if hud.window() == null else Vector2.ZERO
 	if micro:
 		var z := lerpf(map.scale.x, _zoom_target, 1.0 - exp(-14.0 * delta))
 		if absf(z - _zoom_target) < 0.0005:
@@ -284,7 +284,7 @@ func _clamp_map() -> void:
 
 ## Wheel zooms around the cursor; middle button drags the map.
 func _unhandled_input(event: InputEvent) -> void:
-	if _away():
+	if _away() or hud.window() != null:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_zoom_at(event.position, 1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1)
@@ -312,6 +312,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_L: _on_command("lang", [])
 		KEY_A: _on_command("ambush", [])
 		KEY_TAB: hud.toggle_roster()
+		KEY_ESCAPE:
+			if not hud.close_top():
+				return
+		KEY_UP, KEY_DOWN:
+			if hud.window() == null:
+				return
+			if hud.window() is CompanyPanel:
+				(hud.window() as CompanyPanel).step(-1 if event.keycode == KEY_UP else 1)
 		KEY_F5: _on_command("save", [])
 		KEY_F9: _on_command("load", [])
 		KEY_C:
@@ -325,7 +333,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_map_clicked(km: Vector2, button: int) -> void:
-	if _away() or state.encounter.pending != null:
+	if _away() or state.encounter.pending != null or hud.window() != null:
 		return
 	if micro and button == MOUSE_BUTTON_LEFT:
 		map.feedback.sound("order", 1.2)
@@ -405,6 +413,22 @@ func _on_command(name: String, args: Array) -> void:
 		"give": _report(Commands.give_food(state, ctx, args[0], 5))
 		"group": _report(Commands.set_group(state, ctx, args[0], args[1]))
 		"equip": _report(Commands.equip(state, ctx, args[0], args[1]))
+		"unequip": _report(Commands.unequip(state, args[0], args[1]))
+		"call_up": _report(Commands.call_up(state, ctx, args[0], args[1]))
+		"train":
+			var r := Commands.train(state, ctx, args[0], args[1])
+			var t: Dictionary = ctx.rules.training
+			_report(r, "" if not r.ok else (strings.t("ui.drilled", {"n": r.learnt.size(), "hours": t.hours}) if args[0] == "" else
+				strings.t("ui.learnt", {"name": Company.warrior(state, args[0]).name, "path": strings.t("path." + str(args[1])), "hours": t.hours})))
+		"spoils": hud.toggle_spoils()
+		"divide":
+			var r := Commands.divide(state, ctx, args[0])
+			if r.ok:
+				map.feedback.sound("loot", 1.0)
+				hud.close_window()
+				_autosave()   # given once: a reload must not find it whole again
+			_report(r, "" if not r.ok else strings.t("ui.divided", {"loyalty": Pane.signed(r.outcome.loyalty), "morale": Pane.signed(r.outcome.morale)})
+				+ (" " + strings.t("ui.divided.village", {"id": strings.name_of(ctx, args[0].to), "trust": Pane.signed(r.outcome.trust)}) if float(r.outcome.trust) > 0.0 else ""))
 		"order":
 			_report(Commands.standing_order(state, args[0], args[1]))
 		"roster": hud.toggle_roster()

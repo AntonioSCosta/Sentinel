@@ -10,6 +10,9 @@ const SHOW_SECONDS := 10.0
 const GOOD := Color("e3c167")
 const BAD := Color("c8463a")
 const INK := Color("ddd3b8")
+## What the after-battle report already says in its own words.
+const IN_REPORT := ["ui.res.food", "ui.res.silver", "ui.res.items", "ui.res.xp", "ui.res.wounded", "ui.res.fell", "ui.res.promoted", "ui.res.fame",
+	"outcome.vitoria", "outcome.derrota", "outcome.retirada", "outcome.escapou", "outcome.tempo"]
 const POSTURES := ["colabora", "receosa", "neutra", "amiga", "comprometida"]   # worst to best (campaign_rules order)
 
 var _row: HFlowContainer
@@ -28,7 +31,10 @@ func _init() -> void:
 	_row = HFlowContainer.new()   # wraps instead of running off the screen after a rich fight
 	_row.custom_minimum_size.x = 1100
 	_row.add_theme_constant_override("h_separation", 12)
-	add_child(_row)
+	var line := HBoxContainer.new()
+	add_child(line)
+	line.add_child(_row)
+	line.add_child(Pane.cross(func(): visible = false, ""))
 	visible = false
 	gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: visible = false)
 
@@ -144,37 +150,30 @@ func show_chips(chips: Array, strings: Strings, ctx: SimContext, keep_time: bool
 	if chips.is_empty():
 		return
 	for chip in chips:
-		var args := {}
-		for k in chip.args:
-			var v: Variant = chip.args[k]
-			match k:
-				"id": args[k] = strings.name_of(ctx, str(v))
-				"rank": args[k] = strings.t("rank." + str(v))
-				"to": args[k] = strings.t("posture." + str(v))
-				"band": args[k] = strings.t("band." + str(v))
-				"kinds":   # "gladius ×5, pilum ×2"
-					var count := {}
-					for kind in v:
-						count[kind] = int(count.get(kind, 0)) + 1
-					var parts := PackedStringArray()
-					for kind in count:
-						parts.append(strings.t("item." + str(kind)) + ("" if count[kind] == 1 else " ×%d" % count[kind]))
-					args["names"] = ", ".join(parts)
-				_: args[k] = str(v)
 		var l := Label.new()
-		l.text = strings.t(chip.key, args)
+		l.text = words(chip, strings, ctx)
 		l.add_theme_font_size_override("font_size", 14)
 		l.add_theme_color_override("font_color", GOOD if chip.good else BAD)
 		_row.add_child(l)
-	var hint := Label.new()
-	hint.text = strings.t("ui.res.dismiss")
-	hint.add_theme_font_size_override("font_size", 10)
-	hint.add_theme_color_override("font_color", Color(INK, 0.5))
-	_row.add_child(hint)
 	visible = true
 	if not keep_time:
 		_left = SHOW_SECONDS
 	reset_size()
+
+
+## One chip in the player's language.
+static func words(chip: Dictionary, strings: Strings, ctx: SimContext) -> String:
+	var args := {}
+	for k in chip.args:
+		var v: Variant = chip.args[k]
+		match k:
+			"id": args[k] = strings.name_of(ctx, str(v))
+			"rank": args[k] = strings.t("rank." + str(v))
+			"to": args[k] = strings.t("posture." + str(v))
+			"band": args[k] = strings.t("band." + str(v))
+			"kinds": args["names"] = SpoilsPanel.kinds(strings, v)
+			_: args[k] = str(v)
+	return strings.t(chip.key, args)
 
 
 ## Re-renders the visible chips if the player switched language while they were shown.
