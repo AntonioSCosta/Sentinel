@@ -29,6 +29,15 @@ const HERO_JAVELIN_FLIGHT_S := 0.62
 const HERO_JAVELIN_HIGH_FLIGHT_S := 0.70
 const HERO_JAVELIN_COOLDOWN := 1.30
 const HERO_JAVELIN_STAMINA := 15.0
+const CART_UNLOAD_S := 12.0
+# R4: Viriato is the best man on the field, not an army. Measured with tools/measure_viriato.gd (docs/r4-company).
+const HERO_BLOWS := [20.0, 22.0, 36.0]        # falcata: two cuts and the heavy one
+const HERO_SPEAR_DAMAGE := 28.0
+const HERO_CLEAVE := [1.0, 0.5, 0.25]         # the man he aims at, then whoever else the blade still reaches
+const HERO_POISE_S := 1.2                     # after one stagger a man keeps his feet against light cuts this long
+const LEAD_RADIUS := 100.0                    # men who see him fight beside them strike harder and hold their guard
+const LEAD_DAMAGE := 1.10
+const LEAD_BLOCK := 0.06
 const CAVALRY_SPEED := 76.0
 const CAVALRY_CHARGE_RUN := 26.0
 const CAVALRY_CHARGE_CD := 5.0
@@ -173,6 +182,18 @@ class Fighter extends RefCounted:
 	var roman_group_id := ""     # campaign Roman group this legionary or velite belongs to ("" in the free skirmish)
 	var dmg_mult := 1.0          # campaign weapon power (1.0 in the free skirmish)
 	var guard_mult := 1.0        # campaign shield power: incoming damage multiplier
+	# R4: what a campaign man carries and has learnt (Company.fighting). The defaults leave the free skirmish as it was.
+	var javelins := false        # throws javelins, then closes in
+	var has_shield := true
+	var block_bonus := 0.0
+	var pierce := 0.0            # taken off the other man's guard
+	var stamina_mult := 1.0
+	var speed_mult := 1.0
+	var throw_mult := 1.0
+	var ambush_mult := 1.0
+	var fought := false          # struck or was struck: nobody else learns anything from the battle
+	var led := false             # Viriato stands within LEAD_RADIUS of him
+	var poise_t := 0.0
 
 	# 1-on-1 duel bookkeeping (anti-dogpile!)
 	var target: Fighter = null
@@ -229,6 +250,7 @@ class Squad extends RefCounted:
 	var morale := 100.0
 	var morale_anchor := 100.0
 	var morale_cd_t := 0.0
+	var quiet_t := 0.0           # seconds since anybody in it struck or was struck
 	var repath_cd := 0.0
 	var cohesion := 0.0
 	var wavering := false
@@ -287,6 +309,7 @@ class Cart extends RefCounted:
 	var captured := false
 	var escaped := false
 	var stalled_t := 0.0
+	var unload_t := 0.0          # R4: seconds of loading done in a campaign raid
 	var anim_t := 0.0
 
 class WorldObject extends RefCounted:
@@ -721,8 +744,18 @@ func _apply_campaign_warrior(f: Fighter, w: Dictionary) -> void:
 	f.max_hp *= 1.0 + float(w.get("armor", 0.0))
 	f.hp = maxf(1.0, f.max_hp * clampf(float(w.get("health", 100.0)) / 100.0, 0.0, 1.0))
 	f.wounded = f.hp < f.max_hp * 0.42
-	f.dmg_mult = 1.0 + float(w.get("weapon_power", 0.0))
-	f.guard_mult = 1.0 - float(w.get("shield", 0.0))
+	f.dmg_mult = (1.0 + float(w.get("weapon_power", 0.0))) * float(w.get("damage", 1.0))
+	f.guard_mult = (1.0 - float(w.get("shield", 0.0))) * float(w.get("taken", 1.0))
+	f.has_shield = bool(w.get("has_shield", true))
+	f.block_bonus = float(w.get("block", 0.0))
+	f.pierce = float(w.get("pierce", 0.0))
+	f.stamina_mult = float(w.get("stamina", 1.0))
+	f.speed_mult = float(w.get("speed", 1.0))
+	f.throw_mult = float(w.get("throw", 1.0))
+	f.ambush_mult = float(w.get("ambush", 1.0))
+	f.javelins = bool(w.get("javelins", false))
+	if f.javelins:
+		f.ammo = int(w.get("ammo", 4))
 	if w.has("experience"):
 		f.experience = clampi(int(w.experience), 0, 3)
 
@@ -962,7 +995,7 @@ func nearest_interactable_for_hero() -> Dictionary:
 			continue
 		if not o.used and hero.pos.distance_to(o.pos) <= o.radius:
 			return {"kind": o.kind, "label": o.label, "pos": o.pos, "obj": o}
-	if cart != null and not cart.captured and not cart.escaped and hero.pos.distance_to(cart.pos) <= 44.0:
+	if cart != null and not cart.captured and not cart.escaped and not cart_by_hand() and hero.pos.distance_to(cart.pos) <= 44.0:
 		if _count_side_near(cart.pos, 52.0, "rom") < 2:
 			return {"kind": "cart", "label": "CART", "pos": cart.pos, "obj": null}
 	return {}
@@ -1607,12 +1640,12 @@ func _step_hero_direct(dt: float) -> void:
 			h.windup_heavy = (h.combo_step == 2)
 			h.windup_max = (0.13 if h.windup_heavy else 0.08) * f_mult
 			h.windup_t = h.windup_max
-			_consume_stamina(h, 11.0 if h.windup_heavy else 7.0)
+			_consume_stamina(h, 14.0 if h.windup_heavy else 8.0)
 		else:
 			h.windup_heavy = false
 			h.windup_max = 0.11 * f_mult
 			h.windup_t = h.windup_max
-			_consume_stamina(h, 9.0)
+			_consume_stamina(h, 10.0)
 		anim_event.emit({"type": "attack_windup", "id": h.id, "side": h.side, "role": h.role, "weapon": h.windup_weapon, "heavy": h.windup_heavy, "pos": h.pos, "dir": h.windup_dir, "dur": h.windup_max})
 
 	if h.windup_t > 0.0:
@@ -1644,6 +1677,9 @@ func _step_hero_direct(dt: float) -> void:
 			if h.throw_windup_t <= 0.0:
 				_release_hero_throw()
 
+	# R4: he used to win his breath back faster than he spent it, sword arm still going. Like everybody else, he now
+	# recovers between blows, and more slowly with a Roman in his face.
+	var breath := 0.0 if h.cooldown_t > 0.0 or h.windup_t > 0.0 or h.throw_windup_t > 0.0 else (0.5 if h.foes_near > 0 else 1.0)
 	var desired_v := Vector2.ZERO
 	if h.dodge_t > 0.0:
 		desired_v = h.dodge_dir * 260.0
@@ -1664,10 +1700,10 @@ func _step_hero_direct(dt: float) -> void:
 			if sprinting:
 				_consume_stamina(h, 16.0 * dt)
 			else:
-				_recover_stamina(h, 13.0 * dt)
+				_recover_stamina(h, 13.0 * breath * dt)
 		else:
 			h.running = false
-			_recover_stamina(h, (10.0 if h.blocking else 22.0) * dt)
+			_recover_stamina(h, (10.0 if h.blocking else 22.0) * breath * dt)
 
 	if raid != null and hero_squad != null and hero_squad.stealth:
 		desired_v *= float(raid.t.stealth_speed)
@@ -1725,11 +1761,11 @@ func _execute_hero_melee() -> void:
 	var h := hero
 	var dir := h.windup_dir
 	var is_spear := (h.windup_weapon == WeaponKind.SPEAR)
-	var reach := 58.0 if is_spear else (44.0 if h.windup_heavy else 37.0)
+	var reach := 52.0 if is_spear else (40.0 if h.windup_heavy else 35.0)
 	var half_cone := 0.50 if is_spear else (1.14 if h.windup_heavy else 0.96)
-	var base_dmg := 38.0 if is_spear else (48.0 if h.windup_heavy else (31.0 if h.combo_step == 1 else 28.0))
-	if h.fatigue_tier == 2: base_dmg *= 0.80
-	elif h.fatigue_tier == 1: base_dmg *= 0.92
+	var base_dmg: float = HERO_SPEAR_DAMAGE if is_spear else (HERO_BLOWS[2] if h.windup_heavy else HERO_BLOWS[mini(h.combo_step, 1)])
+	if h.fatigue_tier == 2: base_dmg *= 0.70
+	elif h.fatigue_tier == 1: base_dmg *= 0.90
 	if h.on_high_ground: base_dmg *= 1.15
 	var is_ambush := h.ambush_ready
 	if is_ambush:
@@ -1751,7 +1787,8 @@ func _execute_hero_melee() -> void:
 	var fx_kind := "hero_spear" if is_spear else ("hero_heavy" if h.windup_heavy else "hero_slash")
 	fx_requested.emit({"kind": fx_kind, "pos": h.pos + dir * (reach * 0.45), "dir": dir, "scale": 1.38 if h.windup_heavy else 1.12, "flip": h.combo_step == 2, "ambush": is_ambush})
 
-	var hit_any := false
+	# The blow belongs to the man nearest the aim. The rest of the arc catches what is left of it and keeps its feet.
+	var struck := []
 	for f in fighters:
 		if f.side == "lus" or not f.alive or f.extracted: continue
 		var to_f := f.pos - h.pos
@@ -1759,15 +1796,17 @@ func _execute_hero_melee() -> void:
 		if d > reach or d < 0.1: continue
 		var ang := absf(angle_difference(atan2(dir.y, dir.x), atan2(to_f.y, to_f.x)))
 		if ang > half_cone and d > 16.0: continue
-
-		hit_any = true
-		var atk_dir := to_f / d
+		struck.append([d * (1.0 + ang), f.id, f, to_f / d])
+	struck.sort_custom(func(a, b): return a[1] < b[1] if a[0] == b[0] else a[0] < b[0])
+	for i in mini(struck.size(), 1 if is_spear else HERO_CLEAVE.size()):
+		var f: Fighter = struck[i][2]
+		var atk_dir: Vector2 = struck[i][3]
 		var arc := _classify_arc(f, atk_dir)
 		var blocked := false
 		if arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not h.windup_heavy and f.stamina >= 6.0:
 			var bch := _compute_block_chance(f, h, arc, is_spear)
 			blocked = rng.randf() < bch * 0.85
-		var dmg := base_dmg
+		var dmg: float = base_dmg * HERO_CLEAVE[i]
 		if blocked:
 			dmg *= 0.16
 		elif arc == "rear":
@@ -1794,25 +1833,25 @@ func _execute_hero_melee() -> void:
 			sfx_requested.emit("shield_block", f.pos)
 			anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": h.id, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": dmg, "cohesive": f.cohesion >= 0.45})
 		else:
-			f.knock_off += dir * kb
-			f.pos = _slide_passable(f.pos, f.pos + dir * (kb * 0.45))
+			f.knock_off += dir * kb * HERO_CLEAVE[i]
+			f.pos = _slide_passable(f.pos, f.pos + dir * (kb * 0.45 * HERO_CLEAVE[i]))
 			var stg := 0.48 if (h.windup_heavy or arc == "rear") else 0.26
-			f.stagger_t = maxf(f.stagger_t, stg)
-			f.windup_t = 0.0
-			f.throw_windup_t = 0.0
-			f.throwing = false
-			var mor_hit := 14.0 if is_ambush else (12.0 if (arc == "rear" or h.windup_heavy) else (8.0 if arc == "flank" else 4.5))
-			_shock_morale(f, mor_hit)
+			if i == 0 and (f.poise_t <= 0.0 or h.windup_heavy or arc == "rear"):   # never a chain of cuts nobody can answer
+				f.stagger_t = maxf(f.stagger_t, stg)
+				f.poise_t = HERO_POISE_S
+				f.windup_t = 0.0
+				f.throw_windup_t = 0.0
+				f.throwing = false
+				anim_event.emit({"type": "stagger", "id": f.id, "pos": f.pos, "dir": dir, "dur": stg})
+			var mor_hit := 14.0 if is_ambush else (12.0 if arc == "rear" else (8.0 if arc == "flank" or h.windup_heavy else 4.5))
+			_shock_morale(f, mor_hit * HERO_CLEAVE[i])
 			if is_ambush:
 				stats["ambush_strikes"] += 1
 			fx_requested.emit({"kind": "flank_crit" if (h.windup_heavy or is_ambush or arc != "front") else "slash", "pos": (h.pos + f.pos) * 0.5, "dir": dir, "scale": 1.3 if h.windup_heavy else 1.05})
 			sfx_requested.emit("crit_cleave" if (h.windup_heavy or is_ambush or arc == "rear") else "clash", f.pos)
-			anim_event.emit({"type": "stagger", "id": f.id, "pos": f.pos, "dir": dir, "dur": stg})
 		_damage_fighter(f, dmg, h, dir)
-		if is_spear:
-			break
 
-	if not hit_any:
+	if struck.is_empty():
 		sfx_requested.emit("sling", h.pos)
 
 func _try_hero_interact() -> void:
@@ -1820,16 +1859,32 @@ func _try_hero_interact() -> void:
 	if hit.is_empty(): return
 	var k := str(hit["kind"])
 	if k == "cart":
-		cart.captured = true
-		cart.moving = false
-		stats["cart_captured"] = true
-		fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
-		sfx_requested.emit("loot", cart.pos)
+		_take_cart()
 		order_issued.emit({"kind": "interact", "subkind": "cart", "pos": cart.pos, "heading": 0.0, "squad_ids": [], "origins": [hero.pos]})
 		return
 	var obj: WorldObject = hit["obj"]
 	if obj != null:
 		_activate_world_object(obj, hero)
+
+func _take_cart() -> void:
+	cart.captured = true
+	cart.moving = false
+	stats["cart_captured"] = true
+	fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
+	sfx_requested.emit("loot", cart.pos)
+
+## R4: in a campaign raid the sacks have to come off the cart. A band that ran at it, touched it and ran home used to win in
+## eight seconds without a fight; now somebody must keep the escort off while the others load up. More hands, less time.
+func cart_by_hand() -> bool:
+	return campaign and mission_kind == "raid_extract" and cart != null and not cart.captured and not cart.escaped
+
+func _unload_cart(dt: float) -> void:
+	if not cart_by_hand() or _count_side_near(cart.pos, 52.0, "rom") >= 2: return
+	var hands := _count_side_near(cart.pos, 60.0, "lus")
+	if hands == 0: return
+	cart.unload_t += dt * clampf(hands / 4.0, 0.34, 1.25)
+	if cart.unload_t >= CART_UNLOAD_S or int(stats.get("rom_alive", 1)) == 0:
+		_take_cart()
 
 func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
 	if obj.kind in ["log_trap", "rock_trap", "stakes"]: return
@@ -1911,7 +1966,7 @@ func _exp_dmg_mult(exp_lvl: int) -> float:
 func _consume_stamina(f: Fighter, base_cost: float) -> void:
 	if f == null or not f.alive: return
 	var gear_m := 0.86 if f.side == "lus" else (1.08 if f.role == "legionario" else 0.96)
-	var cost := base_cost * _exp_stamina_mult(f.experience) * gear_m
+	var cost := base_cost * _exp_stamina_mult(f.experience) * gear_m * f.stamina_mult
 	f.stamina = maxf(0.0, f.stamina - cost)
 	_update_fatigue_tier(f)
 
@@ -1993,6 +2048,8 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		return 0.0
 	if arc == "rear":
 		return 0.0
+	if not defender.has_shield:   # R4: a blade can turn a blow from the front, once in a while
+		return 0.08 if arc == "front" and defender.role != "fundeiro" else 0.0
 	var base := 0.0
 	match defender.role:
 		"legionario": base = 0.48
@@ -2004,7 +2061,9 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		_: base = 0.0
 	if base <= 0.0:
 		return 0.0
-	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28 + _spear_wall_bonus(defender, arc)
+	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28 + _spear_wall_bonus(defender, arc) + defender.block_bonus
+	if defender.led: ch += LEAD_BLOCK
+	if attacker != null: ch -= attacker.pierce
 	if defender.guard_pause_t > 0.0 or defender.blocking:
 		ch += 0.10
 	if defender.block_recoil_t > 0.0 and defender.cohesion >= 0.30 and arc == "front":
@@ -2135,6 +2194,8 @@ func _ai_tick() -> void:
 		f.support_allies = maxi(0, allies_close)
 		f.foes_near = foes_close
 		f.shared_support = campaign and f.side == "lus" and _has_steady_groupmate(f)
+		f.led = f.side == "lus" and not f.is_hero and not f.panicking and hero != null and hero.alive and not hero.extracted and not hero.panicking \
+			and f.pos.distance_squared_to(hero.pos) <= LEAD_RADIUS * LEAD_RADIUS
 		if f.shared_support and f.group.order != "retreat" and (foes_close > 0 or f.windup_t > 0.0 or f.throw_windup_t > 0.0 or f.strike_anim_t > 0.0):
 			f.shared_combat_s += AI_DT
 
@@ -2307,18 +2368,15 @@ func _ai_tick() -> void:
 			sq.target_heading = forward.angle()
 			f_idx += 1
 
+	_unload_cart(AI_DT)
 	# Squad cart capture & automatic withdrawal extraction at authored exits
 	for sq in lus_squads:
 		if sq.alive_count() == 0: continue
 		sq.wavering = sq.morale < 42.0
 		var sc := sq.centroid()
-		if cart != null and not cart.captured and not cart.escaped and sc.distance_to(cart.pos) < 42.0:
+		if cart != null and not cart.captured and not cart.escaped and not cart_by_hand() and sc.distance_to(cart.pos) < 42.0:
 			if _count_side_near(cart.pos, 52.0, "rom") < 2 and _count_side_near(cart.pos, 60.0, "lus") > 0:
-				cart.captured = true
-				cart.moving = false
-				stats["cart_captured"] = true
-				fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
-				sfx_requested.emit("loot", cart.pos)
+				_take_cart()
 		if sq.order == "retreat":
 			var any_ext := false
 			for m in sq.alive_members():
@@ -2329,12 +2387,8 @@ func _ai_tick() -> void:
 				sfx_requested.emit("order_done", sc)
 	if hero_squad != null and hero != null and hero.alive and not hero.extracted:
 		# A lone campaign leader can take a cart in Mode A too.
-		if mission_kind == "raid_extract" and control_mode == ControlMode.MODE_A_TACTICAL and not hero.panicking and cart != null and not cart.captured and not cart.escaped and hero.pos.distance_to(cart.pos) < 42.0 and _count_side_near(cart.pos, 52.0, "rom") < 2:
-			cart.captured = true
-			cart.moving = false
-			stats["cart_captured"] = true
-			fx_requested.emit({"kind": "rally_wave", "pos": cart.pos, "dir": Vector2.UP, "scale": 1.3})
-			sfx_requested.emit("loot", cart.pos)
+		if mission_kind == "raid_extract" and not cart_by_hand() and control_mode == ControlMode.MODE_A_TACTICAL and not hero.panicking and cart != null and not cart.captured and not cart.escaped and hero.pos.distance_to(cart.pos) < 42.0 and _count_side_near(cart.pos, 52.0, "rom") < 2:
+			_take_cart()
 		if hero_squad.order == "retreat" and not hero.panicking and _inside_any_exit(hero.pos) and (campaign or mission_kind != "raid_extract" or (cart != null and cart.captured)):
 			_extract_orderly(hero)
 			sfx_requested.emit("order_done", hero.pos)
@@ -2494,13 +2548,19 @@ func _roman_line_orders(sq: Squad) -> void:
 			sq.path = nav.find_path(center, escort_pos)
 			sq.path_i = 0
 			sq.repath_cd = 1.0
-	elif sq.alerted:
-		sq.order = "defend"
-		sq.path = PackedVector2Array()
+	elif sq.alerted and sq.repath_cd <= 0.0:
+		# R4: with nothing left to guard and nobody in front, a rank that knows we are there comes looking for us. It used to
+		# stand where it was until the time ran out.
+		var far := _nearest_visible_lus_fighter(center, 420.0) if sq.quiet_t > 8.0 else null
+		var route := nav.find_path(center, far.pos) if far != null else PackedVector2Array()
+		sq.order = "defend" if route.is_empty() else "move"
+		sq.path = route
 		sq.path_i = 0
-		if sq.repath_cd <= 0.0:
+		sq.repath_cd = 0.9 if route.is_empty() else 1.5
+		if route.is_empty():
 			sq.anchor = center
-			sq.repath_cd = 0.9
+		else:
+			sq.goal_anchor = far.pos
 
 func _update_squad_cohesion_and_morale(sq: Squad, ai_dt: float) -> void:
 	var al := sq.alive_members()
@@ -2601,6 +2661,7 @@ func _camp_step_route(f: Fighter, dt: float) -> void:
 	f.running = dist > 42.0 and f.fatigue_tier < 2
 
 func _step_squad(sq: Squad, dt: float) -> void:
+	sq.quiet_t += dt
 	if sq.order_pulse_t > 0.0:
 		sq.order_pulse_t = maxf(0.0, sq.order_pulse_t - dt)
 	var al := sq.alive_members()
@@ -2733,7 +2794,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.running = false
 			continue
 
-		var ranged := ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
+		var ranged := _throws(f) and not f.javelins   # a warrior with javelins throws on his way in, he does not hang back
 		var search_r := (225.0 if f.on_high_ground else 200.0) if ranged else engage_r
 		var foe := f.target
 		var keep := foe != null and foe.alive and not foe.extracted and not foe.panicking and f.pos.distance_to(foe.pos) <= search_r * 1.15
@@ -2748,6 +2809,13 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		# Disciplined infantry can strike nearby foes without leaving its rank.
 		if sq.side == "rom" and sq.role == "legionario" and sq.alerted and sq.order == "defend":
 			var slot := assigned_slot
+			# R4: Viriato, under the player's hand, used to stand just beyond their swords and cut the rank down. It now answers
+			# him with one pace forward, and any other foe once nobody in the rank has struck or been struck for a while (two
+			# lines could stand staring at each other until the time ran out).
+			var gap := f.pos.distance_to(foe.pos) if foe != null else INF
+			if gap > 27.0 and gap < 50.0 and f.guard_pause_t <= 0.0 and slot.distance_to(foe.pos) < 54.0 \
+					and (sq.quiet_t > 3.0 or (foe.is_hero and control_mode == ControlMode.MODE_B_HYBRID)):
+				slot = foe.pos + (f.pos - foe.pos).normalized() * 23.0
 			f.goal = nav.project_passable(slot, f.pos)
 			f.has_goal = f.pos.distance_to(f.goal) > 5.0
 			f.running = false
@@ -2881,6 +2949,7 @@ func _step_fighters(dt: float) -> void:
 		f.block_recoil_t = maxf(0.0, f.block_recoil_t - dt)
 		f.parry_flash_t = maxf(0.0, f.parry_flash_t - dt)
 		f.stagger_t = maxf(0.0, f.stagger_t - dt)
+		f.poise_t = maxf(0.0, f.poise_t - dt)
 		f.detour_cd = maxf(0.0, f.detour_cd - dt)
 		if f.role == "equites":
 			f.charge_cd = maxf(0.0, f.charge_cd - dt)
@@ -2990,7 +3059,7 @@ func _step_fighters(dt: float) -> void:
 			_recover_stamina(f, 3.2 * dt)
 
 		# Shielded AI fighters visibly hold guard during LINE/defend/guard-pause (drives Astra's block pose!)
-		var has_shield := (not f.shield_dropped) and (f.role in ["legionario", "lanceiro", "espadeiro", "viriato"])
+		var has_shield := f.has_shield and (not f.shield_dropped) and (f.role in ["legionario", "lanceiro", "espadeiro", "viriato"])
 		var wants_guard := has_shield and f.in_combat and not f.panicking and not f.retreating and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.stamina >= 6.0 and (f.guard_pause_t > 0.0 or (f.group != null and f.group.formation == Formation2D.FormationType.LINE and (f.group.order == "defend" or f.cooldown_t > 0.25)))
 		if wants_guard:
 			if not f.blocking:
@@ -3049,11 +3118,14 @@ func _step_fighters(dt: float) -> void:
 				if not (b.is_hero and control_mode == ControlMode.MODE_B_HYBRID):
 					b.pos = _slide_passable(b.pos, b.pos + push)
 
+func _throws(f: Fighter) -> bool:
+	return f.ammo > 0 and (f.role == "fundeiro" or f.role == "velite" or f.javelins)
+
 func _try_start_ai_attack(f: Fighter) -> void:
 	var t := f.target
 	var d := f.pos.distance_to(t.pos)
 	var holding := f.group != null and f.group.ambush_hold
-	var is_ranged := not holding and ((f.role == "fundeiro" or f.role == "velite") and f.ammo > 0)
+	var is_ranged := not holding and _throws(f) and not (f.javelins and d < 46.0)
 	if is_ranged:
 		var max_r := (225.0 if f.on_high_ground else 185.0) if f.role == "fundeiro" else 130.0
 		if d <= max_r and d >= 34.0:
@@ -3130,8 +3202,8 @@ func _release_ai_throw(f: Fighter) -> void:
 	p.vel = dir * ((285.0 if f.on_high_ground else 255.0) if f.role == "fundeiro" else 290.0)
 	p.side = f.side
 	p.kind = "sling" if f.role == "fundeiro" else "javelin"
-	p.dmg = ((19.5 if f.on_high_ground else 16.0) if f.role == "fundeiro" else 19.0) * _exp_dmg_mult(f.experience)
-	if is_amb: p.dmg *= 1.30
+	p.dmg = ((19.5 if f.on_high_ground else 16.0) if f.role == "fundeiro" else 19.0) * _exp_dmg_mult(f.experience) * f.throw_mult
+	if is_amb: p.dmg *= 1.30 * f.ambush_mult
 	p.high_ground = f.on_high_ground
 	p.ambush_shot = is_amb
 	p.max_t = clampf(d / p.vel.length() + 0.18, 0.25, 1.05)
@@ -3197,7 +3269,7 @@ func _resolve_ai_strike(f: Fighter) -> void:
 	if f.on_high_ground and not t.on_high_ground: dmg *= 1.15
 	var is_ambush := f.ambush_ready
 	if is_ambush:
-		dmg *= 1.36
+		dmg *= 1.36 * f.ambush_mult
 		f.ambush_ready = false
 		stats["ambush_strikes"] += 1
 
@@ -3280,7 +3352,12 @@ func _resolve_ai_strike(f: Fighter) -> void:
 func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) -> void:
 	if not t.alive or t.extracted: return
 	if attacker != null:
-		dmg *= attacker.dmg_mult
+		attacker.fought = true
+		t.fought = true
+		if attacker.pos.distance_squared_to(t.pos) < 3600.0 and not (_throws(attacker) and not attacker.javelins):
+			for sq: Squad in [attacker.group, t.group]:   # hand to hand: a rank under stones is still waiting
+				if sq != null: sq.quiet_t = 0.0
+		dmg *= attacker.dmg_mult * (LEAD_DAMAGE if attacker.led else 1.0)
 	dmg *= t.guard_mult
 	# Experimental pacing: preserve directional advantage, avoid instant melee collapse.
 	if attacker != null:
@@ -3329,22 +3406,26 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 				control_mode = ControlMode.MODE_A_TACTICAL
 		else:
 			stats["rom_dead"] += 1
-			if t.is_officer:
-				# Localized, context-sensitive officer death shock (132px radius with distance & cohesion falloff!)
-				for rsq in rom_squads:
-					if rsq.routed or rsq.alive_count() == 0: continue
-					var sd := rsq.centroid().distance_to(t.pos)
-					if sd <= OFFICER_SHOCK_RADIUS:
-						var falloff := 1.0 - 0.5 * (sd / OFFICER_SHOCK_RADIUS)
-						rsq.morale = maxf(0.0, rsq.morale - 10.0 * falloff * (1.0 - rsq.cohesion * 0.35))
-				for m in fighters:
-					if m.side == "rom" and m.alive and not m.extracted and not m.panicking:
-						var md := m.pos.distance_to(t.pos)
-						if md <= OFFICER_SHOCK_RADIUS:
-							var falloff := 1.0 - 0.5 * (md / OFFICER_SHOCK_RADIUS)
-							_shock_morale(m, 12.0 * falloff, false)
-				fx_requested.emit({"kind": "morale_break", "pos": t.pos, "dir": Vector2.UP, "scale": 1.55})
-				sfx_requested.emit("rout", t.pos)
+		if t.is_officer or t.is_hero:
+			_leader_falls(t)
+
+## Localised shock for the men who saw their leader die, with distance and cohesion falloff. R4: Viriato's death weighs on
+## his band as a centurion's does on his, so a chief who fights alone is a risk to everybody.
+func _leader_falls(t: Fighter) -> void:
+	for sq in (lus_squads if t.side == "lus" else rom_squads):
+		if sq.routed or sq.alive_count() == 0: continue
+		var sd := sq.centroid().distance_to(t.pos)
+		if sd <= OFFICER_SHOCK_RADIUS:
+			var falloff := 1.0 - 0.5 * (sd / OFFICER_SHOCK_RADIUS)
+			sq.morale = maxf(0.0, sq.morale - 10.0 * falloff * (1.0 - sq.cohesion * 0.35))
+	for m in fighters:
+		if m.side == t.side and m.alive and not m.extracted and not m.panicking:
+			var md := m.pos.distance_to(t.pos)
+			if md <= OFFICER_SHOCK_RADIUS:
+				var falloff := 1.0 - 0.5 * (md / OFFICER_SHOCK_RADIUS)
+				_shock_morale(m, 12.0 * falloff, false)
+	fx_requested.emit({"kind": "morale_break", "pos": t.pos, "dir": Vector2.UP, "scale": 1.55})
+	sfx_requested.emit("rout", t.pos)
 
 func _first_projectile_target(p: Projectile, previous: Vector2) -> Fighter:
 	const HIT_RADIUS := 18.0
@@ -3393,7 +3474,7 @@ func _step_projectiles(dt: float) -> void:
 				fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 1.15})
 				sfx_requested.emit("shield_block", p.pos)
 				anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": 0.0, "cohesive": true})
-			elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) - (0.14 if p.kind == "javelin" else 0.0), 0.05, 0.80):
+			elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and f.has_shield and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) - (0.14 if p.kind == "javelin" else 0.0), 0.05, 0.80):
 				# Cohesive frontal shield block against missile fire!
 				f.block_recoil_t = 0.20
 				_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
@@ -3649,7 +3730,7 @@ func _braced_spear(defender: Fighter, dir: Vector2) -> bool:
 
 func _fighter_speed(f: Fighter) -> float:
 	var base := CAVALRY_SPEED if f.role == "equites" else (58.0 if f.side == "lus" else 44.0)
-	if f.role == "velite" or f.role == "fundeiro": base += 10.0
+	if f.role == "velite" or f.role == "fundeiro" or f.javelins: base += 10.0
 	if f.group != null and f.group.formation == Formation2D.FormationType.COLUMN:
 		base *= 1.12
 	if f.panicking: base *= 1.56
@@ -3661,7 +3742,7 @@ func _fighter_speed(f: Fighter) -> float:
 	if f.fatigue_tier == 1: base *= 0.90
 	elif f.fatigue_tier == 2: base *= 0.74
 	if f.wounded: base *= 0.86
-	return base
+	return base * f.speed_mult
 
 func _projectile_blocked(p: Vector2) -> bool:
 	if p.x < 0.0 or p.y < 0.0 or p.x >= EaglesRoadMap.W_PX or p.y >= EaglesRoadMap.H_PX:
