@@ -27,16 +27,17 @@ static func training_tier(n: int, average: float) -> int:
 
 ## Pure profile of deployed non-leader warriors. It is not a second XP pool:
 ## replacing or reassigning individuals naturally changes the group's training.
-static func group_profile(members: Array, rules: Dictionary) -> Dictionary:
+static func group_profile(members: Array, rules: Dictionary, state := {}) -> Dictionary:
 	var counts := {"spears": 0, "raiders": 0, "slingers": 0}
 	var total_service := 0
 	var veterans := 0
 	var veteran_xp := int(rules.xp.ranks[-1].xp)
 	for w in members:
-		match str(w.archetype):
-			"lanceiro", "batedor": counts.spears += 1
-			"espadeiro": counts.raiders += 1
-			"fundeiro": counts.slingers += 1
+		var trade := {"espadeiro": "sword", "fundeiro": "sling"}
+		match weapon_class(w, rules, state) if weapon_class(w, rules, state) != "" else str(trade.get(w.archetype, "spear")):
+			"spear", "javelin": counts.spears += 1
+			"sword": counts.raiders += 1
+			"sling": counts.slingers += 1
 		total_service += group_service(w)
 		if int(w.xp) >= veteran_xp: veterans += 1
 	var n := members.size()
@@ -91,6 +92,9 @@ static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, 
 		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": 1, "group_service": 0,
 		"equipment": {"weapon": "", "shield": "", "armor": ""}, "low_days": 0, "joined_day": Clock.day_of(state.hours),
 	}
+	complete(w)
+	var home := Settlements.by_id(state, origin)
+	w.loyalty = float(ctx.rules.loyalty.start) + float(ctx.rules.loyalty.trust_part) * float(home.get("trust", 0.0))
 	var kit: Array = ctx.rules.archetypes[archetype].kit if with_kit else []
 	for kind in kit:
 		if kind != "":
@@ -98,6 +102,88 @@ static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, 
 			w.equipment[ctx.rules.items[kind].slot] = item.id
 	c.warriors.append(w)
 	return w
+
+
+## R4: the fields a warrior of an older save lacks. Nothing is invented about his past: his record starts empty.
+static func complete(w: Dictionary) -> void:
+	if not w.has("loyalty"): w["loyalty"] = 50.0
+	if not w.has("path"): w["path"] = ""
+	if not w.has("service"): w["service"] = {"battles": 0, "won": 0, "kills": 0, "wounds": 0, "log": []}
+
+
+const LOG_MAX := 16
+
+## One line of a man's record: a code and its arguments, told by the view in any language.
+static func remember(state: Dictionary, w: Dictionary, code: String, args := {}) -> void:
+	complete(w)
+	w.service.log.append({"d": Clock.day_of(state.hours), "c": code, "a": args})
+	if w.service.log.size() > LOG_MAX:
+		w.service.log.remove_at(0)
+
+
+static func shift_loyalty(w: Dictionary, by: float) -> void:
+	complete(w)
+	if w.archetype != "chefe":
+		w.loyalty = clampf(float(w.loyalty) + by, 0.0, 100.0)
+
+
+## "loyal", "steady" or "wavering".
+static func bond(ctx: SimContext, w: Dictionary) -> String:
+	var l := float(w.get("loyalty", 50.0))
+	return "loyal" if w.archetype == "chefe" or l >= float(ctx.rules.loyalty.loyal) else ("wavering" if l < float(ctx.rules.loyalty.wavering) else "steady")
+
+
+## The class of the weapon in his hand ("" when unarmed). Reads a frozen request ({slot: {kind}}) or, with `state`, a
+## living warrior ({slot: item id}).
+static func weapon_class(w: Dictionary, rules: Dictionary, state := {}) -> String:
+	return str(rules.items.get(_kind(w, "weapon", state), {}).get("class", ""))
+
+
+static func _kind(w: Dictionary, slot: String, state: Dictionary) -> String:
+	var held: Variant = w.get("equipment", {}).get(slot)
+	if held is Dictionary:
+		return str(held.get("kind", ""))
+	return str(item(state, str(held)).get("kind", "")) if held is String and held != "" and not state.is_empty() else ""
+
+
+## Whether his specialisation counts today: it needs one of its own weapons in his hand.
+static func path_active(w: Dictionary, rules: Dictionary, state := {}) -> bool:
+	var p: Dictionary = rules.get("paths", {}).get(w.get("path", ""), {}) if str(w.get("path", "")) != "" else {}
+	return not p.is_empty() and (p.weapons.is_empty() or p.weapons.has(weapon_class(w, rules, state)))
+
+
+## R4: what this man can do in a fight with what he carries. The one place where trade, path and kit become battle numbers:
+## the Hybrid adapter hands them to the simulation, the company screen shows them, `prowess` sums them for estimates.
+static func fighting(w: Dictionary, rules: Dictionary, state := {}) -> Dictionary:
+	var f: Dictionary = rules.fighting
+	var out := {"class": weapon_class(w, rules, state), "strange": false, "damage": 1.0, "taken": 1.0, "stamina": 1.0, "speed": 1.0,
+		"throw": 1.0, "ambush": 1.0, "block": 0.0, "pierce": 0.0, "ammo": 0, "has_shield": _kind(w, "shield", state) != "",
+		"weapon_power": 0.0, "shield": 0.0, "armor": 0.0}
+	for slot in ["weapon", "shield", "armor"]:
+		var it: Dictionary = rules.items.get(_kind(w, slot, state), {})
+		out["weapon_power" if slot == "weapon" else slot] = float(it.get("power", 0.0))
+		for k in ["speed", "stamina"]:
+			out[k] *= float(it.get(k, 1.0))
+		out.block += float(it.get("block", 0.0))
+		out.ammo += int(it.get("ammo", 0))
+	var on_path := path_active(w, rules, state)
+	if out.class == "":
+		out.damage *= float(f.unarmed)
+	elif not out.class in rules.archetypes[w.archetype].trade and not (on_path and not rules.paths[w.path].weapons.is_empty()):
+		out.strange = true
+		out.damage *= float(f.strange_damage)
+		out.throw *= float(f.strange_damage)
+		out.stamina *= float(f.strange_stamina)
+	if on_path:
+		var b: Dictionary = rules.paths[w.path].battle
+		for k in b:
+			if k == "ammo":
+				out.ammo += int(b.ammo) if out.class == "javelin" else 0
+			elif k in ["block", "pierce"]:
+				out[k] += float(b[k])
+			else:
+				out[k] *= float(b[k])
+	return out
 
 
 static func _free_name(state: Dictionary, ctx: SimContext) -> String:
@@ -162,17 +248,30 @@ static func is_fit(ctx: SimContext, w: Dictionary) -> bool:
 	return float(w.health) >= float(ctx.rules.health.wounded_below)
 
 
+## Who goes into the next fight: the fit, and the hurt men the player has called up all the same (R4).
+static func is_ready(ctx: SimContext, w: Dictionary) -> bool:
+	return is_fit(ctx, w) or (w.get("called", false) and float(w.health) >= float(ctx.rules.health.call_above))
+
+
 static func fit_count(state: Dictionary, ctx: SimContext) -> int:
 	return state.company.warriors.filter(func(w): return is_fit(ctx, w)).size()
 
 
 ## Fighting value of one warrior: archetype + rank + equipment, scaled by health and morale.
 static func power(state: Dictionary, ctx: SimContext, w: Dictionary) -> float:
-	var p := float(ctx.rules.archetypes[w.archetype].power) + float(rank(ctx, w).power)
-	for slot in w.equipment:
-		var it := item(state, w.equipment[slot])
-		if not it.is_empty():
-			p += float(ctx.rules.items[it.kind].power)
+	return prowess(w, ctx.rules, float(rank(ctx, w).power), state)
+
+
+## The same sum for a warrior of a frozen request (no `state`) and for one of the company.
+static func prowess(w: Dictionary, rules: Dictionary, rank_power: float, state := {}) -> float:
+	var f := fighting(w, rules, state)
+	var p: float = float(rules.archetypes[w.archetype].power) + rank_power + f.weapon_power + f.shield + f.armor
+	if path_active(w, rules, state):
+		p += float(rules.paths[w.path].power)
+	if f.class == "":
+		p *= 0.75
+	elif f.strange:
+		p *= 0.9
 	return p * (0.4 + 0.6 * float(w.health) / 100.0) * (0.7 + 0.3 * float(w.morale) / 100.0)
 
 
@@ -193,7 +292,26 @@ static func sight_km(state: Dictionary, ctx: SimContext) -> float:
 		if w.archetype == "batedor" and is_fit(ctx, w):
 			s += float(ctx.rules.archetypes.batedor.sight_km)
 			break
+	if has_path(ctx, c, "scout"):
+		s += float(ctx.rules.paths.scout.sight_km)
 	return s
+
+
+static func has_path(ctx: SimContext, company: Dictionary, path: String) -> bool:
+	return company.warriors.any(func(w): return w.get("path", "") == path and is_fit(ctx, w))
+
+
+## Who the next drill would teach, and the best man to lead it ({} when only Viriato can).
+static func pupils(state: Dictionary, ctx: SimContext) -> Array:
+	return state.company.warriors.filter(func(w): return is_fit(ctx, w) and int(w.xp) < int(ctx.rules.training.cap))
+
+
+static func teacher(state: Dictionary, ctx: SimContext) -> Dictionary:
+	var best := {}
+	for w in state.company.warriors:
+		if w.archetype != "chefe" and is_fit(ctx, w) and rank(ctx, w).id == ctx.rules.xp.ranks[-1].id and int(w.xp) > int(best.get("xp", 0)):
+			best = w
+	return best
 
 
 ## March speed here (km/h): terrain, wounded slowing the column, mountain-born guides, and (V3) the campaign pace,
@@ -315,7 +433,11 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		if float(c.get("fatigue", 0.0)) > float(ctx.rules.get("travel", {}).get("fatigue_morale_above", 101)):
 			dm += float(ctx.rules.travel.fatigue_morale_day)   # a column driven too hard loses heart
 		set_morale(ctx, w, float(w.morale) + dm)
-		if w.archetype != "chefe" and float(w.morale) < float(mr.desert_below):
+		if hungry:
+			shift_loyalty(w, float(ctx.rules.loyalty.hunger_day))
+		var lr: Dictionary = ctx.rules.loyalty
+		var limit := float({"loyal": lr.loyal_desert_below, "wavering": lr.wavering_desert_below}.get(bond(ctx, w), mr.desert_below))
+		if w.archetype != "chefe" and float(w.morale) < limit:
 			w.low_days = int(w.low_days) + 1
 			if int(w.low_days) >= int(mr.desert_days) and state.encounter.pending == null:   # the frozen request counts on him
 				gone.append(w)
@@ -330,6 +452,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	for w in gone:
 		leave(state, ctx, w, "deserted")
 	_mend(state, ctx)
+	Spoils.day(state, ctx)
 
 
 ## What the company has cost the village it rests in tonight: its hosts feed it from what they have above their winter
@@ -398,6 +521,8 @@ static func rejoin(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 static func _return(state: Dictionary, ctx: SimContext, w: Dictionary) -> void:
 	Chronicle.add(state, ctx, "mended", {"warrior": w.id, "name": w.name, "id": w.at})
 	state.company.mending.erase(w)
+	remember(state, w, "mended", {"id": w.at})
+	shift_loyalty(w, float(ctx.rules.loyalty.mended))
 	w.erase("at")
 	state.company.warriors.append(w)
 	state.revision = int(state.revision) + 1
@@ -412,8 +537,8 @@ static func searched(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 		if float(w.health) > 0.0:
 			continue
 		state.company.mending.erase(w)
-		state.company.fallen.append({"id": w.id, "name": w.name, "origin": w.origin, "day": Clock.day_of(state.hours),
-			"encounter": "", "archetype": w.archetype, "xp": w.xp})
+		bury(state, w, "")
+		drop_kit(state, w)   # the Romans took what he had
 		var home := Settlements.by_id(state, w.origin)
 		if not home.is_empty():
 			home.away = maxi(0, int(home.away) - 1)
@@ -445,13 +570,38 @@ static func set_morale(ctx: SimContext, w: Dictionary, v: float) -> void:
 	w.morale = clampf(v, floor_v, 100.0)
 
 
-## A warrior leaves the company alive (deserted): his gear stays, he goes home.
+## Remembers a dead man by name, with his record.
+static func bury(state: Dictionary, w: Dictionary, encounter_id: String) -> void:
+	complete(w)
+	state.company.fallen.append({"id": w.id, "name": w.name, "origin": w.origin, "day": Clock.day_of(state.hours),
+		"encounter": encounter_id, "archetype": w.archetype, "xp": w.xp, "path": w.path, "joined_day": w.get("joined_day", 0),
+		"battles": w.service.battles, "kills": w.service.kills})
+
+
+## What he carried leaves the company with him. Returns the kinds.
+static func drop_kit(state: Dictionary, w: Dictionary) -> Array:
+	var kinds := []
+	for slot in w.equipment:
+		var it := item(state, str(w.equipment[slot]))
+		if not it.is_empty():
+			kinds.append(it.kind)
+			state.company.items.erase(it)
+	return kinds
+
+
+## A warrior leaves the company alive (deserted) and goes home. A man who still felt bound to it hands his gear over; one
+## who no longer did walks off with it (R4).
 static func leave(state: Dictionary, ctx: SimContext, w: Dictionary, why: String) -> void:
 	state.company.warriors.erase(w)
+	var took := drop_kit(state, w) if bond(ctx, w) == "wavering" else []
+	if not state.company.has("deserted"):
+		state.company["deserted"] = []
+	state.company.deserted.append({"id": w.id, "name": w.name, "origin": w.origin, "day": Clock.day_of(state.hours),
+		"archetype": w.archetype, "xp": w.xp, "took": took})
 	var s := Settlements.by_id(state, w.origin)
 	if not s.is_empty():
 		s.away = maxi(0, int(s.away) - 1)
-	Chronicle.add(state, ctx, why, {"warrior": w.id, "name": w.name, "origin": w.origin})
+	Chronicle.add(state, ctx, why, {"warrior": w.id, "name": w.name, "origin": w.origin, "took": took})
 
 
 ## Resting somewhere safe: a refuge, or a settlement that is friendly to Viriato.
@@ -535,6 +685,7 @@ static func gain_xp(state: Dictionary, ctx: SimContext, w: Dictionary, xp: int) 
 	var after: String = rank(ctx, w).id
 	if after != before:
 		Chronicle.add(state, ctx, "promoted", {"warrior": w.id, "name": w.name, "rank": after})
+		remember(state, w, "promoted", {"rank": after})
 
 
 ## A village rest trades time and provisions for care. One meal per patient, no free healing on the road.

@@ -14,6 +14,8 @@ extends RefCounted
 ## - the hero is the chief (Viriato) when he is fit, otherwise the most experienced warrior;
 ## - rank -> V3 experience: recruta 0 (levy), guerreiro 1, veterano 2; the chief 3;
 ## - kit power from world_rules.items: weapon -> damage dealt x(1+p), shield -> damage taken x(1-p), armour -> max hp x(1+p);
+## - R4: the weapon in his hand decides how a man fights (sword, spear, sling, javelins), and Company.fighting says what his trade,
+##   path and kit are worth; without a shield he has nothing to block with;
 ## - Roman velites and legionaries fill the ground's Roman posts of their own kind, in order, up to each post's size;
 ##   any surplus joins those posts. A post left empty is dropped. Each man keeps his request group id
 ##   (`member_groups`), so the result counts every group's own dead, fled and standing (V3.1);
@@ -23,6 +25,7 @@ const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
 const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp"}   ## campaign battlefield id -> hybrid scenario id
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
+const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
 
 static func provider_info() -> Dictionary:
@@ -196,16 +199,11 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 static func _member(w: Dictionary, rules: Dictionary) -> Dictionary:
 	var m := {"warrior_id": w.id, "name": w.name, "health": float(w.health),
 		"role": BattleRequestAdapter.ARCHETYPE_ROLE[w.archetype], "experience": int(EXPERIENCE.get(str(w.get("rank", "")), 1)),
-		"weapon_power": 0.0, "shield": 0.0, "armor": 0.0, "morale": float(w.get("morale", 100.0)), "group_service": Company.group_service(w)}
-	var eq: Dictionary = w.get("equipment", {})
-	for slot in eq:
-		var it: Variant = eq[slot]
-		if it == null or not rules.items.has(it.kind):
-			continue
-		var item: Dictionary = rules.items[it.kind]
-		var key := "weapon_power" if item.slot == "weapon" else str(item.slot)
-		if m.has(key):
-			m[key] = float(item.power)
+		"morale": clampf(float(w.get("morale", 100.0)) + (float(w.get("loyalty", rules.loyalty.band)) - float(rules.loyalty.band)) * float(rules.fighting.loyalty_heart), 0.0, 100.0),
+		"group_service": Company.group_service(w)}
+	m.merge(Company.fighting(w, rules))
+	m.role = ROLE_OF_CLASS.get(m["class"], m.role)
+	m["javelins"] = m["class"] == "javelin"
 	return m
 
 
@@ -253,8 +251,11 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		if f.alive:
 			hp = clampf(snappedf(f.hp / maxf(f.max_hp, 1.0) * 100.0, 0.1), 1.0, 100.0)
 			status = "fit" if hp >= wounded_below else "wounded"
+		# R4: only a man who struck or was struck learns from it, or who carried a raid's work off the field.
+		var fought: bool = f.fought or (sim.mission_kind in ["raid_extract", "camp_raid"] and f.extracted and won)
+		if f.alive and fought:
 			xp = int(xp_rules.fight) + (int(xp_rules.victory) if won else 0) + (int(xp_rules.survive_wounded) if status == "wounded" else 0)
-		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills,
+		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills, "fought": fought,
 			"group_service_earned": f.alive and not f.is_hero and f.shared_combat_s >= HybridSim.GROUP_COMBAT_SECONDS})
 	var groups := {}
 	for g in req.sides[1].groups:
@@ -298,12 +299,20 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		mission = {"kind": sim.mission_kind, "completed": won,
 			"progress": (maxi(sim.raid_extracted, sim.mission_required) if won else sim.raid_extracted) if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
 			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
+	# R4: arms are stripped from the Roman dead only by whoever is left on the field: won, and no Roman still standing in it.
+	var field_held: bool = won and roman_groups.all(func(g): return int(g.alive_on_field) == 0)
+	if field_held and sim.mission_kind != "camp_raid":
+		var draw := SimRng.holder(int(req.seed) + 4)   # its own stream: the fight's draws stay as they were
+		for g in roman_groups:
+			for i in int(g.dead):
+				if SimRng.next(draw) < float(rules.spoils.field_arms):
+					loot.append({"kind": SimRng.pick(draw, rules.spoils["from_" + str(groups[g.id].role)])})
 	return {
 		"contract": "sentinel.encounter.result", "contract_version": 1,
 		"campaign_id": req.campaign_id, "encounter_id": req.encounter_id, "snapshot_revision": req.snapshot_revision,
 		"provider": provider_info(), "outcome": outcome,
 		"elapsed": {"tactical_seconds": roundi(sim.sim_time), "world_hours": 2.0 if won else 1.0},
-		"warriors": warriors, "roman_groups": roman_groups, "cargo": cargo, "loot": loot,
+		"warriors": warriors, "roman_groups": roman_groups, "cargo": cargo, "loot": loot, "field_held": field_held,
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),

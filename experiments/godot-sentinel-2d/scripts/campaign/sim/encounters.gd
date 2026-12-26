@@ -25,7 +25,7 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 	var cp := Vision.company_pos(state)
 	var er: Dictionary = ctx.rules.encounter
 	if ctx.rules.has("valley"):
-		if Company.fit_count(state, ctx) == 0:
+		if not c.warriors.any(func(w): return Company.is_ready(ctx, w)):
 			_overrun(state, ctx, before)
 			return
 		if c.stance == "ambush":
@@ -151,7 +151,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	var warriors := []
 	var groups := {}
 	for w in state.company.warriors:
-		if not Company.is_fit(ctx, w):
+		if not Company.is_ready(ctx, w):
 			continue
 		var eq := {}
 		for slot in w.equipment:
@@ -159,7 +159,8 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 			eq[slot] = null if it.is_empty() else {"id": it.id, "kind": it.kind}
 		warriors.append({"id": w.id, "name": w.name, "archetype": w.archetype, "rank": Company.rank(ctx, w).id,
 			"xp": w.xp, "health": w.health, "morale": snappedf(float(w.morale), 0.1), "trait": w.trait, "group": w.group,
-			"origin": w.origin, "equipment": eq, "group_service": Company.group_service(w)})
+			"origin": w.origin, "equipment": eq, "group_service": Company.group_service(w),
+			"path": w.get("path", ""), "loyalty": snappedf(float(w.get("loyalty", 50.0)), 0.1)})
 		var gid := "g%d" % int(w.group)
 		if not groups.has(gid):
 			groups[gid] = []
@@ -437,21 +438,52 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var site := Rome.pos_of(Rome.party(state, req.sides[1].source.id))
 	var mr: Dictionary = ctx.rules.morale
 	var d := Clock.day_of(state.hours)
+	var before := {"food": float(c.food), "silver": int(c.silver), "next_item": int(c.next_item)}
+	# R4: whoever is left on the field strips it. Absent (older providers): the winner.
+	var held_field: bool = result.get("field_held", won)
+	var report := {"encounter": req.encounter_id, "type": req.encounter_type, "outcome": result.outcome, "day": d, "with": req.sides[1].source.id,
+		"dead": [], "hurt": [], "xp": [], "lost": []}
+	var lr: Dictionary = ctx.rules.loyalty
 	# Warriors: health, XP, the dead remembered by name and mourned by their village.
 	var dead := []
+	var fought := []
 	for r in result.warriors:
 		var w := Company.warrior(state, r.id)
 		if r.status == "dead":
 			dead.append(w)
+			w.service.kills = int(w.service.kills) + int(r.get("kills", 0))
+			w.service.battles = int(w.service.battles) + 1
 			continue
+		if w.get("called", false):
+			w.called = false
+			Company.shift_loyalty(w, float(lr.called_hurt))
 		w.health = float(r.health_after)
+		var rank_before: String = Company.rank(ctx, w).id
+		if bool(r.get("fought", int(r.xp_gained) > 0)):
+			fought.append(w.id)
+			w.service.battles = int(w.service.battles) + 1
+			w.service.won = int(w.service.won) + (1 if won else 0)
+			w.service.kills = int(w.service.kills) + int(r.get("kills", 0))
+			Company.remember(state, w, "battle", {"type": req.encounter_type, "outcome": result.outcome, "kills": int(r.get("kills", 0))})
+		if r.status == "wounded":
+			w.service.wounds = int(w.service.wounds) + 1
+			Company.remember(state, w, "wounded", {"health": roundi(float(w.health))})
+			report.hurt.append({"id": w.id, "name": w.name, "health": roundi(float(w.health))})
 		Company.gain_xp(state, ctx, w, int(r.xp_gained))
+		if int(r.xp_gained) > 0:
+			var rank_now: String = Company.rank(ctx, w).id
+			report.xp.append({"id": w.id, "name": w.name, "xp": int(r.xp_gained), "kills": int(r.get("kills", 0)),
+				"rank": rank_now if rank_now != rank_before else ""})
 	for w in dead:
 		c.warriors.erase(w)
-		c.fallen.append({"id": w.id, "name": w.name, "origin": w.origin, "day": d, "encounter": req.encounter_id,
-			"archetype": w.archetype, "xp": w.xp})
+		Company.bury(state, w, req.encounter_id)
+		report.dead.append({"id": w.id, "name": w.name, "rank": Company.rank(ctx, w).id, "battles": w.service.battles})
+		if not held_field:
+			report.lost.append_array(Company.drop_kit(state, w))   # nobody went back for him
 		for o in c.warriors:
 			Company.set_morale(ctx, o, float(o.morale) + float(mr.kin_dies if o.origin == w.origin else mr.friend_dies))
+			if o.origin == w.origin:
+				Company.shift_loyalty(o, float(lr.kin_dies))
 		var home := Settlements.by_id(state, w.origin)
 		if not home.is_empty():
 			home.away = maxi(0, int(home.away) - 1)
@@ -466,6 +498,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	for w in c.warriors:
 		var dm := float(mr.victory) if won or raid_gain else float(mr.defeat)
 		Company.set_morale(ctx, w, float(w.morale) + dm)
+		Company.shift_loyalty(w, float(lr.victory if won or raid_gain else lr.defeat))
 	if won and c.warriors.any(func(w): return w.trait == "valente"):
 		for w in c.warriors:
 			Company.set_morale(ctx, w, float(w.morale) + float(ctx.rules.traits.valente.victory_morale))
@@ -518,6 +551,9 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				Rome.gain(state, ctx, ctx.rules.rome.village_defended)
 				fame += float(er.fame.defence)
 				cons.append({"code": "settlement_saved", "id": s.id})
+				for w in c.warriors + Company.mending(state):
+					if w.origin == s.id:
+						Company.shift_loyalty(w, float(lr.home_saved))
 	if not raid.is_empty():
 		fame += _apply_raid(state, ctx, req, raid, p, cons)
 	if won:
@@ -544,6 +580,12 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		cons.append({"code": "party_destroyed", "id": p.id})
 	c.fame = maxf(0.0, float(c.fame) + fame)
 	cons.append({"code": "fame", "delta": fame})
+	var gain := {"food": maxf(0.0, float(c.food) - before.food), "silver": maxi(0, int(c.silver) - before.silver),
+		"items": c.items.filter(func(it): return str(it.id).substr(1).to_int() >= before.next_item).map(func(it): return it.id)}
+	Spoils.add(state, req.encounter_id, gain, fought)
+	report.merge({"food": gain.food, "silver": gain.silver, "items": gain.items.map(func(id): return Company.item(state, id).kind),
+		"romans": killed, "fame": fame, "field": held_field})
+	c["report"] = report
 	c.busy_until = float(state.hours) + float(result.elapsed.world_hours)
 	var receipt := {"outcome": result.outcome, "provider": result.provider, "consequences": cons,
 		"elapsed": result.elapsed}

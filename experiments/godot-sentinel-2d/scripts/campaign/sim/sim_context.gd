@@ -42,6 +42,7 @@ static func micro_valley() -> SimContext:
 	r.convoy.rebuild_days = 4
 	r.convoy.escort_bonus = g.escort_bonus
 	r.health.wounded_below = 75
+	r.health.call_above = 40
 	r.company.wounded_speed_factor = 0.72
 	c.rome.attention_gain.cobradores = 24
 	r.forts.merge(g.forts, true)

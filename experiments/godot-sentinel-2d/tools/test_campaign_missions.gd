@@ -13,10 +13,18 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	call_deferred("_run")
 
+## The men stand by the cart, with no Roman near, for as long as unloading takes.
+func _unload(sim: HybridSim, men: Array) -> void:
+	for i in ceili(HybridSim.CART_UNLOAD_S * 3.0 / 0.15) + 1:
+		if sim.cart.captured: return
+		for f in men: f.pos = sim.cart.pos
+		sim._ai_tick()
+
+
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var ctx := SimContext.load_from()
-	var state := WorldGen.new_campaign(147, ctx)
+	var state := WorldGen.new_campaign(149, ctx)   # a seed whose raid costs a man (R4)
 	var convoy := Rome.party(state, "convoy_1")
 	var req := Encounters.freeze(state, ctx, convoy, "prepared")
 	var frozen := SaveGame.serialize(state)
@@ -74,7 +82,8 @@ func _run() -> void:
 	var cargo: Dictionary = req.sides[1].cargo
 	var applied := Encounters.apply(state, ctx, result)
 	check(applied.ok and state.encounter.pending == null and state.encounter.receipts.has(req.encounter_id), "Result committed once and pending encounter closed")
-	check(is_equal_approx(float(state.company.food), food + float(cargo.food)) and state.company.silver == silver + int(cargo.silver) and state.company.items.size() == items + cargo["items"].size(), "All earned food, silver and kit reach the real campaign inventory")
+	check(is_equal_approx(float(state.company.food), food + float(cargo.food)) and state.company.silver == silver + int(cargo.silver) and state.company.items.size() == items + state.company.report["items"].size() - state.company.report.lost.size()
+		and state.company.report["items"].slice(0, cargo["items"].size()) == Array(cargo["items"]), "All earned food, silver and kit reach the real campaign inventory")   # R4: and what was picked up on the field
 	check(not Vision._loaded(convoy), "Recovered cargo is removed from the Roman party")
 	var health_xp_ok := true
 	var dead := 0
@@ -152,6 +161,8 @@ func _run() -> void:
 	var party: HybridSim.Squad = sim.lus_squads[1]
 	for f in party.members: f.pos = sim.cart.pos
 	sim._ai_tick()
+	check(not sim.cart.captured and sim.cart.unload_t > 0.0, "Touching the cart is not taking it: the sacks have to come off (R4)")
+	_unload(sim, party.members)
 	check(sim.cart.captured, "Cart may be seized even after an early withdrawal")
 	var fleeing: HybridSim.Fighter = sim.lus_squads[2].members[0]
 	fleeing.panicking = true
@@ -183,7 +194,7 @@ func _run() -> void:
 	for f in sim.fighters:
 		if f.side == "rom": f.pos = Vector2(90, 90)
 	sim.hero.pos = sim.cart.pos
-	sim._ai_tick()
+	_unload(sim, [sim.hero])
 	check(sim.cart.captured, "A lone Mode A leader can take the cart")
 	sim.hero.pos = sim.withdrawal_pos
 	sim.cmd_retreat([sim.hero_squad])

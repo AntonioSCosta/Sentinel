@@ -41,6 +41,8 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 			return {"ok": false, "why": "missing:" + k}
 	state = _exact_or(state, data.get("exact", ""))
 	state = normalize(state)
+	for w in state.company.warriors + state.company.get("mending", []):
+		Company.complete(w)   # R4 fields, for a company saved before them
 	Exploration.upgrade(state)   # V2 fields are optional: a V0.3 save loads with their defaults
 	if ctx == null:
 		if _default_ctx == null:
