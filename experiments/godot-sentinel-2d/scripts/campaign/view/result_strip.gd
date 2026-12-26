@@ -113,7 +113,7 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 		elif k.code == "tribute_recovered":
 			out.append({"key": "ui.res.tribute", "args": {"id": k.id}, "good": true})
 		elif k.code == "group_service":
-			out.append({"key": "ui.res.group_service", "args": {"name": Company.group_name(int(k.group)), "n": k.n}, "good": true})
+			out.append({"key": "ui.res.group_service", "args": {"name": TranslationServer.translate(Company.group_name(int(k.group))), "n": k.n}, "good": true})
 	var vol := 0
 	for s in state.settlements:
 		vol += int(s.volunteers)

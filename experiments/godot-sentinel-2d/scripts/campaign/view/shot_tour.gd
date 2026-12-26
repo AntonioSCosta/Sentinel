@@ -57,12 +57,12 @@ func run(main: Node, dir: String) -> void:
 	await _shot("10_ribeira_identity_rumours")
 	main.selected = ""
 	await _shot("11_field_rumours_traces")
-	# Scripted shortcut for the shot only: 22 more warriors so the company panel switches to its compact layout.
+	# Scripted shortcut for the shot only: 22 more warriors, to see the company panel with dozens of men.
 	for i in 22:
 		Company.make_warrior(s, ctx, ["lanceiro", "espadeiro", "fundeiro", "batedor"][i % 4], "ribeira")
 	s.revision = int(s.revision) + 1
 	hud.toggle_roster()
-	await _shot("12_company_compact")
+	await _shot("12_company_dozens")
 	hud.toggle_roster()
 	main.get_tree().quit()
 

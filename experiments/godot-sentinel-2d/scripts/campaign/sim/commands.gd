@@ -81,6 +81,8 @@ static func ambush(state: Dictionary, ctx: SimContext) -> Dictionary:
 		return _no("no_road")
 	if float(ctx.region.terrain_at(p).cover) < 0.2:
 		return _no("no_cover")
+	if float(state.company.get("drill_until", 0.0)) > float(state.hours):   # R4: men at drill are not lying in wait
+		return _no("busy")
 	state.company.path = []
 	state.company.target = null
 	state.company.stance = "ambush"
@@ -527,6 +529,7 @@ static func train(state: Dictionary, ctx: SimContext, warrior_id := "", path := 
 	if c.stance != "rest":
 		c.stance = "march"
 	c.busy_until = float(state.hours) + float(t.hours)
+	c.drill_until = c.busy_until
 	return _ok(state, {"learnt": learnt})
 
 

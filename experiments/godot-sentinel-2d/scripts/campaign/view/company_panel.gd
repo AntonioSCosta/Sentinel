@@ -146,7 +146,7 @@ func _band(list: Control, g: int) -> void:
 	var profile := Company.group_profile(fit.filter(func(w): return w.id != leader.get("id", "")), ctx.rules, state)
 	var line := row(list, 12)
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
-	text(line, "%d · %s  %d/%d" % [g, Company.group_name(g), fit.size(), men.size()], GOLD, 14)
+	text(line, "%d · %s  %d/%d" % [g, tr(Company.group_name(g)), fit.size(), men.size()], GOLD, 14)
 	var said := strings.t("ui.co.no_band") if int(profile.count) == 0 else strings.t("ui.co.band_profile", {"specialty": strings.t("ui.co.spec." + profile.specialty),
 		"tier": strings.t("ui.co.tier." + str(profile.tier)), "service": "%.1f" % float(profile.service), "veterans": profile.veterans})
 	text(line, said, DIM, 12).tooltip_text = strings.t("ui.co.band_tip")

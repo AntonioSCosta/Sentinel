@@ -233,11 +233,10 @@ func _run() -> void:
 		"%d fallen" % fallen.size())
 	_key(KEY_TAB)
 	await _frames(120)
-	if s.encounter.pending != null:
-		_check("A new encounter closes the company panel: one panel at a time",
-			not gr.hud._roster.visible and gr.hud._card.visible)
-	if gr.hud._roster.visible:
-		_key(KEY_TAB)
+	_check("Time holds while the company window is open", gr.hud._roster.visible and gr.hud.paused)
+	_key(KEY_ESCAPE)
+	await _frames(5)
+	_check("Escape closes it", not gr.hud._roster.visible)
 
 	# ── 11. save, reload, continue ────────────────────────────────────────────────────────────
 	_chapter("11. Save (F5), march on, load (F9), continue")
@@ -258,9 +257,8 @@ func _run() -> void:
 	_check("The reloaded save keeps the battle receipt", s.encounter.receipts.has(eid))
 	var h := float(s.hours)
 	if s.encounter.pending == null:
-		# No Roman came to us: go after one seen on the map, with the company panel open on the way
+		# No Roman came to us: go after one seen on the map
 		_chapter("11a. Follow a Roman force seen on the map")
-		_key(KEY_TAB)
 		for i in 30 * 240:
 			if s.encounter.pending != null:
 				break
@@ -275,8 +273,6 @@ func _run() -> void:
 			_check("A new encounter closes the company panel: one panel at a time",
 				not gr.hud._roster.visible and gr.hud._card.visible,
 				"roster %s card %s" % [gr.hud._roster.visible, gr.hud._card.visible])
-		if gr.hud._roster.visible:
-			_key(KEY_TAB)
 	if outcome == "derrota":
 		# the real-time battle can be lost: a broken company has no second force to meet and no march on; the receipt must still be applied once
 		_check("A lost battle leaves the campaign consistent, its receipt applied once", s.encounter.receipts.keys().count(eid) == 1)

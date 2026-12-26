@@ -114,7 +114,7 @@ func _ready() -> void:
 	for w: Pane in [_roster, _spoils]:
 		w.connect("command", func(n, a): command.emit(n, a))
 		w.closed.connect(close_window)
-		w.resized.connect(func(): w.position = Vector2(roundf(800.0 - w.size.x * 0.5), maxf(8.0, roundf(478.0 - w.size.y * 0.5))))   # between the campaign line and the field orders
+		w.resized.connect(func(): w.position = Vector2(roundf(800.0 - w.size.x * 0.5), maxf(8.0, minf(roundf(478.0 - w.size.y * 0.5), 850.0 - w.size.y))))   # between the campaign line and the field orders
 		w.visible = false
 		add_child(w)
 	_toast.move_to_front()   # what an order answered is read over the window that gave it

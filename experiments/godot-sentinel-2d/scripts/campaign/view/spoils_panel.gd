@@ -7,6 +7,8 @@ extends Pane
 signal command(name: String, args: Array)
 
 const W := 900.0
+const REPORT_ALONE := 620.0    # tallest report on the 900-line screen, by itself
+const REPORT_BESIDE := 180.0   # and with a division under it
 
 var state: Dictionary
 var ctx: SimContext
@@ -23,7 +25,9 @@ func rebuild() -> void:
 	var title := strings.t("ui.sp.title") if r.is_empty() else strings.t("ui.sp.head", {"type": strings.t("type." + str(r.type)), "outcome": strings.t("outcome." + str(r.outcome))})
 	head(title, strings.t("ui.close"))
 	if not r.is_empty():
-		_report(r)
+		var at := Pane.scroller(box, Vector2(W + 14.0, 0.0))
+		_report(at, r)
+		_cap.call_deferred(at, REPORT_BESIDE if Spoils.due(state, ctx) else REPORT_ALONE)
 	if Spoils.due(state, ctx):
 		if _pot != str(p.encounters):
 			_pot = str(p.encounters)
@@ -32,8 +36,16 @@ func rebuild() -> void:
 	reset_size()
 
 
-func _report(r: Dictionary) -> void:
-	var cols := row(box, 28)
+## The report takes the height it needs, up to `most`; a longer one scrolls, so the buttons stay on the screen.
+func _cap(at: VBoxContainer, most: float) -> void:
+	if not is_instance_valid(at):
+		return   # rebuilt meanwhile
+	(at.get_parent() as Control).custom_minimum_size.y = minf(at.get_combined_minimum_size().y, most)
+	reset_size()
+
+
+func _report(at: VBoxContainer, r: Dictionary) -> void:
+	var cols := row(at, 28)
 	var cost := VBoxContainer.new()
 	cost.custom_minimum_size.x = (W - 28.0) * 0.5
 	cols.add_child(cost)
@@ -62,14 +74,14 @@ func _report(r: Dictionary) -> void:
 	for chip in extra:
 		text(won, ResultStrip.words(chip, strings, ctx), GOLD if chip.good else RED, 13)
 	if not r.xp.is_empty():
-		text(box, strings.t("ui.sp.learnt"), GOLD, 15)
+		text(at, strings.t("ui.sp.learnt"), GOLD, 15)
 		var line := PackedStringArray()
 		for x in r.xp:
 			var one := "%s +%d" % [x.name, x.xp]
 			if int(x.kills) > 0: one += " " + strings.t("ui.sp.kills", {"n": x.kills})
 			if x.rank != "": one += " " + strings.t("ui.sp.rose", {"rank": strings.t("rank." + str(x.rank))})
 			line.append(one)
-		text(box, "  ·  ".join(line), INK, 13, W)
+		text(at, "  ·  ".join(line), INK, 13, W)
 
 
 ## "gladius ×2, pilum"
@@ -103,15 +115,13 @@ func _division() -> void:
 	for k in ["silver", "food"]:
 		if int(l[k]) > 0:
 			text(grid, strings.t("ui.sp." + k, {"n": l[k]}), INK, 14)
-			_stepper(grid, "men", k, int(l[k]), true)
-			_stepper(grid, "village", k, int(l[k]), not here.is_empty())
-			text(grid, str(int(l[k]) - int(plan.men.get(k, 0)) - int(plan.village.get(k, 0))), INK, 14)
+			_shares(grid, k, int(l[k]), not here.is_empty())
+	var count := {}
 	for it in l["items"]:
-		text(grid, strings.t("item." + str(it.kind)), INK, 14).tooltip_text = CompanyPanel.item_tip(strings, ctx, it.kind)
-		for who in ["men", "village", ""]:
-			var b := button(grid, "●" if _holder(it.id) == who else "○", _give.bind(it.id, who), who != "village" or not here.is_empty())
-			b.flat = true
-			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		count[it.kind] = int(count.get(it.kind, 0)) + 1
+	for kind in count:   # arms of a kind are alike: shared out by number
+		text(grid, "%s: %d" % [strings.t("item." + str(kind)), count[kind]], INK, 14).tooltip_text = CompanyPanel.item_tip(strings, ctx, kind)
+		_shares(grid, kind, count[kind], not here.is_empty())
 	_forecast(here)
 	var foot := row(box)
 	button(foot, strings.t("ui.sp.fair"), func():
@@ -135,32 +145,35 @@ func _forecast(here: Dictionary) -> void:
 		text(box, strings.t("ui.sp.village_feel", {"id": strings.name_of(ctx, here.id), "trust": Pane.signed(o.trust), "fear": Pane.signed(o.fear)}), GREEN, 14, W)
 
 
-func _holder(item_id: String) -> String:
-	for k in ["men", "village"]:
-		if plan[k].get("items", []).has(item_id):
-			return k
-	return ""
+## How much of `what` (silver, food or a kind of arms) this plan gives to `who`.
+func _given(who: String, what: String) -> int:
+	if what in ["silver", "food"]:
+		return int(plan[who].get(what, 0))
+	return plan[who].get("items", []).filter(func(id): return Company.item(state, id).kind == what).size()
 
 
-func _give(item_id: String, who: String) -> void:
-	for k in ["men", "village"]:
-		var list: Array = plan[k].get("items", [])
-		list.erase(item_id)
-		if k == who:
-			list.append(item_id)
-		plan[k]["items"] = list
+## Gives `who` that much of it, out of what the other part leaves.
+func _share(what: String, who: String, n: int) -> void:
+	var other := "village" if who == "men" else "men"
+	if what in ["silver", "food"]:
+		plan[who][what] = clampi(n, 0, int(Spoils.left(state, ctx)[what]) - _given(other, what))
+	else:
+		var mine: Array = plan[who].get("items", []).filter(func(id): return Company.item(state, id).kind != what)
+		var free: Array = Spoils.left(state, ctx)["items"].filter(func(it): return it.kind == what and not plan[other].get("items", []).has(it.id))
+		plan[who]["items"] = mine + free.slice(0, maxi(0, n)).map(func(it): return it.id)
 	rebuild()
 
 
-func _stepper(parent: Control, who: String, what: String, most: int, open: bool) -> void:
-	var r := row(parent, 4)
-	var n := int(plan[who].get(what, 0))
-	var other := int(plan["village" if who == "men" else "men"].get(what, 0))
+## One line of the division: the men's part, the village's, and what stays.
+func _shares(grid: Control, what: String, most: int, village: bool) -> void:
 	var step := maxi(1, most / 10)
-	var set_to := func(v: int) -> void:
-		plan[who][what] = clampi(v, 0, most - other)
-		rebuild()
-	button(r, "−", set_to.bind(n - step), open and n > 0)
-	text(r, str(n), INK if open else DIM, 14).custom_minimum_size.x = 26
-	button(r, "+", set_to.bind(n + step), open and n + other < most)
-	button(r, strings.t("ui.sp.all"), set_to.bind(most), open and n + other < most)
+	var stay := most - _given("men", what) - _given("village", what)
+	for who in ["men", "village"]:
+		var r := row(grid, 4)
+		var n := _given(who, what)
+		var open: bool = who == "men" or village
+		button(r, "−", _share.bind(what, who, n - step), open and n > 0)
+		text(r, str(n), INK if open else DIM, 14).custom_minimum_size.x = 26
+		button(r, "+", _share.bind(what, who, n + step), open and stay > 0)
+		button(r, strings.t("ui.sp.all"), _share.bind(what, who, most), open and stay > 0)
+	text(grid, str(stay), INK, 14)
