@@ -100,7 +100,7 @@ Golpes mais fracos e com menos alcance, só o primeiro atingido fica atordoado, 
 
 Na R3, quem controlava Viriato ganhava com quaisquer homens. Agora os homens decidem a batalha. Com os companheiros mandados embora, Viriato mata cinco dos 16 e morre.
 
-**Fica para a R5:** controlado diretamente, Viriato ainda faz cerca de metade a dois terços das mortes. A causa já não é ele: os companheiros, comandados pela IA, matam devagar. Mudar isso é mexer na IA de combate.
+**Fica para a R5:** controlado diretamente, Viriato ainda faz entre metade e três quartos das mortes. A causa já não é ele: os companheiros, comandados pela IA, matam devagar. Mudar isso é mexer na IA de combate.
 
 ## Equilíbrio
 
