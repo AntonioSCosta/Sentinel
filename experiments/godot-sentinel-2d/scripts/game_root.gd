@@ -458,6 +458,9 @@ func _on_command(name: String, args: Array) -> void:
 			var t: Dictionary = ctx.rules.training
 			_report(r, "" if not r.ok else (strings.t("ui.drilled", {"n": r.learnt.size(), "hours": t.hours}) if args[0] == "" else
 				strings.t("ui.learnt", {"name": Company.warrior(state, args[0]).name, "path": strings.t("path." + str(args[1])), "hours": t.hours})))
+		"make":
+			var r := Commands.make(state, ctx, args[0])
+			_report(r, "" if not r.ok else strings.t("ui.works.started", {"what": strings.t("ui.works." + str(args[0])), "hours": r.hours}))
 		"spoils": hud.toggle_spoils()
 		"divide":
 			var r := Commands.divide(state, ctx, args[0])

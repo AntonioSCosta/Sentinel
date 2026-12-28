@@ -82,7 +82,9 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 			var known: Dictionary = intel.known.get(party.id, {})
 			if known.is_empty() or float(known.h) < float(state.hours) - 6.0:
 				Chronicle.add(state, ctx, "sighted", {"id": party.id, "kind": party.kind, "how": how})
+			var watched: bool = how == "seen" and known.get("how", "") == "seen" and float(state.hours) - float(known.h) <= float(ctx.rules.tick_hours) * 1.5
 			intel.known[party.id] = {"pos": [pp.x, pp.y], "h": state.hours, "kind": party.kind, "men": party.men, "how": how,
+				"since": known.get("since", known.h) if watched else state.hours,     # R5E: how long it has been in our own sight
 				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party),
 				"supply": Rome.supply_read(state, ctx, party)}   # V0.9d: qualitative, never the stores themselves
 

@@ -14,6 +14,7 @@ var world_size := Vector2(EaglesRoadMap.W_PX, EaglesRoadMap.H_PX)
 var min_zoom := MIN_ZOOM
 var max_zoom := MAX_ZOOM
 var view_margin := 24.0  # how far past the map's edge the view may go
+var panel_px := 0.0      # width of a panel over the left of the screen: the view may go that much farther left
 var terrain_apron := 0  # exploration only: a continuous ground border is available
 var _dragging := false
 var _drag_last := Vector2.ZERO
@@ -140,7 +141,7 @@ func world_to_screen(world_pos: Vector2) -> Vector2:
 func _clamp_pos(p: Vector2, z: float) -> Vector2:
 	var vp := get_viewport_rect().size
 	var half := (vp * 0.5) / maxf(z, 0.5)
-	var min_x := minf(half.x - view_margin, world_size.x * 0.5)
+	var min_x := minf(half.x - view_margin, world_size.x * 0.5) - panel_px / z
 	var max_x := maxf(world_size.x - half.x + view_margin, world_size.x * 0.5)
 	var min_y := minf(half.y - view_margin, world_size.y * 0.5)
 	var max_y := maxf(world_size.y - half.y + view_margin, world_size.y * 0.5)

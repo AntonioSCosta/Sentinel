@@ -546,8 +546,9 @@ func _stores() -> void:
 		button(line, strings.t("ui.spoils"), func(): command.emit("spoils", []))
 	elif c.has("report"):
 		button(line, strings.t("ui.sp.last"), func(): command.emit("spoils", []))
+	_works(wide)
 	var used := Company.equipped_ids(state)
-	var list := scroller(box, Vector2(wide, TALL + 100.0), 6)
+	var list := scroller(box, Vector2(wide, TALL), 6)
 	text(list, strings.t("ui.co.stores.why"), DIM, 15, wide - 20.0)
 	for kind in ctx.rules.items:
 		var all: Array = c.items.filter(func(it): return it.kind == kind)
@@ -569,6 +570,22 @@ func _stores() -> void:
 		mb.get_popup().id_pressed.connect(func(i): command.emit("equip", [men[i].id, spare[0].id]))
 		r.add_child(mb)
 		text(r, item_tip(strings, ctx, kind), DIM, 15)
+
+
+## R5E: what is built here to be set down before a battle, what it costs, and why it cannot be built now.
+func _works(wide: float) -> void:
+	text(box, strings.t("ui.works"), GOLD, 17)
+	text(box, strings.t("ui.works.why"), DIM, 15, wide - 20.0)
+	for kind in ["stakes", "fire_roll"]:
+		var it: Dictionary = ctx.rules.works[kind]
+		var why := Commands.make_why(state, ctx, kind)
+		var line := row(box, 14)
+		text(line, strings.t("ui.works." + kind), INK, 17).custom_minimum_size.x = 150
+		var making: bool = state.company.get("making", {}).get("kind", "") == kind
+		text(line, strings.t("ui.works.making" if making else "ui.works.have", {"n": int(state.company.get("works", {}).get(kind, 0))}), INK, 16).custom_minimum_size.x = 210
+		var cost := strings.t("ui.works.food", {"n": it.food}) if int(it.food) > 0 else strings.t("ui.works.silver", {"n": it.silver})
+		button(line, strings.t("ui.works.make", {"hours": it.hours, "cost": cost}), func(): command.emit("make", [kind]), why == "", strings.t("err." + why) if why != "" else "", 15).name = "Make_" + kind
+		text(line, strings.t("ui.works.%s.tip" % kind) if why == "" else strings.t("err." + why), DIM if why == "" else RED, 15)
 
 
 ## Everybody, those who know the weapon and have the worst one first.

@@ -368,6 +368,8 @@ static func load_factor(state: Dictionary, ctx: SimContext) -> float:
 	var c: Dictionary = state.company
 	var cap := maxf(1.0, fit_count(state, ctx) * float(tr.carry_per_man))
 	var load := float(c.food) + spare_items(state, ctx).size() * float(tr.item_load)
+	for kind in c.get("works", {}):     # R5E
+		load += int(c.works[kind]) * float(ctx.rules.works[kind].load)
 	if load <= cap:
 		return 1.0
 	return maxf(float(tr.load_min), 1.0 - float(tr.load_slow) * (load - cap) / cap)

@@ -74,6 +74,26 @@ static func raid_options(req: Dictionary) -> Dictionary:
 		out.arms = (req.sides[1].arms as Array).duplicate()   # consolidation: the smithy holds the column's real arms
 	return out
 
+## R5E: how far the battle may be prepared. A request frozen before R5E says only who had the initiative.
+static func deployment_of(req: Dictionary, approach := "") -> Dictionary:
+	if approach == "raid": return {"mode": "none", "why": "raid"}
+	if req.get("deployment") is Dictionary: return req.deployment
+	var village: Variant = req.site.get("village")
+	if village is Dictionary: return {"mode": "full", "why": "village"} if village.warned else {"mode": "none", "why": "late"}
+	if mission_for(req) in ["camp_assault", "fort_assault"]: return {"mode": "full", "why": "assault"}
+	return {"prepared": {"mode": "full", "why": "ambush"}, "player": {"mode": "full", "why": "planned"}}.get(str(req.initiative), {"mode": "none", "why": "surprised"})
+
+
+## What was set down before the battle and what it cost: a ball that rolled and a palisade pulled down are gone.
+static func works_of(sim: HybridSim) -> Dictionary:
+	var out := {}
+	for o in sim.prepared_works():
+		var row: Dictionary = out.get_or_add(o.kind, {"placed": 0, "spent": 0})
+		row.placed += 1
+		if o.used: row.spent += 1
+	return out
+
+
 static func mission_requirement(req: Dictionary) -> int:
 	return mini(3 if mission_for(req) in ["camp_assault", "fort_assault"] else 5, req.sides[0].warriors.size())
 
@@ -98,6 +118,8 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	if rules.has("valley") and req.initiative == "prepared":
 		enc["shock"] = rules.valley.shock
 	enc["campaign"] = true
+	enc["works"] = side.get("works", {}).duplicate()     # R5E: what the company built, and nothing else
+	enc["deployment"] = deployment_of(req, approach)
 	enc["id"] = str(req.encounter_id)
 	# Only compatible campaign requests opt into the new mission. Preserve original map and rosters.
 	var mission := mission_for(req)
@@ -350,6 +372,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"allies": side_allies(sim, req), "scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort},
+			"allies": side_allies(sim, req), "scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort, "works": works_of(sim)},
 	}
 
