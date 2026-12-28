@@ -35,6 +35,8 @@ No second simulation was added. Two new files hold the rules, `hunting.gd` and `
 - **The company waits.** No drill, building or ambush meanwhile. If a fight comes, the hunters are not in it. They can be called back, with nothing.
 - **It ends** well, in part, with the animals escaped, with none found, or with somebody hurt.
 
+![A good day: a boar, and nobody hurt](03-good.jpg)
+
 ![Back with a boar, and a man gored](04-gored.jpg)
 
 ![A ground hunted out](05-empty.jpg)
