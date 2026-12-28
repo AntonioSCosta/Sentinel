@@ -22,3 +22,20 @@ static func icon(kind: String, px := 2) -> ImageTexture:
 		img.resize(17 * px, 15 * px, Image.INTERPOLATE_NEAREST)
 		_made[key] = ImageTexture.create_from_image(img)
 	return _made[key]
+
+
+## The animal on a pale disc, for the map: one picture, so that twenty of them cost twenty drawings and not sixty.
+static func token(kind: String) -> ImageTexture:
+	if not _made.has("o" + kind):
+		var img := Image.create(36, 36, false, Image.FORMAT_RGBA8)
+		for y in 36:
+			for x in 36:
+				var d := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(18, 18))
+				var c := Color(0.83, 0.74, 0.55, 0.92).lerp(Color(0.20, 0.14, 0.08), clampf(d - 15.2, 0.0, 1.0))
+				c.a *= clampf(17.5 - d, 0.0, 1.0)
+				img.set_pixel(x, y, c)
+		var beast := icon(kind).get_image()
+		beast.resize(26, 23, Image.INTERPOLATE_LANCZOS)
+		img.blend_rect(beast, Rect2i(0, 0, 26, 23), Vector2i(5, 6))
+		_made["o" + kind] = ImageTexture.create_from_image(img)
+	return _made["o" + kind]

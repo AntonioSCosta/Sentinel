@@ -250,6 +250,8 @@ func _tag(p: Vector2, label: String, tint: Color, dot := Color.TRANSPARENT) -> v
 	draw_string(_font,Vector2(x,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tint)
 
 
+var _hearts := {}     # where each ground's sign stands: the land does not change
+
 ## R6A: what the company has read of the game, one small animal to a ground, fainter the longer ago it was read.
 func _draw_game() -> void:
 	if not Hunting.on(ctx):
@@ -259,15 +261,15 @@ func _draw_game() -> void:
 		for kind in ["boar", "deer", "hare"]:
 			if row.get(kind, "none") == "plenty" or kind == "deer" and row.get(kind, "none") == "some":
 				var g := Hunting._ground(key)
-				var heart := Hunting.heart(ctx, g, kind)
+				if not _hearts.has(key + kind):
+					_hearts[key + kind] = Hunting.heart(ctx, g, kind)
+				var heart: Vector2 = _hearts[key + kind]
 				if heart == Vector2.INF:
 					break
 				var p := to_px(heart) + Vector2(cell_px * 0.28, -cell_px * 0.28)
 				var age := (float(state.hours) - float(row.h)) / 24.0
 				var a := clampf(0.95 - age * 0.05, 0.45, 0.95)
-				draw_circle(p, 17.0, Color(0.83, 0.74, 0.55, 0.92 * a))
-				draw_arc(p, 17.0, 0.0, TAU, 24, Color(0.20, 0.14, 0.08, a), 1.5, true)
-				draw_texture_rect(GameArt.icon(kind), Rect2((p - Vector2(13, 12)).round(), Vector2(26, 23)), false, Color(1, 1, 1, a))
+				draw_texture(GameArt.token(kind), (p - Vector2(18, 18)).round(), Color(1, 1, 1, a))
 				break
 
 
