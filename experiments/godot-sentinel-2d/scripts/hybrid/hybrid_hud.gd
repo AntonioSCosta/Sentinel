@@ -111,6 +111,8 @@ var _btn_sc_equites: Button
 var _btn_sc_camp: Button
 var _btn_sc_camp_raid: Button
 var _btn_stealth: Button
+var _btn_people: Button
+var _btn_places := {}     ## R5B: scenario id -> button of the free list
 var _btn_retreat: Button
 var _btn_sc_raid: Button
 var _btn_sc_hold: Button
@@ -212,7 +214,7 @@ func _build_top_bar() -> void:
 	_lbl_mission = Label.new()
 	_lbl_mission.visible = false
 	_lbl_mission.add_theme_color_override("font_color", C_ACCENT)
-	_lbl_mission.add_theme_font_size_override("font_size", 11)
+	_lbl_mission.add_theme_font_size_override("font_size", 13)
 	hb.add_child(_lbl_mission)
 	hb.add_child(VSeparator.new())
 
@@ -483,6 +485,14 @@ func _build_bottom_dock() -> void:
 	_btn_stealth.visible = false
 	_btn_stealth.pressed.connect(func(): quick_order_clicked.emit("stealth"))
 	orow.add_child(_btn_stealth)
+	# R5B: only while a village's people are in danger.
+	_btn_people = Button.new()
+	_btn_people.tooltip_text = "Tell the village to leave by the road farthest from the Romans, or to stay in the chief's yard behind your men."
+	_style_btn(_btn_people, false)
+	_btn_people.add_theme_font_size_override("font_size", 10)
+	_btn_people.visible = false
+	_btn_people.pressed.connect(func(): quick_order_clicked.emit("people"))
+	orow.add_child(_btn_people)
 
 func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	for ch in _squad_row.get_children():
@@ -609,6 +619,19 @@ func _build_start_overlay() -> void:
 	_style_btn(_btn_sc_hold, false)
 	_btn_sc_hold.pressed.connect(func(): set_selected_scenario("mountain-hold"); scenario_chosen.emit("mountain-hold"))
 	mission_row.add_child(_btn_sc_hold)
+	var place_row := HBoxContainer.new()
+	place_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	place_row.add_theme_constant_override("separation", 10)
+	_scenarios_container.add_child(place_row)
+	for pair in [["village", "Village — Defence  ·  17 vs 16"], ["roman-fort", "Marching Camp — Assault  ·  13 vs 20"]]:
+		var id: String = pair[0]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(252, 42)
+		b.text = pair[1]
+		_style_btn(b, false)
+		b.pressed.connect(func(): set_selected_scenario(id); scenario_chosen.emit(id))
+		place_row.add_child(b)
+		_btn_places[id] = b
 
 	_start_sub = Label.new()
 	_start_sub.text = "O Vau Gorge  ·  [M] Switch Mode"
@@ -646,7 +669,7 @@ func _build_start_overlay() -> void:
 
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
-	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck", "roman-camp": "Roman Camp — Assault", "roman-camp-raid": "Roman Camp — Night Raid"}
+	var titles := {"o-vau": "O Vau", "mountain-pass": "Mountain Pass", "o-vau-equites": "O Vau — Equites", "o-vau-raid": "Supply Raid", "mountain-hold": "Hold the Neck", "roman-camp": "Roman Camp — Assault", "roman-camp-raid": "Roman Camp — Night Raid", "village": "Village — Defence", "roman-fort": "Marching Camp — Assault"}
 	var descriptions := {
 		"o-vau": "O Vau Gorge  ·  [M] Switch Mode",
 		"mountain-pass": "Mountain Pass Ambush  ·  [M] Switch Mode",
@@ -655,7 +678,10 @@ func set_selected_scenario(sc_id: String) -> void:
 		"mountain-hold": "Hold the marked neck with 5 warriors for 40 uncontested seconds",
 		"roman-camp": "Breach the gates, hold the command courtyard and defeat the garrison",
 		"roman-camp-raid": "Slip past the sentries at night, scout the praetor's tent and withdraw",
+		"village": "Keep the raiders off the houses and the people, or get the people out",
+		"roman-fort": "Take the commander's yard and break the garrison, or fire the stores and get away",
 	}
+	for id in _btn_places: _style_btn(_btn_places[id], sc_id == id)
 	_style_btn(_btn_sc_ovau, sc_id == "o-vau")
 	_style_btn(_btn_sc_pass, sc_id == "mountain-pass")
 	_style_btn(_btn_sc_equites, sc_id == "o-vau-equites")
@@ -801,7 +827,7 @@ func _build_end_overlay() -> void:
 func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev := true) -> void:
 	_campaign = true
 	_start_title.text = tr(ground).to_upper()
-	_start_sub.text = tr("%d Lusitanians  ·  %d Romans") % [lus_n, rom_n]
+	_start_sub.text = tr("%d Lusitanians  ·  %d Romans") % [lus_n, rom_n] if rom_n > 0 else tr("%d Lusitanians") % lus_n     # a camp's garrison is not known from outside
 	if not dev:
 		_dev_only.append(_btn_sky)
 		for c in _dev_only:
@@ -825,6 +851,7 @@ const HELP_PLAY := """  WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl 
   Z / X / C / V      Follow / Hold / Attack / Retreat
   G                  Ambush hold / release selected squads
   T                  Night raid: stealth on / off (selected bands + Viriato)
+  N                  Village: send the people out / keep them here
   Tab / Space        Formation / Tactical Pause (free RTS mouse)
 
   Men beside Viriato strike harder and guard better. Alone among many he dies.
@@ -918,6 +945,18 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		if found.has("prisoners"): parts.append(tr("captives out %d/%d") % [int(pr.get("evacuated", 0)), int(pr.get("held", 0))])
 		if found.has("arms"): parts.append(tr("arms out %d%s") % [items.size(), (" (" + ", ".join(items) + ")") if not items.is_empty() else ""])
 		_end_body.text += "\n" + "  ·  ".join(parts)
+	var village: Dictionary = res.get("village", {})     # R5B: what the campaign will count
+	if not village.is_empty():
+		var lines := []
+		if village.raid == "punish":
+			lines = [tr("houses burnt %d of %d") % [int(village.houses.burnt), int(village.houses.total)], tr("people taken %d of %d") % [int(village.people.taken), int(village.people.total)]]
+		else:
+			lines = [tr("grain lost %d%%") % roundi(float(village.harm.stores) * 100.0)]
+		if int(village.militia.total) > 0: lines.append(tr("village men fallen %d of %d") % [int(village.militia.dead), int(village.militia.total)])
+		_end_body.text += "\n" + "  ·  ".join(lines)
+	var fort: Dictionary = res.get("fort", {})
+	if not fort.is_empty() and int(fort.food) > 0:
+		_end_body.text += "\n" + tr("rations carried off %d  ·  burnt %d") % [int(fort.taken), int(fort.burnt)]
 	_end_overlay.visible = true
 
 func sync(sim: HybridSim) -> void:
@@ -948,6 +987,10 @@ func sync(sim: HybridSim) -> void:
 	var raid := sim.raid
 	_btn_stealth.visible = raid != null
 	_btn_retreat.text = "V Withdraw" if raid != null else "V Retreat"
+	_btn_people.visible = sim.place is VillageWatch and sim.place.kind == "punish"
+	if _btn_people.visible:
+		_btn_people.text = "N Keep the people here" if sim.place.evacuating else "N Send the people out"
+		_style_btn(_btn_people, sim.place.evacuating)
 	_lbl_mission.add_theme_color_override("font_color", C_ACCENT)
 	if raid != null:
 		var known := raid.known_alert()

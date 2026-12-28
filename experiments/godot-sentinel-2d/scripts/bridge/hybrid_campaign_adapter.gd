@@ -23,7 +23,8 @@ extends RefCounted
 
 const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
-const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field"}   ## campaign battlefield id -> hybrid scenario id
+const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field",
+	"village": "village", "roman_fort": "roman-fort"}   ## campaign battlefield id -> hybrid scenario id
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
@@ -43,6 +44,10 @@ static func ground_of(req: Dictionary) -> String:
 
 ## Select a mission from the frozen request, not from free-play options or mutable world state.
 static func mission_for(req: Dictionary) -> String:
+	if ground_of(req) == "village" and req.encounter_type == "defesa-aldeia" and req.site.get("village") is Dictionary:
+		return "village_defence"
+	if ground_of(req) == "roman-fort" and req.encounter_type == "assalto-forte" and req.site.get("fort") is Dictionary:
+		return "fort_assault"
 	if ground_of(req) == "roman-camp" and req.encounter_type == "assalto-acampamento":
 		return "camp_assault"
 	if ground_of(req) in ["o-vau", "field"] and req.encounter_type == "assalto-coluna" and req.sides[1].cargo != null:
@@ -69,7 +74,7 @@ static func raid_options(req: Dictionary) -> Dictionary:
 	return out
 
 static func mission_requirement(req: Dictionary) -> int:
-	return mini(3 if mission_for(req) == "camp_assault" else 5, req.sides[0].warriors.size())
+	return mini(3 if mission_for(req) in ["camp_assault", "fort_assault"] else 5, req.sides[0].warriors.size())
 
 ## Returns {ok, errors, encounter}: `base` (the ground's own encounter from HybridEncounterAdapter) with the campaign's
 ## people in it. `base` is not modified.
@@ -103,6 +108,9 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 		enc.time_limit_s = 240.0
 	elif mission == "camp_assault" and approach == "raid":
 		enc.mission_kind = "camp_raid"   # keep the raid overlay's own time limit and objectives
+	elif mission in ["village_defence", "fort_assault"]:     # R5B: the place's own rules, zones and time limit
+		enc.mission_kind = mission
+		enc.mission_required = mission_requirement(req)
 	elif mission == "camp_assault":
 		enc.mission_kind = mission
 		enc.mission_required = mission_requirement(req)
@@ -120,7 +128,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	var hd: Dictionary = enc.hero
 	for k in hero:
 		hd[k] = hero[k]
-	var posts: Array = base.squads
+	var posts: Array = base.squads.filter(func(q): return not q.get("militia", false))
 	var squads := []
 	var assigned := {}
 	for grp in side.groups:
@@ -147,6 +155,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 		sq.erase("exp_levels")
 		sq.erase("experience")
 		squads.append(sq)
+	squads.append_array(base.squads.filter(func(q): return q.get("militia", false)))     # R5B: the village's men are nobody's warriors
 	if assigned.size() != side.warriors.size() - 1:
 		errors.append("incomplete_group_membership")
 	enc.squads = squads
@@ -230,7 +239,7 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 	var outcome := map_outcome(sim.stats, type, captured)
 	if sim.mission_kind != "" and outcome != "vitoria":
 		# Routed and withdrawn warriors still live; only annihilation is a total defeat.
-		var survivors := sim.fighters.any(func(f): return f.side == "lus" and f.alive)
+		var survivors := sim.fighters.any(func(f): return f.warrior_id != "" and f.alive)     # the company's, not the village's
 		outcome = ("escapou" if type == "assalto-coluna" else "retirada") if survivors else "derrota"
 	var won := outcome == "vitoria"
 	var xp_rules: Dictionary = rules.xp
@@ -279,6 +288,8 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 	if req.sides[1].cargo != null:
 		cargo = {"disposition": "captured" if captured else "escaped", "share": 1.0 if captured else 0.0}
 	var rom_dead := int(sim.stats.get("rom_dead", 0))
+	var village: Dictionary = sim.stats.get("village", sim.place.result(true) if sim.place is VillageWatch else {})
+	var fort: Dictionary = sim.stats.get("fort", sim.place.result(false) if sim.place is FortWatch else {})
 	var evidence := []
 	for o in req.objectives:
 		var met := won
@@ -286,6 +297,8 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			met = captured
 		elif o.code == "break-enemy" and sim.mission_kind == "hold_zone":
 			met = int(sim.stats.get("rom_alive", 0)) == 0
+		elif o.code == "burn-stores":
+			met = float(fort.get("stores", 0.0)) >= 1.0
 		evidence.append({"code": o.code, "met": met})
 	var mission: Dictionary = {}
 	var loot := []
@@ -316,6 +329,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid},
+			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort},
 	}
 

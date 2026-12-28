@@ -379,6 +379,8 @@ var mission_lus_in_zone := 0
 var mission_rom_in_zone := 0
 var mission_outcome := ""
 var raid: RaidWatch = null   ## V0.9a: camp raid rules, only for mission_kind "camp_raid"
+var place: RefCounted = null ## R5B: VillageWatch ("village_defence") or FortWatch ("fort_assault"), the rules of the place fought over
+var built := false           ## walls and houses all over the field: men find their way round them singly, and do not strike through them
 var raid_extracted := 0  # orderly withdrawals AFTER the cart was seized
 var raid_leader_extracted := false
 var encounter_id := ""
@@ -447,6 +449,9 @@ func dispose() -> void:
 	if raid != null:
 		raid.sim = null   # break the sim <-> raid reference cycle
 	raid = null
+	if place != null:
+		place.sim = null
+	place = null
 	hero = null
 	hero_squad = null
 	lus_squads.clear()
@@ -522,6 +527,10 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 
 	_spawn_from_encounter(data)
 	raid = RaidWatch.new(self, data.get("raid", {})) if mission_kind == "camp_raid" else null
+	built = mission_kind in ["camp_assault", "village_defence", "fort_assault"]
+	match mission_kind:
+		"village_defence": place = VillageWatch.new(self, data.village)
+		"fort_assault": place = FortWatch.new(self, data.fort)
 	# Applied once per encounter initialization. No damage or forced rout.
 	var shock := float(data.get("shock", 0))
 	if shock > 0:
@@ -1189,7 +1198,7 @@ func cmd_follow_hero(squads: Array) -> void:
 func _check_order_destination(from: Vector2, desired: Vector2, center: Vector2) -> Dictionary:
 	var chk := nav.validate_destination(from, desired)
 	if chk.valid: return chk
-	if mission_kind == "camp_assault" and map.in_bounds(map.world_to_tile(center).x, map.world_to_tile(center).y) and center.x >= 10 and center.y >= 10 and center.x <= map.width_px - 10 and center.y <= map.height_px - 10:
+	if built and map.in_bounds(map.world_to_tile(center).x, map.world_to_tile(center).y) and center.x >= 10 and center.y >= 10 and center.x <= map.width_px - 10 and center.y <= map.height_px - 10:
 		for r: float in [10.0, 20.0, 30.0, 42.0]:
 			for k in 12:
 				var p := desired + Vector2.from_angle(k * TAU / 12.0) * r
@@ -1226,7 +1235,7 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 		sq.target_squad = null
 		sq.order = "defend" if is_defend else "move"
 		_reset_order_members(sq)
-		if mission_kind == "camp_assault":
+		if built:
 			_assign_camp_routes(sq, reserved, h)
 		ok_squads.append(sq)
 		dest_pts.append(chk["point"])
@@ -1376,14 +1385,14 @@ func cycle_formation(squads: Array) -> int:
 	var all_slots := PackedVector2Array()
 	var active: Array[Squad] = []
 	var reserved: Array[Vector2] = []
-	if mission_kind == "camp_assault":
+	if built:
 		for f in fighters:
 			if f.alive and not f.extracted and f.camp_goal != Vector2.INF and not squads.has(f.group):
 				reserved.append(f.camp_goal)
 	for sq: Squad in squads:
 		if sq.alive_count() == 0: continue
 		sq.formation = nxt
-		if mission_kind == "camp_assault" and sq.order in ["move", "defend"] and sq.alive_members().any(func(f): return f.camp_goal != Vector2.INF):
+		if built and sq.order in ["move", "defend"] and sq.alive_members().any(func(f): return f.camp_goal != Vector2.INF):
 			# A formation change must replace the reserved slots as well.
 			# Keep the original travel destination while marching.
 			if not sq.camp_march:
@@ -1451,6 +1460,7 @@ func step(dt := FIXED_DT) -> void:
 		_ai_acc = 0.0
 		_update_terrain_flags()
 		if raid != null: raid.tick(0.15)
+		if place != null: place.tick(0.15)
 		_ai_tick()
 
 	_step_cart(dt)
@@ -1463,6 +1473,7 @@ func step(dt := FIXED_DT) -> void:
 
 	_step_fighters(dt)
 	_step_projectiles(dt)
+	if place != null: place.step(dt)
 	_update_mission(dt)
 	_check_end()
 
@@ -2298,6 +2309,9 @@ func _ai_tick() -> void:
 		if raid != null:
 			raid.orders(rsq)
 			continue
+		if place != null:
+			place.orders(rsq)
+			continue
 		if mission_kind == "camp_assault":
 			_camp_defense_orders(rsq)
 			continue
@@ -2900,7 +2914,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 							f.detour_pt = Vector2.INF
 							f.detour_cd = 0.45
 					var approach := foe.pos + dir_from_foe * ideal_d + lat
-					if mission_kind == "camp_assault" and sq.order == "attack":
+					if built and sq.order == "attack":
 						approach = _camp_combat_slot(f, foe, ideal_d)
 					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else approach
 					f.has_goal = true
@@ -3089,7 +3103,7 @@ func _step_fighters(dt: float) -> void:
 
 		var sep := _separation_vec(f, i)
 		var desired := seek + sep
-		if mission_kind in ["camp_assault", "camp_raid"] and seek.length_squared() > 25.0:
+		if (built or raid != null) and seek.length_squared() > 25.0:
 			desired += _camp_avoidance(f, seek)
 		var max_sp := _fighter_speed(f) * 1.28
 		if desired.length() > max_sp:
@@ -3107,7 +3121,7 @@ func _step_fighters(dt: float) -> void:
 		var moved := displacement.length()
 		f.vel = displacement / dt
 		f.pos = np
-		if raid != null and seek.length_squared() > 25.0:
+		if (raid != null or place != null) and seek.length_squared() > 25.0:
 			f.stuck_t = f.stuck_t + dt if moved < seek.length() * dt * 0.25 else 0.0
 			if f.stuck_t > 0.5 and f.detour_t <= 0.0:
 				f.stuck_t = 0.0
@@ -3190,8 +3204,8 @@ func _step_fighters(dt: float) -> void:
 			if not b.alive or b.extracted: continue
 			var diff := b.pos - a.pos
 			var d2 := diff.length_squared()
-			if d2 < HARD_MIN_DIST * HARD_MIN_DIST and (d2 > 0.0001 or mission_kind == "camp_assault"):
-				if mission_kind == "camp_assault" and not nav.clear_line(a.pos, b.pos): continue
+			if d2 < HARD_MIN_DIST * HARD_MIN_DIST and (d2 > 0.0001 or built):
+				if built and not nav.clear_line(a.pos, b.pos): continue
 				var d := sqrt(d2)
 				var axis := diff / d if d > 0.01 else Vector2.from_angle(float(a.id % 8) * TAU / 8.0)
 				var push := axis * ((HARD_MIN_DIST - d) * 0.52)
@@ -3225,7 +3239,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
 
-	if mission_kind == "camp_assault" and not nav.clear_line(f.pos, t.pos):
+	if built and not nav.clear_line(f.pos, t.pos):
 		return # no melee through the stockade
 	var ready_charge := cavalry_can_charge(f)
 	var reach := 58.0 if ready_charge else (40.0 if f.weapon == WeaponKind.SPEAR else 29.0)
@@ -3590,6 +3604,7 @@ func _extract_orderly(f: Fighter) -> void:
 	f.extracted = true
 	stats["lus_extracted"] += 1
 	if raid != null: raid.on_extract(f)
+	if place != null: place.on_extract(f)
 	if mission_kind == "raid_extract" and cart != null and cart.captured:
 		raid_extracted += 1
 		if f.is_hero: raid_leader_extracted = true
@@ -3606,6 +3621,8 @@ func mission_briefing() -> String:
 		return tr("Seize the cart, then withdraw %s and %d companions.") % [hero_squad.name, mission_required - 1]
 	if raid != null:
 		return raid.briefing()
+	if place != null:
+		return place.briefing()
 	if mission_kind == "camp_assault":
 		return tr("Seize the command courtyard with %d warriors for %ds, then defeat the garrison.") % [mission_required, ceili(mission_hold_s)]
 	if mission_kind == "hold_zone":
@@ -3633,6 +3650,8 @@ func mission_status_text() -> String:
 		return tr("%s · Withdraw %d/%d · Leader %s · %ds") % [tr("Supplies secured" if secured else "Seize supplies"), raid_extracted, mission_required, leader_status, remaining]
 	if raid != null:
 		return raid.status_text()
+	if place != null:
+		return place.status_text()
 	if mission_kind == "camp_assault":
 		if mission_hold_progress >= mission_hold_s:
 			return tr("Command courtyard secured · Defeat the remaining garrison")
@@ -3682,6 +3701,9 @@ func _check_end() -> void:
 		return
 	if raid != null:
 		raid.check_end(lus_n, rom_n)
+		return
+	if place != null:
+		place.check_end(lus_n, rom_n)
 		return
 	if mission_kind == "camp_assault":
 		if lus_n == 0:
@@ -3788,7 +3810,7 @@ func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 		var d2 := diff.length_squared()
 		var r := PERSONAL_R_FRIEND if o.side == f.side else PERSONAL_R_ENEMY
 		if d2 >= r * r or d2 < 0.0004: continue
-		if mission_kind == "camp_assault" and not nav.clear_line(f.pos, o.pos): continue
+		if built and not nav.clear_line(f.pos, o.pos): continue
 		var d := sqrt(d2)
 		var strength := (r - d) * 3.8 + maxf(0.0, 14.0 - d) * 4.5
 		push += (diff / d) * strength

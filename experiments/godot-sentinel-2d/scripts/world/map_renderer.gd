@@ -88,7 +88,7 @@ func setup(p_map: EaglesRoadMap) -> void:
 	if not map.ground_texture_path.is_empty() and ResourceLoader.exists(map.ground_texture_path):
 		_authored_ground = load(map.ground_texture_path) as Texture2D
 	_o3_ruins = map.ground_texture_path.ends_with("/oxthraca-o3-ground.jpg")
-	_roman_camp = map.ground_texture_path.ends_with("/roman-camp-ground.jpg")
+	_roman_camp = map.ground_texture_path.contains("/roman_camp/")
 	if map.art_seed >= 0:
 		profile = profile.duplicate()
 		profile.seed_value = map.art_seed

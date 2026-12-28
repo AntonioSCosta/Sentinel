@@ -124,9 +124,10 @@ func _ready() -> void:
 
 ## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp", "roman-camp-raid", "field"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp", "roman-camp-raid", "field", "village", "roman-fort"] else "o-vau"
 	_teardown_world()
 
+	var village := {}     # R5B: the plan and the look of the village fought in
 	map = EaglesRoadMap.new()
 	if current_scenario_id in ["roman-camp", "roman-camp-raid"]:
 		var loaded := HybridEncounterAdapter.load_imported_scenario(HybridEncounterAdapter.ROMAN_CAMP_PATH, map)
@@ -154,6 +155,19 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 		map = made.map
 		current_encounter = made.encounter
 		field_report = made.report
+	elif current_scenario_id == "village":     # R5B: the village the raiders came for, laid out as it is when visited
+		var v: Dictionary = campaign_request.site.village if not campaign_request.is_empty() else VillageWatch.sample("tribute" if "--tribute" in OS.get_cmdline_user_args() else "punish")
+		var men: Array = campaign_request.sides[1].groups if not campaign_request.is_empty() else [{"role": "legionario", "men": 11}, {"role": "velite", "men": 5}]
+		var made := VillageWatch.build(v, VillageWatch.bands(men), 13)
+		map = made.map
+		current_encounter = made.encounter
+		village = {"plan": made.plan, "look": v.look}
+	elif current_scenario_id == "roman-fort":     # R5B: a marching camp with a garrison in it
+		var v: Dictionary = campaign_request.site.fort if not campaign_request.is_empty() else FortWatch.sample()
+		var men: Array = campaign_request.sides[1].groups if not campaign_request.is_empty() else [{"role": "legionario", "men": 14}, {"role": "velite", "men": 6}]
+		var made := FortWatch.build(v, men, 13)
+		map = made.map
+		current_encounter = made.encounter
 	else:
 		current_encounter = HybridEncounterAdapter.o_vau_encounter(map)
 	cam.world_size = Vector2(map.width_px, map.height_px)
@@ -167,6 +181,7 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 
 	map_renderer = MapRenderer2D.new()
 	map_renderer.battle_lighting = true
+	map_renderer.open_country = not village.is_empty()
 	map_renderer.name = "MapRenderer2D"
 	add_child(map_renderer)
 	move_child(map_renderer, 0)
@@ -184,6 +199,15 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 		return false
 
 	battle_renderer.setup(sim, map_renderer)
+	cam.view_margin = 128.0 if not village.is_empty() else 24.0
+	cam.terrain_apron = 128 if not village.is_empty() else 0
+	if sim.place != null:
+		var view := PlaceView.new()
+		map_renderer.add_child(view)
+		if not village.is_empty():
+			map_renderer.landscape.road = PackedVector2Array()     # the village draws its own worn ways
+			map_renderer.landscape.trails = []
+		view.setup(sim, map_renderer, village.get("plan", {}), village.get("look", {}))
 	battle_renderer.show_trap_markers = _show_trap_markers
 	var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 	var zoom_v := float(current_encounter.get("camera_zoom", 2.05))
@@ -217,7 +241,7 @@ func _start_campaign() -> void:
 		encounter_failed.emit.call_deferred(started.errors)
 		return
 	battle_renderer.rebuild_world_nodes()
-	hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev)
+	hud.set_campaign(int(sim.stats.lus_alive), 0 if sim.place is FortWatch else int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev)
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
 	hud.show_start_picker()
@@ -325,11 +349,9 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
 	# Free play and player-initiated campaign ambushes start with an optional plan.
 	# Scripted/headless starts keep their previous no-pause behaviour.
-	var can_prepare := campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
-	can_prepare = can_prepare and sim.raid == null   # a raid has no trap planning: it starts quiet, Space pauses
 	if sim.raid != null and not sim.ended and interactive:
 		_toggle_pause()   # the raid opens on its plan: pick a priority from what the band knows, then go
-	if not sim.ended and ((interactive and can_prepare) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
+	if not sim.ended and ((interactive and _may_prepare()) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
 		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
@@ -367,14 +389,21 @@ func _toggle_pause() -> void:
 	battle_renderer.trap_preview = {}
 	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		cam.goal_zoom = 2.55
-	if _paused and sim.tick_count == 0 and sim.raid == null and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args()):
+	if _paused and sim.tick_count == 0 and (_may_prepare() or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
 	if _paused and sim.raid != null:
 		hud.set_raid_plan_ui(sim.raid)   # adapt the plan on any pause
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
+## Who has time for stakes or a straw ball: whoever chose the ground, and (R5B) whoever was in the village before the raiders.
+## A night raid and an assault on a camp start quiet, with nothing to plant.
+func _may_prepare() -> bool:
+	if sim.raid != null: return false
+	if sim.place != null: return bool(current_encounter.get("village", {}).get("warned", false))
+	return campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
+
 func _can_prepare() -> bool:
-	return _started and _paused and sim != null and sim.raid == null and not sim.ended and sim.tick_count == 0 and (campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"] or "--prepare-rockfall" in OS.get_cmdline_user_args())
+	return _started and _paused and sim != null and not sim.ended and sim.tick_count == 0 and (_may_prepare() or (sim.raid == null and "--prepare-rockfall" in OS.get_cmdline_user_args()))
 
 func _refresh_preparation(status: String) -> void:
 	var placed := sim.prepared_trap()
@@ -458,6 +487,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 		if kc == KEY_SPACE:
 			_toggle_pause()
+			return
+		if kc == KEY_N and sim.place is VillageWatch:
+			_on_quick_order("people")
 			return
 		if kc == KEY_N and dev:
 			_cycle_sky()
@@ -658,6 +690,10 @@ func _on_quick_order(kind: String) -> void:
 		return
 	if kind == "stealth":   # works with no band selected: Viriato sneaks with his own
 		if not sim.cmd_toggle_stealth(sim.selected_squads()): _on_sfx("invalid", cam.position)
+		hud.sync(sim)
+		return
+	if kind == "people":   # R5B: the village's people, not a band
+		if sim.place is VillageWatch and sim.place.kind == "punish": sim.place.toggle_evacuation()
 		hud.sync(sim)
 		return
 	var sel := sim.selected_squads()

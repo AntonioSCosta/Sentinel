@@ -48,8 +48,9 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 	var width := int(grid.get("w", 0))
 	var height := int(grid.get("h", 0))
 	var exploration: bool = str(data.get("battle", {}).get("type", "")) == "exploration" and bool(data.get("metadata", {}).get("exploration", false))
+	var authored_camp: bool = str(data.get("metadata", {}).get("battlefield_art", "")) == "roman_camp"
 	if width != EaglesRoadMap.W_TILES or height != EaglesRoadMap.H_TILES:
-		if not exploration or width < 16 or height < 16 or width > 256 or height > 192:
+		if not (exploration or authored_camp) or width < 16 or height < 16 or width > 256 or height > 192:
 			errors.append("Unsupported grid size %d x %d" % [width, height])
 	if int(data.get("tile_px", EaglesRoadMap.TILE)) != EaglesRoadMap.TILE:
 		errors.append("Unsupported tile scale")
@@ -65,7 +66,6 @@ static func apply(map: EaglesRoadMap, data: Dictionary) -> Dictionary:
 
 	map.width_tiles = width
 	map.height_tiles = height
-	var authored_camp: bool = str(data.get("metadata", {}).get("battlefield_art", "")) == "roman_camp"
 	map.ground_texture_path = str(data.get("metadata", {}).get("ground_texture", "")) if exploration or authored_camp else ""
 	map.ground_padding = clampi(int(data.get("metadata", {}).get("ground_padding", 0)), 0, 256) if exploration or authored_camp else 0
 	map.authored_stream.clear()
