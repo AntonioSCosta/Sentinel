@@ -75,6 +75,17 @@ What happened comes back in `telemetry`, is checked by `Encounters._validate_pla
 
 A provider that leaves the block out still gets a result applied: all or nothing, by `outcome`.
 
+### R5C: men who come to help, and a chief who falls
+
+Both are additive: a request or a result without these fields is as valid as before.
+
+- `sides[0].allies`: `[{"id": "warband" | <settlement id>, "men": 12}]`, whole numbers above zero, each id once. They are
+  counted, not named: never in `sides[0].warriors` nor in `result.warriors`. The map puts each group in a band of its own.
+- `telemetry.allies`: `[{"id", "men", "dead"}]`. Refused: an ally who was not in the request, or more dead than came.
+- `field_held`: won, with nobody of the other side left standing on the field. Where it is true and the rules have
+  `health.found_alive`, the adapter reports some of the men who fell, and Viriato always, as `wounded` with
+  `health_after = health.grave_health` instead of `dead`. A `dead` Viriato ends the campaign.
+
 ## What a provider must do to make a map `playable`
 
 1. **Read the map from the request.** Load `battlefield.scenario` (e.g. `HybridEncounterAdapter.load_imported_scenario`

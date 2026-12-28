@@ -945,7 +945,8 @@ BEFORE THE BATTLE
   Space              Start. Later, E at the marked spot sets off the ball.
 
   Men beside Viriato strike harder and guard better. Alone among many he dies.
-  Striking tires him: he gets his breath back only while he does not strike."""
+  Striking tires him: he gets his breath back only while he does not strike.
+  If he falls, win the field and his men find him alive. Lose it and the campaign ends."""
 
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
