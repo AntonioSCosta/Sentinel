@@ -57,7 +57,7 @@ static func spec_of(req: Dictionary) -> Dictionary:
 		lean[side] = str(kinds.get(at.call(d.x, d.y), ""))
 	var cargo: bool = req.sides[1].cargo != null
 	return {"family": best, "lean": lean, "road": _road_of(req, at, cargo), "type": str(req.encounter_type), "initiative": str(req.initiative),
-		"lus": int(req.sides[0].at_start), "groups": req.sides[1].groups.map(func(g): return {"role": str(g.role), "men": int(g.men)}),
+		"lus": int(req.sides[0].at_start), "friends": req.sides[0].get("allies", []).reduce(func(n, a): return n + int(a.men), 0), "groups": req.sides[1].groups.map(func(g): return {"role": str(g.role), "men": int(g.men)}),
 		"cargo": cargo, "seed": int(req.seed)}
 
 
@@ -126,7 +126,7 @@ static func generate(s: Dictionary) -> Dictionary:
 # --- the ground -----------------------------------------------------------------------------------------------------
 
 func _build(attempt: int, bare: bool) -> Dictionary:
-	var men := int(spec.lus)
+	var men := int(spec.lus) + int(spec.get("friends", 0))
 	for g in spec.groups: men += int(g.men)
 	var size: Dictionary = {}
 	for row in rules().sizes:
@@ -474,9 +474,10 @@ func _plan(land: Dictionary) -> Dictionary:
 	return {"rom": rom, "road_i": i, "along": along, "face": best, "lus": lus, "ambush": ambush, "gap": gap, "keep": keep}
 
 
-## How far from its middle a block of `men` reaches (HybridSim draws it up four abreast, 28 px between men).
+## How far from its middle a block of `men` reaches (HybridSim draws a line up two deep, four to ten abreast, 28 px between men).
 static func _reach(men: int) -> float:
-	return maxf(42.0, (ceilf(men / 4.0) - 1.0) * 14.0)
+	var front := clampf(ceilf(men / 2.0), 4.0, 10.0)
+	return maxf((front - 1.0) * 14.0, (ceilf(men / front) - 1.0) * 14.0)
 
 
 ## Between the middles of two enemy blocks at the start, so that the nearest men are still sixty pixels from each other.

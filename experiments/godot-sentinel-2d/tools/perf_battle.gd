@@ -4,9 +4,9 @@ extends SceneTree
 ##   in a window (real frames, vsync off):        godot --path . -s res://tools/perf_battle.gd -- --window [--ground=...]
 ## Frame times are only printed for the window: a headless run says nothing about them.
 
-const ROSTERS := [25, 50, 75, 100, 150]
+const ROSTERS := [25, 50, 75, 100, 120, 150]
 const Places := preload("res://tools/play_places.gd")
-const PLACE_ROMANS := [16, 24, 36, 50, 75]     ## R5B, a raid or a garrison: the campaign sends 14 to 24 and holds up to 30
+const PLACE_ROMANS := [16, 24, 36, 50, 75, 105]     ## R5B, a raid or a garrison: the campaign sends 14 to 24 and holds up to 30
 
 
 func _initialize() -> void:

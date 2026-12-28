@@ -44,8 +44,16 @@ func _run():
 		sim.step()
 	check(riders.any(func(f): return f.pos.distance_to(starts[riders.find(f)]) > 60.0), "Mounted flank groups actually move in the authored arena")
 	check(riders.all(func(f): return m.passable(f.pos)), "Mounted movement respects terrain collision")
-	check(sim.stats.cavalry_charge_started >= 1, "Authored arena cavalry telegraphs charges")
-	check(sim.stats.cavalry_charge_disrupted + sim.stats.cavalry_charges + sim.stats.cavalry_repulsed >= 1, "A live charge is resolved or disrupted")
+	# R5C: over four seeds and not one: with our men meeting them on the way, a single battle may pass without a charge.
+	var started := 0
+	var resolved := 0
+	for seed in [148, 149, 150, 151]:
+		sim.start_encounter(HybridEncounterAdapter.o_vau_equites_encounter(m), HybridSim.ControlMode.MODE_B_HYBRID, seed)
+		for _tick in 900: sim.step()
+		started += mini(1, sim.stats.cavalry_charge_started)
+		resolved += mini(1, sim.stats.cavalry_charge_disrupted + sim.stats.cavalry_charges + sim.stats.cavalry_repulsed)
+	check(started == 4, "Authored arena cavalry telegraphs charges (%d battles of 4)" % started)
+	check(resolved == 4, "A live charge is resolved or disrupted (%d battles of 4)" % resolved)
 	sim.start_encounter(HybridEncounterAdapter.o_vau_equites_encounter(m), HybridSim.ControlMode.MODE_A_TACTICAL, 147)
 	flat(m)
 	riders = sim.fighters.filter(func(f): return f.role == "equites")
@@ -111,7 +119,8 @@ func _run():
 	m.elev[m.idx(tile.x, tile.y)] = 2
 	check(sim.cavalry_terrain_factor(spot) < 0.6 and not sim.cavalry_can_charge(first), "High ground slows horses and denies charge")
 	m.elev[m.idx(tile.x, tile.y)] = 0
-	check(sim.prepare_guerrilla("stakes", spot) and not sim.cavalry_can_charge(first), "Stakes cancel mounted charge eligibility")
+	check(not sim.prepare_guerrilla("stakes", spot), "A palisade is not driven through a horse (R5C)")
+	check(sim.prepare_guerrilla("stakes", spot + Vector2(18, 0)) and not sim.cavalry_can_charge(first), "Stakes cancel mounted charge eligibility")
 	check(sim.stake_speed_factor(spot) < 1.0, "Stake row retains its ordinary infantry slowdown")
 	first.charge_windup = true
 	first.windup_t = 0.0

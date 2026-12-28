@@ -16,6 +16,7 @@ signal scenario_switch_requested()
 signal quit_requested()
 signal trap_selected(kind: String)
 signal trap_removed()
+signal trap_turned(way: int)   ## -1 / +1: a step to the left or to the right
 signal trap_markers_toggled(enabled: bool)
 signal raid_priority_chosen(id: String)
 
@@ -82,6 +83,12 @@ var _prep_stakes: Button
 var _prep_fire: Button
 var _prep_remove: Button
 var _prep_cancel: Button
+var _prep_turn: HBoxContainer
+var _said: PanelContainer      ## R5C: what an order came to, when it came to nothing
+var _said_label: Label
+var _said_t := 0.0
+var placing_move := false
+var _btn_order := {}           ## order -> its button
 var _btn_traps: Button
 var _btn_horn: Button
 var _btn_ambush: Button
@@ -137,6 +144,7 @@ func _ready() -> void:
 	_build_preparation_panel()
 	_build_raid_panel()
 	_build_bottom_dock()
+	_build_said()
 	_build_start_overlay()
 	_build_help_overlay()
 	_build_end_overlay()
@@ -232,7 +240,7 @@ func _build_top_bar() -> void:
 
 	_btn_traps = Button.new()
 	_btn_traps.text = "Traps"
-	_btn_traps.tooltip_text = "Show trap routes and defensive stake footprints"
+	_btn_traps.tooltip_text = "Show what the palisade bars and where the straw ball rolls"
 	_btn_traps.toggle_mode = true
 	_style_btn(_btn_traps)
 	_btn_traps.toggled.connect(func(enabled: bool):
@@ -273,7 +281,7 @@ func _build_preparation_panel() -> void:
 	col.add_theme_constant_override("separation", 7)
 	_prep_panel.add_child(col)
 	var title := Label.new()
-	title.text = "AMBUSH PREPARATION"
+	title.text = "BEFORE THE BATTLE"
 	title.add_theme_color_override("font_color", C_ACCENT)
 	title.add_theme_font_size_override("font_size", 15)
 	col.add_child(title)
@@ -282,7 +290,7 @@ func _build_preparation_panel() -> void:
 	_prep_slot.add_theme_font_size_override("font_size", 12)
 	col.add_child(_prep_slot)
 	_prep_stakes = Button.new()
-	_prep_stakes.text = "Defensive stakes   [P]\nPassive · slows both sides"
+	_prep_stakes.text = "Palisade   [P]\nBars the way · can be turned"
 	_prep_stakes.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_prep_stakes.icon = VauArt.tex("fence")
 	_prep_stakes.add_theme_constant_override("icon_max_width", 30)
@@ -292,7 +300,7 @@ func _build_preparation_panel() -> void:
 	_prep_stakes.pressed.connect(func(): trap_selected.emit("stakes"))
 	col.add_child(_prep_stakes)
 	_prep_fire = Button.new()
-	_prep_fire.text = "Burning straw ball   [B]\nRolling fire · burning trail"
+	_prep_fire.text = "Burning straw ball   [B]\nYou set it off · burns friend and foe"
 	_prep_fire.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_prep_fire.icon = preload("res://scripts/hybrid/trap_visual.gd").straw_icon()
 	_prep_fire.add_theme_constant_override("icon_max_width", 30)
@@ -301,8 +309,19 @@ func _build_preparation_panel() -> void:
 	_prep_fire.add_theme_font_size_override("font_size", 13)
 	_prep_fire.pressed.connect(func(): trap_selected.emit("fire_roll"))
 	col.add_child(_prep_fire)
+	_prep_turn = HBoxContainer.new()
+	col.add_child(_prep_turn)
+	for way in [["⟲  Turn  [Q]", -1], ["[E]  Turn  ⟳", 1]]:
+		var b := Button.new()
+		b.text = way[0]
+		b.tooltip_text = "Turn the palisade by 15 degrees. What it bars turns with it."
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(b)
+		var step: int = way[1]
+		b.pressed.connect(func(): trap_turned.emit(step))
+		_prep_turn.add_child(b)
 	_prep_status = Label.new()
-	_prep_status.custom_minimum_size = Vector2(218, 54)
+	_prep_status.custom_minimum_size = Vector2(218, 84)
 	_prep_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prep_status.add_theme_font_size_override("font_size", 12)
 	_prep_status.add_theme_color_override("font_color", C_BONE)
@@ -364,7 +383,7 @@ func _build_raid_panel() -> void:
 func set_raid_plan_ui(raid: RaidWatch) -> void:
 	_pause_label.text = "RAID PLAN  ·  Choose a priority, then go"
 	var seen := raid.sim.rom_squads.filter(func(q): return q.members.any(func(m): return m.alive and m.lus_seen)).size()
-	_raid_intel.text = tr("Watch groups in sight: %d. The rest of the garrison is unknown.\nCamp: %s.\nObjectives found so far are listed; others may be discovered inside. Withdraw (V) at any time: one objective is enough.") % [
+	_raid_intel.text = tr("Watch groups in sight: %d. The rest of the garrison is unknown.\nCamp: %s.\nObjectives found so far are listed; others may be discovered inside. Withdraw (R) at any time: one objective is enough.") % [
 		seen, tr(RaidWatch.ALERT_NAMES[raid.known_alert()] if raid.known_alert() >= 0 else "no alarm heard")]
 	for ch in _raid_choices.get_children():
 		_raid_choices.remove_child(ch)   # free the names now, so the rebuilt buttons keep "Priority_<id>"
@@ -395,7 +414,7 @@ func _build_bottom_dock() -> void:
 	_bottom_dock.anchor_top = 1.0
 	_bottom_dock.anchor_bottom = 1.0
 	_bottom_dock.offset_left = 12
-	_bottom_dock.offset_top = -104
+	_bottom_dock.offset_top = -118
 	_bottom_dock.offset_right = 700
 	_bottom_dock.offset_bottom = -10
 	_bottom_dock.add_theme_constant_override("separation", 5)
@@ -460,17 +479,17 @@ func _build_bottom_dock() -> void:
 	orow.add_theme_constant_override("separation", 4)
 	_bottom_dock.add_child(orow)
 
-	for pair in [["Z Follow", "follow"], ["X Hold", "defend"], ["C Attack", "attack"], ["V Retreat", "retreat"], ["Tab Form", "form"], ["G Ambush", "ambush"]]:
+	for pair in [["Z Follow", "follow"], ["X Move", "move"], ["C Attack", "attack"], ["V Hold", "hold"], ["R Retreat", "retreat"], ["Tab Line", "form"], ["G Ambush", "ambush"]]:
 		var ob := Button.new()
 		ob.text = pair[0]
+		_btn_order[pair[1]] = ob
+		ob.tooltip_text = ORDER_TIP.get(pair[1], "")
 		_style_btn(ob, false)
 		ob.add_theme_font_size_override("font_size", 10)
 		var kind_s: String = pair[1]
-		if kind_s == "attack":
-			ob.tooltip_text = "Attack the nearest enemy to the selected squads. Press C over the battlefield to target an area."
 		if kind_s == "ambush":
 			_btn_ambush = ob
-			ob.tooltip_text = "Hold at the current position. No pursuit or missiles; melee self-defense only. Move/Hold can reposition; Attack, Follow or Retreat release the stance."
+			ob.tooltip_text = "Hide where they stand: no pursuit, no missiles, they only defend themselves. Attack, Follow and Retreat end it."
 			ob.disabled = true
 		if kind_s == "retreat":
 			_btn_retreat = ob
@@ -494,6 +513,58 @@ func _build_bottom_dock() -> void:
 	_btn_people.pressed.connect(func(): quick_order_clicked.emit("people"))
 	orow.add_child(_btn_people)
 
+## What each order means, and only that.
+const ORDER_TIP := {
+	"follow": "Stay with Viriato and fight beside him.",
+	"move": "March to a place and hold it. They fight only whoever bars the way. X sends them to the pointer; the button asks for a click.",
+	"attack": "Go for the Romans under the pointer, or for the nearest ones, and for the next when those are beaten.",
+	"hold": "Stop, close ranks and hold this ground.",
+	"retreat": "Break off and leave the field by the nearest way out.",
+	"form": "Line: a broad front, best to hold. Compact: a wedge that keeps together, best to break through. Loose: apart, against missiles and among trees.",
+}
+const FORM_NAMES := ["Line", "Compact", "Loose"]
+
+## What a band is doing, in a word (tr() key).
+static func doing(sq: HybridSim.Squad) -> String:
+	if sq.routed: return "Fleeing"
+	if sq.ambush_hold: return "In ambush"
+	match sq.order:
+		"move": return "Moving"
+		"attack": return "Attacking"
+		"follow": return "Following"
+		"retreat": return "Retreating"
+	return "Moving" if sq.path_i < sq.path.size() else "Holding"
+
+func _build_said() -> void:
+	_said = PanelContainer.new()
+	_said.anchor_top = 1.0
+	_said.anchor_bottom = 1.0
+	_said.offset_left = 12
+	_said.offset_top = -152
+	_said.offset_bottom = -126
+	_said.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_said.visible = false
+	add_child(_said)
+	_said_label = Label.new()
+	_said_label.add_theme_font_size_override("font_size", 13)
+	_said.add_child(_said_label)
+
+## A line over the orders, already translated. A refusal is red and goes by itself; an instruction stays until `unsay`.
+func say(text: String, refusal := true) -> void:
+	_said_label.text = text
+	_said_label.add_theme_color_override("font_color", Color("ff9d8a") if refusal else C_ACCENT)
+	_said.visible = true
+	_said_t = 3.2 if refusal else INF
+	_said.reset_size()
+
+func unsay() -> void:
+	_said.visible = false
+
+func _process(dt: float) -> void:
+	if _said.visible:
+		_said_t -= dt
+		if _said_t <= 0.0: _said.visible = false
+
 func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	for ch in _squad_row.get_children():
 		ch.queue_free()
@@ -504,12 +575,13 @@ func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 	_squad_row.visible = not squads.is_empty()   # V3.1: a company of one (the hero alone) has no squads to order
 	_order_row.visible = not squads.is_empty()
 
-	var card_w := 106.0 if squads.size() >= 5 else 120.0
+	var card_w := 116.0 if squads.size() >= 5 else 132.0
 	for sq in squads:
 		var vbox := VBoxContainer.new()
 		vbox.add_theme_constant_override("separation", 1)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(card_w, 26)
+		b.custom_minimum_size = Vector2(card_w, 38)
+		b.add_theme_font_size_override("font_size", 12)
 		_style_btn(b, sq.selected)
 		var k := sq.key
 		b.pressed.connect(func(): squad_clicked.emit(k))
@@ -526,12 +598,16 @@ func _rebuild_squad_row(squads: Array[HybridSim.Squad]) -> void:
 		_squad_btns[k] = b
 		_squad_morale_bars[k] = mfill
 
-	var b_all := Button.new()
-	b_all.text = "All"
-	b_all.custom_minimum_size = Vector2(46, 28)
-	_style_btn(b_all, false)
-	b_all.pressed.connect(func(): squad_clicked.emit(-1))
-	_squad_row.add_child(b_all)
+	for pick in [["` All", -1, "Everybody."], ["6 Melee", -2, "The bands that fight hand to hand."], ["7 Ranged", -3, "The bands that fight with slings and javelins."]]:
+		var b := Button.new()
+		b.text = pick[0]
+		b.tooltip_text = pick[2]
+		b.custom_minimum_size = Vector2(46, 38)
+		b.add_theme_font_size_override("font_size", 12)
+		_style_btn(b, false)
+		var k: int = pick[1]
+		b.pressed.connect(func(): squad_clicked.emit(k))
+		_squad_row.add_child(b)
 
 func _build_start_overlay() -> void:
 	_start_overlay = ColorRect.new()
@@ -727,22 +803,24 @@ func _build_help_overlay() -> void:
   Q / F / E          Swap Weapon / Javelin / Interact (Traps, Exits, Cart)
   H                  War Horn (inspire nearby allies)
   1-5 / ` (All)      Select Squads
-  Z / X / C / V      Follow / Hold / Attack / Retreat
+  6 / 7              Select those who fight hand to hand / who throw
+  Z / X / C          Follow / Move to the pointer / Attack
+  V / R              Hold here / Retreat
   G                  Ambush hold / release selected squads
   T                  Night raid: stealth on / off (selected bands + Viriato)
-  Tab / Space        Formation / Tactical Pause (free RTS mouse)
+  Tab / Space        Line, Compact, Loose / Tactical Pause (free mouse)
 
 MODE A — Pure Tactical
   WASD / MMB / Wheel Camera   |   LMB Drag   Select (0-5 / All)
-  RMB Click / Drag   Move, Hold & Orient (or Attack enemy)
-  E / V / Tab        Squad Trap Interact / Retreat / Formation
+  RMB Click / Drag   Move there / and face that way; on a Roman, attack
+  E / R / Tab        Squad Trap Interact / Retreat / Formation
   G                  Ambush hold / release selected squads
 
 PREPARATION (optional, before combat)
-  P / B              Select stakes / burning straw ball
-  Left click         Confirm green placement preview (one choice)
-  Right click        Cancel placement
-  Space              Begin combat; E triggers a trap when nearby
+  P / B              Palisade / burning straw ball
+  Q / E              Turn the palisade
+  Left / Right click Set it down where it shows green / put it away
+  Space              Begin combat; E sets off the ball at its mark
 SHARED
   M   Switch Mode A <-> B   |   N   Mist / Rain / Night   |   F1   Close"""
 	body.add_theme_color_override("font_color", C_BONE)
@@ -842,27 +920,32 @@ func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev :=
 	_btn_switch_end.visible = false
 	_btn_quit.text = "Return to the map"
 
-const HELP_PLAY := """  WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl   Dodge
-  LMB                Strike (Falcata 3-hit / Spear thrust)
-  RMB                Caetra Block  (timed = Perfect Parry)
-  Q / F / E          Swap Weapon / Javelin / Interact (Traps, Exits, Cart)
-  H                  War Horn (inspire nearby allies)
-  1-5 / ` (All)      Select Squads
-  Z / X / C / V      Follow / Hold / Attack / Retreat
-  G                  Ambush hold / release selected squads
-  T                  Night raid: stealth on / off (selected bands + Viriato)
-  N                  Village: send the people out / keep them here
-  Tab / Space        Formation / Tactical Pause (free RTS mouse)
+const HELP_PLAY := """VIRIATO
+  WASD / Arrows      Walk   |   Shift   Run   |   Ctrl   Dodge
+  Left click         Strike   |   Right click   Shield (just in time, a parry)
+  Q / F / E          Change weapon / Throw a javelin / Use what is near
+  H                  War horn: heart and breath for the men around him
+
+YOUR MEN
+  1-5   `   6   7    Choose a band   All   Melee   Ranged   (Shift adds a band)
+  Z   Follow         They stay with Viriato and fight beside him
+  X   Move           They march to the pointer and hold there
+  C   Attack         They go for the Romans at the pointer, or the nearest
+  V   Hold           They stop, close ranks and hold this ground
+  R   Retreat        They break off and leave the field
+  Tab Formation      Line to hold, Compact to break through, Loose under missiles
+  G / T / N          Hide in ambush / Sneak (night raid) / Move the villagers
+
+  Space              Pause. Paused, right click gives the same orders:
+                     on the ground, move; on a Roman, attack; drag to face a way.
+
+BEFORE THE BATTLE
+  P / B              Palisade / Burning straw ball   |   Q / E   Turn the palisade
+  Left / Right click Set it down where it shows green / Put it away
+  Space              Start. Later, E at the marked spot sets off the ball.
 
   Men beside Viriato strike harder and guard better. Alone among many he dies.
-  Striking tires him: he gets his breath back only while he does not strike.
-
-PREPARATION (optional, before combat)
-  P / B              Select stakes / burning straw ball
-  Left click         Confirm green placement preview (one choice)
-  Right click        Cancel placement
-  Space              Begin combat; E triggers a trap when nearby
-  F1                 Close"""
+  Striking tires him: he gets his breath back only while he does not strike."""
 
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
@@ -899,10 +982,11 @@ func set_paused_ui(paused: bool) -> void:
 	_style_btn(_btn_pause, paused)
 
 func set_preparation_ui(status: String, selected := "", placed := "") -> void:
-	_pause_label.text = "PREPARATION  ·  Select a trap and click the terrain"
+	_pause_label.text = "BEFORE THE BATTLE  ·  Make one thing ready, or start"
 	_prep_panel.show()
 	_prep_status.text = status
-	_prep_slot.text = "0 / 1 prepared" if placed == "" else "1 / 1  ·  " + tr(placed)
+	_prep_slot.text = "Nothing made ready" if placed == "" else tr("Ready: %s") % tr(placed)
+	_prep_turn.visible = selected == "stakes" or (selected == "" and placed == "Palisade")
 	_style_btn(_prep_stakes, selected == "stakes")
 	_style_btn(_prep_fire, selected == "fire_roll")
 	_prep_cancel.disabled = selected == ""
@@ -933,6 +1017,9 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	]
 	if res.has("mission_outcome"):
 		_end_body.text += "\n" + tr(str(res["mission_outcome"]))
+	if _campaign and res.get("leader_down", false) and str(res.get("hero_name", "")) == "Viriato":     # R5C: what the campaign will make of it
+		_end_body.text += "\n" + tr("%s is found among the fallen, still breathing. He will not fight again for some time." if res.get("field_held", false) \
+			else "%s lies on a field his men could not hold. He is dead.") % "Viriato"
 	var raid: Dictionary = res.get("raid", {})
 	if raid.has("outcome"):   # V0.9b: what the raid actually gained, as the campaign will count it
 		var pr: Dictionary = raid.get("prisoners", {})
@@ -964,7 +1051,7 @@ func sync(sim: HybridSim) -> void:
 	if _built_squad_count != sim.lus_squads.size() or _built_squad_keys != sim.lus_squads.map(func(q): return q.key):
 		_rebuild_squad_row(sim.lus_squads)
 	if sim.hero_squad != null:
-		_hero_name_label.text = sim.hero_squad.name.to_upper()
+		_hero_name_label.text = sim.hero_squad.name.to_upper() + ("" if sim.hero.alive else "  ·  " + tr("DOWN"))
 	_cur_mode = sim.control_mode
 	var is_b := (sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID)
 	_style_btn(_btn_mode_a, not is_b)
@@ -986,7 +1073,7 @@ func sync(sim: HybridSim) -> void:
 		_lbl_mission.text = sim.mission_status_text()
 	var raid := sim.raid
 	_btn_stealth.visible = raid != null
-	_btn_retreat.text = "V Withdraw" if raid != null else "V Retreat"
+	_btn_retreat.text = "R Withdraw" if raid != null else "R Retreat"
 	_btn_people.visible = sim.place is VillageWatch and sim.place.kind == "punish"
 	if _btn_people.visible:
 		_btn_people.text = "N Keep the people here" if sim.place.evacuating else "N Send the people out"
@@ -1029,30 +1116,31 @@ func sync(sim: HybridSim) -> void:
 	_btn_ambush.disabled = candidates.is_empty()
 	_btn_ambush.text = "G Release" if all_holding else "G Ambush"
 	_style_btn(_btn_ambush, all_holding)
-	var form_g := ["═", "▸", "∷"]
-	var ord_g := {"follow": "↩", "defend": "▣", "move": "→", "attack": "✕", "retreat": "«", "patrol": "·"}
-	var card_w := 106.0 if sim.lus_squads.size() >= 5 else 120.0
+	var asked := {}
+	for q: HybridSim.Squad in candidates: asked[doing(q)] = true
+	var same: String = asked.keys()[0] if asked.size() == 1 else ""
+	for pair in [["follow", "Following"], ["move", "Moving"], ["attack", "Attacking"], ["hold", "Holding"], ["retreat", "Retreating"]]:
+		_style_btn(_btn_order[pair[0]], placing_move if pair[0] == "move" and placing_move else same == pair[1])
+	_btn_order.form.text = "Tab " + (FORM_NAMES[candidates[0].formation] if not candidates.is_empty() else "Line")
+	var card_w := 116.0 if sim.lus_squads.size() >= 5 else 132.0
 	for k in _squad_btns:
 		(_squad_btns[k] as Button).get_parent().visible = sim.lus_squads.any(func(q: HybridSim.Squad) -> bool: return q.key == k)
 	for sq in sim.lus_squads:
 		if not _squad_btns.has(sq.key): continue
 		var btn: Button = _squad_btns[sq.key]
 		var al := sq.alive_count()
-		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
-		var od: String = str(ord_g.get(sq.order, "·"))
-		btn.text = "%d %s %d %s%s" % [sq.key, tr(sq.name), al, fm, "◌" if sq.stealth else ("◇" if sq.ambush_hold else od)]
-		if sim.campaign and sq.training_tier > 0:
-			btn.text += " " + ("I" if sq.training_tier == 1 else "II")
+		var state := "Sneaking" if sq.stealth else doing(sq)
+		btn.text = "%d  %s  %d%s\n%s · %s" % [sq.key, tr(sq.name), al, (" ★" if sq.training_tier == 1 else " ★★") if sim.campaign and sq.training_tier > 0 else "", tr(FORM_NAMES[sq.formation]), tr(state)]
 		var slowed := 0
 		for member in sq.alive_members():
 			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
-		btn.tooltip_text = tr("%s · %d standing\nOrder: %s · Morale: %d%%") % [tr(sq.name), al, tr(sq.order.capitalize()), roundi(sq.morale)]
+		btn.tooltip_text = tr("%s · %d standing\nOrder: %s · Morale: %d%%") % [tr(sq.name), al, tr(state), roundi(sq.morale)]
 		if sim.campaign:
 			var tier: String = ["New band", "Drilled", "Seasoned"][clampi(sq.training_tier, 0, 2)]
 			var role: String = {"mixed": "Mixed", "spears": "Spear wall", "raiders": "Raiders", "slingers": "Slingers"}.get(sq.specialty, "Mixed")
 			btn.tooltip_text += "\n" + tr("%s · %s · %.1f/4 training · %d veterans") % [tr(role), tr(tier), sq.service_average, sq.veterans]
-			if sq.specialty == "spears": btn.tooltip_text += "\n" + tr("Trained spears: defend in LINE for frontal protection.")
-			elif sq.specialty == "raiders": btn.tooltip_text += "\n" + tr("Trained swords: attack in WEDGE for lower strike stamina.")
+			if sq.specialty == "spears": btn.tooltip_text += "\n" + tr("Trained spears: holding in Line, they guard their front.")
+			elif sq.specialty == "raiders": btn.tooltip_text += "\n" + tr("Trained swords: attacking in Compact, they tire less.")
 			elif sq.specialty == "slingers": btn.tooltip_text += "\n" + tr("Trained slingers: use high ground for lower throw stamina.")
 		if sq.ambush_hold:
 			btn.tooltip_text += "\n" + tr("Ambush hold · no pursuit or missiles")
@@ -1061,7 +1149,7 @@ func sync(sim: HybridSim) -> void:
 		elif sim.raid != null:
 			btn.tooltip_text += "\n" + tr("Upright · visible from twice as far; T to sneak")
 		if slowed > 0:
-			btn.tooltip_text += "\n" + tr("%d crossing defensive stakes (−35%% speed)") % slowed
+			btn.tooltip_text += "\n" + tr("%d slowed by the palisade") % slowed
 		_style_btn(btn, sq.selected and al > 0)
 		btn.disabled = (al == 0)
 		var mf: ColorRect = _squad_morale_bars[sq.key]

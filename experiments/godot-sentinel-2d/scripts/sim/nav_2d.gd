@@ -117,6 +117,27 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		i = j + 1
 	return out
 
+## Every tile that can be walked to from `from` (1), with the tiles in `shut` closed.
+func region_from(from: Vector2, shut := PackedInt32Array()) -> PackedByteArray:
+	var w := map.width_tiles
+	var out := PackedByteArray()
+	out.resize(w * map.height_tiles)
+	for i in shut: out[i] = 2
+	var start := _nearest_open(map.world_to_tile(from))
+	var queue := PackedInt32Array([map.idx(start.x, start.y)])
+	out[queue[0]] = 1
+	var k := 0
+	while k < queue.size():
+		var at := queue[k]
+		k += 1
+		var x := at % w
+		for n: int in [at - 1 if x > 0 else -1, at + 1 if x < w - 1 else -1, at - w, at + w]:
+			if n < 0 or n >= out.size() or out[n] != 0 or map.cost[n] <= 0.0: continue
+			out[n] = 1
+			queue.append(n)
+	for i in shut: out[i] = 0
+	return out
+
 func corridor_width_at(pos: Vector2, heading: float, max_half := 34.0) -> float:
 	var fwd := Vector2(cos(heading), sin(heading))
 	var right := Vector2(-fwd.y, fwd.x)
