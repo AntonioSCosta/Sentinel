@@ -219,6 +219,8 @@ func close_window() -> void:
 
 
 func _show_window(w: Pane) -> void:
+	if get_viewport().gui_is_dragging():
+		get_viewport().gui_cancel_drag()   # what was in the hand stays where it was
 	_roster.visible = w == _roster
 	_spoils.visible = w == _spoils
 	_shade.visible = w != null
@@ -228,7 +230,9 @@ func _show_window(w: Pane) -> void:
 
 ## Escape: closes what is on top, one thing at a time. False when nothing was open. A waiting encounter is not a window.
 func close_top() -> bool:
-	if window() != null:
+	if get_viewport().gui_is_dragging():
+		get_viewport().gui_cancel_drag()
+	elif window() != null:
 		close_window()
 	elif war.reading():
 		war.put_away()
