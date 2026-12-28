@@ -242,6 +242,10 @@
   "host_table": {"amiga": 0.5, "comprometida": 1.0}, "host_nights": 3, "host_trust": -2,
   "left_food_day": 0.5, "left_raid_health": -30, "camp_near_km": 2.0
  },
+ "garrison": {
+  "about": "R5D: men of the company posted in a village to defend it. max: how many a village takes in, by posture (a sworn one counts as comprometida). near_km: how close a battle must be for them to stand in the company's line. village and castro: what the ground is worth to them when they fight without the company. hide_below: outmatched worse than this (their strength over Rome's) they hide with the people instead of dying. saved: the share of the harm they prevent in defeat, times that same ratio. resolve: what each man adds to the will to stand against the praetor.",
+  "max": {"amiga": 5, "comprometida": 10}, "near_km": 1.2, "village": 1.6, "castro": 1.85, "hide_below": 0.5, "saved": 0.8, "resolve": 1.2
+ },
  "places": {
   "about": "V3 P5 and V0.6: what a place holds, found once and kept in state.locations.visited. hours = time the company spends there. era is the V3 code; every region site also carries history.category (attested, disputed, legendary, fictional).",
   "oxthraca":       {"era": "attested_uncertain", "hours": 4,

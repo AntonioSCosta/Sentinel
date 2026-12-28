@@ -204,10 +204,10 @@ func wounded_with_friends() -> void:
 	check(Company.equipped_ids(s).size() == kit, "their weapons stay theirs")
 	put(s, ctx.region.site_pos("mata_escura"))
 	var food := float(v.food)
-	Company._mend(s, ctx)
+	Garrison.day(s, ctx)
 	check(float(v.food) < food, "the village feeds them")
 	for i in 6:
-		Company._mend(s, ctx)
+		Garrison.day(s, ctx)
 	check(Company.mending(s).size() == 4, "they wait for the company")
 	put(s, ctx.region.site_pos("souto"))
 	WorldSim.step(s, ctx, 1)
@@ -222,7 +222,7 @@ func wounded_with_friends() -> void:
 	hurt(s, 1, 60.0)
 	Commands.leave_wounded(s, ctx, "souto")
 	v.situation = "burnt"
-	Company._mend(s, ctx)
+	Garrison.day(s, ctx)
 	WorldSim.step(s, ctx, 1)
 	check(Company.mending(s).is_empty(), "if the village burns, the company standing there takes them back")
 	hurt(s, 1)
@@ -252,7 +252,7 @@ func no_teleport() -> void:
 		var men: int = s.company.warriors.size()
 		var food := float(v.food)
 		var health: Array = Company.mending(s).map(func(w): return w.health)
-		Company._mend(s, ctx)
+		Garrison.day(s, ctx)
 		WorldSim.step(s, ctx, 1)
 		check(Company.mending(s).size() == 3 and s.company.warriors.size() == men, "%s: nobody crosses the map on his own" % turn)
 		check(float(v.food) <= food + 0.5 and Company.mending(s).map(func(w): return w.health) == health, "%s: in hiding they are neither fed nor healed" % turn)
@@ -266,7 +266,7 @@ func no_teleport() -> void:
 	var n: int = p.company.warriors.size()
 	p.rome.attention = 100.0
 	Company.searched(p, ctx, host)
-	Company._mend(p, ctx)
+	Garrison.day(p, ctx)
 	check(p.company.warriors.size() == n and Company.mending(p).size() == 3, "a punished village keeps whoever survives the search")
 
 
@@ -280,29 +280,29 @@ func village_rations() -> void:
 		var v := Settlements.by_id(s, "souto")
 		v.food = float(v.families) + float(c[1])
 		var food := float(v.food)
-		Company._mend(s, ctx)
+		Garrison.day(s, ctx)
 		check(mended.call(s, 20.0) == c[2] and is_equal_approx(food - float(v.food), c[2] * ration),
 			"%d wounded, %.2f spare: %d fed and healed, the store loses just that" % c)
 		check(float(v.food) >= float(v.families), "and the winter reserve is never touched")
 	var s := left_behind(2, 20.0)
 	var v := Settlements.by_id(s, "souto")
 	v.food = float(v.families) + ration
-	Company._mend(s, ctx); Company._mend(s, ctx)
+	Garrison.day(s, ctx); Garrison.day(s, ctx)
 	var hp: Array = Company.mending(s).map(func(w): return float(w.health))
 	hp.sort()
 	check(hp == [20.0, 20.0 + heal], "when the surplus runs out the healing stops")
 	v.food = float(v.families) + 10.0
-	Company._mend(s, ctx)
+	Garrison.day(s, ctx)
 	check(Company.mending(s).all(func(w): return float(w.health) > 20.0), "and resumes when the village is resupplied")
 	v.hungry = true
 	var food := float(v.food)
 	hp = Company.mending(s).map(func(w): return w.health)
-	Company._mend(s, ctx)
+	Garrison.day(s, ctx)
 	check(float(v.food) == food and Company.mending(s).map(func(w): return w.health) == hp, "a hungry village feeds and heals nobody")
 	var t := left_behind(3, 20.0)
 	Settlements.by_id(t, "souto").food = float(Settlements.by_id(t, "souto").families) + ration
 	var twin := t.duplicate(true)
-	Company._mend(t, ctx); Company._mend(twin, ctx)
+	Garrison.day(t, ctx); Garrison.day(twin, ctx)
 	check(str(t) == str(twin), "who eats first is the same every time")
 
 

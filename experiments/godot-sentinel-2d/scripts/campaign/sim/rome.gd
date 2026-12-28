@@ -192,7 +192,10 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 					g.ends = h + float(r.raid_hours)
 					s.raid.state = "underway"
 					Chronicle.add(state, ctx, "raid_start", {"id": s.id, "by": p.id, "kind": g.raid})
-			elif h >= float(g.ends):
+					var on := Garrison.fit_guards(state, ctx, s.id).size()
+					if on > 0:
+						Chronicle.add(state, ctx, "garrison_attacked", {"id": s.id, "n": on, "romans": int(p.men), "hours": roundi(float(r.raid_hours))})
+			elif h >= float(g.ends) and not Garrison.defend(state, ctx, p, s, g.raid):
 				raid_over(state, ctx, p, s, g.raid)
 		"return":
 			if p.path.is_empty() and p.dest == null:

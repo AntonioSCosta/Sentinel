@@ -164,6 +164,20 @@ func _carts() -> void:
 		War._arrival(s, ctx, int(s.war.arrive))
 		men.append(int(Rome.party(s, ctx.rules.praetor.id).men))
 	check(men[1] == men[0] - 2 * int(ctx.rules.war.men_per_cart), "carts that never arrived are men who never came: %s" % [men])
+	# R5D: Penedo's men sent back to the same road while the same carts are still on it: a convoy is robbed once
+	var road := fresh()
+	road.war.pacts["penedo"] = 1
+	var cv := Rome.party(road, "convoy_1")
+	cv.active = true
+	cv.men = 12
+	cv.cargo = {"food": 40, "silver": 0, "items": []}
+	Rome.set_goal(cv, {"kind": "travel"})
+	road.war.band = {"men": 12, "pos": cv.pos.duplicate(), "path": [], "task": "", "target": "", "until": 0.0}
+	for i in 3:
+		road.war.band.task = "road"
+		road.war.band.until = float(road.hours) + 48.0
+		War._band(road, ctx, 0.25)
+	check(int(road.war.carts) == 1 and float(cv.cargo.food) == 12.0, "one convoy robbed three times over is one cart lost: %d, %.0f food left" % [int(road.war.carts), float(cv.cargo.food)])
 
 
 ## A band in plain sight used to lead the column about until it starved with full stores at home.
