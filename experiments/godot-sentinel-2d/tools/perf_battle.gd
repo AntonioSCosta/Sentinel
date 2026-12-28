@@ -60,6 +60,10 @@ func _run(ctx: SimContext, ground: String, n: int, window: bool) -> void:
 	req.battlefield = {"id": "o_vau", "scenario": "", "wanted": ""}
 	if ground != "o_vau":
 		place(req, ground, "road")
+	var made := Time.get_ticks_usec()
+	if ground != "o_vau":
+		BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(req))   # once by itself; loading makes it again
+	var made_ms := float(Time.get_ticks_usec() - made) / 1000.0
 	var main: HybridMain = load("res://scenes/hybrid_combat.tscn").instantiate()
 	main.campaign_request = req
 	main.campaign_rules = ctx.rules
@@ -91,7 +95,7 @@ func _run(ctx: SimContext, ground: String, n: int, window: bool) -> void:
 			if t >= 300 and not sim.ended:
 				frames.append(float(now - prev) / 1000.0)
 			prev = now
-	var line := "%-9s %3d people | load %4.0f ms | step avg %5.2f p95 %5.2f worst %5.2f ms over %d steps" % [ground, men, load_ms, _avg(ts), _pct(ts, 0.95), _pct(ts, 1.0), ts.size()]
+	var line := "%-9s %3d people | made in %4.0f ms, load %4.0f ms | step avg %5.2f p95 %5.2f worst %5.2f ms over %d steps" % [ground, men, made_ms, load_ms, _avg(ts), _pct(ts, 0.95), _pct(ts, 1.0), ts.size()]
 	if window:
 		line += " | frame avg %5.2f p95 %5.2f ms = %3.0f fps" % [_avg(frames), _pct(frames, 0.95), 1000.0 / _avg(frames)]
 	print(line)
