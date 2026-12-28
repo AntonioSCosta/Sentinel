@@ -6,6 +6,9 @@ extends Control
 
 signal command(name: String, args: Array)
 
+## R5D: the windows, always in the same corner, with the key that opens each.
+const NAV := [["roster", "Tab"], ["stores", "I"], ["villages", "V"], ["journal", "J"]]
+const TONE := {"bad": Color("ff9a80"), "warn": Color("f3cf7a"), "good": Color("b9e5ad")}
 const BG := Color(0.07, 0.075, 0.065, 0.92)
 const INK := Color("ddd3b8")
 const DIM := Color("9a917a")
@@ -22,13 +25,20 @@ var real_battle := false   # true: "Fight" opens the real tactical battle; false
 
 var _top: Label
 var _help: Label
-var _company: RichTextLabel
+var _clock: HBoxContainer      # pause, speeds and "wait for news", beside the date
+var _status: HBoxContainer     # the company in a few numbers, right of the top bar; what is behind each is in its tooltip
+var _chips := {}
+var _alerts: VBoxContainer     # what needs the player now, under the date
+var _alerts_key := ""
+var _nav: HBoxContainer
 var _chronicle: Label
 var _field_row: HBoxContainer
 var _toast: Label
 var _toast_left := 0.0
 var _field_key := ""
 var _roster: CompanyPanel
+var _villages: NetworkPanel
+var _journal: JournalPanel
 var _window_key := ""   # what the open window was built from
 var _strip: ResultStrip
 var _spoils: SpoilsPanel
@@ -53,27 +63,27 @@ func _ready() -> void:
 	cover.size = Vector2(1600, 40)
 	add_child(cover)
 	_top = _label(Vector2(16, 12), 15, INK)
-	_company = RichTextLabel.new()
-	_company.bbcode_enabled = true
-	_company.fit_content = true
-	_company.scroll_active = false
-	_company.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_company.position = Vector2(600, 11)
-	_company.size = Vector2(984, 24)
-	_company.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_company.add_theme_font_size_override("normal_font_size", 14)
-	_company.add_theme_color_override("default_color", INK)
-	_company.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_company)
+	_clock = Pane.row(self, 3)
+	_clock.position = Vector2(372, 5)
+	_status = Pane.row(self, 4)
+	_status.resized.connect(func() -> void: _status.position = Vector2(1592 - _status.size.x, 5))
+	_alerts = VBoxContainer.new()
+	_alerts.add_theme_constant_override("separation", 3)
+	_alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_alerts)
 	var chron := _panel(Rect2(8, 820, 0, 0))
-	chron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chron.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	chron.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: command.emit("journal", []))
+	chron.name = "News"
 	chron.get_theme_stylebox("panel").set_content_margin_all(6)
 	_chronicle = Label.new()
-	_chronicle.add_theme_font_size_override("font_size", 12)
-	_chronicle.add_theme_color_override("font_color", DIM)
+	_chronicle.add_theme_font_size_override("font_size", 13)
+	_chronicle.add_theme_color_override("font_color", Color("b8ae94"))
+	_chronicle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_chronicle.custom_minimum_size.x = 555.0
 	chron.add_child(_chronicle)
 	chron.resized.connect(func() -> void: chron.position.y = 892 - chron.size.y)
-	_toast = _label(Vector2(8, 46), 14, GOLD)
+	_toast = _label(Vector2(8, 46), 15, GOLD)
 	var back := StyleBoxFlat.new()   # it sits on the map: a few sentences need the same dark ground as the panels
 	back.bg_color = Color(0.06, 0.055, 0.045, 0.86)
 	back.set_content_margin_all(8)
@@ -88,11 +98,11 @@ func _ready() -> void:
 	_help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help_row.add_child(Pane.cross(toggle_help, ""))
 	help_panel.resized.connect(func() -> void: help_panel.position.y = 846 - help_panel.size.y)
-	var field := _panel(Rect2(1300, 852, 0, 0))
-	field.get_theme_stylebox("panel").set_content_margin_all(4)
-	_field_row = HBoxContainer.new()
-	field.add_child(_field_row)
-	field.resized.connect(func() -> void: field.position = Vector2(1592, 892) - field.size)
+	var field := _panel(Rect2(700, 852, 0, 0))
+	field.name = "Orders"
+	field.get_theme_stylebox("panel").set_content_margin_all(5)
+	_field_row = Pane.row(field, 6)
+	field.resized.connect(func() -> void: field.position = Vector2(roundf(785.0 - field.size.x * 0.5), 892.0 - field.size.y))
 	_strip = ResultStrip.new()
 	_strip.position = Vector2(16, 40)
 	add_child(_strip)
@@ -111,13 +121,23 @@ func _ready() -> void:
 	add_child(_shade)
 	_roster = CompanyPanel.new()
 	_spoils = SpoilsPanel.new()
-	for w: Pane in [_roster, _spoils]:
-		w.connect("command", func(n, a): command.emit(n, a))
+	_villages = NetworkPanel.new()
+	_journal = JournalPanel.new()
+	for w: Pane in _windows():
+		if w.has_signal("command"):
+			w.connect("command", func(n, a): command.emit(n, a))
 		w.closed.connect(close_window)
 		w.resized.connect(func(): w.position = Vector2(roundf(800.0 - w.size.x * 0.5), maxf(8.0, minf(roundf(478.0 - w.size.y * 0.5), 850.0 - w.size.y))))   # between the campaign line and the field orders
 		w.visible = false
 		add_child(w)
+	var nav := _panel(Rect2(1100, 852, 0, 0))     # over the shade: from one window straight to another
+	nav.name = "Nav"
+	nav.get_theme_stylebox("panel").set_content_margin_all(5)
+	_nav = Pane.row(nav, 6)
+	nav.resized.connect(func() -> void: nav.position = Vector2(1592, 892) - nav.size)
 	_toast.move_to_front()   # what an order answered is read over the window that gave it
+	for c in get_children():     # the project draws its pixel art unfiltered; letters scaled to 1280x720 need the filter to stay letters
+		if c is CanvasItem: c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
 func _label(at: Vector2, size_px: int, col: Color) -> Label:
@@ -182,24 +202,53 @@ func start_over() -> void:
 	_snap = {}
 
 
+func _windows() -> Array:
+	return [_roster, _villages, _journal, _spoils]
+
+
 func toggle_roster() -> void:
-	if _roster.visible:
-		close_window()
-	else:
-		open_window(_roster)
+	_toggle(_roster)
 
 
 ## The last battle's report and, while there is something to divide, the division.
 func toggle_spoils() -> void:
-	if _spoils.visible:
+	_toggle(_spoils)
+
+
+func _toggle(w: Pane) -> void:
+	if w.visible:
 		close_window()
 	else:
-		open_window(_spoils)
+		open_window(w)
+
+
+## R5D: the navigation. A window already open closes; the company's window opens on its men, or on another of its pages.
+func navigate(to: String, args := []) -> void:
+	match to:
+		"roster", "stores":
+			var tab: String = "stores" if to == "stores" else (args[0] if not args.is_empty() else "men")
+			if _roster.visible and (_roster.tab == tab or to == "roster" and args.is_empty() and _roster.tab != "stores"):
+				close_window()
+				return
+			_roster.tab = tab
+			open_window(_roster)
+		"villages":
+			if _villages.visible and args.is_empty():
+				close_window()
+				return
+			_villages.site = args[0] if not args.is_empty() else selected
+			_villages.pick.clear()
+			open_window(_villages)
+		"journal":
+			_toggle(_journal)
 
 
 ## The window over the map, or null.
 func window() -> Pane:
-	return _roster if _roster.visible else (_spoils if _spoils.visible else null)
+	for w: Pane in _windows():
+		if w.visible:
+			return w
+	return null
 
 
 ## One window at a time, and time holds while it is read.
@@ -221,8 +270,8 @@ func close_window() -> void:
 func _show_window(w: Pane) -> void:
 	if get_viewport().gui_is_dragging():
 		get_viewport().gui_cancel_drag()   # what was in the hand stays where it was
-	_roster.visible = w == _roster
-	_spoils.visible = w == _spoils
+	for p: Pane in _windows():
+		p.visible = w == p
 	_shade.visible = w != null
 	if w != null:
 		_strip.visible = false
@@ -254,15 +303,17 @@ func refresh(delta: float) -> void:
 	_toast_left -= delta
 	_toast.visible = _toast_left > 0.0
 	_toast.size = _toast.custom_minimum_size   # shrinks back to the text; its height is only known once it is on screen
-	_toast.position = Vector2(8, 46) if window() == null else Vector2(480, 856)
+	_toast.position = Vector2(roundf(785.0 - _toast.get_combined_minimum_size().x * 0.5), (842.0 if window() == null else 892.0) - _toast.get_combined_minimum_size().y)
 	if window() != null and not paused:
 		_show_window(null)   # letting time run puts the window away
 	_draw_top()
 	_draw_chronicle()
 	_refresh_field()
+	_refresh_nav()
+	_refresh_alerts()
 	# one panel at a time: the encounter card and the company panel take the place panel's room
 	var open_place := "" if state.encounter.pending != null or window() != null else selected
-	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, Rect2(8, 110, 1584, 694) if War.on(state) else Rect2(8, 44, 1584, 760))
+	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, _room())
 	war.refresh(state, ctx, strings)
 	_refresh_card()
 	_refresh_strip(delta)
@@ -270,61 +321,97 @@ func refresh(delta: float) -> void:
 		_rebuild_window()
 
 
+## Where the place panel may stand: clear of the campaign line, the alerts and the bars.
+func _room() -> Rect2:
+	var top := 110.0 if War.on(state) else 44.0
+	var left := 8.0 if _alerts.get_child_count() == 0 else 316.0
+	return Rect2(left, top, 1592.0 - left, 804.0 - top)
+
+
 func _draw_top() -> void:
 	var day := Clock.day_of(state.hours)
 	var dt := Clock.date(ctx, day)
-	var speeds: PackedStringArray = strings.t("ui.speed_names").split("|")
 	var when := strings.t("ui.day", {"day": dt.day_of_month, "month": strings.t("month." + dt.month), "year": dt.year,
 		"hour": "%02d" % int(Clock.hour_of(state.hours))})
 	var sky := strings.t("ui.weather." + str(state.weather.id))
 	if Clock.is_night(ctx, state.hours):
 		sky += " · " + strings.t("ui.night")
-	var pace := strings.t("ui.paused") if paused or state.encounter.pending != null else speeds[speed]
 	if ctx.scenario == "micro04":
 		when = when.replace(":00", ":%02d" % int(fmod(state.hours, 1.0) * 60))
-		if paused and state.encounter.pending == null:
-			pace += "   [%s]" % strings.t("ui.key_space")
-	_top.text = "%s   ·   %s   ·   %s" % [when, sky, pace]
+	_top.text = "%s   ·   %s" % [when, sky]
 	_help.text = strings.t("ui.help") + "\n" + strings.t("ui.atlas_keys")
-	_company.text = status_line()
+	_draw_clock()
+	_draw_status()
 
 
-## One line, right of the top bar. Food and fatigue turn amber, then red, as they become a danger (P5: hunger and
-## exhaustion are what make men desert); everything else stays quiet.
-func status_line() -> String:
+## Pause, the four speeds and "wait for news" where the time is told, each with its key. The one in force is lit.
+func _draw_clock() -> void:
+	var held: bool = paused or state.encounter.pending != null
+	if _clock.get_meta("locale", "") != strings.locale:
+		_clock.set_meta("locale", strings.locale)
+		for ch in _clock.get_children():
+			_clock.remove_child(ch)
+			ch.queue_free()
+		var names: PackedStringArray = strings.t("ui.speed_names").split("|")
+		Pane.button(_clock, "", func(): command.emit("pause", []), true, strings.t("ui.clock.pause.tip"), 14).custom_minimum_size.x = 92
+		for i in range(1, names.size()):
+			Pane.button(_clock, str(i), func(): command.emit("speed", [i]), true, "%s [%d]" % [names[i].capitalize(), i], 14)
+		if ctx.rules.has("war"):
+			Pane.button(_clock, strings.t("ui.advance"), func(): command.emit("advance", []), true, strings.t("ui.clock.wait.tip"), 14)
+	(_clock.get_child(0) as Button).text = strings.t("ui.clock.go" if held else "ui.clock.pause")
+	for i in _clock.get_child_count():
+		var on: bool = held if i == 0 else (not held and (advancing if i == 5 else not advancing and speed == i))
+		_tint(_clock.get_child(i), GOLD if on else INK)
+		(_clock.get_child(i) as Button).disabled = state.encounter.pending != null or state.over != null
+
+
+## The company in a few numbers. Food and fatigue turn amber, then red, as they become a danger (P5: hunger and exhaustion
+## are what make men desert); what is well stays quiet.
+func _draw_status() -> void:
 	var c: Dictionary = state.company
-	var kind := ctx.region.kind_at(Region.cell_of(Vision.company_pos(state)))
-	var days := int(float(c.food) / maxf(Company.food_per_day(state, ctx, kind), 0.1))
-	var stance := strings.t("ui.stance.camped" if Company.camped(state, ctx) else "ui.stance." + str(c.stance))
+	var fit := Company.fit_count(state, ctx)
+	var hurt: int = c.warriors.size() - fit
+	var days := CampaignAlerts.food_days(state, ctx)
+	var tired := int(c.get("fatigue", 0.0))
+	var away := Company.mending(state).size()
+	_chip("men", strings.t("ui.top.men", {"all": c.warriors.size(), "fit": fit}), INK, strings.t("ui.top.men.tip", {"all": c.warriors.size(), "fit": fit, "away": away, "fame": int(c.fame)}), ["roster", ["men"]])
+	_chip("hurt", strings.t("ui.top.hurt", {"n": hurt}) if hurt > 0 else "", TONE.bad, strings.t("ui.top.hurt.tip", {"p": roundi(100 * (1.0 - float(ctx.rules.company.wounded_speed_factor)))}), ["roster", ["men"]])
+	_chip("away", strings.t("ui.top.away", {"n": away}) if away > 0 else "", INK, strings.t("ui.top.away.tip"), ["roster", ["away"]])
+	_chip("food", strings.t("ui.food", {"food": int(c.food), "days": days}), TONE.bad if days <= 2 else (TONE.warn if days <= 5 else INK),
+		strings.t("ui.top.food.tip", {"need": "%.1f" % Company.food_per_day(state, ctx, ctx.region.kind_at(Region.cell_of(Vision.company_pos(state))))}), ["roster", ["stores"]])
+	_chip("tired", strings.t("ui.fatigue", {"n": tired}) if tired >= 30 else "", TONE.bad if tired >= 70 else TONE.warn, strings.t("ui.top.tired.tip"), [])
+	_chip("load", strings.t("ui.load") if Company.load_factor(state, ctx) < 1.0 else "", TONE.warn, strings.t("ui.top.load.tip"), ["roster", ["stores"]])
+	_chip("silver", strings.t("ui.silver", {"n": c.silver}), INK, strings.t("ui.top.silver.tip"), ["roster", ["stores"]])
+	_chip("rome", strings.t("ui.rome", {"band": strings.t("band." + Rome.band(ctx, float(state.rome.attention)))}), INK, strings.t("ui.top.rome.tip"), [])
+
+
+## One number of the status line; "" hides it. Kept between frames, so its tooltip can be read while time runs.
+func _chip(id: String, what: String, col: Color, tip: String, go: Array) -> void:
+	if not _chips.has(id):
+		_chips[id] = Pane.button(_status, "", (func(): command.emit(go[0], go[1])) if not go.is_empty() else Callable(), true, "", 14)
+	var b: Button = _chips[id]
+	b.visible = what != ""
+	b.text = what
+	b.tooltip_text = tip
+	_tint(b, col)
+
+
+## Only when it changes: every override makes the button work out its theme again.
+func _tint(b: Button, col: Color) -> void:
+	if b.get_theme_color("font_color") != col:
+		b.add_theme_color_override("font_color", col)
+
+
+## What the company is doing, for the bar of its orders.
+func doing() -> String:
+	var c: Dictionary = state.company
 	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:
-			stance = strings.t("ui.stance.regroup", {"n": ceili(remaining * 60)}) if remaining < 1.0 else strings.t("ui.stance.busy", {"n": ceili(remaining)})
-		elif c.stance == "march" and c.path.is_empty() and c.target == null:
-			stance = strings.t("ui.stance.idle")
-	var parts := PackedStringArray([stance,
-		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
-		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
-	if ctx.rules.has("valley"):
-		var hurt := Interactions._wounded(state, ctx)
-		if hurt:
-			parts.append("[color=#ffad7b]" + strings.t("ui.wounded_march", {"n": hurt, "p": roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))}) + "[/color]")
-	var tired := int(c.get("fatigue", 0.0))
-	if tired >= 30:
-		parts.append(_warn(strings.t("ui.fatigue", {"n": tired}), tired >= 70, true))
-	if Company.load_factor(state, ctx) < 1.0:
-		parts.append(_warn(strings.t("ui.load"), false, true))
-	parts.append_array([strings.t("ui.silver", {"n": c.silver}), strings.t("ui.fame", {"n": int(c.fame)}),
-		strings.t("ui.rome", {"band": strings.t("band." + Rome.band(ctx, float(state.rome.attention)))})])
-	return "   ·   ".join(parts)
-
-
-func _warn(text: String, danger: bool, caution: bool) -> String:
-	if danger:
-		return "[color=#%s]%s[/color]" % [RED.to_html(false), text]
-	if caution:
-		return "[color=#%s]%s[/color]" % [GOLD.to_html(false), text]
-	return text
+			return strings.t("ui.stance.regroup", {"n": ceili(remaining * 60)}) if remaining < 1.0 else strings.t("ui.stance.busy", {"n": ceili(remaining)})
+		if c.stance == "march" and c.path.is_empty() and c.target == null:
+			return strings.t("ui.stance.idle")
+	return strings.t("ui.stance.camped" if Company.camped(state, ctx) else "ui.stance." + str(c.stance))
 
 
 func toggle_help() -> void:
@@ -339,34 +426,85 @@ func _draw_chronicle() -> void:
 		var e: Dictionary = entries[i]
 		lines.append("%s  %s" % ["%02dh" % int(Clock.hour_of(e.h)), strings.chronicle(ctx, e)])
 	_chronicle.text = "\n".join(lines)
+	(_chronicle.get_parent() as Control).tooltip_text = strings.t("ui.nav.journal.tip")
 
 
-## Field orders, bottom right: rebuilt only when the language changes. The place itself is in SiteActions (V0.6).
+## The orders to the company, bottom middle: what it is doing, and what else it can be told to do where it stands. One that
+## cannot be given is dimmed and says why.
 func _refresh_field() -> void:
-	var key := strings.locale + str(advancing) + str(Spoils.due(state, ctx))
+	var held: bool = state.encounter.pending != null or state.over != null
+	var lie := Commands.ambush_why(state, ctx)
+	var moving: bool = not state.company.path.is_empty() or state.company.target != null or state.company.stance != "march"
+	var key := str([strings.locale, held, lie, moving, doing(), window() == null])
 	if _field_key == key:
 		return
 	_field_key = key
+	(_field_row.get_parent() as Control).visible = window() == null     # a window has the player; what it says of an order goes in this place
 	for ch in _field_row.get_children():
 		_field_row.remove_child(ch)
 		ch.queue_free()
-	_field_buttons()
+	Pane.text(_field_row, doing(), GOLD, 14).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_order("rest", " [R]", not held, "")
+	_order("ambush", " [A]", lie == "", "" if lie == "" else strings.t("err." + lie))
+	_order("halt", " [H]", moving and not held, "" if moving else strings.t("ui.halt.still"))
 	(_field_row.get_parent() as Control).set_deferred("size", Vector2.ZERO)   # shrink to the new buttons
 
 
-## Field orders, bottom right: always there, a word each; "?" opens the keys.
-func _field_buttons() -> void:
-	if ctx.rules.has("war"):
-		_button(_field_row, strings.t("ui.advance_on" if advancing else "ui.advance"), "advance")
-	_button(_field_row, strings.t("ui.rest"), "rest")
-	_button(_field_row, strings.t("ui.ambush"), "ambush")
-	_button(_field_row, strings.t("ui.halt"), "halt")
-	_button(_field_row, strings.t("ui.roster"), "roster")
-	if Spoils.due(state, ctx):
-		_button(_field_row, strings.t("ui.spoils"), "spoils").add_theme_color_override("font_color", GOLD)
-	_button(_field_row, strings.t("ui.lang"), "lang")
-	var q := _button(_field_row, "?", "")
-	q.pressed.connect(toggle_help)
+## One order to the company; the one in force stays lit.
+func _order(id: String, shortcut: String, on: bool, why_not: String) -> void:
+	var b := Pane.button(_field_row, strings.t("ui." + id) + shortcut, func(): command.emit(id, []), on, strings.t("ui.%s.tip" % id) + ("" if why_not == "" else "\n" + why_not))
+	b.name = "Order_" + id
+	b.toggle_mode = true
+	b.button_pressed = state.company.stance == id
+
+
+## The windows, bottom right, then the help and the language.
+func _refresh_nav() -> void:
+	var open := ""
+	match window():
+		_roster: open = "stores" if _roster.tab == "stores" else "roster"
+		_villages: open = "villages"
+		_journal: open = "journal"
+	if _nav.get_meta("key", "") == strings.locale + open:
+		return
+	_nav.set_meta("key", strings.locale + open)
+	for ch in _nav.get_children():
+		_nav.remove_child(ch)
+		ch.queue_free()
+	for n in NAV:
+		var b := Pane.button(_nav, "%s [%s]" % [strings.t("ui.nav." + n[0]), n[1]], func(): command.emit(n[0], []), true, strings.t("ui.nav.%s.tip" % n[0]))
+		b.name = "Nav_" + n[0]
+		b.toggle_mode = true
+		b.button_pressed = open == n[0]
+	Pane.button(_nav, "?", toggle_help, true, strings.t("ui.nav.help.tip"))
+	Pane.button(_nav, strings.t("ui.lang"), func(): command.emit("lang", []))
+	(_nav.get_parent() as Control).set_deferred("size", Vector2.ZERO)
+
+
+## What needs the player now. A click goes to the place or the window where it can be dealt with.
+func _refresh_alerts() -> void:
+	var list := CampaignAlerts.now(state, ctx) if state.over == null and not war.reading() else []
+	_alerts.position = Vector2(8, _strip.position.y + _strip.size.y + 6.0 if _strip.visible else 48.0)
+	var key := strings.locale + str(list)
+	if key == _alerts_key:
+		return
+	_alerts_key = key
+	for ch in _alerts.get_children():
+		_alerts.remove_child(ch)
+		ch.queue_free()
+	for a in list:
+		var b := Pane.button(_alerts, CampaignAlerts.say(a, strings, ctx), (func(): command.emit(a.go[0], a.go[1])) if not a.go.is_empty() else Callable(), true, "", 14)
+		b.name = "Alert_" + str(a.key).replace(".", "_")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size.x = 300.0
+		b.add_theme_color_override("font_color", TONE[a.tone])
+		var look := b.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		look.bg_color = Color(0.06, 0.055, 0.045, 0.9)
+		look.border_color = TONE[a.tone]
+		look.border_width_left = 3
+		b.add_theme_stylebox_override("normal", look)
+	_alerts.reset_size()
 
 
 func _refresh_card() -> void:
@@ -474,7 +612,7 @@ func _place_lines(box: VBoxContainer, req: Dictionary) -> void:
 ## What Viriato makes of the odds: his men as they are (trade, kit, wounds, heart) against so many Romans. "good" | "even" | "bad".
 static func odds(state: Dictionary, ctx: SimContext, req: Dictionary, men: int) -> String:
 	var ours := 0.0
-	for w in state.company.warriors:
+	for w in state.company.warriors + Company.mending(state):
 		if req.sides[0].warriors.any(func(r): return r.id == w.id):
 			ours += Company.power(state, ctx, w)
 	for a in req.sides[0].get("allies", []):
@@ -494,7 +632,7 @@ static func _ground(req: Dictionary) -> String:
 
 func _rebuild_window() -> void:
 	_window_key = str(state.revision) + strings.locale
-	for w in [_roster, _spoils]:
+	for w in _windows():
 		w.state = state
 		w.ctx = ctx
 		w.strings = strings
