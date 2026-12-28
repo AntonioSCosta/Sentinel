@@ -55,6 +55,9 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 	if version < 4:
 		WorldUpgrade.to_v4(state, ctx)   # positions and the explored mask move to the R2-H map first
 	WorldUpgrade.to_v3(state, ctx)   # then fills what the world lacks; a no-op on a current save
+	Outlaws.init(state, ctx)
+	if not state.intel.has("game"):
+		Hunting.read_signs(state, ctx)     # R6A: a campaign saved before there was anybody in the hills
 	var why := _check(state)
 	if why != "":
 		return {"ok": false, "why": why}
@@ -141,7 +144,7 @@ static func _check(state: Dictionary) -> String:
 	if float(c.food) < 0.0 or int(c.silver) < 0:
 		return "resources"
 	var rids := {}
-	for p in state.romans:
+	for p in state.romans + Outlaws.all(state):
 		if rids.has(p.id) or int(p.men) < 0:
 			return "roman:" + str(p.id)
 		rids[p.id] = true

@@ -114,7 +114,7 @@ func _draw() -> void:
 		var centre := atlas._between(id, atlas.to_px(reported))
 		if atlas._night > 0.05:
 			_torch(centre + Vector2(10,-16))
-		if not Rome._watching(s, p):
+		if Outlaws.is_band(p) or not Rome._watching(s, p):
 			continue
 		var seen := Vision.sees_company(s, ctx, reported, Rome.sight(s, ctx, p))
 		exposed = exposed or seen

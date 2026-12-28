@@ -69,7 +69,7 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 				if explored[i] == "0":
 					explored = explored.substr(0, i) + "1" + explored.substr(i + 1)
 	intel.explored = explored
-	for party in state.romans:
+	for party in state.romans + Outlaws.all(state):
 		if not party.active:
 			continue
 		var pp := Vector2(party.pos[0], party.pos[1])
@@ -86,7 +86,7 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 			intel.known[party.id] = {"pos": [pp.x, pp.y], "h": state.hours, "kind": party.kind, "men": party.men, "how": how,
 				"since": known.get("since", known.h) if watched else state.hours,     # R5E: how long it has been in our own sight
 				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party),
-				"supply": Rome.supply_read(state, ctx, party)}   # V0.9d: qualitative, never the stores themselves
+				"supply": Rome.supply_read(state, ctx, party) if not Outlaws.is_band(party) else {}}   # V0.9d: qualitative, never the stores themselves
 
 
 ## Whether a party is carrying goods worth taking (a loaded convoy or tribute collectors on their way back).

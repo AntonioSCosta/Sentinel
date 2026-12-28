@@ -8,6 +8,9 @@ static func party(state: Dictionary, id: String) -> Dictionary:
 	for p in state.romans:
 		if p.id == id:
 			return p
+	for p in Outlaws.all(state):     # R6A: whoever else walks the map is found the same way
+		if p.id == id:
+			return p
 	return {}
 
 

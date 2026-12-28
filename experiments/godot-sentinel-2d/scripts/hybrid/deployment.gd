@@ -203,7 +203,7 @@ func problem(moves: Array) -> String:
 		var sq: HybridSim.Squad = m.squad
 		for s: Vector2 in m.slots:
 			if not sim.map.passable(s) or not sim.map.reachable(s): return "Nobody can stand there."
-			if _barred(s) and at(s) != MEN: return "Too close to the Romans."
+			if _barred(s) and at(s) != MEN: return "Too close to the bandits." if sim.wild else "Too close to the Romans."
 			if sq.ally == "" and at(s) != MEN: return "That is outside the ground you have time to reach."
 			for o in others:
 				if o.distance_squared_to(s) < 14.0 * 14.0: return "Your men already stand there."

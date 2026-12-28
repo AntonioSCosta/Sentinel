@@ -25,7 +25,8 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 	var cp := Vision.company_pos(state)
 	var er: Dictionary = ctx.rules.encounter
 	if ctx.rules.has("valley"):
-		if not c.warriors.any(func(w): return Company.is_ready(ctx, w)):
+		var away := Hunting.away(state)
+		if not c.warriors.any(func(w): return Company.is_ready(ctx, w) and not away.has(w.id)):
 			_overrun(state, ctx, before)
 			return
 		if c.stance == "ambush":
@@ -34,7 +35,7 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 					c.stance = "march"
 					state.company.exposed_at = state.hours
 					break
-	for p in state.romans:
+	for p in state.romans + Outlaws.all(state).filter(func(b): return b.kind == "bandit"):
 		if not p.active or int(p.men) <= 0 and p.kind != "convoy":
 			continue
 		if p.kind == "convoy" and (p.goal.kind in ["idle", "prepare"] or not Vision._loaded(p)):
@@ -54,7 +55,7 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 				initiative = "player"
 			elif p.goal.kind in ["pursue", "hunt"]:
 				initiative = "roman"
-			else:
+			elif not Outlaws.is_band(p):     # bandits who neither mean to fight nor are followed let the company go by
 				initiative = "meeting"
 		if initiative != "":
 			freeze(state, ctx, p, initiative)
@@ -76,7 +77,8 @@ static func _overrun(state: Dictionary, ctx: SimContext, before: Dictionary) -> 
 			continue
 		var taken := []
 		var held := Rome.captives_held(state, ctx)
-		var by_health: Array = c.warriors.filter(func(w): return w.archetype != "chefe")
+		var away := Hunting.away(state)
+		var by_health: Array = c.warriors.filter(func(w): return w.archetype != "chefe" and not away.has(w.id))
 		by_health.sort_custom(func(a, b): return a.id < b.id if a.health == b.health else a.health < b.health)
 		for w in by_health.slice(0, int(ctx.rules.valley.overrun_captives)):
 			c.warriors.erase(w)
@@ -85,7 +87,7 @@ static func _overrun(state: Dictionary, ctx: SimContext, before: Dictionary) -> 
 			held[w.origin] = int(held.get(w.origin, 0)) + 1
 			taken.append(w.name)
 		if taken.is_empty():
-			c.warriors.clear()   # only the chief was left
+			c.warriors.clear()   # only the chief was left; whoever was out hunting comes back to nobody
 			viriato_gone(state, ctx, "taken")
 		var food := floorf(float(c.food) * 0.5)
 		var silver := int(c.silver) / 2
@@ -155,8 +157,9 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	var cell := Region.cell_of(cp)
 	var warriors := []
 	var groups := {}
+	var away := Hunting.away(state)     # R6A: whoever is out hunting is not here
 	for w in state.company.warriors + Garrison.beside(state, ctx, cp):   # R5D: and the garrison of the village we fight at
-		if not Company.is_ready(ctx, w):
+		if not Company.is_ready(ctx, w) or away.has(w.id):
 			continue
 		warriors.append(frozen(state, ctx, w))
 		var gid := "g%d" % int(w.group)
@@ -168,7 +171,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		if groups.has(gid):
 			lus_groups.append({"id": gid, "warrior_ids": groups[gid]})
 	var men := int(p.men)
-	var rom_groups := roman_groups(men)
+	var rom_groups := roman_groups(men) if not Outlaws.is_band(p) else Outlaws.groups(ctx, p)
 	var settlement: Variant = p.goal.get("village") if p.goal.kind == "raid" else null
 	var objectives := []
 	match type:
@@ -223,6 +226,9 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		"provider_hint": "antigravity.battle_sim_2d",
 		"battlefield": battlefield(ctx, type, ctx.region.kind_at(cell), _site_near(ctx, cp)),
 	}
+	if Outlaws.is_band(p):     # R6A, additive: what is in their hands and what they have put by
+		request.sides[1]["arms"] = p.arms.duplicate()
+		request.sides[1]["stores"] = {"food": floorf(float(p.food))}
 	if type == "assalto-acampamento":
 		request.sides[1]["captives"] = captives(state, ctx)   # V0.9b, additive: whom a raid on the camp could free
 		if Rome.camp_stores(ctx, p) >= 0:
@@ -246,6 +252,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	request["deployment"] = terms(state, ctx, p, request)     # R5E, additive
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
+	Hunting.call_back(state, ctx)     # they hear of it, and are back when it is over
 	state.company.path = []
 	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
 	return request
@@ -677,6 +684,12 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 		place = _validate_allies(req, result)
 	if place == "":
 		place = _validate_works(req, result)
+	if place == "" and Outlaws.is_band(req.sides[1].source):     # R6A: nobody takes from bandits what they never had
+		var arms: Array = req.sides[1].arms.duplicate()
+		for l in result.loot:
+			if not arms.has(l.kind):
+				return "band_loot"
+			arms.erase(l.kind)
 	return place if place != "" else _validate_raid(req, result)
 
 
@@ -822,11 +835,14 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		if not won:
 			_fall_back(state, ctx)
 	elif won:
-		if req.encounter_type != "assalto-coluna":
+		if Outlaws.is_band(p):
+			fame += float(ctx.rules.outlaws.fame)
+		elif req.encounter_type != "assalto-coluna":
 			Rome.gain(state, ctx, ctx.rules.rome.patrol_beaten)
 			fame += float(er.fame.victory)
 		# Beaten: soldiers go home, a convoy's survivors go back to the road head (convoys have no "return" goal).
-		Rome.set_goal(p, {"kind": "back"} if p.kind == "convoy" else {"kind": "return"})
+		if not Outlaws.is_band(p):
+			Rome.set_goal(p, {"kind": "back"} if p.kind == "convoy" else {"kind": "return"})
 	else:
 		fame += float(er.fame.defeat)
 		_fall_back(state, ctx)
@@ -834,7 +850,9 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		Company.add_item(state, l.kind)
 	if not result.loot.is_empty():
 		cons.append({"code": "loot", "items": result.loot.map(func(l): return l.kind)})
-	if alive <= 0 and fort.is_empty():
+	if Outlaws.is_band(p):
+		Outlaws.fought(state, ctx, result, p, won, held_field, cons)
+	elif alive <= 0 and fort.is_empty():
 		p.active = false
 		if p.kind == "convoy":
 			Rome.set_goal(p, {"kind": "rebuild", "until_day": d + int(ctx.rules.convoy.rebuild_days)})
@@ -874,7 +892,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			experience += int(w.xp_gained)
 		receipt["mission"]["xp_gained"] = experience
 	_close(state, ctx, req, receipt)
-	War.fought(state, ctx, req, result, robbed_of)
+	if not Outlaws.is_band(p):
+		War.fought(state, ctx, req, result, robbed_of)
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
 	Garrison.fall_out(state)
@@ -946,9 +965,14 @@ static func _aftermath(state: Dictionary, ctx: SimContext, req: Dictionary, resu
 		var cost := float(rules.defeat_food if result.outcome == "derrota" else rules.retreat_food)
 		receipt.lost_food = minf(float(c.food), cost)
 		c.food -= receipt.lost_food
+		if Outlaws.is_band(req.sides[1].source):     # it is in their packs now
+			var p := Rome.party(state, req.sides[1].source.id)
+			p.food = float(p.food) + float(receipt.lost_food)
 		c.fatigue = minf(100, float(c.fatigue) + 18.0)
 	if result.outcome != "vitoria" and not seized:
 		return
+	if Outlaws.is_band(req.sides[1].source):
+		return     # Rome does not turn out for dead bandits
 	receipt.wreck = "cart" if seized else "patrol"
 	receipt.debris_at = [site.x, site.y]
 	receipt.expires = float(state.hours) + float(rules.wreck_hours)
@@ -980,7 +1004,11 @@ static func withdraw(state: Dictionary, ctx: SimContext) -> Dictionary:
 	var cons := []
 	if req.conditions.withdrawal_costs:
 		var er: Dictionary = ctx.rules.encounter
-		state.company.food = maxf(0.0, float(state.company.food) - float(er.withdraw_food))
+		var left := minf(float(state.company.food), float(er.withdraw_food))
+		state.company.food = float(state.company.food) - left
+		var p := Rome.party(state, req.sides[1].source.id)
+		if Outlaws.is_band(p):
+			p.food = float(p.food) + left
 		state.company.fame = maxf(0.0, float(state.company.fame) - float(er.withdraw_fame))
 		cons.append({"code": "withdraw_cost", "food": er.withdraw_food, "fame": er.withdraw_fame})
 		_fall_back(state, ctx)
@@ -1012,7 +1040,9 @@ static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt:
 	enc.pending = null
 	# The Roman party breaks contact: a chase or a search ends and it goes home (no pursuit loop after a fight).
 	var p := Rome.party(state, req.sides[1].source.id)
-	if p.get("active", false) and p.goal.kind in ["pursue", "investigate"]:
+	if Outlaws.is_band(p) and p.active:
+		Outlaws.run(state, ctx, p)
+	elif p.get("active", false) and p.goal.kind in ["pursue", "investigate"]:
 		Rome.set_goal(p, {"kind": "return"})
 	state.company.target = null
 	if state.company.stance == "ambush":

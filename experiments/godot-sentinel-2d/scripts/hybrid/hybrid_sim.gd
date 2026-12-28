@@ -98,6 +98,8 @@ enum ControlMode {
 }
 
 const GROUP_COMBAT_SECONDS := 3.0
+const WILD_HEART := 85.0   # R6A: what a band of bandits starts with, and the point at which it runs
+const WILD_BREAK := 26.0
 const GROUP_SUPPORT_RADIUS := 64.0
 
 class Fighter extends RefCounted:
@@ -390,6 +392,7 @@ var ambush_zones: Array[Dictionary] = []
 var exits: Array[Dictionary] = []
 var withdrawal_pos := Vector2.ZERO
 var roman_exit := Vector2.ZERO
+var wild := false   # R6A: they are no soldiers: quick on their feet, in no order, and soon gone when it goes badly
 var hunt := false   # R5A: these Romans came for the company; they do not wait to be found
 var objectives: Array[Dictionary] = []
 var allow_extract_victory := true
@@ -554,6 +557,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	withdrawal_pos = exits[0]["center"] if not exits.is_empty() else Vector2(160, 260)
 	roman_exit = data.get("roman_exit", HybridEncounterAdapter._resolve_roman_exit(map))
 	hunt = bool(data.get("hunt", false))
+	wild = bool(data.get("wild", false))
 	works = data.get("works", {"stakes": 1, "fire_roll": 1}).duplicate()
 	objectives.clear()
 	for obj in data.get("objectives", []):
@@ -791,6 +795,9 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 			sq.members.append(f)
 			fighters.append(f)
 			ruid += 1
+		if wild:
+			sq.morale = WILD_HEART
+			sq.morale_anchor = WILD_HEART
 		rom_squads.append(sq)
 	for i in fighters.size():
 		var f := fighters[i]
@@ -2566,7 +2573,7 @@ func _squad_tick() -> void:
 			rsq.morale = maxf(0.0, rsq.morale - 0.8)
 		rsq.wavering = rsq.morale < 42.0
 		var majority_panicked := panicked_in_sq * 5 >= n * 3  # >= 60% panicked
-		var broken := (rsq.morale <= 16.0) or majority_panicked or (n == 1 and rsq.morale < 30.0)
+		var broken := (rsq.morale <= (WILD_BREAK if wild else 16.0)) or majority_panicked or (n == 1 and rsq.morale < 30.0)
 		if broken:
 			rsq.routed = true
 			rsq.wavering = true
@@ -4221,7 +4228,7 @@ func _braced_spear(defender: Fighter, dir: Vector2) -> bool:
 	return defender.role == "lanceiro" and defender.group != null and defender.group.order == "defend" and defender.group.formation == Formation2D.FormationType.LINE and not defender.panicking and defender.stagger_t <= 0.0 and defender.stamina >= 10.0 and defender.vel.length_squared() <= 22.0 * 22.0 and _classify_arc(defender, dir) == "front"
 
 func _fighter_speed(f: Fighter) -> float:
-	var base := CAVALRY_SPEED if f.role == "equites" else (58.0 if f.side == "lus" else 44.0)
+	var base := CAVALRY_SPEED if f.role == "equites" else (58.0 if f.side == "lus" or wild else 44.0)
 	if f.role == "velite" or f.role == "fundeiro" or f.javelins: base += 10.0
 	if f.group != null and f.group.formation == Formation2D.FormationType.COLUMN:
 		base *= 1.12

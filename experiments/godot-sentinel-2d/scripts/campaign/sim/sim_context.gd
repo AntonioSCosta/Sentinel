@@ -60,6 +60,8 @@ static func micro_valley() -> SimContext:
 			profile.erase("secret")
 	r.speeds_hours_per_second = g.speeds_hours_per_second
 	c.start.food = g.start_food
+	r.hunting = g.hunting     # R6A
+	r.outlaws = g.outlaws
 	_lay_over(r, g.scale.rules)
 	_lay_over(c, g.scale.campaign)
 	var valley := SimContext.new(r, c, Region.new(g, r.terrain))

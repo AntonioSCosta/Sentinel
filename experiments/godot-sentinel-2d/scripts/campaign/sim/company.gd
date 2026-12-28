@@ -694,7 +694,7 @@ static func outlook(state: Dictionary, ctx: SimContext, pos: Vector2) -> Diction
 	for id in state.intel.known:
 		var k: Dictionary = state.intel.known[id]
 		var km := pos.distance_to(Vector2(k.pos[0], k.pos[1]))
-		if float(state.hours) - float(k.h) <= 24.0 and km <= 8.0 and km < float(romans.get("km", INF)):
+		if k.kind != "travellers" and float(state.hours) - float(k.h) <= 24.0 and km <= 8.0 and km < float(romans.get("km", INF)):
 			romans = {"id": id, "km": km}
 	var better := {}
 	if not haven:

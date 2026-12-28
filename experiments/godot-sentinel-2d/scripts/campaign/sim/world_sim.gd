@@ -21,6 +21,8 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 			Company.village_care(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
 		War.tick(state, ctx, dt)
+		Outlaws.tick(state, ctx, dt)
+		Hunting.tick(state, ctx)
 		Atmosphere.tick(state, ctx, dt)
 		_fort_watch(state, ctx)
 		Vision.update_intel(state, ctx)
@@ -35,7 +37,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 ## Where everyone stood at the start of the tick, so contact can use the closest approach during it.
 static func _positions(state: Dictionary) -> Dictionary:
 	var at := {"company": Vision.company_pos(state)}
-	for p in state.romans:
+	for p in state.romans + Outlaws.all(state):
 		at[p.id] = Rome.pos_of(p)
 	return at
 
@@ -47,6 +49,7 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Company.day(state, ctx)
 	Rome.day(state, ctx)
 	War.day(state, ctx)
+	Outlaws.day(state, ctx)
 	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
 		War.lost(state, ctx)
