@@ -57,6 +57,7 @@ func _run() -> void:
 
 	main = await start_from_menu("_btn_sc_ovau")
 	check(main.current_scenario_id == "o-vau" and main._started, "conventional O Vau starts from the menu")
+	main._toggle_pause()           # R5E: it opens forming up, and nothing moves until the battle is begun
 	for i in 10: main.sim.step()   # a fresh conventional start pauses for trap planning, so advance the sim directly
 	check(main.sim.raid == null and main.sim.sim_time > 0.0, "conventional encounter runs without raid rules")
 	main.free(); await process_frame

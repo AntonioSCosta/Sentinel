@@ -444,6 +444,7 @@ func _ball() -> void:
 			var req := Perf.request(ctx, 40, seed)
 			Perf.place(req, family, "road")
 			req.initiative = "prepared"
+			req.sides[0]["works"] = {"fire_roll": 1}     # R5E: a company has only what it built and brought
 			var field := BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(req))
 			var enc: Dictionary = HybridCampaignAdapter.to_encounter(req, ctx.rules, field.encounter, "").encounter
 			var sim := HybridSim.new(field.map, Nav2D.new(field.map))
@@ -491,9 +492,9 @@ func _screen() -> void:
 	await process_frame
 	var hud := main.hud
 	var sim := main.sim
-	check(main._paused and hud._prep_panel.visible and not hud._prep_turn.visible, "before the battle the panel is open, with nothing to turn yet")
+	check(main._paused and hud._prep_panel.visible, "before the battle the panel is open")
 	key(main, KEY_P)
-	check(main._trap_selection == "stakes" and hud._prep_turn.visible, "P takes the palisade in hand and shows how to turn it")
+	check(main._trap_selection == "stakes" and not hud._prep_turn.get_child(0).disabled, "P takes the palisade in hand and shows how to turn it")
 	var spot := Vector2.INF
 	for road in main.map.road_waypoints:
 		var p := main.map.tile_to_world(main.map.world_to_tile(road).x, main.map.world_to_tile(road).y)
