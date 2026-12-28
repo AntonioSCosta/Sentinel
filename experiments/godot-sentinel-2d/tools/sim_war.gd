@@ -3,6 +3,8 @@ extends SceneTree
 ## each ends, when, and how the time went. Fights use the labelled test adapter, so results say what the campaign
 ## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
 ## --guards=N (R5D): any plan, leaving N men (the greenest) in every village that will have them, while 8 can still march
+## --hunt (R6A): any plan, sending four men after the likeliest game whenever the food is short of four days
+## --bands=fight|pay|leave (R6A): what is done about bandits: fought when the odds are fair, paid when they are not, or left alone
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
 const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy"]
@@ -18,6 +20,8 @@ var trace := false
 var words := Strings.new()
 var captain := ""
 var guards := 0
+var hunting := false
+var bands := "leave"
 
 
 func _initialize() -> void:
@@ -29,21 +33,26 @@ func _initialize() -> void:
 	trace = args.has("trace")
 	captain = str(args.get("captain", ""))
 	guards = int(args.get("guards", 0))
+	hunting = args.has("hunt")
+	bands = str(args.get("bands", "leave"))
 	var seeds := int(args.get("seeds", 8))
 	for plan in PLANS:
 		if args.has("plan") and args.plan != plan:
 			continue
 		var tally := {}
+		var hill := {}
 		var sums := {"min": 0.0, "acts": 0, "fights": 0, "wait": 0.0, "first": 0.0}
 		for i in seeds:
 			var r := play(plan, 101 + i * 37)
 			tally[r.end] = int(tally.get(r.end, 0)) + 1
 			for k in sums:
 				sums[k] += r[k]
+			for k in r.hills: hill[k] = float(hill.get(k, 0.0)) + float(r.hills[k])
 			if args.has("v"):
 				print("  ", plan, " ", r)
 		print("%-10s %s | min %.0f acts %.0f fights %.1f longest wait %.0fs first act %.0fs" % [plan, tally, sums.min / seeds,
 			sums.acts / float(seeds), sums.fights / float(seeds), sums.wait / seeds, sums.first / seeds])
+		print("%-10s hills: %s" % [plan, " ".join(["hunts", "food", "hurt", "met", "beaten", "settled", "stole", "seen"].map(func(k): return "%s %.1f" % [k, float(hill.get(k, 0.0)) / seeds]))])
 	quit()
 
 
@@ -59,17 +68,28 @@ func play(plan: String, seed: int) -> Dictionary:
 	var places := {"raids": 0, "defended": 0, "held": 0, "assaults": 0, "stormed": 0}     # R5B
 	var terms := {}     # R5E: how often there would have been time to form up, and why
 	var seen: int = s.chronicle.size()
+	var hills := {"hunts": 0, "food": 0.0, "hurt": 0, "met": 0, "beaten": 0, "settled": 0, "stole": 0, "seen": 0.0}     # R6A
 	while s.over == null and t < 3 * 3600.0:
 		if s.encounter.pending != null:
 			var strong: bool = int(s.encounter.pending.sides[1].at_start) <= Company.fit_count(s, ctx) * (1.3 if s.encounter.pending.initiative == "prepared" else 0.9)
 			var place := str(s.encounter.pending.battlefield.id)
 			terms[s.encounter.pending.deployment.why] = int(terms.get(s.encounter.pending.deployment.why, 0)) + 1
+			var wild: bool = Outlaws.is_band(s.encounter.pending.sides[1].source)
+			hills.met += int(wild)
+			if wild and not strong:
+				var o := Outlaws.terms(s, ctx, Rome.party(s, s.encounter.pending.sides[1].source.id))
+				for how in ["warn", "silver", "pay"]:
+					if s.encounter.pending != null and o[how].why == "" and Commands.settle(s, ctx, how).ok: hills.settled += 1
+				if s.encounter.pending == null:
+					t += THINK
+					continue
 			if plan == "reckless" or plan == "warden" and place in ["village", "roman_fort"]:
 				strong = true
-			if (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden"]) or not s.encounter.pending.conditions.withdrawal_allowed:
+			if (strong and wild) or (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden"]) or not s.encounter.pending.conditions.withdrawal_allowed:
 				if Commands.fight(s, ctx, fighter).ok:
 					fights += 1
 					var won: bool = s.encounter.receipts.values()[-1].outcome == "vitoria"
+					hills.beaten += int(won and wild)
 					if place == "village":
 						places.defended += 1
 						places.held += int(won)
@@ -83,7 +103,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or _decide(plan, s):
+		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (bands == "fight" and _clear(s)) or _decide(plan, s):
 			acts += 1
 			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
 			t += THINK
@@ -92,6 +112,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 		WorldSim.step(s, ctx, 1)
+		if hills.seen == 0.0 and s.intel.known.values().any(func(k): return k.get("kind", "") == "bandit"): hills.seen = t / 60.0     # minutes of play
 		if trace and int(s.ticks) % 96 == 0:
 			var p := Rome.party(s, "praetor")
 			print("DAY ", Clock.day_of(s.hours) - 167, " fort ", int(s.forts[0].food), "/", s.forts[0].garrison, " depot ", int(s.rome.depot_food), " att ", int(s.rome.attention), " V ", p.men if p.active else 0,
@@ -102,6 +123,7 @@ func play(plan: String, seed: int) -> Dictionary:
 		t += dt
 		quiet += dt
 		if s.chronicle.size() != seen:
+			hills.stole += s.chronicle.slice(seen).filter(func(e): return e.code == "bandits_stole").size()
 			places.raids += s.chronicle.slice(seen).filter(func(e): return e.code == "threat").size()
 			if s.chronicle.slice(maxi(0, s.chronicle.size() - 3)).any(func(e): return e.h == s.hours and e.code in NEWS):
 				longest = maxf(longest, quiet)
@@ -111,7 +133,7 @@ func play(plan: String, seed: int) -> Dictionary:
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "terms": terms, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "hills": hills, "terms": terms, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
@@ -226,6 +248,36 @@ func _post(s: Dictionary) -> bool:
 	var men: Array = s.company.warriors.filter(func(w): return w.archetype != "chefe" and Company.is_fit(ctx, w))
 	men.sort_custom(func(a, b): return a.id < b.id if int(a.xp) == int(b.xp) else int(a.xp) < int(b.xp))
 	return want > 0 and Commands.station(s, ctx, here.id, men.slice(0, want).map(func(w): return w.id)).ok
+
+
+## R6A: four men after the best game here, when the stores are low and nothing presses.
+func _forage(s: Dictionary, hills: Dictionary) -> bool:
+	var l: Dictionary = s.company.get("hunted_last", {})
+	if not l.is_empty() and float(l.h) > float(hills.get("h", -1.0)):
+		hills["h"] = l.h
+		hills.hunts += 1
+		hills.food += float(l.food)
+		hills.hurt += l.hurt.size()
+	if not s.company.path.is_empty() or s.company.stance == "ambush" or not Hunting.away(s).is_empty() or s.war.levy != null or float(s.company.food) >= 4.0 * Company.food_per_day(s, ctx, "plain"):
+		return false
+	var best := {}
+	for k in ctx.rules.hunting.species:
+		var men: Array = Hunting.hunters(s, ctx, k).slice(0, 4).map(func(w): return w.id)
+		if Hunting.why_not(s, ctx, k, men) == "":
+			var worth := float(Hunting.outlook(s, ctx, k, men).mean)
+			if worth > float(best.get("worth", 0.4)): best = {"k": k, "men": men, "worth": worth}
+	return not best.is_empty() and Commands.hunt(s, ctx, best.k, best.men).ok
+
+
+## R6A: goes after a band in sight that has robbed somebody and is no stronger than we are.
+func _clear(s: Dictionary) -> bool:
+	if s.company.target != null or s.war.levy != null or not Hunting.away(s).is_empty(): return false
+	for b in s.bands:
+		var k: Dictionary = s.intel.known.get(b.id, {})
+		if b.active and b.kind == "bandit" and not b.robbed.is_empty() and float(b.truce) <= float(s.hours) and float(k.get("h", -9.0)) == float(s.hours) and int(b.men) <= Company.fit_count(s, ctx) \
+				and float(s.encounter.cooldowns.get(b.id, -1.0)) <= float(s.hours):
+			return Commands.follow(s, ctx, b.id).ok
+	return false
 
 
 func _hunt(s: Dictionary) -> bool:
