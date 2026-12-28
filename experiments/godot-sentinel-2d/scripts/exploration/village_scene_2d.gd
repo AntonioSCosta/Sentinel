@@ -6,7 +6,7 @@ extends Node2D
 ## see exactly what happened here. The scene stores nothing. Entering and leaving cost no time; no command here spends hours.
 ##
 ## The plan is VillageLayout, the mood VillageLook, the people VillageFolk, the words data/campaign/strings.json `vil.*`.
-## Buildings are the v_* pictures of assets/vau (tools/village_art), one model per state; paths and fields are VillageGround.
+## The buildings, paths and fields are VillageDress, shared with the battle fought here.
 ## Reuses MapRenderer2D, EaglesRoadMap, ScenarioMapLoader, ExplorationAvatar2D and TacticalCamera2D unchanged.
 
 signal returned
@@ -43,28 +43,9 @@ var scripted_input := Vector2.ZERO
 var _prompt := ""
 var _chief_name := ""
 var _night := false
-var _smoke: _Smoke
 var _chips: _Chips
-var _yard: Dictionary = {}         ## yard piece -> where one stands (the first of its kind)
 var _nav: AStarGrid2D
-var _ground: VillageGround
-var _feet: Dictionary = {}         ## model id -> px from the picture's lower edge up to the middle of its footprint
-
-
-class _Smoke extends Node2D:
-	var points: Array[Vector2] = []
-	var t := 0.0
-	func _process(delta: float) -> void:
-		t += delta
-		queue_redraw()
-	func _draw() -> void:
-		for i in points.size():
-			for k in 5:
-				var u := fposmod(t * 0.16 + float(k) * 0.2 + float(i) * 0.37, 1.0)
-				var p := points[i] + Vector2(sin(t * 0.7 + float(i + k)) * 4.0 + u * 9.0, -u * 46.0)
-				for j in 9:       # a loose handful of the pack's pixels, thinning as it climbs
-					var at := p + Vector2(VillageLayout.hash01(j, k, i) - 0.5, VillageLayout.hash01(j, k, i + 50) - 0.5) * (5.0 + u * 13.0)
-					draw_rect(Rect2(at.round(), Vector2(2, 2) if j % 3 != 0 else Vector2(3, 2)), Color(0.80, 0.78, 0.74, 0.26 * (1.0 - u)))
+var dress: VillageDress
 
 
 ## Sparks off the anvil and splinters off the block, for the instant after a blow: the reason a hammer reads as a hammer.
@@ -153,7 +134,7 @@ func advance(dt: float) -> void:
 		f.update(dt, avatar.position)
 	_chips.watch(folk, dt)
 	renderer.update_visuals(dt, [avatar.position])
-	_ground.set_time(renderer.get_time())
+	dress.ground.set_time(renderer.get_time())
 	_update_prompt()
 
 
@@ -205,120 +186,16 @@ func _hot_forge() -> bool:
 	return _forge_open() and not _night
 
 
-## Stands a village picture with the middle of its footprint at `at`. `sort` moves the line it is sorted by up the screen,
-## so that people can stand in front of a hearth or an anvil that belongs to the picture.
-func _stand(id: String, at: Vector2, sort := 0.0) -> Sprite2D:
-	var tex := VauArt.tex(id)
-	var w := float(tex.get_width())
-	var foot := float(_feet.get(id, 4))
-	var sp := renderer._sprite(renderer.depth, id, at - Vector2(0, sort))
-	sp.material = renderer.grade
-	sp.offset.y = foot + sort - float(tex.get_height()) * 0.5
-	var shade := renderer._sprite(renderer.ground, "shadow", at + Vector2(w * 0.09, 1.0))
-	shade.scale = Vector2(w * 1.12 / 128.0, minf(w * 0.55, 62.0) / 64.0)
-	shade.modulate.a = 0.62
-	var tall := float(tex.get_height())
-	if tall > 60.0:   # fades like the ruins do when the company walks behind it
-		renderer._ruin_occluders.append([sp, Rect2(sp.position - Vector2(w * 0.5, tall - foot - sort), Vector2(w, tall - foot - sort))])
-	return sp
-
-
 func _dress() -> void:
-	var tint: Color = VauArt.SKY_TINT[renderer.sky]
-	var punished: bool = look.mood == "punished"
-	var at_ease: bool = look.mood in ["calm", "resistance"]     # things are left outdoors only where nobody expects trouble
-	var smoke_at: Array[Vector2] = []
-	_feet = (load("res://assets/vau/village.json") as JSON).data
-	_ground = VillageGround.new()
-	_ground.name = "VillageGround"
-	renderer.ground.add_child(_ground)
-	_ground.build(plan, look, renderer.sky, renderer.depth, renderer.grade)
-
-	var ca: Vector2 = plan.chief.at
-	_stand("v_chief", ca)
-	smoke_at.append(ca + Vector2(6.0, -92.0))
-	var ga: Vector2 = plan.granary.at
-	_stand("v_granary_" + ("burnt" if punished else ["low", "half", "full"][int(look.stock)]), ga)
-	var fa: Vector2 = plan.forge.at
-	_stand("v_forge_" + ("burnt" if punished else ("lit" if _hot_forge() else "cold")), fa, 14.0)
-	if _hot_forge():
-		renderer._glow(fa + Vector2(-27.0, -10.0), 0.55, -1)
-		smoke_at.append(fa + Vector2(-20.0, -76.0))
-
-	# the square: a fire people gather at, cold where they would rather not be seen gathering
-	if at_ease or look.mood == "scarce":
-		renderer._prop("fire", plan.plaza, 1.0)
-		renderer._glow(plan.plaza - Vector2(0, 8), 1.1, 0)
-	else:
-		_stand("v_hearth_cold", plan.plaza)
-	_stand("v_bench_a", plan.plaza + Vector2(-46.0, -8.0))
-	_stand("v_bench_b", plan.plaza + Vector2(38.0, 20.0))
-	if look.standard:
-		var flag := VauArt.make_person("estandarte", 0, 32)
-		flag.position = plan.plaza + Vector2(66.0, -6.0)
-		flag.modulate = tint
-		renderer.depth.add_child(flag)
-	if look.mood == "resistance":
-		_stand("v_spears", ca + Vector2(78.0, 34.0))
-
-	for c in plan.country:
-		if c.kind == "stand":
-			_stand(c.id, c.at)
-		else:
-			renderer._prop(c.id, c.at, c.k, c.kind)
-
-	# each house keeps its own yard: what stands by the door is what that household does
-	var yard := 0
-	for h in plan.houses:
-		if h.burnt:
-			_stand("v_hut_burnt", h.px)
-			continue
-		var model: int = h.model
-		_stand(["v_hut_a", "v_hut_b", "v_hut_c"][model], h.px)
-		smoke_at.append(h.px + Vector2(2.0, [-74.0, -52.0, -70.0][model]))
-		renderer._prop("logs", h.px + Vector2([-60.0, 62.0, 56.0][model], 8.0), 0.8)
-		if not punished:
-			var piece: String = ["v_chopping", "v_rack", "v_quern"][yard % 3]
-			if at_ease or piece != "v_rack":
-				var py: Vector2 = h.px + Vector2([56.0, 24.0, -44.0][model], [30.0, 46.0, 44.0][model])
-				_stand(piece, py)
-				if not _yard.has(piece):
-					_yard[piece] = py
-		yard += 1
-	_pen(punished)
-	_smoke = _Smoke.new()
-	_smoke.z_index = 15
-	_smoke.modulate = tint
-	for p in smoke_at.slice(0, int(look.smoke) + 2):
-		_smoke.points.append(p)
-	add_child(_smoke)
+	dress = VillageDress.new()
+	dress.name = "VillageDress"
+	add_child(dress)
+	dress.build(renderer, plan, look, _hot_forge())
 	_chips = _Chips.new()
 	_chips.z_index = 14
 	add_child(_chips)
 	_lay_ways()
-	_people(tint)
-
-
-## The pen: mended rails of three makes, a trough and a rick. After Rome it stands open, half its rails gone.
-func _pen(punished: bool) -> void:
-	var r := Rect2(plan.pen.position * VillageLayout.T, plan.pen.size * VillageLayout.T).grow(-8.0)
-	var k := 0
-	for y: float in [r.position.y, r.end.y]:
-		for i in 3:
-			k += 1
-			if punished and k % 3 != 0:
-				continue
-			_stand(["v_fence_a", "v_fence_b", "v_fence_c"][(k * 2 + i) % 3], Vector2(r.position.x + 24.0 + 48.0 * float(i), y + VillageLayout.hash01(k, 3, 5) * 5.0))
-	for x: float in [r.position.x, r.end.x]:
-		for i in 4:
-			k += 1
-			if punished and k % 2 == 0:
-				continue
-			_stand("v_fence_side", Vector2(x + VillageLayout.hash01(k, 4, 5) * 4.0, r.position.y + 11.0 + 20.0 * float(i)))
-	if not punished:
-		_stand("v_trough", r.position + Vector2(38.0, 60.0))
-		if look.stock == 2:
-			_stand("v_haystack", r.position + Vector2(r.size.x + 34.0, 40.0))
+	_people(VauArt.SKY_TINT[renderer.sky])
 
 
 ## Who is out of doors and what they are doing, most telling first; the village's size and mood say how far down the list
@@ -375,23 +252,23 @@ func _people(tint: Color) -> void:
 		if hungry:
 			trades.append_array([stand.call("mulher", 2, store + Vector2(-58.0, 8.0), "stand"), stand.call("anciao", 0, store + Vector2(-76.0, 2.0), "stand"),
 				stand.call("sentado", 2, seats[0], "rest")])
-		if _yard.has("v_quern"):
-			trades.append(stand.call("moleira", 3, _yard.v_quern + Vector2(-17.0, 3.0), "craft"))
+		if dress.yard.has("v_quern"):
+			trades.append(stand.call("moleira", 3, dress.yard.v_quern + Vector2(-17.0, 3.0), "craft"))
 		if not hungry:
 			trades.append(carry.call("portadora", 0, store + Vector2(40.0, 10.0), door.call(0)))
 			if not shy:
 				trades.append(stand.call("sentado", 0, seats[0], "rest"))
 		if int(look.oxen) > 0:
 			trades.append(stand.call("pastor", seed % 4, flock + Vector2(30.0, -10.0), "beat", true, {"to": flock + Vector2(-26.0, 22.0)}))
-		if _yard.has("v_chopping"):
-			trades.append(stand.call("lenhador", 1, _yard.v_chopping + Vector2(-13.0, 4.0), "craft"))
-			trades.append(carry.call("carregador", 3, _yard.v_chopping + Vector2(34.0, 10.0), door.call(2)))
+		if dress.yard.has("v_chopping"):
+			trades.append(stand.call("lenhador", 1, dress.yard.v_chopping + Vector2(-13.0, 4.0), "craft"))
+			trades.append(carry.call("carregador", 3, dress.yard.v_chopping + Vector2(34.0, 10.0), door.call(2)))
 		if not shy and not hungry:
 			trades.append(stand.call("sentado", 1, seats[1], "rest", true))
 		trades.append(stand.call("lavrador", 1, furrow.call(2, 0.75, 0.45), "till", true))
 		trades.append(carry.call("portadora", 2, pen_at + Vector2(-20.0, 30.0), spots.chief + Vector2(-34.0, 8.0)))
-		if _yard.has("v_rack"):
-			trades.append(stand.call("mulher", 1, _yard.v_rack + Vector2(-9.0, 5.0), "craft"))
+		if dress.yard.has("v_rack"):
+			trades.append(stand.call("mulher", 1, dress.yard.v_rack + Vector2(-9.0, 5.0), "craft"))
 		trades.append(stand.call("lavrador", 3, furrow.call(1, 0.3, 0.55), "till"))
 		trades.append(stand.call("homem", 3, store + Vector2(66.0, 16.0), "stand", true))
 		trades.append(stand.call("mulher", 3, store + Vector2(46.0, 18.0), "stand"))
@@ -454,10 +331,10 @@ func _lay_ways() -> void:
 		for tx in VillageLayout.W:
 			var t := Vector2i(tx, ty)
 			_nav.set_point_solid(t, not map.passable_tile(tx, ty))
-			_nav.set_point_weight_scale(t, 1.0 if _ground.worn_at(VillageLayout.tile_px(t)) > 0.4 else 2.4)
+			_nav.set_point_weight_scale(t, 1.0 if dress.ground.worn_at(VillageLayout.tile_px(t)) > 0.4 else 2.4)
 	for f: Rect2i in plan.fields:
 		_nav.fill_weight_scale_region(f, 6.0)
-	for p: Vector2 in _yard.values() + [plan.plaza, plan.plaza + Vector2(-46.0, -8.0), plan.plaza + Vector2(38.0, 20.0)] + plan.spots.values():
+	for p: Vector2 in dress.yard.values() + [plan.plaza, plan.plaza + Vector2(-46.0, -8.0), plan.plaza + Vector2(38.0, 20.0)] + plan.spots.values():
 		_nav.fill_weight_scale_region(Rect2i(map.world_to_tile(p) - Vector2i(1, 1), Vector2i(3, 3)), 12.0)
 
 
