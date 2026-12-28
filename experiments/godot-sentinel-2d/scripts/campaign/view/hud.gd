@@ -410,6 +410,8 @@ func _refresh_card() -> void:
 			_text(box, strings.t("ui.enc.hold_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 		elif mission == "camp_assault":
 			_text(box, strings.t("ui.enc.camp_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
+	for a in req.sides[0].get("allies", []):
+		_text(box, strings.t("ui.enc.allies.warband" if a.id == "warband" else "ui.enc.allies", {"id": strings.name_of(ctx, a.id), "n": a.men}), GOLD, 14)
 	if fort or req.site.get("village") is Dictionary:
 		_place_lines(box, req)
 	elif ctx.rules.has("valley") and real_battle:
@@ -475,6 +477,8 @@ static func odds(state: Dictionary, ctx: SimContext, req: Dictionary, men: int) 
 	for w in state.company.warriors:
 		if req.sides[0].warriors.any(func(r): return r.id == w.id):
 			ours += Company.power(state, ctx, w)
+	for a in req.sides[0].get("allies", []):
+		ours += int(a.men) * float(ctx.rules.test_adapter.ally_power)
 	var ratio := ours / maxf(1.0, men * float(ctx.rules.test_adapter.roman_power.legionario))
 	return "good" if ratio >= 1.1 else ("even" if ratio >= 0.7 else "bad")
 

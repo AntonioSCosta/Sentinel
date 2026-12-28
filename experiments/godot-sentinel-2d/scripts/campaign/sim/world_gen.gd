@@ -78,7 +78,8 @@ static func _company(state: Dictionary, ctx: SimContext) -> void:
 	for arch in ctx.rules.start_archetypes:
 		var w := Company.make_warrior(state, ctx, arch, SimRng.pick(state, origins))
 		w.xp = SimRng.int_in(state, 0, 30)
-		w.group = 1 + (n % int(cr.max_groups))
+		if cr.get("bands", "") != "weapon":
+			w.group = 1 + (n % int(cr.max_groups))
 		w.loyalty = float(ctx.rules.loyalty.band)   # they followed him before the war began
 		n += 1
 	for s in state.settlements:

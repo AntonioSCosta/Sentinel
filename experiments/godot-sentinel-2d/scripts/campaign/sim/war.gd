@@ -211,7 +211,7 @@ static func _hunger(state: Dictionary, ctx: SimContext, d: int) -> void:
 	var p := _praetor(state, ctx)
 	if Rome.autonomy(ctx, p) < float(ctx.rules.war.hungry_below):
 		w.hungry = int(w.hungry) + 1
-		p.men = maxi(0, int(p.men) - 1)
+		p.men = maxi(0, int(p.men) - int(ctx.rules.war.get("hungry_men", 1)))
 		_say(state, ctx, "hungry", {"n": w.hungry})
 		if int(w.hungry) >= int(ctx.rules.war.hungry_days):
 			_end(state, ctx, "starved")
@@ -231,7 +231,7 @@ static func _end(state: Dictionary, ctx: SimContext, id: String) -> void:
 	if state.over != null:
 		return
 	var w: Dictionary = state.war
-	var kind := "partial" if id == "partial" else ("defeat" if id in ["submitted", "lost"] else "victory")
+	var kind := "partial" if id == "partial" else ("defeat" if id in ["submitted", "lost", "fell", "taken"] else "victory")
 	w.ending = {"id": id, "kind": kind, "day": Clock.day_of(state.hours), "pacts": w.pacts.keys(), "submitted": w.submitted.keys(),
 		"men": state.company.warriors.size(), "fallen": state.company.fallen.size(), "refused": w.failures}
 	state.over = kind
@@ -296,7 +296,7 @@ static func resolve_of(state: Dictionary, ctx: SimContext, id: String) -> Dictio
 	for x in parts:
 		score += int(x[1])
 	var men: int = int(p.men) if w.came else int(ctx.rules.war.vetilius_max)   # nobody knows how many yet: they fear the worst
-	var need: int = int(r.base) + men + int(r.submitted) * w.submitted.size() + int(r.anger) * int(w.failures)
+	var need: int = int(r.base) + roundi(men * float(r.get("per_man", 1.0))) + int(r.submitted) * w.submitted.size() + int(r.anger) * int(w.failures)
 	if w.came and str(Rome.supply(ctx, p).state) != "supplied":
 		need -= int(r.hungry_column)
 	return {"score": score, "need": need, "parts": parts}
@@ -482,7 +482,11 @@ static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	if b == null:
 		return
 	var r: Dictionary = ctx.rules.war
-	Rome.walk(ctx, b, dt, 3.6 * float(ctx.region.terrain_at(_at(b)).speed) * float(ctx.rules.travel.pace))
+	if b.task == "with":      # R5C: they march behind the company, wherever it goes
+		var at := Vision.company_pos(state)
+		if b.path.is_empty() and _at(b).distance_to(at) > 0.4 or not b.path.is_empty() and Vector2(b.path[-1][0], b.path[-1][1]).distance_to(at) > 1.0:
+			b.path = ctx.region.path(_at(b), at, "lus", {})
+	Rome.walk(ctx, b, dt, (4.4 if b.task == "with" else 3.6) * float(ctx.region.terrain_at(_at(b)).speed) * float(ctx.rules.travel.pace))
 	if b.task == "":
 		return
 	if float(state.hours) >= float(b.until) or int(b.men) < 3:
@@ -530,10 +534,19 @@ static func _send(state: Dictionary, ctx: SimContext, task: String, target: Stri
 		to = Vector2(ctx.rules.war.road_post[0], ctx.rules.war.road_post[1])
 	elif task == "guard":
 		to = ctx.region.site_pos(target)
+	elif task == "with":
+		to = Vision.company_pos(state)
 	b.task = task
 	b.target = target
 	b.until = float(state.hours) + float(ctx.rules.war.band_hours)
 	b.path = ctx.region.path(_at(b), to, "lus", {})
+
+
+## R5C: Penedo's men on the march with the company, who eat from its stores.
+static func marching_with(state: Dictionary, ctx: SimContext) -> int:
+	if not on(state) or state.war.band == null or state.war.band.task != "with":
+		return 0
+	return int(state.war.band.men) if _at(state.war.band).distance_to(Vision.company_pos(state)) <= float(ctx.rules.encounter.ally_km) else 0
 
 
 # --- what the player can do -----------------------------------------------------------------------------------------
@@ -594,7 +607,9 @@ static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			o.enabled = false
 			o.why = "too_far" if not here else "busy"
 	if id == "penedo" and w.band != null:
-		for t in ["road", "ribeira", "vau", "penedo"]:
+		for t in ["with", "road", "ribeira", "vau", "penedo"]:
+			if t == "with" and not ctx.rules.encounter.has("ally_km"):
+				continue
 			if w.submitted.has(t) or w.band.task != "" and (w.band.target == t or w.band.task == t):
 				continue
 			out.append(_o("war_band_" + t, "" if int(w.band.men) >= 4 else "band_weak", {"men": w.band.men}))
@@ -697,8 +712,8 @@ static func act(state: Dictionary, ctx: SimContext, id: String, action: String) 
 			Rome.gain(state, ctx, "tributo")
 			_busy(state, 8.0)
 			_say(state, ctx, "rallied", {"id": id})
-		"war_band_road":
-			_send(state, ctx, "road", "")
+		"war_band_road", "war_band_with":
+			_send(state, ctx, action.trim_prefix("war_band_"), "")
 		_:
 			_send(state, ctx, "guard", action.trim_prefix("war_band_"))
 	state.revision = int(state.revision) + 1

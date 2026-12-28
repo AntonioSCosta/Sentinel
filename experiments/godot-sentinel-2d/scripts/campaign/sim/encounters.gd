@@ -65,6 +65,8 @@ static func detect(state: Dictionary, ctx: SimContext, before: Dictionary = {}) 
 ## lead some wounded away (the praetor's captives, who can still be freed) and leave; the rest crawl into cover.
 static func _overrun(state: Dictionary, ctx: SimContext, before: Dictionary) -> void:
 	var c: Dictionary = state.company
+	if c.warriors.is_empty():
+		return     # nobody to catch: the day ends the war (WorldSim._new_day)
 	var cp := Vision.company_pos(state)
 	for p in state.romans:
 		if not p.active or int(p.men) <= 0 or p.kind == "convoy" or p.goal.kind in ["camp", "raid"] \
@@ -83,7 +85,8 @@ static func _overrun(state: Dictionary, ctx: SimContext, before: Dictionary) -> 
 			held[w.origin] = int(held.get(w.origin, 0)) + 1
 			taken.append(w.name)
 		if taken.is_empty():
-			c.warriors.clear()   # only the chief was left: the war ends with him (WorldSim._new_day)
+			c.warriors.clear()   # only the chief was left
+			viriato_gone(state, ctx, "taken")
 		var food := floorf(float(c.food) * 0.5)
 		var silver := int(c.silver) / 2
 		c.food = float(c.food) - food
@@ -245,11 +248,68 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		var step: Vector2 = Vector2(p.path[0][0], p.path[0][1]) - Rome.pos_of(p) if not p.path.is_empty() else cp - Rome.pos_of(p)
 		if step.length() > 0.01:
 			request.battlefield["heading"] = [snappedf(step.normalized().x, 0.01), snappedf(step.normalized().y, 0.01)]
+	var friends := allies(state, ctx, p, cp)
+	if not friends.is_empty():
+		request.sides[0]["allies"] = friends     # R5C, additive: men who are not the company's and fight beside it
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []
 	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
 	return request
+
+
+## R5C: who fights beside the company and is not of it: Penedo's warband where it stands within reach, and the young men of a
+## sworn community when Romans who outnumber us are at its door (a village under attack brings its own, `_village_block`).
+## [{id, men}], the men each side really has: whoever falls is missing there afterwards.
+static func allies(state: Dictionary, ctx: SimContext, p: Dictionary, cp: Vector2) -> Array:
+	var r: Dictionary = ctx.rules.encounter
+	var out := []
+	if not r.has("ally_km") or not War.on(state):
+		return out
+	var band: Variant = state.war.band
+	if band != null and int(band.men) >= 3 and Vector2(band.pos[0], band.pos[1]).distance_to(cp) <= float(r.ally_km):
+		out.append({"id": "warband", "men": int(band.men)})
+	if int(p.men) < Company.fit_count(state, ctx) or p.kind == "fort":
+		return out
+	var near := {}
+	for id in War.IDS:
+		var s := Settlements.by_id(state, id)
+		if not War.sworn(state, id) or state.war.submitted.has(id) or s.situation != "free" or p.goal.get("village", "") == id and p.goal.kind == "raid":
+			continue
+		var d := ctx.region.site_pos(id).distance_to(cp)
+		if d <= float(r.ally_km) and (near.is_empty() or d < float(near.d)):
+			near = {"id": id, "d": d, "men": mini(int(r.ally_max), floori(Settlements.youth(ctx, s) * float(r.ally_share)))}
+	if not near.is_empty() and int(near.men) >= 3:
+		out.append({"id": near.id, "men": near.men})
+	return out
+
+
+## R5C: the allies of the request and what the battle says became of them: "" when they agree.
+static func _validate_allies(req: Dictionary, result: Dictionary) -> String:
+	var asked: Array = req.sides[0].get("allies", [])
+	var told: Array = result.get("telemetry", {}).get("allies", [])
+	if told.is_empty():
+		return ""
+	if told.size() != asked.size():
+		return "allies"
+	for i in asked.size():
+		if told[i].get("id") != asked[i].id or not _whole(told[i].get("dead")) or int(told[i].dead) < 0 or int(told[i].dead) > int(asked[i].men):
+			return "allies"
+	return ""
+
+
+## The allied dead are missing where they came from: the warband, or the young men of their village.
+static func _apply_allies(state: Dictionary, result: Dictionary, cons: Array) -> void:
+	for a in result.get("telemetry", {}).get("allies", []):
+		var n := int(a.dead)
+		if n <= 0:
+			continue
+		if a.id == "warband":
+			state.war.band.men = maxi(0, int(state.war.band.men) - n)
+		else:
+			var s := Settlements.by_id(state, a.id)
+			s.away = int(s.away) + n
+		cons.append({"code": "allies_fell", "id": a.id, "n": n})
 
 
 ## R5B: what the battle needs to know about the village, frozen: how it looks, how long the raiders have been at it, whether we
@@ -262,7 +322,8 @@ static func _village_block(state: Dictionary, ctx: SimContext, s: Dictionary, p:
 	var warned: bool = elapsed * hours < 1.0 and cp.distance_to(at) <= rp.distance_to(at) + 0.1
 	var militia := 0
 	if warned:
-		militia = int(s.volunteers) + (Settlements.youth(ctx, s) / 2 if s.posture in ["amiga", "comprometida"] else 0)
+		# R5C: with time to arm, any village stands at its own doors; half its young men if it believes in us, a few if it does not
+		militia = int(s.volunteers) + Settlements.youth(ctx, s) / (2 if s.posture in ["amiga", "comprometida"] else 5)
 	return {"id": s.id, "name": str(ctx.region.sites[s.id].get("name", s.id)), "raid": p.goal.raid, "families": int(s.families), "look": VillageLook.of(ctx, s),
 		"elapsed": snappedf(elapsed, 0.01), "warned": warned, "militia": mini(militia, int(VillageWatch.rules().village.militia_max)),
 		"way_in": _village_road((rp if rp.distance_to(at) > 0.3 else ctx.region.site_pos(p.home)) - at), "ours": _village_road(cp - at)}
@@ -558,6 +619,8 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 			return "conservation:" + str(g.id)
 		men.erase(g.id)
 	var place := _validate_place(req, result)
+	if place == "":
+		place = _validate_allies(req, result)
 	return place if place != "" else _validate_raid(req, result)
 
 
@@ -625,6 +688,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			home.away = maxi(0, int(home.away) - 1)
 			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
 		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
+	_apply_allies(state, result, cons)
 	# Only the real Hybrid provider measures joint combat exposure; other providers
 	# and old result contracts must not invent training.
 	if result.provider.get("id", "") == "hybrid_combat_v3":
@@ -773,7 +837,21 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	War.fought(state, ctx, req, result, robbed_of)
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
+	if dead.any(func(w): return w.archetype == "chefe"):
+		viriato_gone(state, ctx, "fell")
 	return {"ok": true, "why": "", "consequences": cons}
+
+
+## R5C: the war is Viriato's. When he is killed, or taken with nobody left beside him, it ends there and then, however many
+## men are still standing: nobody takes his place.
+static func viriato_gone(state: Dictionary, ctx: SimContext, how: String) -> void:
+	if state.over != null:
+		return
+	if War.on(state):
+		War._end(state, ctx, how)
+	else:
+		state.over = "defeat"
+		Chronicle.add(state, ctx, "war_end_" + how, {})
 
 
 ## V0.9b raid gains on the campaign (inside `apply`, so they happen once): burnt rations are lost from the column's real

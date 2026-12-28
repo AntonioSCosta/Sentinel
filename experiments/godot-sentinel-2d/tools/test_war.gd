@@ -79,7 +79,7 @@ func _pacts() -> void:
 	check(opt(s, "penedo", "war_swear").is_empty() and not opt(s, "penedo", "war_arms").is_empty(), "Penedo wants arms or a deed")
 	s.war.deeds.penedo = true
 	var ribeira: float = Settlements.by_id(s, "ribeira").trust
-	check(War.act(s, ctx, "penedo", "war_swear").ok and s.war.band.men == 8, "Penedo's men march")
+	check(War.act(s, ctx, "penedo", "war_swear").ok and s.war.band.men == ctx.rules.war.band_men, "Penedo's men march")
 	check(Settlements.by_id(s, "ribeira").trust < ribeira, "one pact costs another's trust")
 	at(s, "vau")
 	check(opt(s, "penedo", "war_band_road").enabled, "the warband takes orders from afar")
@@ -296,7 +296,9 @@ func _saves() -> void:
 	old.erase("war")
 	var o: Dictionary = SaveGame.deserialize(SaveGame.serialize(old), ctx)
 	check(o.ok and not War.on(o.state), "a valley saved before R2 loads")
-	check(WorldSim.step(o.state, ctx, 960) == 960 and War.options(o.state, ctx, "vau").is_empty(), "and plays on without the war")
+	var gone: int = o.state.ticks
+	wait(o.state, 960)     # R5C: a raid now crosses their way in these ten days; they step aside like the others
+	check(int(o.state.ticks) >= gone + 960 and War.options(o.state, ctx, "vau").is_empty(), "and plays on without the war")
 
 
 ## Both languages say everything, and every text of the battle has its translation.

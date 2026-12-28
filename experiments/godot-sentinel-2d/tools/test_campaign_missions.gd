@@ -24,7 +24,7 @@ func _unload(sim: HybridSim, men: Array) -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var ctx := SimContext.load_from()
-	var state := WorldGen.new_campaign(149, ctx)   # a seed whose raid costs a man (R4)
+	var state := WorldGen.new_campaign(151, ctx)   # a seed whose raid costs men and leaves others hurt (R5C: the orders are obeyed better and 149 lost nobody)
 	var convoy := Rome.party(state, "convoy_1")
 	var req := Encounters.freeze(state, ctx, convoy, "prepared")
 	var frozen := SaveGame.serialize(state)

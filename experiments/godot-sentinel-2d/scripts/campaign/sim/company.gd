@@ -9,6 +9,13 @@ const GROUP_SERVICE_CAP := 4
 static func group_name(group: int) -> String:
 	return GROUP_NAMES[group - 1] if group >= 1 and group <= GROUP_NAMES.size() else "Band %d" % group
 
+## R5C: the band a new man joins. In the valley the bands are made by weapon (swords, spears, slings and javelins), so that
+## each can be told to do what its weapon is for; elsewhere everybody starts in the first. The player moves them freely.
+static func band_of(ctx: SimContext, archetype: String) -> int:
+	if ctx.rules.company.get("bands", "") != "weapon":
+		return 1
+	return {"sword": 1, "spear": 2}.get(ctx.rules.archetypes[archetype].trade[0], 3)
+
 static func group_service(w: Dictionary) -> int:
 	# Old saves and frozen pre-V0.7 requests have no service field.
 	return clampi(int(w.get("group_service", 0)), 0, GROUP_SERVICE_CAP)
@@ -89,7 +96,7 @@ static func make_warrior(state: Dictionary, ctx: SimContext, archetype: String, 
 	var w := {
 		"id": id, "name": name, "archetype": archetype, "origin": origin, "xp": 0, "health": 100.0,
 		"morale": float(ctx.rules.morale.start) + SimRng.range_f(state, -1.0, 1.0) * float(ctx.rules.morale.jitter),
-		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": 1, "group_service": 0,
+		"trait": SimRng.pick(state, ctx.rules.traits.keys()), "group": band_of(ctx, archetype), "group_service": 0,
 		"equipment": {"weapon": "", "shield": "", "armor": ""}, "low_days": 0, "joined_day": Clock.day_of(state.hours),
 	}
 	complete(w)
@@ -248,6 +255,11 @@ static func is_fit(ctx: SimContext, w: Dictionary) -> bool:
 	return float(w.health) >= float(ctx.rules.health.wounded_below)
 
 
+## R5C: picked up from among the dead. Until he is out of danger he mends far more slowly.
+static func grave(ctx: SimContext, w: Dictionary) -> bool:
+	return float(w.health) < float(ctx.rules.health.get("grave_below", 0.0))
+
+
 ## Who goes into the next fight: the fit, and the hurt men the player has called up all the same (R4).
 static func is_ready(ctx: SimContext, w: Dictionary) -> bool:
 	return is_fit(ctx, w) or (w.get("called", false) and float(w.health) >= float(ctx.rules.health.call_above))
@@ -383,8 +395,8 @@ static func tire(state: Dictionary, ctx: SimContext, dt: float, marching: bool, 
 ## short rations.
 static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
 	var c: Dictionary = state.company
-	var n: int = c.warriors.size()
-	var f := float(maxi(1, ceili(float(n) / float(ctx.campaign.men_per_food))))
+	var per := float(ctx.campaign.men_per_food)
+	var f := float(maxi(1, ceili(c.warriors.size() / per))) + ceili(War.marching_with(state, ctx) / per)
 	for w in c.warriors:
 		if w.trait == "glutao":
 			f += float(ctx.rules.traits.glutao.extra_food_day)
@@ -508,7 +520,7 @@ static func _mend(state: Dictionary, ctx: SimContext) -> void:
 		if not _shelters(ctx, s) or s.hungry or Settlements.spare_food(s) < ration:
 			continue
 		s.food = float(s.food) - ration
-		w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven))
+		w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven) * (0.5 if grave(ctx, w) else 1.0))
 
 
 ## The company is at `s`: whoever can stand joins it again; from a village that no longer shelters them, all of them.
@@ -706,6 +718,6 @@ static func village_care(state: Dictionary, ctx: SimContext, dt: float) -> void:
 				village.food = float(village.food) - float(rules.care_food)   # sworn people nurse the band at their own table
 			else:
 				c.food -= float(rules.care_food)
-			w.health = minf(100, float(w.health) + float(rules.care_heal))
+			w.health = minf(100, float(w.health) + float(rules.care_heal) * (0.25 if grave(ctx, w) else 1.0))
 			state.revision += 1
 

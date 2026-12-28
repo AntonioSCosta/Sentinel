@@ -31,6 +31,8 @@ func resolve(request: Dictionary) -> Dictionary:
 		L *= float(ta.ambush_mult)
 	if request.encounter_type == "defesa-aldeia":
 		L *= 1.1
+	for a in lus.get("allies", []):
+		L += int(a.men) * float(ta.ally_power)
 	var R := 0.0
 	for g in rom.groups:
 		R += float(g.men) * float(ta.roman_power[g.role])

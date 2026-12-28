@@ -2,13 +2,15 @@ extends SceneTree
 ## R5B: the two battles for a place, played in a real window from the campaign and back: Rome sends the raid and walks it to the
 ## village, the company attacks the camp from its own panel, the buttons are pressed where they stand on the screen, and the
 ## report at the end is the campaign's. Automated: scripted orders for the bands and scripted hands for Viriato, no human player.
-##   godot --path . -s res://tools/capture_places.gd -- [--only=village_won|village_left|fort_won|fort_left|natural] [--out=DIR] [--locale=pt-PT]
+##   godot --path . -s res://tools/capture_places.gd -- [--only=village_won|village_left|fort_won|fort_left|allies_won|saved_won|dead_left|natural] [--out=DIR] [--locale=pt-PT]
 
 const Play := preload("res://tools/play_places.gd")
 const Hands := preload("res://tools/measure_viriato.gd")
 ## name, place, plan of the bands, company, Romans in the fort, side, pictures at these seconds
 const RUNS := [["village_won", "village", "fight", "good", 0, "", [12, 40]], ["village_left", "village", "evacuate_go", "start", 0, "", [10, 22]],
-	["fort_won", "fort", "storm", "good", 18, "south", [6, 30, 60]], ["fort_left", "fort", "burn", "start", 30, "east", [8, 30, 60]]]
+	["fort_won", "fort", "storm", "good", 18, "south", [6, 30, 60]], ["fort_left", "fort", "burn", "start", 30, "east", [8, 30, 60]],
+	# R5C: sworn people and Penedo's warband beside us; Viriato struck down by the script at ten seconds, on a field his men win and on one they leave
+	["allies_won", "village", "fight", "good", 0, "", [4, 14, 30]], ["saved_won", "village", "fight", "good", 0, "", [11, 24]], ["dead_left", "village", "fall_back", "start", 0, "", [11, 16]]]
 
 var g: Node
 var out := ""
@@ -92,6 +94,10 @@ func _one(q: Array) -> void:
 		home.volunteers = 3
 		var at := ctx.region.site_pos(home.id)
 		s.company.pos = [at.x, at.y]
+		if q[0] in ["allies_won", "saved_won"]:
+			s.war.pacts["vau"] = 1
+			s.war.pacts["penedo"] = 1
+			s.war.band = {"men": int(ctx.rules.war.band_men), "pos": [at.x, at.y], "path": [], "task": "with", "target": "", "until": 1e9}
 		Rome._send_raid(s, ctx, Rome.party(s, "patrol_1"), home, "punish")
 		var h0 := float(s.hours)
 		while s.encounter.pending == null and float(s.hours) < h0 + 72.0:
@@ -116,6 +122,8 @@ func _one(q: Array) -> void:
 	await _fight(q)
 	check(s.encounter.pending == null and s.encounter.receipts.values()[-1].outcome == ("vitoria" if q[0].ends_with("won") else "retirada"), "the battle ended as planned and the campaign applied it: %s" % s.encounter.receipts.values()[-1].outcome)
 	_what_changed(before)
+	if q[0] == "dead_left": check(s.over == "defeat" and s.war.ending.id == "fell", "Viriato is dead and the campaign is over")
+	elif q[0] == "saved_won": check(s.over == null and Company.grave(ctx, s.company.warriors.filter(func(w): return w.archetype == "chefe")[0]), "Viriato was found alive and the campaign goes on")
 	if g.hud.window() != null: g.hud.close_window()
 	await shot(q[0] + "_7map")
 
@@ -140,7 +148,11 @@ func _fight(q: Array) -> void:
 			if q[2] == "evacuate_go":     # send them off, cover them for a while, then go
 				if t == 0: b._on_quick_order("people")
 				if sim.sim_time > 26.0: Play.command(sim, "leave", false)
+			elif q[2] == "fall_back":
+				if sim.sim_time < 14.0: Play.command(sim, "fight", false)
+				else: Play.command(sim, "leave", false)
 			else: Play.command(sim, q[2], false)
+			if t == 600 and q[0] in ["saved_won", "dead_left"]: sim._damage_fighter(sim.hero, 9999.0, null, Vector2.DOWN)
 		if sim.hero.alive and not sim.hero.extracted: _viriato(sim, hands, t, q[2])
 		sim.step()
 		t += 1

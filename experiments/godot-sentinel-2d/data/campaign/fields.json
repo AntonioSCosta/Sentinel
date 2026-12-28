@@ -2,7 +2,7 @@
   "about": "R5A: the ground of a campaign battle (scripts/world/battlefield_generator.gd). sizes: tiles of 16 px, the first row that holds everybody on the field. families: forest is the share of the land under trees, crags the rock outcrops on a 64 x 40 field, scarps the cliffs with high ground above them, walls the farm plots with dry-stone walls, defile whether rock pinches the road. slow is the movement cost under the trees or on broken ground. gap_px: how far apart the two sides start (ambush: from the road).",
   "tries": 6,
   "sizes": [
-    { "men": 30, "w": 64, "h": 40 },
+    { "men": 32, "w": 64, "h": 40 },
     { "men": 60, "w": 76, "h": 46 },
     { "men": 100, "w": 90, "h": 54 },
     { "men": 9999, "w": 102, "h": 62 }

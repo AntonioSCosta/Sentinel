@@ -51,6 +51,7 @@ static func micro_valley() -> SimContext:
 	r.convoys = [r.convoys[0]]
 	r.convoys[0].to = "fort_alta"
 	r.convoys[0].silver = 40
+	r.convoys[0].men = r.patrols[0].men
 	r.praetor.home = "fort_alta"
 	r.exploration.start_known = ["vau", "penedo", "ribeira"]
 	r.exploration.start_rumoured = ["fort_alta", "depot", "oxthraca"]
@@ -59,7 +60,18 @@ static func micro_valley() -> SimContext:
 			profile.erase("secret")
 	r.speeds_hours_per_second = g.speeds_hours_per_second
 	c.start.food = g.start_food
+	_lay_over(r, g.scale.rules)
+	_lay_over(c, g.scale.campaign)
 	var valley := SimContext.new(r, c, Region.new(g, r.terrain))
 	valley.scenario = "micro04"
 	return valley
 
+
+
+## Puts `over` on top of `base`, dictionary by dictionary.
+static func _lay_over(base: Dictionary, over: Dictionary) -> void:
+	for k in over:
+		if over[k] is Dictionary and base.get(k) is Dictionary:
+			_lay_over(base[k], over[k])
+		else:
+			base[k] = over[k]
