@@ -63,7 +63,7 @@ func _group_steps(steps: Array[Rect2]):
 
 
 func _trace_paths():
-	road = map.road_waypoints.duplicate()
+	road = map.road_waypoints.duplicate() if map.road_style != "" else PackedVector2Array()
 	if road.size() > 1:
 		road.insert(0, road[0] + (road[0] - road[1]).normalized() * 220)
 		road.append(road[-1] + (road[-1] - road[-2]).normalized() * 220)
@@ -395,7 +395,7 @@ func draw(c: CanvasItem):
 			1.0,
 			flights.find(f) % 4
 		)
-	_path(c, road, true)
+	_path(c, road, map.road_style == "road")
 	for i in range(1, road.size()):
 		var p = road[i]
 		for s in [-1, 1]:

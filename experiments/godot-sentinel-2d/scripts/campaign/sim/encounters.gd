@@ -231,6 +231,10 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 			request.sides[1]["supply"] = {"stores": Rome.camp_stores(ctx, p)}   # V0.9d, additive: what the stores really hold
 		if p.kind == "praetor":
 			request.sides[1]["arms"] = Rome.arms(ctx, p).duplicate()   # consolidation, additive: what the smithy really holds
+	if request.battlefield.id == "field":     # R5A, additive: which way they were going, so the road on the ground runs that way
+		var step: Vector2 = Vector2(p.path[0][0], p.path[0][1]) - Rome.pos_of(p) if not p.path.is_empty() else cp - Rome.pos_of(p)
+		if step.length() > 0.01:
+			request.battlefield["heading"] = [snappedf(step.normalized().x, 0.01), snappedf(step.normalized().y, 0.01)]
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []

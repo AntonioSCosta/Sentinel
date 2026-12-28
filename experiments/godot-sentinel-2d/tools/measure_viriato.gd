@@ -1,11 +1,14 @@
 extends SceneTree
 ## R4: how much of a battle Viriato wins by himself. Real HybridSim fights, the hero played by scripted hands through the
 ## same inputs the mouse and keyboard use. Run it before and after touching the hero, the AI or the kit rules.
-##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality] [--only=clicker] [--men=bare|start|veteran]
+##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality|fields] [--only=clicker] [--men=bare|start|veteran]
+## R5A: "fields" is the same company against the same Romans on generated ground, one land after another ([--ground=] [--start=prepared|meeting|roman] [--romans=16]):
+## "tactical" goes straight at them, "wait" keeps still where it stands until they are close.
 ##
 ## Hands: "clicker" walks at the nearest Roman and never stops clicking; "fencer" does the same from the edge of his own
 ## reach, steps back from raised swords, blocks what he cannot avoid and rests when winded; "captain" fights only beside his men.
 
+const PerfBattle := preload("res://tools/perf_battle.gd")
 const TICKS := 60
 const LIMIT_S := 120.0
 
@@ -13,6 +16,9 @@ var ctx: SimContext
 var seeds := 10
 var only := ""
 var company := ""
+var ground := ""
+var meeting := ""
+var romans := 16
 
 
 func _initialize() -> void:
@@ -21,6 +27,9 @@ func _initialize() -> void:
 		if a.begins_with("--seeds="): seeds = int(a.get_slice("=", 1))
 		if a.begins_with("--part="): part = a.get_slice("=", 1)
 		if a.begins_with("--only="): only = a.get_slice("=", 1)
+		if a.begins_with("--ground="): ground = a.get_slice("=", 1)
+		if a.begins_with("--start="): meeting = a.get_slice("=", 1)
+		if a.begins_with("--romans="): romans = int(a.get_slice("=", 1))
 		if a.begins_with("--men="): company = a.get_slice("=", 1)
 	ctx = SimContext.micro_valley()
 	if part in ["", "alone"]:
@@ -37,6 +46,12 @@ func _initialize() -> void:
 		for how in ["clicker", "captain", "tactical"].filter(_wanted):
 			for men in ["bare", "start", "veteran"].filter(func(m): return company in ["", m]):
 				_print(how + " + " + men, range(seeds).map(func(i): return battle(how, men, 400 + i)))
+	if part in ["", "fields"]:
+		print("FIELDS: the starting company against %d Romans on generated ground" % romans)
+		for land in ["woodland", "open", "rocky"].filter(func(l): return ground in ["", l]):
+			for start in ["prepared", "meeting", "roman"].filter(func(m): return meeting in ["", m]):
+				for how in ["tactical", "wait"].filter(_wanted):
+					_print("%s %s, %s" % [land, start, how], range(seeds).map(func(i): return battle(how, "start", 500 + i, land, start)))
 	quit()
 
 
@@ -70,7 +85,7 @@ func alone(hands: String, n: int, seed: int) -> Dictionary:
 	return _run(sim, hands)
 
 
-func battle(how: String, men: String, seed: int) -> Dictionary:
+func battle(how: String, men: String, seed: int, land := "", start := "meeting") -> Dictionary:
 	var s := WorldGen.new_campaign(seed, ctx)
 	if men != "start":
 		s.company.items = []
@@ -86,15 +101,21 @@ func battle(how: String, men: String, seed: int) -> Dictionary:
 				Company.add_item(s, "cota")
 				w.equipment.armor = s.company.items[-1].id
 	var party := Rome.party(s, "patrol_1")
-	party.men = 16
-	var req := Encounters.freeze(s, ctx, party, "meeting")
+	party.men = romans if land != "" else 16
+	var req := Encounters.freeze(s, ctx, party, start)
 	req.battlefield = {"id": "o_vau", "scenario": "", "wanted": ""}
 	req.sides[1].cargo = null
 	var map := EaglesRoadMap.new()
-	var adapted := HybridCampaignAdapter.to_encounter(req, ctx.rules, HybridEncounterAdapter.o_vau_encounter(map))
+	var base := HybridEncounterAdapter.o_vau_encounter(map)
+	if land != "":
+		PerfBattle.place(req, land, "road" if seed % 3 != 0 else "")
+		var made := BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(req))
+		map = made.map
+		base = made.encounter
+	var adapted := HybridCampaignAdapter.to_encounter(req, ctx.rules, base)
 	assert(adapted.ok, str(adapted.errors))
 	var sim := HybridSim.new(map, Nav2D.new(map))
-	sim.start_encounter(adapted.encounter, HybridSim.ControlMode.MODE_A_TACTICAL if how == "tactical" else HybridSim.ControlMode.MODE_B_HYBRID, seed)
+	sim.start_encounter(adapted.encounter, HybridSim.ControlMode.MODE_A_TACTICAL if how in ["tactical", "wait"] else HybridSim.ControlMode.MODE_B_HYBRID, seed)
 	if how == "alone":
 		sim.cmd_retreat(sim.lus_squads)
 	return _run(sim, "clicker" if how == "alone" else how)
@@ -102,14 +123,16 @@ func battle(how: String, men: String, seed: int) -> Dictionary:
 
 func _run(sim: HybridSim, hands: String) -> Dictionary:
 	var t := 0
-	while not sim.ended and t < LIMIT_S * TICKS and (hands == "tactical" or sim.hero.alive or not sim.lus_squads.is_empty()):
+	while not sim.ended and t < LIMIT_S * TICKS and (hands in ["tactical", "wait"] or sim.hero.alive or not sim.lus_squads.is_empty()):
 		if t % 90 == 0:
 			var idle: Array = sim.lus_squads.filter(func(q): return q.order in ["defend", "follow"] and q.alive_count() > 0 and not sim.in_melee(q))
-			if hands == "tactical":
+			if hands == "wait" and sim.sim_time < 60.0 and not sim.rom_squads.any(func(r): return not r.routed and r.alive_count() > 0 and sim.lus_squads.any(func(q): return q.alive_count() > 0 and q.centroid().distance_to(r.centroid()) < 95.0)):
+				idle = []
+			elif hands in ["tactical", "wait"]:
 				if sim.hero_squad.order == "defend": idle.append(sim.hero_squad)
 			if not idle.is_empty():
 				sim.cmd_attack_nearest(idle)
-		if hands != "tactical" and sim.hero.alive and not sim.hero.extracted:
+		if hands not in ["tactical", "wait"] and sim.hero.alive and not sim.hero.extracted:
 			_hands(sim, hands, t)
 		sim.step()
 		t += 1

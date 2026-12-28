@@ -89,6 +89,9 @@ func setup(p_map: EaglesRoadMap) -> void:
 		_authored_ground = load(map.ground_texture_path) as Texture2D
 	_o3_ruins = map.ground_texture_path.ends_with("/oxthraca-o3-ground.jpg")
 	_roman_camp = map.ground_texture_path.ends_with("/roman-camp-ground.jpg")
+	if map.art_seed >= 0:
+		profile = profile.duplicate()
+		profile.seed_value = map.art_seed
 	_rng.seed = profile.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	grade.shader = GRADE
@@ -493,6 +496,13 @@ func _build_scenery() -> void:
 			var rock := _prop("granite" if h > .34 else "rock", pos + Vector2(0, 6), 0.52 + h * 0.26, "rock")
 			if _o3_ruins:
 				rock.modulate *= Color(.80,.80,.79)
+		elif kind == "outcrop":   # R5A: rock as wide as the tiles it stops, so what blocks is what is seen
+			var rock_id := "bluff" if h < 0.4 else "granite"
+			_prop(rock_id, pos + Vector2(0, 8), float(p.tiles) * TILE * 1.24 / VauArt.tex(rock_id).get_width(), "rock")
+		elif kind == "wall_h":
+			_prop("v_wall_a" if h < 0.6 else "v_wall_b", pos + Vector2(0, 7), 0.42)
+		elif kind == "wall_v":
+			_prop("v_wall_side", pos + Vector2(0, 9), 0.95)
 		elif kind == "roundhouse":
 			var hut := _prop("hut", pos + Vector2(0, 22), 0.75)
 			_house_pos.append(pos + Vector2(0, 8))
@@ -558,7 +568,7 @@ func _build_scenery() -> void:
 	if not landscape.channels.is_empty() and _authored_ground == null:
 		_build_banks()
 	# 4) the border of the valley: a wall of trees outside the playable area
-	for i in 0 if open_country else 180:
+	for i in 0 if open_country else map.border_trees:
 		var side := i % 4
 		var q := Vector2.ZERO
 		match side:

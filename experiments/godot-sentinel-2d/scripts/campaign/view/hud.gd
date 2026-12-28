@@ -396,6 +396,8 @@ func _refresh_card() -> void:
 		"time": strings.t("time.night" if req.world_time.night else "time.day")}), DIM)
 	if real_battle:
 		_text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
+		if _ground(req).begins_with("field"):
+			_text(box, strings.t("ui.enc.land." + str(BattlefieldGenerator.spec_of(req).family)), DIM, 14)
 	if them.cargo != null:
 		_text(box, strings.t("ui.enc.cargo", {"food": them.cargo.get("food", 0), "silver": them.cargo.get("silver", 0)}), DIM)
 	if real_battle:
@@ -440,6 +442,9 @@ func _refresh_card() -> void:
 ## The battlefield the request names (absent in requests frozen before V0.6: O Vau).
 static func _ground(req: Dictionary) -> String:
 	var bf: Variant = req.get("battlefield")
+	if bf != null and bf.id == "field":     # R5A: the kind of land, and whether a road runs through it
+		var spec := BattlefieldGenerator.spec_of(req)
+		return "field." + str(spec.family) + ("" if spec.road.is_empty() else ".road")
 	return "o_vau" if bf == null else str(bf.id)
 
 

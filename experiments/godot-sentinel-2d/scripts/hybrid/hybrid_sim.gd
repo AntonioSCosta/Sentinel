@@ -365,6 +365,7 @@ var ambush_zones: Array[Dictionary] = []
 var exits: Array[Dictionary] = []
 var withdrawal_pos := Vector2.ZERO
 var roman_exit := Vector2.ZERO
+var hunt := false   # R5A: these Romans came for the company; they do not wait to be found
 var objectives: Array[Dictionary] = []
 var allow_extract_victory := true
 var time_limit_s := 240.0
@@ -514,6 +515,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 		exits.append((ex as Dictionary).duplicate(true))
 	withdrawal_pos = exits[0]["center"] if not exits.is_empty() else Vector2(160, 260)
 	roman_exit = data.get("roman_exit", HybridEncounterAdapter._resolve_roman_exit(map))
+	hunt = bool(data.get("hunt", false))
 	objectives.clear()
 	for obj in data.get("objectives", []):
 		objectives.append((obj as Dictionary).duplicate(true))
@@ -2325,6 +2327,8 @@ func _ai_tick() -> void:
 				rsq.path = nav.find_path(rc, near_lus.pos)
 				rsq.path_i = 0
 				rsq.repath_cd = 0.90
+		elif hunt:
+			if rsq.repath_cd <= 0.0: _hunt(rsq, rc)
 		elif rsq.alerted and rsq.order == "attack":
 			var far_lus := _nearest_visible_lus_fighter(rc, 380.0)
 			if far_lus != null:
@@ -2558,6 +2562,8 @@ func _roman_line_orders(sq: Squad) -> void:
 			sq.path = nav.find_path(center, escort_pos)
 			sq.path_i = 0
 			sq.repath_cd = 1.0
+	elif hunt and sq.repath_cd <= 0.0:
+		_hunt(sq, center)
 	elif sq.alerted and sq.repath_cd <= 0.0:
 		# R4: with nothing left to guard and nobody in front, a rank that knows we are there comes looking for us. It used to
 		# stand where it was until the time ran out.
@@ -2571,6 +2577,31 @@ func _roman_line_orders(sq: Squad) -> void:
 			sq.anchor = center
 		else:
 			sq.goal_anchor = far.pos
+
+## R5A: a rank that came for the company walks at the nearest of it that it can see, and on to where it last saw anybody
+## when they have gone to ground. The light men keep to the front of the line instead of running ahead to die alone.
+func _hunt(sq: Squad, center: Vector2) -> void:
+	var far := _nearest_visible_lus_fighter(center, 1200.0)
+	sq.repath_cd = 1.2
+	if far == null:
+		if sq.path_i >= sq.path.size():
+			sq.order = "defend"
+			sq.anchor = center
+		return
+	if sq.role != "legionario" and rom_squads.any(func(o: Squad) -> bool: return o.role == "legionario" and not o.routed and o.alive_count() > 0) \
+			and not rom_squads.any(func(o: Squad) -> bool: return o.role == "legionario" and not o.routed and o.alive_count() > 0 and o.centroid().distance_to(far.pos) < center.distance_to(far.pos) + 60.0):
+		sq.order = "defend"
+		sq.anchor = center
+		sq.path = PackedVector2Array()
+		sq.path_i = 0
+		return
+	var route := nav.find_path(center, far.pos)
+	if route.is_empty():
+		return
+	sq.order = "move"
+	sq.goal_anchor = far.pos
+	sq.path = route
+	sq.path_i = 0
 
 func _update_squad_cohesion_and_morale(sq: Squad, ai_dt: float) -> void:
 	var al := sq.alive_members()

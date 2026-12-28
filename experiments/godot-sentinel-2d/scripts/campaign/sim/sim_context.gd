@@ -39,6 +39,7 @@ static func micro_valley() -> SimContext:
 	r.patrols = g.patrols
 	r.valley = g.valley
 	r.war = g.war
+	r.battlefields = g.battlefields
 	r.convoy.rebuild_days = 4
 	r.convoy.escort_bonus = g.escort_bonus
 	r.health.wounded_below = 75
