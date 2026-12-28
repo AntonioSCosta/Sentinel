@@ -7,7 +7,7 @@ extends RefCounted
 ## Every action runs an existing command, so the panel adds no rules of its own beyond `services`.
 
 const ICONS := {"enter": "door", "recruit": "spear", "trade": "grain", "rest": "fire", "treat": "herb", "smith": "anvil",
-	"ask": "ear", "help": "hand", "leave_wounded": "herb", "provisions": "grain", "council": "fire", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "leave": "path"}
+	"ask": "ear", "help": "hand", "leave_wounded": "herb", "provisions": "grain", "council": "fire", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "assault": "spear", "leave": "path"}
 
 
 ## Actions for site `id`, in display order. Empty when the site is not known.
@@ -54,6 +54,9 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			if not Locations.spec(ctx, id).is_empty():
 				var why := Locations.why_not(state, ctx, id)
 				out.append(_a("free", why == "", why))
+			if ctx.rules.has("valley"):
+				var why_not := Encounters.assault_why(state, ctx, id)
+				out.append(_a("assault", why_not == "", why_not))
 		_:
 			if site.kind in ["refuge", "cave"]:
 				out.append(_a("shelter", true, ""))
@@ -128,6 +131,9 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 			return Commands.rest(state)
 		"scout":
 			return Commands.scout(state, ctx, id)
+		"assault":
+			Encounters.assault(state, ctx, id)
+			return {"ok": true, "why": ""}
 		"investigate", "free", "enter":
 			return Commands.investigate(state, ctx, id, resolver if resolver != null else AbstractLocationResolver.new())
 		"leave":

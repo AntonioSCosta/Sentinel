@@ -4,12 +4,14 @@
     "crossings": [[7.5, 3.5], [8.5, 7.5]],
     "overrun_captives": 2, "care_hours": 4.0, "care_heal": 20, "care_food": 1,
     "wait_hours": 12, "wait_mult": 3,
-    "retreat_food": 6, "defeat_food": 12
+    "retreat_food": 6, "defeat_food": 12,
+    "village_km": 1.2, "raid_men": {"tribute": 16, "requisition": 14, "punish": 24}
   },
   "battlefields": {
     "about": "R5A: in the valley a battle is fought on the ground of the place where it happens (data/campaign/fields.json). O Vau is the crossing itself, so it stays the ground at a ford or a bridge; a praetor's camp keeps its own.",
     "default": "field",
     "list": [
+      { "id": "roman_fort", "status": "playable", "scenario": "res://data/scenarios/roman-fort.json", "types": ["assalto-forte"], "terrain": [], "sites": [] },
       { "id": "roman_camp", "status": "playable", "scenario": "res://data/scenarios/roman-camp.json", "types": ["assalto-acampamento"], "terrain": [], "sites": [] },
       { "id": "o_vau", "status": "playable", "scenario": "", "types": [], "terrain": ["ford", "bridge", "river"], "sites": [] }
     ]

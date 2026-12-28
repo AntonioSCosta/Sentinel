@@ -176,7 +176,16 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 			if s.is_empty() or s.situation == "burnt":
 				_back_to_work(state, ctx, p)
 				return
-			if g.ends == null:
+			if g.get("muster", false):     # R5B: a raid is made up at the fort first, out of the men it really has
+				if p.path.is_empty() and p.dest == null:
+					head_to(state, ctx, p, ctx.region.site_pos(p.home))
+				if walk(ctx, p, dt, _speed(ctx, p)):
+					var f := fort(state, p.home)
+					var more := clampi(int(ctx.rules.valley.raid_men[g.raid]) - int(p.men), 0, maxi(0, int(f.garrison) - int(ctx.rules.forts.patrol_min_garrison)))
+					f.garrison = int(f.garrison) - more
+					p.men = int(p.men) + more
+					set_goal(p, {"kind": "raid", "village": g.village, "raid": g.raid, "ends": null})
+			elif g.ends == null:
 				if p.path.is_empty() and p.dest == null:
 					head_to(state, ctx, p, ctx.region.site_pos(g.village))
 				if walk(ctx, p, dt, _speed(ctx, p)):
@@ -184,22 +193,7 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 					s.raid.state = "underway"
 					Chronicle.add(state, ctx, "raid_start", {"id": s.id, "by": p.id, "kind": g.raid})
 			elif h >= float(g.ends):
-				var taken := Settlements.raid_done(state, ctx, s, g.raid)
-				s.raid = null
-				War.raided(state, ctx, s, g.raid)
-				if g.raid == "punish":
-					take_captives(state, ctx, s.id)
-				if p.kind == "praetor":   # V0.9d: a foraging column eats what it takes, on the spot
-					supply(ctx, p).food = float(supply(ctx, p).food) + taken
-					_ledger(state, "taken", taken)
-					_back_to_work(state, ctx, p)
-					return
-				if g.raid == "tribute" or (g.raid == "requisition" and ctx.rules.has("logistics")):
-					var tr: Dictionary = ctx.rules.tribute   # V0.9d: requisitioned food reaches the fort too
-					var silver := int(s.families) / 10 * int(tr.silver_per_10_families) if g.raid == "tribute" else 0
-					p.cargo = {"food": snappedf(taken, 1.0), "silver": silver, "items": [], "from": s.id}
-					_ledger(state, "taken", float(p.cargo.food))
-				_go_home(p)
+				raid_over(state, ctx, p, s, g.raid)
 		"return":
 			if p.path.is_empty() and p.dest == null:
 				head_to(state, ctx, p, ctx.region.site_pos(p.home))
@@ -251,6 +245,28 @@ static func _soldiers(state: Dictionary, ctx: SimContext, p: Dictionary, dt: flo
 				set_goal(p, {"kind": "return", "sortie_over": true})
 
 
+## A raid ends and the raiders go home with what they came for. `harm` (R5B, after a fight in the village): the share of the
+## stores, the houses and the people they had, 0 to 1; without it, all of it.
+static func raid_over(state: Dictionary, ctx: SimContext, p: Dictionary, s: Dictionary, kind: String, harm := {}) -> void:
+	var taken := Settlements.raid_done(state, ctx, s, kind, harm)
+	s.raid = null
+	if not harm.get("saved", false):
+		War.raided(state, ctx, s, kind)
+	if kind == "punish":
+		take_captives(state, ctx, s.id, float(harm.get("people", 1.0)))
+	if p.kind == "praetor":   # V0.9d: a foraging column eats what it takes, on the spot
+		supply(ctx, p).food = float(supply(ctx, p).food) + taken
+		_ledger(state, "taken", taken)
+		_back_to_work(state, ctx, p)
+		return
+	if kind == "tribute" or (kind == "requisition" and ctx.rules.has("logistics")):
+		var tr: Dictionary = ctx.rules.tribute   # V0.9d: requisitioned food reaches the fort too
+		var silver := roundi(int(s.families) / 10 * int(tr.silver_per_10_families) * float(harm.get("stores", 1.0))) if kind == "tribute" else 0
+		p.cargo = {"food": snappedf(taken, 1.0), "silver": silver, "items": [], "from": s.id}
+		_ledger(state, "taken", float(p.cargo.food))
+	_go_home(p)
+
+
 static func _patrol_spec(ctx: SimContext, p: Dictionary) -> Dictionary:
 	for s in ctx.rules.patrols:
 		if s.id == p.id:
@@ -263,6 +279,10 @@ static func _patrol_spec(ctx: SimContext, p: Dictionary) -> Dictionary:
 static func _refit(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
 	var f := fort(state, p.home)
 	var full := int(_patrol_spec(ctx, p).men)
+	if int(p.men) > full:      # R5B: back from a raid, the extra men stay in the fort
+		f.garrison = int(f.garrison) + int(p.men) - full
+		p.men = full
+		return true
 	var give := clampi(full - int(p.men), 0, maxi(0, int(f.garrison) - int(ctx.rules.forts.patrol_min_garrison)))
 	if (int(p.men) + give) * 2 > full:
 		f.garrison = int(f.garrison) - give
@@ -282,6 +302,9 @@ static func reserve(state: Dictionary, ctx: SimContext) -> int:
 
 
 static func _back_to_work(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
+	if p.kind == "patrol" and ctx.rules.has("valley") and int(p.men) > int(_patrol_spec(ctx, p).men):
+		_go_home(p)   # R5B: a raid called off takes its extra men back to the fort before it patrols again
+		return
 	if p.kind == "praetor":
 		var at_home := pos_of(p).distance_to(ctx.region.site_pos(p.home)) <= 1.0
 		if ctx.rules.has("logistics") and at_home and autonomy(ctx, p) < float(ctx.rules.logistics.low_days):
@@ -553,6 +576,8 @@ static func _nearest_settlement(state: Dictionary, ctx: SimContext, from: Vector
 
 static func _send_raid(state: Dictionary, ctx: SimContext, p: Dictionary, s: Dictionary, kind: String) -> void:
 	set_goal(p, {"kind": "raid", "village": s.id, "raid": kind, "ends": null})
+	if p.kind == "patrol" and ctx.rules.get("valley", {}).has("raid_men"):
+		p.goal["muster"] = true
 	s.raid = {"by": p.id, "kind": kind, "state": "coming", "since": state.hours}
 	Chronicle.add(state, ctx, "threat", {"id": s.id, "by": p.id, "kind": kind})
 
@@ -824,13 +849,13 @@ static func captives_held(state: Dictionary, ctx: SimContext) -> Dictionary:
 
 
 ## A punitive raid on `id` ends: the praetor takes captives_per_punished of its men, up to max_captives held in all.
-static func take_captives(state: Dictionary, ctx: SimContext, id: String) -> void:
+static func take_captives(state: Dictionary, ctx: SimContext, id: String, share := 1.0) -> void:
 	var rr: Dictionary = ctx.rules.get("raid", {})
 	var held := captives_held(state, ctx)
 	var total := 0
 	for k in held:
 		total += int(held[k])
-	var n := mini(int(rr.get("captives_per_punished", 0)), int(rr.get("max_captives", 0)) - total)
+	var n := mini(ceili(int(rr.get("captives_per_punished", 0)) * share), int(rr.get("max_captives", 0)) - total)
 	if n > 0:
 		held[id] = int(held.get(id, 0)) + n
 

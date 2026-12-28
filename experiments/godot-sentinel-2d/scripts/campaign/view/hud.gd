@@ -388,8 +388,10 @@ func _refresh_card() -> void:
 	_card.add_child(box)
 	var them: Dictionary = req.sides[1]
 	_text(box, strings.t("type." + str(req.encounter_type)), GOLD, 20)
-	_text(box, strings.t("ui.enc.initiative." + str(req.initiative)), INK, 15)
-	_text(box, strings.t("ui.enc.vs", {"ours": req.sides[0].at_start, "theirs": them.at_start,
+	var fort: bool = req.encounter_type == "assalto-forte"
+	if not fort and not req.site.get("village") is Dictionary:     # a place says it in its own lines
+		_text(box, strings.t("ui.enc.initiative." + str(req.initiative)), INK, 15)
+	_text(box, strings.t("ui.enc.fort.ours" if fort else "ui.enc.vs", {"ours": req.sides[0].at_start, "theirs": them.at_start,
 		"party": strings.name_of(ctx, str(them.source.id))}))
 	_text(box, strings.t("ui.enc.where", {"terrain": strings.t("terrain." + str(req.site.terrain)),
 		"weather": strings.t("ui.weather." + str(req.weather.id)),
@@ -408,7 +410,9 @@ func _refresh_card() -> void:
 			_text(box, strings.t("ui.enc.hold_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 		elif mission == "camp_assault":
 			_text(box, strings.t("ui.enc.camp_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
-	if ctx.rules.has("valley") and real_battle:
+	if fort or req.site.get("village") is Dictionary:
+		_place_lines(box, req)
+	elif ctx.rules.has("valley") and real_battle:
 		if req.initiative == "prepared":
 			_text(box, strings.t("ui.enc.shock", {"n": ctx.rules.valley.shock}), GOLD, 16)
 		if them.cargo != null:
@@ -437,6 +441,42 @@ func _refresh_card() -> void:
 		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed
 	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go)
+
+
+## R5B: what the company knows of the place before it commits itself: never the garrison itself, only what was last seen of it.
+func _place_lines(box: VBoxContainer, req: Dictionary) -> void:
+	var men := int(req.sides[1].at_start)
+	if req.encounter_type == "assalto-forte":
+		var known: Dictionary = state.intel.get("forts", {}).get(req.site.fort.id, {})
+		men = int(known.get("garrison", 0))
+		if known.is_empty():
+			_text(box, strings.t("ui.enc.fort.unknown"), Color("ffad7b"), 14)
+		else:
+			_text(box, strings.t("ui.enc.fort.known", {"men": known.garrison, "days": known.food_days, "ago": int(float(state.hours) - float(known.h))}), INK, 14)
+		_text(box, strings.t("ui.enc.fort.side." + str(req.site.fort.side)), DIM, 14)
+		if req.site.fort.night:
+			_text(box, strings.t("ui.enc.fort.night"), DIM, 14)
+		_text(box, strings.t("ui.enc.fort.storm"), GOLD, 14)
+		_text(box, strings.t("ui.enc.fort.burn"), GOLD, 14)
+	else:
+		var v: Dictionary = req.site.village
+		_text(box, strings.t("ui.enc.village." + str(v.raid), {"id": strings.name_of(ctx, v.id)}), GOLD, 14)
+		_text(box, strings.t("ui.enc.village.warned" if v.warned else "ui.enc.village.late"), INK, 14)
+		if int(v.militia) > 0:
+			_text(box, strings.t("ui.enc.village.militia", {"n": v.militia}), INK, 14)
+		_text(box, strings.t("ui.enc.village.leave"), DIM, 14)
+	if men > 0:
+		_text(box, strings.t("ui.enc.odds." + odds(state, ctx, req, men)), INK, 14)
+
+
+## What Viriato makes of the odds: his men as they are (trade, kit, wounds, heart) against so many Romans. "good" | "even" | "bad".
+static func odds(state: Dictionary, ctx: SimContext, req: Dictionary, men: int) -> String:
+	var ours := 0.0
+	for w in state.company.warriors:
+		if req.sides[0].warriors.any(func(r): return r.id == w.id):
+			ours += Company.power(state, ctx, w)
+	var ratio := ours / maxf(1.0, men * float(ctx.rules.test_adapter.roman_power.legionario))
+	return "good" if ratio >= 1.1 else ("even" if ratio >= 0.7 else "bad")
 
 
 ## The battlefield the request names (absent in requests frozen before V0.6: O Vau).

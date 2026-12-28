@@ -110,10 +110,20 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 	for k in rc.get("consequences", []):
 		if k.code == "settlement_saved":
 			out.append({"key": "ui.res.saved", "args": {"id": k.id}, "good": true})
+		elif k.code == "settlement_lost":
+			out.append({"key": "ui.res.lost", "args": {"id": k.id}, "good": false})
+		elif k.code == "fort_stores":     # R5B
+			out.append({"key": "ui.res.fort_fell" if k.fell else "ui.res.fort_stands", "args": {"id": k.id, "n": k.garrison}, "good": k.fell})
+			if int(k.taken) > 0: out.append({"key": "ui.res.fort_taken", "args": {"n": k.taken}, "good": true})
+			if int(k.burnt) > 0: out.append({"key": "ui.res.fort_burnt", "args": {"n": k.burnt}, "good": true})
 		elif k.code == "tribute_recovered":
 			out.append({"key": "ui.res.tribute", "args": {"id": k.id}, "good": true})
 		elif k.code == "group_service":
 			out.append({"key": "ui.res.group_service", "args": {"name": TranslationServer.translate(Company.group_name(int(k.group))), "n": k.n}, "good": true})
+	var hit: Dictionary = rc.get("village", {})     # R5B: what the fight in the village cost it
+	for part in [["food", "ui.res.village_food"], ["families", "ui.res.village_people"], ["fallen", "ui.res.village_fallen"]]:
+		if int(hit.get(part[0], 0)) > 0:
+			out.append({"key": part[1], "args": {"id": hit.id, "n": hit[part[0]]}, "good": false})
 	var vol := 0
 	for s in state.settlements:
 		vol += int(s.volunteers)
