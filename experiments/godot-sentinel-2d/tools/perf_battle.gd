@@ -1,10 +1,12 @@
 extends SceneTree
 ## R5A: what a campaign battle costs, on any ground, with 25 to 150 people in the same fight.
-##   headless (generation, loading, simulation):  godot --headless --path . -s res://tools/perf_battle.gd -- [--ground=o_vau|woodland|open|rocky]
+##   headless (generation, loading, simulation):  godot --headless --path . -s res://tools/perf_battle.gd -- [--ground=o_vau|woodland|open|rocky|village|camp]
 ##   in a window (real frames, vsync off):        godot --path . -s res://tools/perf_battle.gd -- --window [--ground=...]
 ## Frame times are only printed for the window: a headless run says nothing about them.
 
 const ROSTERS := [25, 50, 75, 100, 150]
+const Places := preload("res://tools/play_places.gd")
+const PLACE_ROMANS := [16, 24, 36, 50, 75]     ## R5B, a raid or a garrison: the campaign sends 14 to 24 and holds up to 30
 
 
 func _initialize() -> void:
@@ -19,7 +21,7 @@ func _initialize() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		for i in 4: await process_frame
 		print("GPU %s | %s" % [RenderingServer.get_video_adapter_name(), str(root.size)])
-	for n in ROSTERS:
+	for n in PLACE_ROMANS if ground in ["village", "camp"] else ROSTERS:
 		await _run(ctx, ground, n, window)
 	quit()
 
@@ -56,12 +58,18 @@ static func place(req: Dictionary, family: String, road: String) -> void:
 
 
 func _run(ctx: SimContext, ground: String, n: int, window: bool) -> void:
-	var req := request(ctx, n, 147)
-	req.battlefield = {"id": "o_vau", "scenario": "", "wanted": ""}
-	if ground != "o_vau":
-		place(req, ground, "road")
+	var at_place := ground in ["village", "camp"]
+	var req: Dictionary
+	if at_place:
+		var s := Places.campaign(ctx, 147)
+		req = Places.village(s, ctx, "punish", n) if ground == "village" else Places.fort(s, ctx, n)
+	else:
+		req = request(ctx, n, 147)
+		req.battlefield = {"id": "o_vau", "scenario": "", "wanted": ""}
+		if ground != "o_vau":
+			place(req, ground, "road")
 	var made := Time.get_ticks_usec()
-	if ground != "o_vau":
+	if ground != "o_vau" and not at_place:
 		BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(req))   # once by itself; loading makes it again
 	var made_ms := float(Time.get_ticks_usec() - made) / 1000.0
 	var main: HybridMain = load("res://scenes/hybrid_combat.tscn").instantiate()
