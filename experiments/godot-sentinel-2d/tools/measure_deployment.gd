@@ -9,7 +9,7 @@ const LOOSE := Formation2D.FormationType.COLUMN
 const CASES := {
 	"slingers": ["open", "player", ["as they came", "slingers behind", "slingers in front"]],
 	"formation": ["open", "player", ["line", "compact", "loose"]],
-	"palisade": ["open", "player", ["no palisade", "across the front", "well ahead", "before the slingers"]],
+	"palisade": ["open", "roman", ["no palisade", "across the front", "well ahead", "before the slingers"]],
 	"ground": ["rocky", "player", ["as they came", "high ground", "low ground"]],
 	"ambush": ["woodland", "prepared", ["as they came", "close, in cover", "close, in the open", "far back"]],
 }
@@ -47,6 +47,7 @@ func battle(land: String, start: String, how: String, seed: int) -> Dictionary:
 	party.men = romans
 	var req := Encounters.freeze(s, ctx, party, start)
 	Perf.place(req, land, "road")
+	if start == "roman": req["deployment"] = {"mode": "full", "why": "stood"}     # seen from afar, and waited for
 	if CASES.palisade[2].slice(1).has(how): req.sides[0]["works"] = {"stakes": 3}
 	var made := BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(req))
 	var sim := HybridSim.new(made.map, Nav2D.new(made.map))
@@ -87,7 +88,7 @@ func form(sim: HybridSim, how: String) -> bool:
 		"slingers behind": return lines(sim, us, face, 72.0)
 		"slingers in front": return lines(sim, us, face, -60.0)
 		"no palisade", "across the front", "well ahead", "before the slingers":
-			if not lines(sim, us, face, 72.0 if how != "before the slingers" else 8.0): return false
+			if not lines(sim, us, face, 72.0 if how != "before the slingers" else -60.0): return false
 			if how == "no palisade": return true
 			var row := melee[0].anchor.lerp(melee[-1].anchor, 0.5) as Vector2
 			var offs := [0.0, 70.0, -70.0]
