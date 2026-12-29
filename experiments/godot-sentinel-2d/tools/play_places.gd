@@ -2,7 +2,7 @@ extends SceneTree
 ## R5B: village defences and fort assaults played through by scripted orders, the ones a player gives with the mouse. The
 ## requests are frozen by the campaign and go through the real adapter; the result comes back the same way. The numbers it prints
 ## measure the balance; tools/test_places.gd uses its functions.
-##   godot --headless --path . -s res://tools/play_places.gd -- [--seeds=6] [--place=village|fort] [--raid=punish] [--plan=fight] [--company=start|poor|good] [--romans=20] [--rations=30] [--side=south|west|east|north] [--night] [--late]
+##   godot --headless --path . -s res://tools/play_places.gd -- [--seeds=6] [--from=0] [--place=village|fort] [--raid=punish] [--plan=fight] [--company=start|poor|good] [--romans=20] [--rations=30] [--side=south|west|east|north] [--night] [--late]
 ##
 ## Village plans: fight (goes for whoever is nearest), workers (goes for the bands at work and those carrying something), guard
 ## (stands by the people), evacuate (sends the people out and covers them), leave. Fort plans: storm (the gate, the yard, then
@@ -12,7 +12,7 @@ const LIMIT := 500.0
 
 
 func _initialize() -> void:
-	var o := {"seeds": "6", "place": "", "raid": "", "plan": "", "company": "start", "romans": "0", "rations": "30", "late": "", "side": "south", "night": ""}
+	var o := {"seeds": "6", "place": "", "raid": "", "plan": "", "company": "start", "romans": "0", "rations": "30", "late": "", "side": "south", "night": "", "from": "0"}
 	for a in OS.get_cmdline_user_args():
 		var k := a.get_slice("=", 0).trim_prefix("--")
 		if o.has(k): o[k] = a.get_slice("=", 1) if a.contains("=") else "1"
@@ -23,7 +23,7 @@ func _initialize() -> void:
 			if o.plan not in ["", plan]: continue
 			var rows := []
 			for i in int(o.seeds):
-				var s := campaign(ctx, 700 + i, o.company)
+				var s := campaign(ctx, 700 + int(o.from) + i, o.company)
 				var men := int(o.romans) if int(o.romans) > 0 else int(ctx.rules.valley.raid_men[raid])
 				rows.append(play(ctx, s, village(s, ctx, raid, men, o.late == ""), plan))
 			_print("village %s, %s" % [raid, plan], rows)
@@ -31,7 +31,7 @@ func _initialize() -> void:
 		if o.plan not in ["", plan]: continue
 		var rows := []
 		for i in int(o.seeds):
-			var s := campaign(ctx, 800 + i, o.company)
+			var s := campaign(ctx, 800 + int(o.from) + i, o.company)
 			rows.append(play(ctx, s, fort(s, ctx, int(o.romans) if int(o.romans) > 0 else 24, int(o.rations), o.side, o.night != ""), plan))
 		_print("fort, %s" % plan, rows)
 	quit()

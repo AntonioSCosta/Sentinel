@@ -11,6 +11,7 @@ const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
 const DAMAGE_SHADER := preload("res://scripts/hybrid/damage_flash.gdshader")
+const FIGURE_SCALE := 0.85      ## R5C: men stand 23 px apart in a press and their figures were 30 wide: sixty of them were one heap
 
 class _Layer extends Node2D:
 	var cb: Callable
@@ -78,6 +79,7 @@ func rebuild_world_nodes() -> void:
 	# 1. Interactive guerrilla props (pure Astra O Vau sprites — zero artificial shadow discs!)
 	for o in sim.objects:
 		if o.kind == "stakes":
+			if o.used: continue
 			var axis: Vector2 = o.effect.get("axis", Vector2.DOWN)
 			var posts: Array[Node2D] = []
 			for i in range(-4, 5):
@@ -165,6 +167,7 @@ func rebuild_world_nodes() -> void:
 	for f in sim.fighters:
 		var root := Node2D.new()
 		root.position = f.pos
+		root.scale = Vector2.ONE * FIGURE_SCALE
 		var visual_role := "centuriao" if f.is_officer else f.role
 		var look := 0 if f.is_hero else VauArt.look_of(f.id)
 		var sp := VauArt.make_person(visual_role, look, 32)
@@ -327,6 +330,8 @@ func step_visuals(dt: float) -> void:
 		var entry: Dictionary = _obj_nodes[o.id]
 		if o.kind == "fire_roll":
 			entry["root"].sync(sim, sky_tint)
+		elif o.kind == "stakes":
+			for post in entry.posts: post.visible = not o.used
 		elif o.kind == "javelins":
 			entry["root"].visible = not o.used
 		elif o.kind == "brazier":
@@ -569,8 +574,11 @@ func _draw_under(c: Node2D) -> void:
 				var p := sim.map.tile_to_world(tile.x, tile.y)
 				var strength := minf(clampf((burn_age - ignition) / 0.3, 0.0, 1.0), clampf(o.active_t / 1.7, 0.0, 1.0))
 				_draw_singed_tile(c, p, burn_age, strength, i)
-	# Show discreet thin selection foot-bars ONLY in Mode A or Tactical Pause (never permanent discs under live Mode B!)
-	var show_sel := (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or is_paused_view)
+	# R5C: a thin bar under every man for as long as his band is chosen; a dark red one under every Roman, so that in the press
+	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
+	if sim.raid == null or is_paused_view:
+		for f in sim.fighters:
+			if f.side == "rom" and f.alive and not f.extracted: _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
 	var check_squads: Array[HybridSim.Squad] = []
 	if sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL and sim.hero_squad != null:
 		check_squads.append(sim.hero_squad)
@@ -579,19 +587,60 @@ func _draw_under(c: Node2D) -> void:
 
 	for sq in check_squads:
 		if not sq.selected or sq.alive_count() == 0: continue
-		if show_sel:
-			for m in sq.alive_members():
-				var p := m.pos + Vector2(0, 3)
-				var col := Color(0.88, 0.80, 0.56, 0.65) if m.is_hero else Color(0.76, 0.80, 0.70, 0.52)
-				c.draw_line(p + Vector2(-6.0, 0.0), p + Vector2(6.0, 0.0), Color(0.04, 0.04, 0.05, 0.45), 2.4)
-				c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), col, 1.3)
-		else:
-			# In live Mode B: ONLY flash a brief, subtle 0.48s confirmation bar when you tap a squad or issue an order!
-			for m in sq.alive_members():
-				if m.order_ack_t > 0.0:
-					var a := clampf(m.order_ack_t / 0.48, 0.0, 1.0)
-					var p := m.pos + Vector2(0, 3)
-					c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), Color(0.88, 0.84, 0.72, a * 0.68), 1.4)
+		for m in sq.alive_members():
+			var a := maxf(0.62, clampf(m.order_ack_t / 0.48, 0.0, 1.0))
+			_foot_bar(c, m.pos, Color(0.95, 0.86, 0.60, a) if m.is_hero else Color(0.80, 0.90, 0.66, a))
+		if sq != sim.hero_squad: _draw_standing_order(c, sq, 0.62)
+
+func _foot_bar(c: Node2D, at: Vector2, col: Color) -> void:
+	var p := at + Vector2(0, 3)
+	c.draw_line(p + Vector2(-6.5, 0.0), p + Vector2(6.5, 0.0), Color(0.04, 0.04, 0.05, col.a), 3.2)
+	c.draw_line(p + Vector2(-5.5, 0.0), p + Vector2(5.5, 0.0), col, 1.9)
+
+## R5C: what a chosen band is about, for as long as it is: where it is going, whom it is after, the front it holds.
+func _draw_standing_order(c: Node2D, sq: HybridSim.Squad, a: float) -> void:
+	var from := sq.centroid()
+	if sq.order == "attack" and sq.target_squad != null and sq.target_squad.alive_count() > 0:
+		var red := Color(0.95, 0.36, 0.28, a)
+		for m in sq.target_squad.alive_members(): _foot_bar(c, m.pos, red)
+		var to := sq.target_squad.centroid()
+		if from.distance_to(to) > 60.0: c.draw_dashed_line(from, to, Color(red, a * 0.8), 1.2, 6.0)
+	elif sq.order in ["move", "defend"] and sq.path_i < sq.path.size():
+		var col := Color(0.95, 0.90, 0.74, a)
+		var at := from
+		for i in range(sq.path_i, sq.path.size()):
+			c.draw_dashed_line(at, sq.path[i], Color(col, a * 0.7), 1.2, 6.0)
+			at = sq.path[i]
+		_draw_front(c, sq.goal_anchor, sq.target_heading, col)
+	elif sq.order == "defend":
+		var front := Vector2.from_angle(sq.heading)
+		_draw_front(c, sq.anchor + front * 26.0, sq.heading, Color(0.92, 0.80, 0.52, a))
+
+func _draw_front(c: Node2D, at: Vector2, heading: float, col: Color) -> void:
+	var fwd := Vector2.from_angle(heading)
+	var side := fwd.orthogonal() * 16.0
+	var bracket := PackedVector2Array([at - side - fwd * 5.0, at - side, at + side, at + side - fwd * 5.0])
+	c.draw_polyline(bracket, Color(0.04, 0.04, 0.05, col.a * 0.7), 3.0)
+	c.draw_polyline(bracket, col, 1.6)
+	c.draw_line(at, at + fwd * 6.0, col, 1.6)
+
+## The number of each band over its men, and for the chosen ones what they are doing. Always the same size on the screen.
+func _draw_band_tags(c: Node2D) -> void:
+	var zoom := maxf(0.5, get_viewport().get_canvas_transform().get_scale().x)
+	for sq in sim.lus_squads:
+		var men := sq.alive_members()
+		if men.is_empty() or (sim.raid != null and not is_paused_view and not sq.selected): continue
+		var top := INF
+		for m in men: top = minf(top, m.pos.y)
+		var text := str(sq.key)
+		if sq.selected: text += "  " + tr(HybridHud.doing(sq))
+		var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
+		c.draw_set_transform(Vector2(sq.centroid().x, top - 44.0), 0.0, Vector2.ONE / zoom)
+		var box := Rect2(-w * 0.5, -8.0, w, 16.0)
+		c.draw_rect(box, Color(0.06, 0.07, 0.06, 0.80 if sq.selected else 0.55))
+		c.draw_rect(box, Color(0.80, 0.90, 0.66, 0.85 if sq.selected else 0.30), false, 1.0)
+		c.draw_string(_font, Vector2(-w * 0.5 + 5.0, 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff9d8a") if sq.wavering else Color(0.94, 0.95, 0.86, 1.0 if sq.selected else 0.75))
+	c.draw_set_transform(Vector2.ZERO)
 
 ## Ground-hugging grass flames, never a campfire sprite or a second ball.
 func _draw_singed_tile(c: Node2D, p: Vector2, age: float, strength: float, index: int) -> void:
@@ -619,7 +668,7 @@ func _draw_over(c: Node2D) -> void:
 		var col := Color(0.96, 0.76, 0.45, 0.94)
 		var planning := is_paused_view and sim.tick_count == 0
 		if planning or show_trap_markers:
-			_draw_trap_route(c, trap.pos, trap.impact_pos, trap.kind, col, "Placed" if bool(trap.effect.get("prepared", false)) else "Existing")
+			_draw_trap_route(c, trap.pos, trap.impact_pos, trap.kind, col, "Ready" if bool(trap.effect.get("prepared", false)) else "Existing", trap.effect.get("axis", Vector2.DOWN))
 		elif trap.kind == "fire_roll":
 			var p := trap.pos + Vector2(0, -24)
 			c.draw_circle(p, 7.0, Color(0.10, 0.09, 0.07, 0.86))
@@ -627,12 +676,19 @@ func _draw_over(c: Node2D) -> void:
 	if not trap_preview.is_empty() and is_paused_view and sim.tick_count == 0:
 		var target: Vector2 = trap_preview.target
 		var trigger: Vector2 = trap_preview.trigger
+		var axis := sim.stake_axis(target, float(trap_preview.get("angle", NAN)))
 		if trigger != Vector2.INF:
-			_draw_trap_route(c, trigger, target, str(trap_preview.kind), Color(0.53, 0.91, 0.57, 0.96), "Click to place")
+			_draw_trap_route(c, trigger, target, str(trap_preview.kind), Color(0.62, 1.0, 0.62), "Click to place", axis)
 		else:
-			c.draw_arc(target, 15, 0, TAU, 32, Color(0.96, 0.31, 0.24), 1.8)
-			c.draw_line(target - Vector2(7, 7), target + Vector2(7, 7), Color(0.96, 0.31, 0.24), 2)
-			c.draw_line(target + Vector2(-7, 7), target + Vector2(7, -7), Color(0.96, 0.31, 0.24), 2)
+			var red := Color(1.0, 0.36, 0.28)
+			if trap_preview.kind == "stakes":
+				_draw_trap_route(c, target, target, "stakes", red, str(trap_preview.get("problem", "")), axis)
+			else:
+				c.draw_arc(target, HybridSim.FIRE_ROLL_CONTACT_R, 0, TAU, 32, red, 1.8)
+				_plate(c, target + Vector2(12, -24), str(trap_preview.get("problem", "")), red)
+			c.draw_line(target - Vector2(7, 7), target + Vector2(7, 7), red, 2)
+			c.draw_line(target + Vector2(-7, 7), target + Vector2(7, -7), red, 2)
+	_draw_band_tags(c)
 	# 1. Brief, discreet diegetic order confirmations (temporary, never permanent!)
 	for o in _order_fx:
 		_draw_order_confirmation(c, o)
@@ -819,7 +875,7 @@ func _draw_raid(c: Node2D) -> void:
 			c.draw_string(_font, cpos + Vector2(-4, -39), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 	for f in sim.fighters:
 		if f.side != "lus" or not f.alive or f.extracted or f.exposure <= 0.0: continue
-		var p := f.pos + Vector2(0, -36)
+		var p := f.pos + Vector2(0, -36 * FIGURE_SCALE)
 		var ec := Color(0.98, 0.80, 0.30, 0.9).lerp(Color(0.95, 0.25, 0.2, 0.95), clampf(f.exposure, 0.0, 1.0))
 		c.draw_arc(p, 5.0, 0, TAU, 12, Color(0, 0, 0, 0.5), 2.6)
 		c.draw_arc(p, 5.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(f.exposure, 0.15, 1.0), 12, ec, 1.8)
@@ -949,25 +1005,28 @@ func _draw_stake(c: Node2D) -> void:
 	c.draw_colored_polygon(PackedVector2Array([Vector2(1, 2), Vector2(5, -10), Vector2(8, -12), Vector2(6, 2)]), Color("#89704a"))
 	c.draw_line(Vector2(5, -10), Vector2(5, -2), Color("#d0ad73"), 1.0)
 
-func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String, col: Color, status: String) -> void:
+func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String, col: Color, status: String, axis := Vector2.DOWN) -> void:
 	if kind == "stakes":
-		var axis := sim.stake_axis(target)
 		var offset := axis * HybridSim.STAKE_HALF_LENGTH
 		var normal := axis.orthogonal() * HybridSim.STAKE_ZONE_RADIUS
-		var corners := PackedVector2Array([target - offset - normal, target + offset - normal, target + offset + normal, target - offset + normal])
-		c.draw_colored_polygon(corners, Color(col.r, col.g, col.b, 0.16))
-		for end in [target - offset, target + offset]:
-			c.draw_arc(end, HybridSim.STAKE_ZONE_RADIUS, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.35), 1.0)
-		c.draw_line(target - offset, target + offset, col, 2.0)
+		# the squares it bars, exactly as the men and their paths will find them
+		for t in sim.palisade_tiles(target, axis):
+			var at := sim.map.tile_to_world(t % sim.map.width_tiles, t / sim.map.width_tiles)
+			c.draw_rect(Rect2(at - Vector2(8, 8), Vector2(16, 16)), Color(col.r, col.g, col.b, 0.34))
+		c.draw_polyline(PackedVector2Array([target - offset - normal, target + offset - normal, target + offset + normal, target - offset + normal, target - offset - normal]), Color(col.r, col.g, col.b, 0.35), 1.0)
+		c.draw_line(target - offset, target + offset, Color(0.04, 0.04, 0.05, 0.8), 5.0)
+		c.draw_line(target - offset, target + offset, col, 2.6)
 		for i in range(-4, 5):
 			var p := target + axis * i * (HybridSim.STAKE_HALF_LENGTH / 4.0)
-			c.draw_line(p - normal, p + normal, col, 1.2)
-		c.draw_string(_font, target + Vector2(10, -20), tr("Stakes · -35% speed · ") + tr(status), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+			c.draw_line(p - normal * 0.3, p + normal * 0.3, col, 1.4)
+		_plate(c, target + Vector2(12, -24), status, col)
 		return
 	var r := HybridSim.FIRE_ROLL_CONTACT_R
-	c.draw_circle(target, r, Color(col.r, col.g, col.b, 0.08))
-	c.draw_arc(target, r, 0.0, TAU, 48, col, 1.25)
-	c.draw_dashed_line(trigger, target, col, 2.0, 7.0)
+	c.draw_circle(target, r, Color(col.r, col.g, col.b, 0.14))
+	c.draw_arc(target, r, 0.0, TAU, 48, Color(0.04, 0.04, 0.05, 0.7), 3.6)
+	c.draw_arc(target, r, 0.0, TAU, 48, col, 1.8)
+	c.draw_line(trigger, target, Color(0.04, 0.04, 0.05, 0.6), 4.0)
+	c.draw_dashed_line(trigger, target, col, 2.2, 7.0)
 	var dir := trigger.direction_to(target)
 	var tip := target - dir * 4.0
 	c.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 12.0 + dir.orthogonal() * 5.0, tip - dir * 12.0 - dir.orthogonal() * 5.0]), col)
@@ -978,8 +1037,18 @@ func _draw_trap_route(c: Node2D, trigger: Vector2, target: Vector2, kind: String
 	c.draw_circle(trigger, 10.0, Color(0.09, 0.08, 0.06, 0.90))
 	c.draw_arc(trigger, 10.0, 0, TAU, 24, col, 1.7)
 	_draw_interact_glyph(c, kind, trigger)
-	c.draw_string(_font, trigger + Vector2(14, -5), tr("E  Straw ball"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
-	c.draw_string(_font, target + Vector2(7, -6), tr(status), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	_plate(c, trigger + Vector2(14, -2), "E  Straw ball", col)
+	_plate(c, target + Vector2(10, -10), status, col)
+
+## Words on the ground, readable over anything and the same size at any zoom.
+func _plate(c: Node2D, at: Vector2, text: String, col: Color) -> void:
+	if text == "": return
+	var zoom := maxf(0.5, get_viewport().get_canvas_transform().get_scale().x)
+	var t := tr(text)
+	c.draw_set_transform(at, 0.0, Vector2.ONE / zoom)
+	c.draw_rect(Rect2(-5.0, -14.0, _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0, 19.0), Color(0.06, 0.07, 0.06, 0.82))
+	c.draw_string(_font, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+	c.draw_set_transform(Vector2.ZERO)
 
 func _draw_interact_glyph(c: Node2D, kind: String, p: Vector2) -> void:
 	var col := Color(0.90, 0.84, 0.70, 0.95)

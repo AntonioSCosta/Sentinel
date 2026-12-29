@@ -66,7 +66,11 @@ var _acc := 0.0
 var _hitstop_t := 0.0
 var _trap_selection := ""
 var _trap_preview_tile := Vector2i(-999, -999)
+var _trap_angle := NAN     ## how the palisade in hand is turned; NAN = across the nearest road
 var _show_trap_markers := false
+var _cursor := Vector2.INF
+var _leader_down := false
+var _placing_move := false ## R5C: the Move button was pressed and the next click says where
 
 var _lmb_down := false
 var _lmb_start := Vector2.ZERO
@@ -93,6 +97,7 @@ func _ready() -> void:
 			hud.set_raid_plan_ui(sim.raid)
 			hud.sync(sim))
 	hud.trap_removed.connect(_remove_trap)
+	hud.trap_turned.connect(_turn_trap)
 	hud.trap_markers_toggled.connect(func(enabled: bool):
 		_show_trap_markers = enabled
 		if battle_renderer != null: battle_renderer.show_trap_markers = enabled)
@@ -171,12 +176,14 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 	else:
 		current_encounter = HybridEncounterAdapter.o_vau_encounter(map)
 	cam.world_size = Vector2(map.width_px, map.height_px)
+	cam.min_zoom = 1.1      # R5C: enough to see a battle of a hundred men whole
 
 	nav = Nav2D.new(map)
 	sim = HybridSim.new(map, nav)
 	sim.sfx_requested.connect(_on_sfx)
 	sim.fx_requested.connect(_on_fx)
 	sim.order_issued.connect(_on_order_issued)
+	sim.order_refused.connect(_on_order_refused)
 	sim.battle_ended.connect(_on_battle_ended)
 
 	map_renderer = MapRenderer2D.new()
@@ -317,6 +324,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	_lmb_down = false
 	_rmb_down = false
 	_trap_selection = ""
+	_placing_move = false; _leader_down = false
 	_trap_preview_tile = Vector2i(-999, -999)
 	battle_renderer.trap_preview = {}
 	battle_renderer.set_preview([])
@@ -343,7 +351,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	hud.sync(sim)
 
 	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID and sim.hero != null:
-		cam.frame(sim.hero.pos + Vector2(36, 8), 2.55)
+		cam.frame(sim.hero.pos + Vector2(36, 8), _hero_zoom())
 	else:
 		var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
@@ -354,7 +362,11 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	if not sim.ended and ((interactive and _may_prepare()) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
 		_toggle_pause()
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
+		_refresh_preparation(PREP_CHOOSE)
+
+## R5C: the more men on the field, the more of it the camera shows.
+func _hero_zoom() -> float:
+	return lerpf(2.55, 1.85, clampf((sim.fighters.size() - 25) / 60.0, 0.0, 1.0))
 
 func _switch_mode_live(p_mode: int) -> void:
 	if not _started: return
@@ -368,7 +380,7 @@ func _switch_mode_live(p_mode: int) -> void:
 	battle_renderer.set_box(false, Rect2())
 	sim.set_control_mode(p_mode)
 	if p_mode == HybridSim.ControlMode.MODE_B_HYBRID:
-		cam.goal_zoom = 2.55
+		cam.goal_zoom = _hero_zoom()
 		cam.goal_pos = sim.hero.pos
 	else:
 		cam.goal_zoom = 2.0
@@ -388,9 +400,9 @@ func _toggle_pause() -> void:
 	_trap_preview_tile = Vector2i(-999, -999)
 	battle_renderer.trap_preview = {}
 	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
-		cam.goal_zoom = 2.55
+		cam.goal_zoom = _hero_zoom()
 	if _paused and sim.tick_count == 0 and (_may_prepare() or "--prepare-rockfall" in OS.get_cmdline_user_args()):
-		_refresh_preparation("Choose stakes or a straw ball, then preview placement on the terrain.")
+		_refresh_preparation(PREP_CHOOSE)
 	if _paused and sim.raid != null:
 		hud.set_raid_plan_ui(sim.raid)   # adapt the plan on any pause
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
@@ -405,21 +417,29 @@ func _may_prepare() -> bool:
 func _can_prepare() -> bool:
 	return _started and _paused and sim != null and not sim.ended and sim.tick_count == 0 and (_may_prepare() or (sim.raid == null and "--prepare-rockfall" in OS.get_cmdline_user_args()))
 
+const PREP_CHOOSE := "One thing can be made ready. Choose it, then click where it goes. Nothing is settled until the battle starts."
+const PREP_HAND := {
+	"stakes": "Move the palisade over the ground. Q and E turn it. Left click sets it down, right click puts it away.",
+	"fire_roll": "Point at the ground the Romans will cross. Left click sets the ball, right click puts it away.",
+}
+
 func _refresh_preparation(status: String) -> void:
 	var placed := sim.prepared_trap()
-	var name_text := "" if placed == null else ("Stakes" if placed.kind == "stakes" else "Straw ball")
+	var name_text := "" if placed == null else ("Palisade" if placed.kind == "stakes" else "Straw ball")
 	hud.set_preparation_ui(status, _trap_selection, name_text)
 
 func _select_trap(kind: String) -> void:
 	if not _can_prepare(): return
 	_trap_selection = kind
+	_trap_angle = NAN
+	_placing_move = false
 	_trap_preview_tile = Vector2i(-999, -999)
 	battle_renderer.trap_preview = {}
 	_lmb_down = false
 	_rmb_down = false
 	battle_renderer.set_box(false, Rect2())
 	battle_renderer.set_preview([])
-	_refresh_preparation("Move over terrain. Green = valid, red = invalid. Click to place." if kind != "" else "Choose a trap or start battle.")
+	_refresh_preparation(PREP_HAND.get(kind, PREP_CHOOSE))
 
 func _remove_trap() -> void:
 	if not _can_prepare(): return
@@ -427,8 +447,29 @@ func _remove_trap() -> void:
 		battle_renderer.rebuild_world_nodes()
 		_select_trap("")
 
+## Fifteen degrees at a time: the palisade in hand, or the one already standing.
+func _turn_trap(way: int) -> void:
+	if not _can_prepare(): return
+	var standing := sim.prepared_trap()
+	if _trap_selection == "stakes":
+		var preview := battle_renderer.trap_preview
+		var at: Vector2 = preview.target if not preview.is_empty() else cam.position
+		_trap_angle = sim.stake_axis(at, _trap_angle).angle() + way * PI / 12.0
+		if not preview.is_empty(): _show_trap_preview(at, true)
+	elif standing != null and standing.kind == "stakes":
+		var axis: Vector2 = standing.effect.axis
+		if sim.prepare_guerrilla("stakes", standing.pos, axis.angle() + way * PI / 12.0):
+			battle_renderer.rebuild_world_nodes()
+			_on_sfx("order", standing.pos)
+			_refresh_preparation(PLACED.stakes)
+		else:
+			_on_sfx("invalid", standing.pos)
+			_refresh_preparation(sim.prep_problem)
+
 func _update_trap_preview(screen_point: Vector2) -> void:
-	if not _can_prepare() or _trap_selection == "" or hud.is_overlay_open() or hud.pointer_over_battle_ui(screen_point):
+	if _can_prepare() and _trap_selection != "" and hud.pointer_over_battle_ui(screen_point):
+		return     # on the way to the turn buttons it stays where it was
+	if not _can_prepare() or _trap_selection == "" or hud.is_overlay_open():
 		battle_renderer.trap_preview = {}
 		_trap_preview_tile = Vector2i(-999, -999)
 		return
@@ -437,13 +478,19 @@ func _update_trap_preview(screen_point: Vector2) -> void:
 	var in_map := world.x >= 0.0 and world.y >= 0.0 and world.x < map.width_px and world.y < map.height_px
 	if in_map and tile == _trap_preview_tile and not battle_renderer.trap_preview.is_empty(): return
 	var target := map.tile_to_world(tile.x, tile.y) if in_map else world
-	var trigger := sim.preparation_trigger(_trap_selection, target) if in_map else Vector2.INF
 	_trap_preview_tile = tile if in_map else Vector2i(-999, -999)
-	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger}
-	if _trap_selection == "stakes":
-		_refresh_preparation("Click to place. Slows movement by 35% across the marked strip. No activation." if trigger != Vector2.INF else "Cannot place here. The whole row needs clear, reachable ground at the same height.")
+	_show_trap_preview(target, in_map)
+
+func _show_trap_preview(target: Vector2, in_map: bool) -> void:
+	var trigger := sim.preparation_trigger(_trap_selection, target, _trap_angle) if in_map else Vector2.INF
+	var problem := "" if trigger != Vector2.INF else (sim.prep_problem if in_map else "That is off the field.")
+	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger, "angle": _trap_angle, "problem": problem}
+	if problem != "":
+		_refresh_preparation(problem)
+	elif _trap_selection == "stakes":
+		_refresh_preparation("It fits here. Q and E turn it, left click sets it down.")
 	else:
-		_refresh_preparation("Click to place. E marker = release point; shaded area = danger." if trigger != Vector2.INF else "Cannot place here. Aim at clear low ground near a reachable ridge.")
+		_refresh_preparation("It fits here. During the battle go to the E mark and press E: the ball rolls along the dashed line and burns whoever is in the circle, yours too.")
 
 func _confirm_trap(screen_point: Vector2) -> void:
 	_update_trap_preview(screen_point)
@@ -452,11 +499,16 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		_on_sfx("invalid", cam.position)
 		return
 	var point: Vector2 = preview.target
-	if sim.prepare_guerrilla(_trap_selection, point):
+	if sim.prepare_guerrilla(_trap_selection, point, _trap_angle):
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", point)
 		_select_trap("")
-		_refresh_preparation("Stakes placed. Passive; slows both sides. Choose again to relocate or replace." if sim.prepared_trap().kind == "stakes" else "Placed. Choose again to relocate or replace. Approach the marked release point and press E during combat.")
+		_refresh_preparation(PLACED[sim.prepared_trap().kind])
+
+const PLACED := {
+	"stakes": "The palisade stands. Nobody walks or strikes through it, missiles fly over it. Q and E still turn it; choose it again to move it.",
+	"fire_roll": "The ball is ready. During the battle go to the E mark and press E. Choose it again to move it.",
+}
 
 func _cycle_sky() -> void:
 	_sky_idx = (_sky_idx + 1) % 3
@@ -471,6 +523,13 @@ func _is_direct_active() -> bool:
 func _is_tactical_mouse_active() -> bool:
 	return _started and not sim.ended and not hud.is_overlay_open() and (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or _paused)
 
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventMouse: _cursor = (ev as InputEventMouse).position
+
+## Where the pointer last was, in this window.
+func _pointer() -> Vector2:
+	return _cursor if _cursor != Vector2.INF else get_viewport().get_mouse_position()
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var kc := (ev as InputEventKey).keycode
@@ -480,6 +539,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_ESCAPE:
 			if _trap_selection != "" and not hud.is_overlay_open():
 				_select_trap("")
+				return
+			if _placing_move:
+				_set_placing_move(false)
 				return
 			hud.close_help()
 			return
@@ -502,6 +564,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc in [KEY_P, KEY_B] and _paused and sim.tick_count == 0:
 			_select_trap("stakes" if kc == KEY_P else "fire_roll")
 			return
+		if kc in [KEY_Q, KEY_E] and _can_prepare():
+			_turn_trap(-1 if kc == KEY_Q else 1)
+			return
 		if kc == KEY_H:
 			_use_war_horn()
 			return
@@ -515,12 +580,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_3: sim.select_squad_key(3, additive); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_4: sim.select_squad_key(4, additive); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_5: sim.select_squad_key(5, additive); _pulse_selected(); hud.sync(sim); return
+		if kc in [KEY_6, KEY_7]: _on_squad_btn(-2 if kc == KEY_6 else -3); return
 		if kc == KEY_QUOTELEFT: sim.select_all(); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_0 and sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL:
 			sim.select_squad_key(0, additive); hud.sync(sim); return
 
 		var sel := sim.selected_squads()
-		var cur_world := cam.screen_to_world(get_viewport().get_mouse_position())
+		var cur_world := cam.screen_to_world(_pointer())
 		if kc == KEY_G:
 			_on_quick_order("ambush"); return
 		if kc == KEY_T:
@@ -528,10 +594,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_Z:
 			sim.cmd_follow_hero(sel); hud.sync(sim); return
 		if kc == KEY_X:
-			sim.cmd_move_or_defend(sel, cur_world, NAN, true); hud.sync(sim); return
+			_set_placing_move(false)
+			sim.cmd_move(sel, cur_world); hud.sync(sim); return
 		if kc == KEY_C:
 			sim.cmd_attack_area(sel, cur_world); hud.sync(sim); return
-		if kc == KEY_V or kc == KEY_R:
+		if kc == KEY_V:
+			sim.cmd_hold(sel); hud.sync(sim); return
+		if kc == KEY_R:
 			sim.cmd_retreat(sel); hud.sync(sim); return
 		if kc == KEY_TAB:
 			sim.cycle_formation(sel); hud.sync(sim); return
@@ -564,6 +633,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 	if _can_prepare() and _trap_selection != "" and ev is InputEventMouseMotion:
 		_update_trap_preview((ev as InputEventMouseMotion).position)
+		return
+
+	if _placing_move and ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_set_placing_move(false)
+			if mb.button_index == MOUSE_BUTTON_LEFT: sim.cmd_move(sim.selected_squads(), cam.screen_to_world(mb.position))
+			hud.sync(sim)
 		return
 
 	if _is_direct_active():
@@ -650,21 +727,19 @@ func _finish_select(a: Vector2, b: Vector2, additive: bool) -> void:
 					break
 	hud.sync(sim)
 
+const RIGHT_CLICK_R := 30.0
+
 func _finish_right_order(start_w: Vector2, end_w: Vector2) -> void:
 	var sel := sim.selected_squads()
 	if sel.is_empty(): return
 	if start_w.distance_to(end_w) < 12.0:
-		for rsq in sim.rom_squads:
-			if rsq.routed or rsq.alive_count() == 0: continue
-			if rsq.centroid().distance_to(start_w) < 44.0:
-				sim.cmd_attack_area(sel, start_w)
-				hud.sync(sim)
-				return
-		sim.cmd_move_or_defend(sel, start_w, NAN, false)
+		# On a Roman, or as good as: an attack. Anywhere else: a march there.
+		if sim.roman_squad_at(start_w, RIGHT_CLICK_R) != null:
+			sim.cmd_attack_area(sel, start_w)
+		else:
+			sim.cmd_move(sel, start_w)
 	else:
-		var dv := end_w - start_w
-		var h := atan2(dv.y, dv.x)
-		sim.cmd_move_or_defend(sel, start_w, h, true)
+		sim.cmd_move(sel, start_w, (end_w - start_w).angle())
 	hud.sync(sim)
 
 func _pulse_selected() -> void:
@@ -672,8 +747,10 @@ func _pulse_selected() -> void:
 		for m in sq.alive_members():
 			m.order_ack_t = 0.42
 
+## -1 everybody, -2 those who fight hand to hand, -3 those who throw.
 func _on_squad_btn(k: int) -> void:
-	sim.select_squad_key(k, Input.is_key_pressed(KEY_SHIFT))
+	if k < -1: sim.select_kind(k == -3)
+	else: sim.select_squad_key(k, Input.is_key_pressed(KEY_SHIFT))
 	_pulse_selected()
 	hud.sync(sim)
 
@@ -699,17 +776,27 @@ func _on_quick_order(kind: String) -> void:
 	var sel := sim.selected_squads()
 	if sel.is_empty():
 		_on_sfx("invalid", cam.position)
+		_on_order_refused("No band selected.", "")
 		return
-	var ref_p := sim.hero.pos + sim.hero.aim_dir * 64.0 if sim.hero != null and sim.hero.alive else cam.position
 	match kind:
 		"follow": sim.cmd_follow_hero(sel)
-		"defend": sim.cmd_move_or_defend(sel, ref_p, NAN, true)
+		"move": _set_placing_move(not _placing_move)
+		"hold": sim.cmd_hold(sel)
 		"attack": sim.cmd_attack_nearest(sel)
 		"retreat": sim.cmd_retreat(sel)
 		"form": sim.cycle_formation(sel)
 		"ambush":
 			if not sim.cmd_toggle_ambush(sel): _on_sfx("invalid", cam.position)
 	hud.sync(sim)
+
+func _set_placing_move(on: bool) -> void:
+	_placing_move = on
+	if on: hud.say(tr("Click where they should go. Right click cancels."), false)
+	else: hud.unsay()
+	hud.placing_move = on
+
+func _on_order_refused(reason: String, who: String) -> void:
+	hud.say(tr(reason) if who == "" else "%s: %s" % [tr(who), tr(reason)])
 
 func _process(dt: float) -> void:
 	if sim == null or map_renderer == null or battle_renderer == null: return
@@ -744,9 +831,10 @@ func _process(dt: float) -> void:
 		sim.input_move = wasd
 		sim.input_sprint = Input.is_key_pressed(KEY_SHIFT)
 		sim.input_block = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		var mouse_w := cam.screen_to_world(get_viewport().get_mouse_position())
+		var mouse_w := cam.screen_to_world(_pointer())
 		sim.input_aim_world = mouse_w
-		var look_ahead := (mouse_w - sim.hero.pos).limit_length(46.0) * 0.34
+		# R5C: the view leans to where the pointer is, far enough to see what the bands are doing there, and clear of the bar below.
+		var look_ahead := (mouse_w - sim.hero.pos).limit_length(190.0) * 0.4 + Vector2(0, 14)
 		cam.goal_pos = cam._clamp_pos(sim.hero.pos + look_ahead, cam.goal_zoom)
 		cam.step(clamped_dt, Vector2.ZERO, false)
 	else:
@@ -754,6 +842,9 @@ func _process(dt: float) -> void:
 		sim.input_block = false
 		cam.step(clamped_dt, wasd if _started else Vector2.ZERO, Input.is_key_pressed(KEY_SHIFT))
 
+	if _started and not _leader_down and sim.hero != null and not sim.hero.alive and not sim.ended:
+		_leader_down = true
+		hud.say(tr("%s is down. Win the field or he dies." if sim.campaign and sim.hero.role == "viriato" else "%s is down.") % sim.hero_squad.name, true)
 	if _started and not _paused and not sim.ended:
 		_acc = minf(_acc + clamped_dt, HybridSim.FIXED_DT * 4.0)
 		while _acc >= HybridSim.FIXED_DT:
@@ -768,7 +859,7 @@ func _process(dt: float) -> void:
 	battle_renderer.show_interact_prompt = _is_direct_active()
 	battle_renderer.is_paused_view = _paused
 	if _trap_selection != "":
-		_update_trap_preview(get_viewport().get_mouse_position())
+		_update_trap_preview(_pointer())
 	battle_renderer.step_visuals(clamped_dt)
 	hud.sync(sim)
 

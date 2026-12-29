@@ -1,7 +1,8 @@
 extends SceneTree
 ## R4: how much of a battle Viriato wins by himself. Real HybridSim fights, the hero played by scripted hands through the
 ## same inputs the mouse and keyboard use. Run it before and after touching the hero, the AI or the kit rules.
-##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality|fields] [--only=clicker] [--men=bare|start|veteran]
+##   godot --headless --path . -s res://tools/measure_viriato.gd -- [--seeds=10] [--part=alone|battle|quality|fields] [--only=clicker] [--men=bare|start|veteran] [--from=0] [--small]
+## R5C: "--small" gives the company the size it had before the valley grew, to tell the engine from the numbers.
 ## R5A: "fields" is the same company against the same Romans on generated ground, one land after another ([--ground=] [--start=prepared|meeting|roman] [--romans=16]):
 ## "tactical" goes straight at them, "wait" keeps still where it stands until they are close.
 ##
@@ -10,10 +11,11 @@ extends SceneTree
 
 const PerfBattle := preload("res://tools/perf_battle.gd")
 const TICKS := 60
-const LIMIT_S := 120.0
+const LIMIT_S := 240.0
 
 var ctx: SimContext
 var seeds := 10
+var from := 0
 var only := ""
 var company := ""
 var ground := ""
@@ -25,6 +27,7 @@ func _initialize() -> void:
 	var part := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seeds="): seeds = int(a.get_slice("=", 1))
+		if a.begins_with("--from="): from = int(a.get_slice("=", 1))
 		if a.begins_with("--part="): part = a.get_slice("=", 1)
 		if a.begins_with("--only="): only = a.get_slice("=", 1)
 		if a.begins_with("--ground="): ground = a.get_slice("=", 1)
@@ -32,6 +35,10 @@ func _initialize() -> void:
 		if a.begins_with("--romans="): romans = int(a.get_slice("=", 1))
 		if a.begins_with("--men="): company = a.get_slice("=", 1)
 	ctx = SimContext.micro_valley()
+	if "--small" in OS.get_cmdline_user_args():
+		var old := SimContext.load_from()
+		ctx.rules.start_archetypes = old.rules.start_archetypes
+		ctx.rules.company.start_items = old.rules.company.start_items
 	if part in ["", "alone"]:
 		print("ALONE: Viriato against one Roman maniple (a centurion leads from 5 up)")
 		for hands in ["clicker", "fencer"].filter(_wanted):
@@ -45,7 +52,7 @@ func _initialize() -> void:
 		print("QUALITY: the same patrol, other companions")
 		for how in ["clicker", "captain", "tactical"].filter(_wanted):
 			for men in ["bare", "start", "veteran"].filter(func(m): return company in ["", m]):
-				_print(how + " + " + men, range(seeds).map(func(i): return battle(how, men, 400 + i)))
+				_print(how + " + " + men, range(seeds).map(func(i): return battle(how, men, 400 + from + i)))
 	if part in ["", "fields"]:
 		print("FIELDS: the starting company against %d Romans on generated ground" % romans)
 		for land in ["woodland", "open", "rocky"].filter(func(l): return ground in ["", l]):
@@ -101,7 +108,7 @@ func battle(how: String, men: String, seed: int, land := "", start := "meeting")
 				Company.add_item(s, "cota")
 				w.equipment.armor = s.company.items[-1].id
 	var party := Rome.party(s, "patrol_1")
-	party.men = romans if land != "" else 16
+	party.men = romans
 	var req := Encounters.freeze(s, ctx, party, start)
 	req.battlefield = {"id": "o_vau", "scenario": "", "wanted": ""}
 	req.sides[1].cargo = null

@@ -82,9 +82,9 @@ func _run():
 	second.pos = defender.pos + Vector2(-58, 8)
 	first.target = defender
 	second.target = defender
-	var ap := sim._camp_combat_slot(first, defender, 23.0)
-	var bp := sim._camp_combat_slot(second, defender, 23.0)
-	check(ap.distance_to(bp) > 10.0 and sim._camp_combat_slot(first, defender, 23.0) == ap, "Melee approach slots are distinct and stable")
+	var ap := sim._combat_slot(first, defender, 23.0)
+	var bp := sim._combat_slot(second, defender, 23.0)
+	check(ap.distance_to(bp) > 10.0 and sim._combat_slot(first, defender, 23.0) == ap, "Melee approach slots are distinct and stable")
 	first.pos = Vector2(319,168)
 	defender.pos = Vector2(337,168)
 	first.windup_t = 0.0

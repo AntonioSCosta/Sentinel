@@ -25,6 +25,7 @@ const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
 const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field",
 	"village": "village", "roman_fort": "roman-fort"}   ## campaign battlefield id -> hybrid scenario id
+const ALLY_KEYS := {false: 4, true: 5}     ## the key of the men of a village, of the warband
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
@@ -156,6 +157,12 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 		sq.erase("experience")
 		squads.append(sq)
 	squads.append_array(base.squads.filter(func(q): return q.get("militia", false)))     # R5B: the village's men are nobody's warriors
+	# R5C: no warriors of ours, so no names; HybridSim finds them room beside the company. They wait outside a camp raided by stealth.
+	for a in side.get("allies", []) if approach != "raid" else []:
+		var band: bool = a.id == "warband"
+		squads.append({"id": ALLY_KEYS[band], "key": ALLY_KEYS[band], "name": "Penedo’s men" if band else "Village men", "ally": str(a.id), "militia": true,
+			"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band else 0,
+			"roles": range(int(a.men)).map(func(i): return (["espadeiro", "espadeiro", "lanceiro"] if band else ["lanceiro", "lanceiro", "fundeiro"])[i % 3])})
 	if assigned.size() != side.warriors.size() - 1:
 		errors.append("incomplete_group_membership")
 	enc.squads = squads
@@ -228,6 +235,12 @@ static func map_outcome(stats: Dictionary, type: String, cart_captured: bool) ->
 	return "retirada"
 
 
+## What became of the allies of the request, in its order.
+static func side_allies(sim: HybridSim, req: Dictionary) -> Array:
+	return req.sides[0].get("allies", []).map(func(a): return {"id": a.id, "men": int(a.men),
+		"dead": sim.fighters.filter(func(f): return f.side == "lus" and not f.alive and f.group.key == ALLY_KEYS[a.id == "warband"]).size()})
+
+
 ## A finished (or abandoned) HybridSim -> the canonical result. `rules` is world_rules.json (xp, health).
 static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dictionary:
 	var type: String = req.encounter_type
@@ -248,24 +261,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 	for f in sim.fighters:
 		if f.warrior_id != "":
 			by_wid[f.warrior_id] = f
-	var warriors := []
-	for w in req.sides[0].warriors:
-		var f: HybridSim.Fighter = by_wid.get(w.id)
-		if f == null:
-			warriors.append({"id": w.id, "status": "fit", "health_after": float(w.health), "xp_gained": 0, "kills": 0, "missing": true})
-			continue
-		var status := "dead"
-		var hp := 0.0
-		var xp := 0
-		if f.alive:
-			hp = clampf(snappedf(f.hp / maxf(f.max_hp, 1.0) * 100.0, 0.1), 1.0, 100.0)
-			status = "fit" if hp >= wounded_below else "wounded"
-		# R4: only a man who struck or was struck learns from it, or who carried a raid's work off the field.
-		var fought: bool = f.fought or (sim.mission_kind in ["raid_extract", "camp_raid"] and f.extracted and won)
-		if f.alive and fought:
-			xp = int(xp_rules.fight) + (int(xp_rules.victory) if won else 0) + (int(xp_rules.survive_wounded) if status == "wounded" else 0)
-		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills, "fought": fought,
-			"group_service_earned": f.alive and not f.is_hero and f.shared_combat_s >= HybridSim.GROUP_COMBAT_SECONDS})
 	var groups := {}
 	for g in req.sides[1].groups:
 		groups[g.id] = {"id": g.id, "dead": 0, "fled": 0, "alive_on_field": 0, "men": int(g.men), "role": g.role}
@@ -284,6 +279,34 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		var row: Dictionary = groups[g.id]
 		assert(int(row.dead) + int(row.fled) + int(row.alive_on_field) == int(row.men), "Roman headcount not conserved")
 		roman_groups.append({"id": row.id, "dead": row.dead, "fled": row.fled, "alive_on_field": row.alive_on_field})
+	# R4: arms are stripped from the Roman dead, and our own fallen picked up (R5C), only by whoever is left on the field: won, and
+	# no Roman still standing in it.
+	var field_held: bool = won and roman_groups.all(func(g): return int(g.alive_on_field) == 0)
+	var breath := SimRng.holder(int(req.seed) + 5)     # its own stream, like the spoils
+	var warriors := []
+	for w in req.sides[0].warriors:
+		var f: HybridSim.Fighter = by_wid.get(w.id)
+		if f == null:
+			warriors.append({"id": w.id, "status": "fit", "health_after": float(w.health), "xp_gained": 0, "kills": 0, "missing": true})
+			continue
+		var status := "dead"
+		var hp := 0.0
+		var xp := 0
+		# R5C: struck down is not always dead. Where the field is ours some are found breathing, Viriato always; elsewhere none are.
+		var found: bool = not f.alive and field_held and rules.health.has("found_alive") \
+			and (w.archetype == "chefe" or SimRng.next(breath) < float(rules.health.found_alive))
+		if found:
+			hp = float(rules.health.grave_health)
+			status = "wounded"
+		elif f.alive:
+			hp = clampf(snappedf(f.hp / maxf(f.max_hp, 1.0) * 100.0, 0.1), 1.0, 100.0)
+			status = "fit" if hp >= wounded_below else "wounded"
+		# R4: only a man who struck or was struck learns from it, or who carried a raid's work off the field.
+		var fought: bool = f.fought or (sim.mission_kind in ["raid_extract", "camp_raid"] and f.extracted and won)
+		if status != "dead" and fought:
+			xp = int(xp_rules.fight) + (int(xp_rules.victory) if won else 0) + (int(xp_rules.survive_wounded) if status == "wounded" else 0)
+		warriors.append({"id": w.id, "status": status, "health_after": hp, "xp_gained": xp, "kills": f.kills, "fought": fought,
+			"group_service_earned": f.alive and not f.is_hero and f.shared_combat_s >= HybridSim.GROUP_COMBAT_SECONDS})
 	var cargo := {"disposition": "none"}
 	if req.sides[1].cargo != null:
 		cargo = {"disposition": "captured" if captured else "escaped", "share": 1.0 if captured else 0.0}
@@ -312,8 +335,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		mission = {"kind": sim.mission_kind, "completed": won,
 			"progress": (maxi(sim.raid_extracted, sim.mission_required) if won else sim.raid_extracted) if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
 			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
-	# R4: arms are stripped from the Roman dead only by whoever is left on the field: won, and no Roman still standing in it.
-	var field_held: bool = won and roman_groups.all(func(g): return int(g.alive_on_field) == 0)
 	if field_held and sim.mission_kind != "camp_raid":
 		var draw := SimRng.holder(int(req.seed) + 4)   # its own stream: the fight's draws stay as they were
 		for g in roman_groups:
@@ -329,6 +350,6 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 		"objective_evidence": evidence,
 		"telemetry": {"tactical_outcome": str(sim.stats.get("verdict", "")), "rom_dead": rom_dead,
 			"lus_extracted": int(sim.stats.get("lus_extracted", 0)), "hero_kills": int(sim.stats.get("hero_kills", 0)),
-			"scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort},
+			"allies": side_allies(sim, req), "scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort},
 	}
 

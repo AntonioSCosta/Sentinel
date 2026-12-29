@@ -2,10 +2,23 @@
   "valley": {
     "shock": 20, "guard_hours": 6, "wreck_hours": 30,
     "crossings": [[7.5, 3.5], [8.5, 7.5]],
-    "overrun_captives": 2, "care_hours": 4.0, "care_heal": 20, "care_food": 1,
+    "overrun_captives": 3, "care_hours": 4.0, "care_heal": 20, "care_food": 1,
     "wait_hours": 12, "wait_mult": 3,
     "retreat_food": 6, "defeat_food": 12,
-    "village_km": 1.2, "raid_men": {"tribute": 16, "requisition": 14, "punish": 24}
+    "village_km": 1.2, "raid_men": {"tribute": 24, "requisition": 21, "punish": 30}
+  },
+  "scale": {
+    "about": "R5C: the valley at half as many men again on both sides, laid over world_rules (rules) and campaign_rules (campaign). health: a man struck down on a field we hold is found alive this often (Viriato always), at grave_health, and mends slowly until grave_below. The villages have half as many young men again (youth_mult), since every man on our side comes from one. A ration feeds half as many more too (men_per_food, food_per_10_men_day, food_per_man, carry_per_man), so what a side eats, carries and can starve of is what it was. ally_km: how near a contingent must be to join a battle; ally_share: the part of a sworn community's young men who come out when the war is at their door, ally_max at most.",
+    "rules": {
+      "start_archetypes": ["espadeiro", "espadeiro", "espadeiro", "espadeiro", "espadeiro", "espadeiro", "lanceiro", "lanceiro", "lanceiro", "lanceiro", "lanceiro", "fundeiro", "fundeiro", "fundeiro", "fundeiro", "batedor", "batedor", "batedor"],
+      "company": {"start_items": ["lanca", "lanca", "lanca", "lanca", "falcata", "falcata", "caetra", "caetra", "caetra", "funda", "funda"], "bands": "weapon"},
+      "travel": {"size_free": 21, "size_slow": 0.008, "carry_per_man": 4.0},
+      "assault": {"full_men": 24},
+      "praetor": {"men": 36},
+      "health": {"found_alive": 0.45, "grave_health": 5, "grave_below": 25},
+      "encounter": {"ally_km": 1.6, "ally_share": 0.4, "ally_max": 12}
+    },
+    "campaign": {"men_per_food": 18, "youth_mult": 1.5}
   },
   "battlefields": {
     "about": "R5A: in the valley a battle is fought on the ground of the place where it happens (data/campaign/fields.json). O Vau is the crossing itself, so it stays the ground at a ford or a bridge; a praetor's camp keeps its own.",
@@ -19,21 +32,22 @@
   "logistics": {
     "carry_days": 6,
     "low_days": 2,
-    "route_guard_bonus": 2
+    "route_guard_bonus": 3
   },
   "escort_bonus": {
-    "vigilancia": 1,
-    "castigo": 2,
-    "pretor": 4
+    "vigilancia": 2,
+    "castigo": 3,
+    "pretor": 6
   },
   "forts": {
-    "reserve": 24,
-    "reserve_per_convoy": 4,
+    "fort_alta": {"garrison": 45, "food": 30},
+    "reserve": 36,
+    "reserve_per_convoy": 6,
     "magazine": 60,
     "magazine_cap": 70,
     "cart_min": 10,
-    "patrol_min_garrison": 8,
-    "food_per_10_men_day": 1.6
+    "patrol_min_garrison": 12,
+    "food_per_10_men_day": 1.07
   },
   "war": {
     "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man (at most max), less men_per_cart for every convoy lost, never under min. offer_*: once he is here he courts sworn communities; offer_price is what it takes to match him. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
@@ -53,13 +67,14 @@
       "vau": 10
     },
     "reprisal_days": 2,
-    "vetilius_base": 24,
-    "vetilius_min": 16,
-    "vetilius_max": 32,
-    "food_per_man": 10,
-    "men_per_cart": 3,
-    "broken_men": 12,
-    "refused_men": 2,
+    "vetilius_base": 36,
+    "vetilius_min": 24,
+    "vetilius_max": 48,
+    "food_per_man": 6.7,
+    "men_per_cart": 5,
+    "broken_men": 18,
+    "refused_men": 3,
+    "hungry_men": 2,
     "failures_end": 6,
     "offer_first": 2,
     "offer_gap": 3,
@@ -77,6 +92,7 @@
     "hungry_days": 3,
     "resolve": {
       "base": 18,
+      "per_man": 0.67,
       "submitted": 5,
       "anger": 4,
       "hungry_column": 8,
@@ -86,7 +102,7 @@
       "grain": 8,
       "band": 12,
       "company": 12,
-      "company_men": 6,
+      "company_men": 9,
       "hunger": 15
     },
     "want": {
@@ -105,7 +121,7 @@
     "council_food": 12,
     "rally_food": 10,
     "harm_breaks": 2,
-    "band_men": 8,
+    "band_men": 12,
     "band_hours": 72,
     "road_post": [
       5.5,
@@ -115,7 +131,7 @@
     "crossing_hours": 48,
     "place_km": 1.2,
     "place_days": 6,
-    "escort_per_loss": 2,
+    "escort_per_loss": 3,
     "forget_days": 8,
     "vau_news_km": 6
   },
@@ -267,13 +283,13 @@
       "id": "patrol_1",
       "home": "fort_alta",
       "route": "ford_watch",
-      "men": 8
+      "men": 12
     },
     {
       "id": "patrol_2",
       "home": "fort_alta",
       "route": "road_south",
-      "men": 8
+      "men": 12
     }
   ],
   "speeds_hours_per_second": [

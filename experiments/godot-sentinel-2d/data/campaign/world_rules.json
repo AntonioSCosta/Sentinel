@@ -136,7 +136,7 @@
  "weather": [{"id": "clear", "weight": 6, "sight": 1.0, "speed": 1.0}, {"id": "rain", "weight": 2, "sight": 0.8, "speed": 0.85},
              {"id": "fog", "weight": 2, "sight": 0.5, "speed": 0.95}],
  "night": {"from": 21, "to": 5, "sight": 0.5},
- "test_adapter": {"roman_power": {"legionario": 1.2, "velite": 0.8}, "ambush_mult": 1.5, "roman_initiative_mult": 1.2,
+ "test_adapter": {"roman_power": {"legionario": 1.2, "velite": 0.8}, "ally_power": 0.8, "ambush_mult": 1.5, "roman_initiative_mult": 1.2,
                   "noise": 0.2, "win_ratio": 1.15, "lose_ratio": 0.85, "loot_per_dead": 0.35},
  "exploration": {
   "start_known": ["vau", "mata_escura"],

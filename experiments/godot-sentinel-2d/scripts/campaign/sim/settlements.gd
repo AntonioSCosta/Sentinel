@@ -79,7 +79,7 @@ static func refresh_posture(state: Dictionary, ctx: SimContext, s: Dictionary) -
 
 
 static func youth_cap(ctx: SimContext, s: Dictionary) -> int:
-	return floori(float(s.families) * float(identity(ctx, s).youthRate))
+	return floori(float(s.families) * float(identity(ctx, s).youthRate) * float(ctx.campaign.get("youth_mult", 1.0)))
 
 
 static func youth(ctx: SimContext, s: Dictionary) -> int:

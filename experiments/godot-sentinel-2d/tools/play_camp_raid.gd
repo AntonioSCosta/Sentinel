@@ -161,9 +161,9 @@ func _quiet(sim: HybridSim) -> void:
 	main.cam.frame(Vector2(640, 220), 2.0)
 	await snap("04_scouting_the_praetors_tent")
 	check(sim.raid.objective_done(), "The praetor's tent was scouted")
-	# Everyone withdraws: select all bands (`) and Viriato (0), then V.
+	# Everyone withdraws: select all bands (`) and Viriato (0), then R.
 	await key(KEY_QUOTELEFT)
-	await key(KEY_V)
+	await key(KEY_R)
 	main.cam.frame(Vector2(616, 440), 1.6)
 	await wait_game(12.0)
 	await snap("05_withdrawing")
@@ -191,7 +191,7 @@ func _loud(sim: HybridSim) -> void:
 	main.cam.frame(Vector2(616, 430), 1.5)
 	await snap("04_garrison_mobilised")
 	await key(KEY_QUOTELEFT)
-	await key(KEY_V)
+	await key(KEY_R)
 	await wait_game(150.0, func(): return sim.ended)
 	check(sim.ended, "The band disengages and the raid ends (%s, %s)" % [str(sim.stats.get("verdict", "")), str(sim.stats.get("raid", {}).get("withdrawal", ""))])
 	check(int(sim.stats.rom_alive) > 15, "The garrison is still standing (%d)" % int(sim.stats.rom_alive))
@@ -214,11 +214,11 @@ func _arms(sim: HybridSim) -> void:
 	main.cam.frame(smithy.pos, 2.2)
 	await snap("02_taking_arms_at_the_smithy")
 	check(int(smithy.carried) >= int(smithy.goal), "The Bears carry %d items from the smithy (alert %s)" % [int(smithy.carried), RaidWatch.ALERT_NAMES[sim.raid.alert]])
-	# Back out the way they came, then everyone withdraws (` then V).
+	# Back out the way they came, then everyone withdraws (` then R).
 	await order_move(Vector2(768, 40))
 	await wait_game(30.0, func(): return bears.centroid().distance_to(Vector2(768, 40)) < 40.0)
 	await key(KEY_QUOTELEFT)
-	await key(KEY_V)
+	await key(KEY_R)
 	await wait_game(12.0)
 	main.cam.frame(bears.centroid(), 1.8)
 	await snap("03_carrying_arms_out")

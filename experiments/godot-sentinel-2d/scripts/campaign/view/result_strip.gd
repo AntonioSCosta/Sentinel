@@ -101,6 +101,9 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 	var fell: Array = rc.get("consequences", []).filter(func(k): return k.code == "warrior_fell").map(func(k): return k.name)
 	if not fell.is_empty():
 		out.append({"key": "ui.res.fell", "args": {"names": ", ".join(fell)}, "good": false})
+	var grave: Array = c.warriors.filter(func(w): return before.xp.has(w.id) and Company.grave(ctx, w)).map(func(w): return w.name)
+	if not grave.is_empty():
+		out.append({"key": "ui.res.grave", "args": {"names": ", ".join(grave)}, "good": false})
 	var risen := PackedStringArray()
 	for w in c.warriors:
 		if before.xp.has(w.id) and Company.rank(ctx, w).id != Company.rank(ctx, {"xp": before.xp[w.id]}).id:
@@ -116,6 +119,8 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 			out.append({"key": "ui.res.fort_fell" if k.fell else "ui.res.fort_stands", "args": {"id": k.id, "n": k.garrison}, "good": k.fell})
 			if int(k.taken) > 0: out.append({"key": "ui.res.fort_taken", "args": {"n": k.taken}, "good": true})
 			if int(k.burnt) > 0: out.append({"key": "ui.res.fort_burnt", "args": {"n": k.burnt}, "good": true})
+		elif k.code == "allies_fell":
+			out.append({"key": "ui.res.allies.warband" if k.id == "warband" else "ui.res.allies", "args": {"id": k.id, "n": k.n}, "good": false})
 		elif k.code == "tribute_recovered":
 			out.append({"key": "ui.res.tribute", "args": {"id": k.id}, "good": true})
 		elif k.code == "group_service":

@@ -17,6 +17,7 @@ signal fx_requested(ev: Dictionary)
 signal battle_ended(result: Dictionary)
 signal order_feedback(pos: Vector2, kind: String)
 signal order_issued(ev: Dictionary)
+signal order_refused(reason: String, who: String)   ## why an order was not taken up, or not carried on with (a tr() key); `who` is the band, "" for all
 signal anim_event(ev: Dictionary)
 
 const FIXED_DT := 1.0 / 60.0
@@ -50,6 +51,20 @@ const FIRE_ROLL_TRAVEL_S := 2.1
 const FIRE_ROLL_BURN_S := 6.0
 const FIRE_ROLL_CONTACT_R := 30.0
 const PERSONAL_R_FRIEND := 23.0
+const POINT_R := 120.0           # R5C: so far from the pointer a Roman group is still "the one pointed at"
+const RAID_RETARGET_R := 420.0   # on a night raid a band whose Romans are beaten turns only on others this close, not on the whole sleeping camp
+const FOLLOW_LEASH := 170.0      # beside Viriato the men fight; farther from him than this they come along instead
+## R5C: how far each shape lets its men go for a foe. A line keeps its ranks until it is close, a compact band drives in together,
+## a loose one goes out to meet them.
+const ENGAGE_R := [
+	{"defend": 115.0, "follow": 140.0, "attack": 165.0},      # Line
+	{"defend": 70.0, "follow": 95.0, "attack": 115.0},        # Compact (WEDGE)
+	{"defend": 140.0, "follow": 160.0, "attack": 240.0}]      # Loose (COLUMN)
+const MISSILE_EXPOSURE := [1.0, 1.2, 0.65]     # damage from javelins and stones: Line, Compact, Loose
+const AI_STEPS := 9
+const AI_DT := 0.15
+const SHIELD_ROLES := ["legionario", "lanceiro", "espadeiro", "viriato"]
+const STALL_S := 3.0             # a march that gets nowhere this long looks for another way
 const PERSONAL_R_ENEMY := 25.0
 const HARD_MIN_DIST := 17.5
 const WINDUP_S := 0.30           # Readable telegraph before AI strikes land (enables timed Perfect Parry!)
@@ -87,6 +102,7 @@ const GROUP_SUPPORT_RADIUS := 64.0
 
 class Fighter extends RefCounted:
 	var id := 0
+	var idx := 0                 # his place in `fighters`
 	var side := "lus"            # lus | rom
 	var role := "espadeiro"      # viriato | espadeiro | lanceiro | fundeiro | legionario | velite
 	var is_hero := false
@@ -209,6 +225,9 @@ class Fighter extends RefCounted:
 	var camp_route_i := 0
 	var camp_repath := 0.0
 	var combat_angle := NAN
+	var shun: Squad = null       # R5C: foes he found no way to, left alone for a while
+	var shun_t := 0.0
+	var shot_clear := true
 	# V0.9a raid perception (RaidWatch): known to Romans for N s / seen by the player / being noticed (0..1).
 	var rom_known_t := 0.0
 	var lus_seen := true
@@ -247,6 +266,9 @@ class Squad extends RefCounted:
 	var path := PackedVector2Array()
 	var path_i := 0
 	var target_squad: Squad = null
+	var stall_pos := Vector2.INF # R5C: where it last made headway, for how long it has not, and how often it has tried again
+	var stall_t := 0.0
+	var stall_n := 0
 	var morale := 100.0
 	var morale_anchor := 100.0
 	var morale_cd_t := 0.0
@@ -359,6 +381,7 @@ var fighters: Array[Fighter] = []
 var _side := {"lus": [] as Array[Fighter], "rom": [] as Array[Fighter]}   # the same men by side, in the order of `fighters`
 var _leaders: Array[Fighter] = []
 var _near: Array[PackedInt32Array] = []   # R5A: who stands near whom this step, so a crowd costs what it touches and not its square
+var _touch: Array[PackedInt32Array] = []  # R5C: of those, the ones close enough to jostle him
 var cart: Cart = null
 var objects: Array[WorldObject] = []
 var ambush_zones: Array[Dictionary] = []
@@ -380,6 +403,9 @@ var mission_rom_in_zone := 0
 var mission_outcome := ""
 var raid: RaidWatch = null   ## V0.9a: camp raid rules, only for mission_kind "camp_raid"
 var place: RefCounted = null ## R5B: VillageWatch ("village_defence") or FortWatch ("fort_assault"), the rules of the place fought over
+var walls := false           ## R5C: something on the field that men cannot strike or push through: `built`, or a palisade
+var _fence := {}             ## tile index -> what it cost to cross before the palisade stood on it
+var prep_problem := ""       ## why the last place asked of `preparation_trigger` will not do
 var built := false           ## walls and houses all over the field: men find their way round them singly, and do not strike through them
 var raid_extracted := 0  # orderly withdrawals AFTER the cart was seized
 var raid_leader_extracted := false
@@ -390,7 +416,6 @@ var projectiles: Array[Projectile] = []
 
 var stats := {}
 var campaign := false   ## a campaign battle (encounter data "campaign"): the band may break away at any time
-var _ai_acc := 0.0
 var _road_len := 0.0
 var _road_cum := PackedFloat32Array()
 
@@ -430,6 +455,7 @@ func sample_road(dist: float) -> Dictionary:
 	return {"pos": map.road_waypoints[0], "heading": 0.0}
 
 func dispose() -> void:
+	_drop_fence()
 	for f in fighters:
 		f.group = null
 		f.target = null
@@ -461,6 +487,7 @@ func dispose() -> void:
 	_side.rom.clear()
 	_leaders.clear()
 	_near.clear()
+	_touch.clear()
 	objects.clear()
 	ambush_zones.clear()
 	exits.clear()
@@ -491,7 +518,6 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	sim_time = 0.0
 	tick_count = 0
 	war_horn_cd = 0.0
-	_ai_acc = 0.0
 	_buf_attack_t = 0.0
 	_buf_throw_t = 0.0
 	_buf_dodge_t = 0.0
@@ -528,6 +554,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	_spawn_from_encounter(data)
 	raid = RaidWatch.new(self, data.get("raid", {})) if mission_kind == "camp_raid" else null
 	built = mission_kind in ["camp_assault", "village_defence", "fort_assault"]
+	walls = built
 	match mission_kind:
 		"village_defence": place = VillageWatch.new(self, data.village)
 		"fort_assault": place = FortWatch.new(self, data.fort)
@@ -603,6 +630,31 @@ func set_control_mode(p_mode: int) -> void:
 		hero_squad.goal_anchor = hero.pos
 		hero_squad.order = "defend"
 
+## R5C: the ground was laid out for the company. Allies form up beside it, on open ground away from the Romans.
+func _seat_allies(data: Dictionary) -> void:
+	var foes: Array = data.get("romans", []).map(func(r): return [r.pos, 170.0 + r.roles.size() * 5.0])
+	var taken: Array = [[data.hero.pos, 26.0]]
+	var middle: Vector2 = data.hero.pos
+	for d in data.get("squads", []):
+		if not d.has("ally"):
+			taken.append([d.pos, 40.0 + d.roles.size() * 5.0])
+			middle = middle.lerp(d.pos, 1.0 / taken.size())
+	var back: Vector2 = (middle - foes.reduce(func(sum, r): return sum + r[0], Vector2.ZERO) / maxf(foes.size(), 1.0)).normalized()
+	for d in data.get("squads", []):
+		if not d.has("ally"): continue
+		var own: float = 24.0 + d.roles.size() * 5.0
+		var best := INF
+		for ring in range(3, 26):
+			for k in 16:
+				var p := middle + back.rotated(k * TAU / 16.0) * ring * 16.0
+				var cost := ring * 16.0 + absf(back.angle_to(p - middle)) * 24.0
+				if cost >= best or not map.passable(p) or not map.reachable(p): continue
+				if taken.any(func(t): return p.distance_to(t[0]) < own + t[1]) or foes.any(func(t): return p.distance_to(t[0]) < own + t[1]): continue
+				if not nav.clear_line(p, p - back * 30.0) or nav.find_path(p, data.hero.pos).is_empty(): continue
+				best = cost
+				d.pos = p
+		taken.append([d.pos, own])
+
 func _spawn_from_encounter(data: Dictionary) -> void:
 	var hdata: Dictionary = data["hero"]
 	var hpos: Vector2 = hdata["pos"]
@@ -627,6 +679,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 	hero_squad.morale_anchor = hero.morale
 	fighters.append(hero)
 
+	_seat_allies(data)
 	var uid := 2
 	for d: Dictionary in data.get("squads", []):
 		var roles: Array = d.get("roles", [])
@@ -730,7 +783,9 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 			fighters.append(f)
 			ruid += 1
 		rom_squads.append(sq)
-	for f in fighters:
+	for i in fighters.size():
+		var f := fighters[i]
+		f.idx = i
 		_side[f.side].append(f)
 		if f.is_hero or f.is_officer: _leaders.append(f)
 
@@ -828,15 +883,19 @@ func queue_hero_dodge() -> void:
 
 ## One optional preparation per encounter. A valid new placement replaces the
 ## previous choice; invalid placements never spend the slot.
-const STAKE_HALF_LENGTH := 32.0
-const STAKE_ZONE_RADIUS := 10.0
+## R5C: the stakes are a palisade. Nobody walks or strikes through it, missiles fly over it, and whoever is right beside it
+## is slowed by the points. It stands at the angle it was given: the tiles under it are closed, to men and to the paths.
+const STAKE_HALF_LENGTH := 48.0
+const STAKE_ZONE_RADIUS := 20.0
 const STAKE_SPEED_FACTOR := 0.65
+const FIRE_PUSH_PX := 92.0
 
 func prepare_rockfall(impact: Vector2) -> bool:
 	return prepare_guerrilla("rock_trap", impact)
 
-func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
-	var trigger := preparation_trigger(kind, impact)
+## `angle`: the way a palisade runs, in radians; left out, across the nearest road.
+func prepare_guerrilla(kind: String, impact: Vector2, angle := NAN) -> bool:
+	var trigger := preparation_trigger(kind, impact, angle)
 	if trigger == Vector2.INF:
 		return false
 	if not remove_preparation():
@@ -844,35 +903,47 @@ func prepare_guerrilla(kind: String, impact: Vector2) -> bool:
 	var trap := WorldObject.new()
 	trap.id = "prepared_stakes" if kind == "stakes" else "prepared_fire_roll"
 	trap.kind = kind
-	trap.label = "Defensive stakes" if kind == "stakes" else "Burning straw"
+	trap.label = "Palisade" if kind == "stakes" else "Burning straw"
 	trap.pos = trigger
 	trap.impact_pos = impact
 	trap.radius = 44.0
 	trap.effect = {"prepared": true, "stall_s": 6.0}
 	if kind == "stakes":
 		trap.radius = STAKE_ZONE_RADIUS
-		trap.effect["axis"] = stake_axis(impact)
+		trap.effect["axis"] = stake_axis(impact, angle)
+		for t in palisade_tiles(impact, trap.effect.axis):
+			_fence[t] = map.cost[t]
+			map.cost[t] = 0.0
+		walls = true
 	objects.append(trap)
 	return true
 
 ## Pure placement query, shared by hover preview and commit.
-func preparation_trigger(kind: String, impact: Vector2) -> Vector2:
+## A refusal leaves its reason in `prep_problem` (English tr() key).
+func preparation_trigger(kind: String, impact: Vector2, angle := NAN) -> Vector2:
+	var standing := _fence.duplicate()     # the palisade already there would be taken away first
+	_drop_fence()
+	var at := _preparation_point(kind, impact, angle)
+	for t: int in standing: map.cost[t] = 0.0
+	_fence = standing
+	walls = built or not _fence.is_empty()
+	return at
+
+func _preparation_point(kind: String, impact: Vector2, angle: float) -> Vector2:
+	prep_problem = ""
 	if ended or tick_count != 0 or hero == null or not hero.alive or hero.extracted:
+		prep_problem = "Too late for that."
 		return Vector2.INF
 	if kind not in ["stakes", "fire_roll"]:
 		return Vector2.INF
 	if kind == "stakes":
-		if not map.reachable(impact): return Vector2.INF
-		var axis := stake_axis(impact)
-		for i in range(-4, 5):
-			var p := impact + axis * i * (STAKE_HALF_LENGTH / 4.0)
-			if not map.reachable(p) or map.elevation_at(p) != map.elevation_at(impact):
-				return Vector2.INF
-			for o in objects:
-				if not bool(o.effect.get("prepared", false)) and p.distance_to(o.pos) < o.radius + STAKE_ZONE_RADIUS:
-					return Vector2.INF
-		return impact
-	if not map.passable(impact) or not map.reachable(impact) or map.elevation_at(impact) >= 2:
+		prep_problem = _palisade_problem(impact, stake_axis(impact, angle))
+		return impact if prep_problem == "" else Vector2.INF
+	if not map.reachable(impact):
+		prep_problem = "Nobody can get there."
+		return Vector2.INF
+	if map.elevation_at(impact) >= 2:
+		prep_problem = "That is the top of a ridge. Aim at the low ground beside it."
 		return Vector2.INF
 	# Find a reachable raised trigger beside the chosen low area. The road in
 	# O Vau and Mountain Pass can be 140–200px from the nearest raised ledge.
@@ -902,10 +973,63 @@ func preparation_trigger(kind: String, impact: Vector2) -> Vector2:
 		if not nav.find_path(hero.pos, point).is_empty():
 			trigger = point
 			break
+	if trigger == Vector2.INF: trigger = _push_start(impact)
+	if trigger == Vector2.INF: prep_problem = "No clear run to that spot."
 	return trigger
 
-## The stakes span across the nearest road direction; the preview uses the same axis.
-func stake_axis(p: Vector2) -> Vector2:
+## R5C: with no ridge to roll it from, the men push the ball by hand: a short run over level ground, from our side.
+func _push_start(impact: Vector2) -> Vector2:
+	var back := impact.direction_to(hero.pos)
+	for turn: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]:
+		var p := impact + back.rotated(turn) * FIRE_PUSH_PX
+		if map.reachable(p) and map.elevation_at(p) >= map.elevation_at(impact) and nav.clear_line(p, impact) and not nav.find_path(hero.pos, p).is_empty():
+			return p
+	return Vector2.INF
+
+## The tiles a palisade standing at `at` along `axis` closes, by index.
+func palisade_tiles(at: Vector2, axis: Vector2) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var side := axis.orthogonal() * 3.0
+	for i in range(-int(STAKE_HALF_LENGTH / 2.0), int(STAKE_HALF_LENGTH / 2.0) + 1):
+		for off: Vector2 in [-side, side]:
+			var t := map.world_to_tile(at + axis * i * 2.0 + off)
+			var n := map.idx(t.x, t.y)
+			if not out.has(n): out.append(n)
+	return out
+
+func _palisade_problem(at: Vector2, axis: Vector2) -> String:
+	for i in range(-4, 5):
+		var p := at + axis * i * (STAKE_HALF_LENGTH / 4.0)
+		if not map.reachable(p): return "The whole length needs clear ground."
+		if map.elevation_at(p) != map.elevation_at(at): return "The whole length needs level ground."
+		for o in objects:
+			if not bool(o.effect.get("prepared", false)) and p.distance_to(o.pos) < o.radius + 10.0:
+				return "Something is in the way there."
+	var tip := axis * STAKE_HALF_LENGTH
+	for f in fighters:
+		if f.alive and f.pos.distance_to(Geometry2D.get_closest_point_to_segment(f.pos, at - tip, at + tip)) < 16.0:
+			return "Men are standing there."
+	# Closed on both sides by rock or water it would end the battle before it began.
+	var shut := palisade_tiles(at, axis)
+	var open := nav.region_from(hero.pos, shut)
+	var needed := PackedVector2Array([roman_exit])
+	for f in fighters: needed.append(f.pos)
+	for ex in exits: needed.append(ex.center)
+	for p in needed:
+		var t := map.world_to_tile(p)
+		var n := map.idx(t.x, t.y)
+		if map.cost[n] > 0.0 and open[n] == 0:
+			return "That would close the only way through."
+	return ""
+
+func _drop_fence() -> void:
+	for t: int in _fence: map.cost[t] = _fence[t]
+	_fence.clear()
+	walls = built
+
+## The way a palisade runs: as it was turned, or across the nearest road.
+func stake_axis(p: Vector2, angle := NAN) -> Vector2:
+	if not is_nan(angle): return Vector2.from_angle(angle)
 	var axis := Vector2.DOWN
 	var best := INF
 	for i in range(1, map.road_waypoints.size()):
@@ -918,10 +1042,10 @@ func stake_axis(p: Vector2) -> Vector2:
 			axis = a.direction_to(b).orthogonal()
 	return axis
 
-## A passive, symmetric movement penalty: no damage, no pathfinding obstruction.
+## Beside the palisade everybody is slowed, ours and theirs. No damage.
 func stake_speed_factor(p: Vector2) -> float:
 	for o in objects:
-		if o.kind != "stakes": continue
+		if o.kind != "stakes" or o.used: continue
 		var axis: Vector2 = o.effect.get("axis", Vector2.DOWN)
 		var offset := axis * STAKE_HALF_LENGTH
 		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, o.pos - offset, o.pos + offset)) <= STAKE_ZONE_RADIUS * STAKE_ZONE_RADIUS:
@@ -935,6 +1059,7 @@ func remove_preparation() -> bool:
 			if objects[i].used:
 				return false
 			objects.remove_at(i)
+	_drop_fence()
 	return true
 
 func prepared_trap() -> WorldObject:
@@ -1070,6 +1195,24 @@ func select_squad_key(k: int, additive: bool) -> void:
 		if hero_squad != null: hero_squad.selected = false
 	candidate.selected = not candidate.selected if additive else true
 
+## R5C: the bands that mostly throw, or those that mostly fight hand to hand.
+func select_kind(ranged: bool) -> void:
+	var chosen := lus_squads.filter(func(q: Squad): return q.alive_count() > 0 and is_ranged(q) == ranged)
+	if chosen.is_empty():
+		_refuse(Vector2.ZERO, "No band of that kind is left.")
+		return
+	for sq in lus_squads: sq.selected = chosen.has(sq)
+	if hero_squad != null: hero_squad.selected = false
+
+func is_ranged(sq: Squad) -> bool:
+	return sq.alive_members().filter(func(m: Fighter): return m.role in ["fundeiro", "velite"]).size() * 2 > sq.alive_count()
+
+## Nothing was ordered: the men keep what they were doing, and the player hears why.
+func _refuse(at: Vector2, reason: String) -> bool:
+	sfx_requested.emit("invalid", at)
+	order_refused.emit(reason, "")
+	return false
+
 func _ack_squads(squads: Array) -> Dictionary:
 	var ids: Array[int] = []
 	var origins: Array[Vector2] = []
@@ -1085,7 +1228,11 @@ func _ack_squads(squads: Array) -> Dictionary:
 # A new deliberate order supersedes old pursuit and retreat paths.
 func _reset_order_members(sq: Squad) -> void:
 	sq.camp_march = false
+	sq.stall_pos = Vector2.INF
+	sq.stall_t = 0.0
+	sq.stall_n = 0
 	for m in sq.alive_members():
+		m.shun = null
 		if m.panicking:
 			continue
 		if m.target != null:
@@ -1207,8 +1354,59 @@ func _check_order_destination(from: Vector2, desired: Vector2, center: Vector2) 
 				if chk.valid: return chk
 	return nav.validate_destination(from, center)
 
+## Go there and hold: on the way the men fight only whoever bars it.
+func cmd_move(squads: Array, dest: Vector2, heading := NAN) -> bool:
+	return cmd_move_or_defend(squads, dest, heading, false)
+
+## Stop, close ranks and hold this ground.
+func cmd_hold(squads: Array) -> bool:
+	var active: Array[Squad] = []
+	var origins: Array[Vector2] = []
+	var reserved: Array[Vector2] = []
+	for sq: Squad in squads:
+		if sq.alive_count() == 0: continue
+		var c := sq.centroid()
+		if not (map.passable(c) and map.reachable(c)):      # scattered round a rock: they close on the man nearest the middle
+			var near: Fighter = null
+			for m in sq.alive_members():
+				if near == null or m.pos.distance_squared_to(c) < near.pos.distance_squared_to(c): near = m
+			c = near.pos
+		var foe: Fighter = null
+		for o: Fighter in _side.rom:
+			if o.alive and not o.extracted and not o.panicking and o.lus_seen and o.pos.distance_to(c) < (260.0 if foe == null else foe.pos.distance_to(c)): foe = o
+		sq.ambush_hold = false
+		_reset_order_members(sq)
+		_settle(sq, c)
+		if foe != null: sq.target_heading = (foe.pos - c).angle()
+		if built: _assign_camp_routes(sq, reserved, sq.target_heading)
+		active.append(sq)
+		origins.append(c)
+	if active.is_empty(): return _refuse(Vector2.ZERO, "No band selected.")
+	_ack_squads(active)
+	sfx_requested.emit("order_done", origins[0])
+	order_feedback.emit(origins[0], "defend")
+	for i in active.size():
+		order_issued.emit({"kind": "defend", "pos": origins[i], "heading": active[i].target_heading, "squad_ids": [active[i].id], "origins": [origins[i]]})
+	return true
+
+func _settle(sq: Squad, at: Vector2, heading := NAN) -> void:
+	sq.order = "defend"
+	sq.camp_march = false
+	sq.target_squad = null
+	sq.anchor = at
+	sq.goal_anchor = at
+	sq.target_heading = sq.heading if is_nan(heading) else heading
+	sq.path = PackedVector2Array()
+	sq.path_i = 0
+	sq.stall_pos = Vector2.INF
+	sq.stall_t = 0.0
+
+const NO_WAY := {"Outside valley bounds": "That is off the field.", "Deep mountain stream": "Deep water: nobody can stand there.", "Sheer granite cliff": "Sheer rock: nobody can stand there.",
+	"Granite crag": "Sheer rock: nobody can stand there.", "Blocked obstacle": "Something stands there already."}
+
 func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend := true) -> bool:
-	if squads.is_empty(): return false
+	if squads.is_empty(): return _refuse(dest, "No band selected.")
+	var why := ""
 	var h := heading
 	if is_nan(h):
 		var c := Vector2.ZERO
@@ -1226,7 +1424,9 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 		var lat := (float(idx) - float(squads.size() - 1) * 0.5) * 66.0
 		var pt := dest + right * lat
 		var chk := _check_order_destination(sq.centroid(), pt, dest)
-		if not chk["valid"]: continue
+		if not chk["valid"]:
+			why = str(chk["reason"])
+			continue
 		sq.anchor = chk["point"] if chk["path"].is_empty() else sq.centroid()
 		sq.goal_anchor = chk["point"]
 		sq.target_heading = h
@@ -1253,61 +1453,94 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 			"dests": dest_pts,
 		})
 		return true
-	sfx_requested.emit("invalid", dest)
-	return false
+	return _refuse(dest, str(NO_WAY.get(why, "No way to get there.")))
 
+## R5C: attack always means attack. The Romans pointed at, or the nearest to each band when nobody stands near the pointer.
 func cmd_attack_area(squads: Array, at_pos: Vector2) -> bool:
-	if squads.is_empty(): return false
-	var tgt := _nearest_roman_squad(at_pos, 320.0)
-	if tgt == null:
-		return cmd_move_or_defend(squads, at_pos, NAN, false)
-	return _cmd_attack_squad(squads, tgt)
+	return _cmd_attack(squads, roman_squad_at(at_pos), at_pos)
 
-# HUD Attack has no world cursor: choose an enemy relative to the selected troops,
-# not the direction Viriato happened to be aiming when the button was clicked.
+## The same from the button, where there is no pointer.
 func cmd_attack_nearest(squads: Array) -> bool:
-	if squads.is_empty():
-		return false
-	var center := Vector2.ZERO
-	for sq: Squad in squads:
-		center += sq.centroid()
-	var tgt := _nearest_roman_squad(center / float(squads.size()), INF)
-	return _cmd_attack_squad(squads, tgt) if tgt != null else false
+	return _cmd_attack(squads, null, Vector2.ZERO)
 
-func _cmd_attack_squad(squads: Array, tgt: Squad) -> bool:
-	var active: Array[Squad] = []
+## The Roman group with a man (or its middle) nearest to a point of the ground, within `r`.
+func roman_squad_at(p: Vector2, r := POINT_R) -> Squad:
+	var best: Squad = null
+	for rsq in _standing_romans():
+		var d := rsq.centroid().distance_to(p)
+		for m in rsq.alive_members(): d = minf(d, m.pos.distance_to(p))
+		if d < r:
+			r = d
+			best = rsq
+	return best
+
+## Romans still fighting that the company knows of.
+func _standing_romans() -> Array[Squad]:
+	var out: Array[Squad] = []
+	for rsq in rom_squads:
+		if not rsq.routed and rsq.alive_members().any(func(m: Fighter): return m.lus_seen and not m.panicking): out.append(rsq)
+	return out
+
+func _cmd_attack(squads: Array, pointed: Squad, at: Vector2) -> bool:
+	if squads.is_empty(): return _refuse(at, "No band selected.")
+	if _standing_romans().is_empty(): return _refuse(at, "No enemy in sight.")
+	var by_target := {}
+	var before := squads.map(func(q: Squad): return q.target_squad)
+	var middle := Vector2.ZERO
 	for sq: Squad in squads:
+		sq.target_squad = null
+		middle += sq.centroid() / float(squads.size())
+	for i in squads.size():
+		var sq: Squad = squads[i]
 		if sq.alive_count() == 0: continue
-		var point := _attack_destination(tgt, sq.centroid())
-		var route := nav.find_path(sq.centroid(), point)
-		if route.is_empty():
+		var found := _way_to_fight(sq, middle, pointed, squads)
+		if found.is_empty():
+			sq.target_squad = before[i]
 			continue
 		sq.ambush_hold = false
 		sq.stealth = false
-		sq.order = "attack"
-		sq.target_squad = tgt
-		sq.anchor = sq.centroid()
-		sq.goal_anchor = point
-		sq.path = route
-		sq.path_i = 0
-		sq.repath_cd = 0.75
 		_reset_order_members(sq)
-		active.append(sq)
-	if active.is_empty():
-		sfx_requested.emit("invalid", tgt.centroid())
-		return false
-	var ack := _ack_squads(active)
-	var tc := tgt.centroid()
-	sfx_requested.emit("horn", tc)
-	order_feedback.emit(tc, "attack")
-	order_issued.emit({
-		"kind": "attack",
-		"pos": tc,
-		"heading": atan2(tc.y - active[0].centroid().y, tc.x - active[0].centroid().x) if not active.is_empty() else 0.0,
-		"squad_ids": ack["ids"],
-		"origins": ack["origins"],
-	})
+		_set_on(sq, found)
+		by_target.get_or_add(found.target, []).append(sq)
+	if by_target.is_empty(): return _refuse(at, "No way to reach them.")
+	for tgt: Squad in by_target:
+		var ack := _ack_squads(by_target[tgt])
+		var tc := tgt.centroid()
+		order_feedback.emit(tc, "attack")
+		order_issued.emit({"kind": "attack", "pos": tc, "heading": (tc - ack["origins"][0]).angle(), "squad_ids": ack["ids"], "origins": ack["origins"]})
+	sfx_requested.emit("horn", (by_target.keys()[0] as Squad).centroid())
 	return true
+
+func _set_on(sq: Squad, found: Dictionary) -> void:
+	sq.order = "attack"
+	sq.target_squad = found.target
+	sq.anchor = sq.centroid()
+	sq.goal_anchor = found.point
+	sq.path = found.route
+	sq.path_i = 0
+	sq.repath_cd = 0.75
+
+## Whom a band goes for: `wanted` if there is a way to them, else the Romans nearest to `from` that it can walk to. It would
+## rather help the bands in `with` with their Romans than open a fight of its own, until those are outnumbered two to one:
+## bands spread one to each Roman group are beaten one by one. {} when there is nobody.
+func _way_to_fight(sq: Squad, from: Vector2, wanted: Squad = null, with: Array = lus_squads, max_r := INF) -> Dictionary:
+	var c := sq.centroid()
+	var pick := _standing_romans().filter(func(q: Squad): return q == wanted or q.centroid().distance_to(from) <= max_r)
+	var cost := {}
+	for q: Squad in pick:
+		var sent := 0
+		var help := false
+		for other in lus_squads:
+			if other == sq or other.target_squad != q: continue
+			sent += other.alive_count()
+			help = help or other in with
+		cost[q] = -INF if q == wanted else q.centroid().distance_to(from) + (160.0 if sent >= 2 * q.alive_count() else (-110.0 if help else 0.0))
+	pick.sort_custom(func(a, b): return cost[a] < cost[b])
+	for q: Squad in pick:
+		var point := _attack_destination(q, c)
+		var route := nav.find_path(c, point)
+		if not route.is_empty(): return {"target": q, "point": point, "route": route}
+	return {}
 
 func _attack_destination(tgt: Squad, from: Vector2) -> Vector2:
 	# A centroid can lie in an obstacle when its members straddle it.
@@ -1455,13 +1688,17 @@ func step(dt := FIXED_DT) -> void:
 	if control_mode == ControlMode.MODE_B_HYBRID and hero != null and hero.alive and not hero.extracted:
 		_step_hero_direct(dt)
 
-	_ai_acc += dt
-	if _ai_acc >= 0.15:
-		_ai_acc = 0.0
-		_update_terrain_flags()
-		if raid != null: raid.tick(0.15)
-		if place != null: place.tick(0.15)
-		_ai_tick()
+	# Every man and band thinks once in nine steps (0.15 s). R5C: not all on the same step, which a crowd made three times as
+	# long as the others; the ground under them, the men by thirds and the orders each have their own.
+	match tick_count % AI_STEPS:
+		0:
+			if raid != null: raid.tick(AI_DT)
+			if place != null: place.tick(AI_DT)
+			_squad_tick()
+		2: _update_terrain_flags()
+		3: _men_tick(0)
+		5: _men_tick(1)
+		7: _men_tick(2)
 
 	_step_cart(dt)
 	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
@@ -1558,6 +1795,8 @@ func _step_fire_roll(o: WorldObject, before: float) -> void:
 			cart.stalled_t = maxf(cart.stalled_t, float(o.effect.get("stall_s", 6.0)))
 
 func _update_terrain_flags() -> void:
+	var lus := _steady("lus")
+	var rom := _steady("rom")
 	for f in fighters:
 		if not f.alive or f.extracted: continue
 		var t := map.world_to_tile(f.pos)
@@ -1573,7 +1812,7 @@ func _update_terrain_flags() -> void:
 					if f.pos.distance_squared_to(z["pos"]) <= float(z["r"]) * float(z["r"]):
 						in_grove = true; break
 			var quiet := not f.running and f.strike_anim_t <= 0.0 and f.windup_t <= 0.0 and f.cooldown_t <= 0.25
-			var rom_too_close := _count_side_near(f.pos, 56.0, "rom") > 0
+			var rom_too_close := in_grove and quiet and _any_near(rom, f.pos, 56.0)
 			var was_hidden := f.concealed
 			f.concealed = in_grove and quiet and not rom_too_close
 			if f.concealed:
@@ -1585,8 +1824,7 @@ func _update_terrain_flags() -> void:
 			f.concealed = false
 
 		# Coiled combat ready stance when enemy is within 108px
-		var foe_side := "rom" if f.side == "lus" else "lus"
-		f.in_combat = (not f.panicking) and _count_side_near(f.pos, 108.0, foe_side) > 0
+		f.in_combat = (not f.panicking) and _any_near(rom if f.side == "lus" else lus, f.pos, 108.0)
 
 # ─────────────────────────── Viriato Direct Action Feel (Mode B) ───────────────────────────
 
@@ -1903,10 +2141,13 @@ func cart_by_hand() -> bool:
 
 func _unload_cart(dt: float) -> void:
 	if not cart_by_hand() or _count_side_near(cart.pos, 52.0, "rom") >= 2: return
+	if int(stats.get("rom_alive", 1)) == 0 and int(stats.get("lus_alive", 0)) > 0:     # R5C: with nobody left to guard it the drivers run; it used to roll off a field we had won
+		_take_cart()
+		return
 	var hands := _count_side_near(cart.pos, 60.0, "lus")
 	if hands == 0: return
 	cart.unload_t += dt * clampf(hands / 4.0, 0.34, 1.25)
-	if cart.unload_t >= CART_UNLOAD_S or int(stats.get("rom_alive", 1)) == 0:
+	if cart.unload_t >= CART_UNLOAD_S:
 		_take_cart()
 
 func _activate_world_object(obj: WorldObject, actor: Fighter) -> void:
@@ -2186,34 +2427,15 @@ func _try_rally_fighter(f: Fighter) -> void:
 
 # ─────────────────────────── Anti-Blob Squad, Cohesion & Duel AI ───────────────────────────
 
-func _ai_tick() -> void:
-	const AI_DT := 0.15
-	for f in fighters:
-		f.attackers_count = 0
-		if f.morale_cd_t > 0.0:
-			f.morale_cd_t = maxf(0.0, f.morale_cd_t - AI_DT)
-	for sq in lus_squads:
-		if sq.morale_cd_t > 0.0: sq.morale_cd_t = maxf(0.0, sq.morale_cd_t - AI_DT)
-		if sq.repath_cd > 0.0: sq.repath_cd = maxf(0.0, sq.repath_cd - AI_DT)
-	if hero_squad != null and hero_squad.repath_cd > 0.0:
-		hero_squad.repath_cd = maxf(0.0, hero_squad.repath_cd - AI_DT)
-	for rsq in rom_squads:
-		if rsq.morale_cd_t > 0.0: rsq.morale_cd_t = maxf(0.0, rsq.morale_cd_t - AI_DT)
-		if rsq.repath_cd > 0.0: rsq.repath_cd = maxf(0.0, rsq.repath_cd - AI_DT)
-
-	for f in fighters:
-		if f.alive and not f.extracted and not f.is_hero and f.target != null and f.target.alive and not f.target.extracted:
-			f.target.attackers_count += 1
-
-	# Veteran losses and routed/withdrawn members can reduce current training.
-	if campaign:
-		for sq in lus_squads: _refresh_group_training(sq)
-	# Compute individual cohesion, mutual shield support, isolation pressure & morale recovery/rally
-	for f in fighters:
+## One third of the men: cohesion, mutual shield support, isolation pressure, morale recovery and rally.
+func _men_tick(third: int) -> void:
+	var lus := _steady("lus")
+	var rom := _steady("rom")
+	for i in range(third, fighters.size(), 3):
+		var f := fighters[i]
 		if not f.alive or f.extracted: continue
-		var foe_side := "rom" if f.side == "lus" else "lus"
-		var allies_close := _count_side_near(f.pos, 44.0, f.side) - (0 if f.panicking else 1)
-		var foes_close := _count_side_near(f.pos, 56.0, foe_side)
+		var allies_close := _count_near(lus if f.side == "lus" else rom, f.pos, 44.0) - (0 if f.panicking else 1)
+		var foes_close := _count_near(rom if f.side == "lus" else lus, f.pos, 56.0)
 		f.support_allies = maxi(0, allies_close)
 		f.foes_near = foes_close
 		f.shared_support = campaign and f.side == "lus" and _has_steady_groupmate(f)
@@ -2271,6 +2493,32 @@ func _ai_tick() -> void:
 			_recover_passive_morale(f, 1.8 * AI_DT, true)
 		_evaluate_fighter_composure(f)
 
+## The whole round at once (tests); `step` spreads it.
+func _ai_tick() -> void:
+	_squad_tick()
+	for third in 3: _men_tick(third)
+
+func _squad_tick() -> void:
+	for f in fighters:
+		f.attackers_count = 0
+		if f.morale_cd_t > 0.0:
+			f.morale_cd_t = maxf(0.0, f.morale_cd_t - AI_DT)
+	for sq in lus_squads:
+		if sq.morale_cd_t > 0.0: sq.morale_cd_t = maxf(0.0, sq.morale_cd_t - AI_DT)
+		if sq.repath_cd > 0.0: sq.repath_cd = maxf(0.0, sq.repath_cd - AI_DT)
+	if hero_squad != null and hero_squad.repath_cd > 0.0:
+		hero_squad.repath_cd = maxf(0.0, hero_squad.repath_cd - AI_DT)
+	for rsq in rom_squads:
+		if rsq.morale_cd_t > 0.0: rsq.morale_cd_t = maxf(0.0, rsq.morale_cd_t - AI_DT)
+		if rsq.repath_cd > 0.0: rsq.repath_cd = maxf(0.0, rsq.repath_cd - AI_DT)
+
+	for f in fighters:
+		if f.alive and not f.extracted and not f.is_hero and f.target != null and f.target.alive and not f.target.extracted:
+			f.target.attackers_count += 1
+
+	# Veteran losses and routed/withdrawn members can reduce current training.
+	if campaign:
+		for sq in lus_squads: _refresh_group_training(sq)
 	# Update squad cohesion & morale recovery
 	for sq in lus_squads:
 		_update_squad_cohesion_and_morale(sq, AI_DT)
@@ -2360,22 +2608,18 @@ func _ai_tick() -> void:
 		if sq.order != "attack" or sq.target_squad == null or sq.alive_count() == 0:
 			continue
 		if sq.target_squad.alive_count() == 0 or sq.target_squad.routed:
-			sq.order = "defend"
-			sq.target_squad = null
-			sq.anchor = sq.centroid()
-			sq.goal_anchor = sq.anchor
-			sq.path = PackedVector2Array()
-			sq.path_i = 0
-			_reset_order_members(sq)
+			_attack_on(sq)
 		elif sq.repath_cd <= 0.0:
 			var point := _attack_destination(sq.target_squad, sq.centroid())
+			sq.repath_cd = 0.75
 			if point.distance_to(sq.goal_anchor) > 24.0 or sq.path_i >= sq.path.size():
 				var route := nav.find_path(sq.centroid(), point)
-				if not route.is_empty():
+				if route.is_empty():
+					if not in_melee(sq): _attack_on(sq)
+				else:
 					sq.goal_anchor = point
 					sq.path = route
 					sq.path_i = 0
-			sq.repath_cd = 0.75
 
 	# Lusitanian squad follow-hero updates
 	if hero != null and hero.alive and not hero.extracted:
@@ -2420,6 +2664,17 @@ func _ai_tick() -> void:
 		if hero_squad.order == "retreat" and not hero.panicking and _inside_any_exit(hero.pos) and (campaign or mission_kind != "raid_extract" or (cart != null and cart.captured)):
 			_extract_orderly(hero)
 			sfx_requested.emit("order_done", hero.pos)
+
+## R5C: the Romans it was sent at are beaten, or cannot be reached any more. It goes for the nearest still standing; with none
+## left it holds where it stands.
+func _attack_on(sq: Squad) -> void:
+	var found := _way_to_fight(sq, sq.centroid(), null, lus_squads, INF if raid == null else RAID_RETARGET_R)
+	if found.is_empty():
+		_reset_order_members(sq)
+		_settle(sq, sq.centroid())
+		if not _standing_romans().is_empty(): order_refused.emit("nobody left to fight here. Holding.", sq.name)
+	else:
+		_set_on(sq, found)
 
 ## In the defense trial the Roman column is an assault force, not an idle patrol.
 # Garrison defends its own post, not the road. It sorties only against a nearby
@@ -2646,6 +2901,13 @@ func _step_cart(dt: float) -> void:
 		cart.stalled_t = maxf(0.0, cart.stalled_t - dt)
 		cart.moving = false
 		return
+	for o in objects:     # the drivers stop at a palisade across the road and pull it down
+		if o.kind == "stakes" and not o.used and stake_speed_factor(cart.pos) < 1.0:
+			o.used = true
+			cart.stalled_t = float(o.effect.stall_s)
+			_drop_fence()
+			fx_requested.emit({"kind": "trap_trigger", "pos": o.pos, "dir": Vector2.DOWN, "scale": 1.0})
+			return
 	var lus_near := _count_side_near(cart.pos, 48.0, "lus")
 	var rom_fighting := false
 	for rsq in rom_squads:
@@ -2751,16 +3013,22 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			sq.heading = lerp_angle(sq.heading, step_v.angle(), 1.0 - exp(-dt * 5.0))
 	elif sq.order == "defend" or sq.order == "follow":
 		sq.heading = lerp_angle(sq.heading, sq.target_heading, 1.0 - exp(-dt * 5.0))
+	if sq.side == "lus" and (sq.camp_march or (sq.order in ["move", "defend", "attack", "follow"] and sq.path_i < sq.path.size())):
+		_watch_headway(sq, al, dt)
 
 	var slots := sq._slot_cache
 	if sq._slot_n != al.size() or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
-		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation)
+		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation, sq.side == "rom")
 		sq._slot_cache = slots
 		sq._slot_anchor = sq.anchor
 		sq._slot_heading = sq.heading
 		sq._slot_form = sq.formation
 		sq._slot_n = al.size()
 	var engage_r := 115.0 if sq.order == "defend" else (140.0 if sq.order == "follow" else (240.0 if sq.order == "attack" else 0.0))
+	if sq.side == "lus": engage_r = float(ENGAGE_R[sq.formation].get(sq.order, 0.0))
+	# Beside Viriato they fight whoever is near; when he goes they break off and come along.
+	var marching := sq.order == "move" or (sq.order == "defend" and sq.path_i < sq.path.size()) \
+		or (sq.order == "follow" and (hero == null or sq.path_i < sq.path.size() and sq.centroid().distance_squared_to(hero.pos) > FOLLOW_LEASH * FOLLOW_LEASH))
 
 	for k in al.size():
 		var f := al[k]
@@ -2802,15 +3070,8 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		if sq.camp_march and f.camp_goal != Vector2.INF:
 			# Do not leave an attacker helpless when a guard actually blocks
 			# the gate. Fight only within melee reach, then resume the order.
-			var reach := 38.0 if f.weapon == WeaponKind.SPEAR else 28.0
-			var close_foe := _pick_duel_target(f, reach, null)
-			if close_foe != null and not nav.clear_line(f.pos, close_foe.pos):
-				close_foe = null
-			if f.target != close_foe:
-				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
-				f.target = close_foe
-				if close_foe != null: close_foe.attackers_count += 1
-			if close_foe != null:
+			_aim_at(f, _in_the_way(f, f.camp_route[f.camp_route_i] if f.camp_route_i < f.camp_route.size() else f.camp_goal))
+			if f.target != null:
 				f.has_goal = false
 				f.running = false
 			else:
@@ -2821,13 +3082,10 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		var assigned_slot := f.camp_goal if sq.order == "defend" and f.camp_goal != Vector2.INF else slots[k]
 
 		# Moving to an ordered hold position takes priority over opportunistic duels.
-		var marching := sq.order == "move" or (sq.order in ["defend", "follow"] and sq.path_i < sq.path.size())
 		if marching:
-			if f.target != null:
-				f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
-			f.target = null
+			_aim_at(f, _in_the_way(f, assigned_slot) if f.role != "equites" else null)     # horsemen ride on past
 			f.goal = assigned_slot
-			f.has_goal = f.pos.distance_to(f.goal) > 5.0
+			f.has_goal = f.target == null and f.pos.distance_to(f.goal) > 5.0
 			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
 			continue
 
@@ -2839,10 +3097,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 				threat = null
 			if sq.stealth and threat != null and threat.target != f:
 				threat = null   # sneaking: strike only at a foe who has turned on us
-			if threat != f.target:
-				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
-				f.target = threat
-				if threat != null: threat.attackers_count += 1
+			_aim_at(f, threat)
 			f.goal = assigned_slot
 			f.has_goal = threat == null and f.pos.distance_to(f.goal) > 5.0
 			f.running = false
@@ -2852,13 +3107,10 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		var search_r := (225.0 if f.on_high_ground else 200.0) if ranged else engage_r
 		var foe := f.target
 		var keep := foe != null and foe.alive and not foe.extracted and not foe.panicking and f.pos.distance_to(foe.pos) <= search_r * 1.15
-		if not keep or ((tick_count + f.id) & 7) == 0:
+		# A man at blows looks round for a better foe half as often as one still closing in.
+		if not keep or ((tick_count + f.id) & (15 if f.pos.distance_squared_to(foe.pos) < 45.0 * 45.0 else 7)) == 0:
 			foe = _pick_duel_target(f, search_r, sq.target_squad)
-			if foe != f.target:
-				f.combat_angle = NAN
-				if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
-				f.target = foe
-				if foe != null: foe.attackers_count += 1
+			_aim_at(f, foe)
 
 		# Disciplined infantry can strike nearby foes without leaving its rank.
 		if sq.side == "rom" and sq.role == "legionario" and sq.alerted and sq.order == "defend":
@@ -2878,8 +3130,8 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			var d := f.pos.distance_to(foe.pos)
 			if ranged:
 				var ideal_r := (190.0 if f.on_high_ground else 165.0) if f.role == "fundeiro" else 115.0
-				if d > ideal_r:
-					f.goal = foe.pos; f.has_goal = true; f.running = false
+				if d > ideal_r or not _clear_shot(f, foe):
+					f.goal = _approach(f, foe, foe.pos); f.has_goal = true; f.running = false
 				elif d < 52.0:
 					f.goal = nav.project_passable(f.pos + (f.pos - foe.pos).normalized() * 44.0, f.pos)
 					f.has_goal = true; f.running = true
@@ -2900,23 +3152,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 					f.has_goal = f.pos.distance_to(f.goal) > 5.0
 					f.running = false
 				elif d > ideal_d + 4.0:
-					# V3.1: across a river or cliff, follow Nav2D's path round it instead of walking into the obstacle
-					if f.detour_cd <= 0.0:
-						if not nav.clear_line(f.pos, foe.pos):
-							var chosen := foe.pos
-							for wp in nav.find_path(f.pos, foe.pos):
-								chosen = wp
-								if f.pos.distance_to(wp) >= 18.0:
-									break
-							f.detour_pt = chosen
-							f.detour_cd = 0.90
-						else:
-							f.detour_pt = Vector2.INF
-							f.detour_cd = 0.45
-					var approach := foe.pos + dir_from_foe * ideal_d + lat
-					if built and sq.order == "attack":
-						approach = _camp_combat_slot(f, foe, ideal_d)
-					f.goal = f.detour_pt if f.detour_pt != Vector2.INF else approach
+					f.goal = _approach(f, foe, _combat_slot(f, foe, ideal_d) if f.role != "equites" else foe.pos + dir_from_foe * ideal_d + lat)
 					f.has_goal = true
 					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
@@ -2930,9 +3166,93 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = dist_slot > 5.0
 			f.running = (dist_slot > 42.0 or sq.order == "attack") and f.fatigue_tier < 2
 
+func _aim_at(f: Fighter, foe: Fighter) -> void:
+	if f.target == foe: return
+	f.combat_angle = NAN
+	if f.target != null: f.target.attackers_count = maxi(0, f.target.attackers_count - 1)
+	f.target = foe
+	if foe != null: foe.attackers_count += 1
+
+## The foe a man on the march has to fight: one at arm's length, between him and where he is going. Those beside or behind
+## him he leaves, or no order could ever take a band out of a fight.
+func _in_the_way(f: Fighter, goal: Vector2) -> Fighter:
+	if f.idx >= _near.size(): return null
+	var reach := 38.0 if f.weapon == WeaponKind.SPEAR else 28.0
+	var way := (goal - f.pos).normalized()
+	var best: Fighter = null
+	for j in _near[f.idx]:
+		var o := fighters[j]
+		if o.side == f.side or not o.alive or o.extracted or o.panicking: continue
+		if raid != null and f.side == "rom" and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
+		var to := o.pos - f.pos
+		var d := to.length()
+		if d > reach or (way != Vector2.ZERO and d > 0.5 and way.dot(to / d) < 0.2) or not nav.clear_line(f.pos, o.pos): continue
+		if best == null or d < best.pos.distance_to(f.pos): best = o
+	return best
+
+## His next steps towards a foe: `point` when the way is open, else round what lies between (V3.1). A foe with no way to him
+## is left alone for a while, with all his group.
+func _approach(f: Fighter, foe: Fighter, point: Vector2) -> Vector2:
+	if f.detour_cd <= 0.0:
+		f.detour_pt = Vector2.INF
+		f.detour_cd = 0.45
+		if not nav.clear_line(f.pos, foe.pos):
+			f.detour_cd = 0.90
+			var route := nav.find_path(f.pos, foe.pos)
+			if route.is_empty():
+				f.shun = foe.group
+				f.shun_t = 6.0
+				_aim_at(f, null)
+				return f.pos
+			for wp in route:
+				f.detour_pt = wp
+				if f.pos.distance_to(wp) >= 18.0: break
+	return f.detour_pt if f.detour_pt != Vector2.INF else point
+
+## Whether a stone or javelin gets there: sheer rock stops it. Asked again every few steps.
+func _clear_shot(f: Fighter, foe: Fighter) -> bool:
+	if ((tick_count + f.id) & 7) == 0:
+		f.shot_clear = true
+		var n := int(f.pos.distance_to(foe.pos) / 12.0)
+		for i in range(1, n):
+			if _projectile_blocked(f.pos.lerp(foe.pos, float(i) / n)):
+				f.shot_clear = false
+				break
+	return f.shot_clear
+
+## A march that gets nowhere looks for another way. Close to its end, or when there is no other way, it stops and holds.
+func _watch_headway(sq: Squad, al: Array[Fighter], dt: float) -> void:
+	var c := sq.centroid()
+	if sq.stall_pos == Vector2.INF or c.distance_squared_to(sq.stall_pos) > 14.0 * 14.0 or al.any(func(m: Fighter): return m.target != null):
+		sq.stall_pos = c
+		sq.stall_t = 0.0
+		sq.stall_n = 0
+		return
+	sq.stall_t += dt
+	if sq.stall_t < STALL_S: return
+	sq.stall_t = 0.0
+	sq.stall_n += 1
+	var route := nav.find_path(c, sq.goal_anchor)
+	if sq.order == "attack":
+		if route.is_empty() or sq.stall_n > 2: _attack_on(sq)
+	elif sq.order == "follow":
+		sq.path = route
+		sq.path_i = 0
+	elif c.distance_to(sq.goal_anchor) < 36.0 + 6.0 * al.size():
+		var was := sq.goal_anchor
+		_settle(sq, c if not sq.camp_march else was, sq.target_heading)
+	elif route.is_empty() or sq.stall_n > 2:
+		_reset_order_members(sq)
+		_settle(sq, c, sq.target_heading)
+		order_refused.emit("the way is blocked. Holding here.", sq.name)
+	else:
+		sq.path = route
+		sq.path_i = 0
+		if sq.camp_march: _assign_camp_routes(sq, [], sq.target_heading)
+
 # Stable approach angles are selected by distance and occupancy, not random
 # jitter. Adjacent fighters cannot reserve the same angular position.
-func _camp_combat_slot(f: Fighter, foe: Fighter, radius: float) -> Vector2:
+func _combat_slot(f: Fighter, foe: Fighter, radius: float) -> Vector2:
 	if not is_nan(f.combat_angle):
 		var current := foe.pos + Vector2.from_angle(f.combat_angle) * radius
 		if map.passable(current) and nav.clear_line(current, foe.pos):
@@ -2940,15 +3260,16 @@ func _camp_combat_slot(f: Fighter, foe: Fighter, radius: float) -> Vector2:
 	var best := f.pos
 	var score := INF
 	var angle := NAN
+	var taken := PackedFloat32Array()
+	for ally: Fighter in _side[f.side]:
+		if ally != f and ally.target == foe and ally.alive and not ally.extracted and not is_nan(ally.combat_angle): taken.append(ally.combat_angle)
 	for k in 12:
 		var a := k * TAU / 12.0
 		var candidate := foe.pos + Vector2.from_angle(a) * radius
 		if not map.passable(candidate) or not nav.clear_line(candidate, foe.pos): continue
 		var value := f.pos.distance_squared_to(candidate)
-		for ally in fighters:
-			if ally == f or ally.side != f.side or not ally.alive or ally.extracted or ally.target != foe or is_nan(ally.combat_angle): continue
-			if absf(angle_difference(ally.combat_angle, a)) < 0.54:
-				value += 100000.0
+		for other in taken:
+			if absf(angle_difference(other, a)) < 0.54: value += 100000.0
 		if not nav.clear_line(f.pos, candidate): value += 15000.0
 		if value < score:
 			score = value
@@ -2964,7 +3285,7 @@ func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 	var at := f.pos
 	for o: Fighter in _side["lus" if roman else "rom"]:
 		var d := at.distance_to(o.pos)
-		if d > max_r or not o.alive or o.extracted: continue
+		if d > max_r or not o.alive or o.extracted or (o.group == f.shun and f.shun_t > 0.0): continue
 		if roman and o.concealed and d > 58.0: continue
 		# Raid: before the alarm a Roman fights only a raider who turned on him; after it, only raiders he has seen.
 		if raid != null and roman and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
@@ -2985,10 +3306,11 @@ func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
 	return best
 
 ## Fills `_near`: for each man on the field, the others within NEAR_PX of him, in the order of `fighters`. The margin over the
-## widest personal space is more than anyone covers in one step, so nobody who matters is missed.
+## widest personal space is more than two men cover in the three steps it is used for, so nobody who matters is missed.
 func _find_neighbours() -> void:
 	const CELL := 48.0
 	const NEAR_PX := 46.0
+	const TOUCH_PX := 34.0
 	var cols := int(map.width_px / CELL) + 1
 	var rows := int(map.height_px / CELL) + 1
 	var head := PackedInt32Array()
@@ -3000,6 +3322,7 @@ func _find_neighbours() -> void:
 	var at := PackedVector2Array()
 	at.resize(n)
 	_near.resize(n)
+	_touch.resize(n)
 	for i in range(n - 1, -1, -1):
 		var f := fighters[i]
 		if not f.alive or f.extracted: continue
@@ -3009,6 +3332,7 @@ func _find_neighbours() -> void:
 		head[c] = i
 	for i in n:
 		var found := PackedInt32Array()
+		var close := PackedInt32Array()
 		var f := fighters[i]
 		if f.alive and not f.extracted:
 			var p := at[i]
@@ -3021,16 +3345,24 @@ func _find_neighbours() -> void:
 						if j != i and p.distance_squared_to(at[j]) < NEAR_PX * NEAR_PX: found.append(j)
 						j = next[j]
 			found.sort()
+			for j in found:
+				if p.distance_squared_to(at[j]) < TOUCH_PX * TOUCH_PX: close.append(j)
 		_near[i] = found
+		_touch[i] = close
 
 func _step_fighters(dt: float) -> void:
-	_find_neighbours()
+	if tick_count % 3 == 1 or _near.size() != fighters.size(): _find_neighbours()
+	var ease16 := 1.0 - exp(-dt * 16.0)
+	var ease12 := 1.0 - exp(-dt * 12.0)
+	var ease11 := 1.0 - exp(-dt * 11.0)
+	var ease10 := 1.0 - exp(-dt * 10.0)
+	var ease6 := 1.0 - exp(-dt * 6.0)
 	for i in fighters.size():
 		var f := fighters[i]
 		if not f.alive:
 			if f.death_t > 0.0:
 				f.death_t = maxf(0.0, f.death_t - dt)
-				f.knock_off = f.knock_off.lerp(Vector2.ZERO, 1.0 - exp(-dt * 10.0))
+				f.knock_off = f.knock_off.lerp(Vector2.ZERO, ease10)
 			continue
 		if f.extracted: continue
 		if f.is_hero and control_mode == ControlMode.MODE_B_HYBRID:
@@ -3046,6 +3378,7 @@ func _step_fighters(dt: float) -> void:
 		f.stagger_t = maxf(0.0, f.stagger_t - dt)
 		f.poise_t = maxf(0.0, f.poise_t - dt)
 		f.detour_cd = maxf(0.0, f.detour_cd - dt)
+		f.shun_t = maxf(0.0, f.shun_t - dt)
 		if f.role == "equites":
 			f.charge_cd = maxf(0.0, f.charge_cd - dt)
 			if f.charge_windup and f.windup_t <= 0.0:
@@ -3056,8 +3389,8 @@ func _step_fighters(dt: float) -> void:
 			f.ambush_grace_t = maxf(0.0, f.ambush_grace_t - dt)
 			if f.ambush_grace_t <= 0.0 and not f.concealed:
 				f.ambush_ready = false
-		f.lunge_off = f.lunge_off.lerp(Vector2.ZERO, 1.0 - exp(-dt * 16.0))
-		f.knock_off = f.knock_off.lerp(Vector2.ZERO, 1.0 - exp(-dt * 11.0))
+		if f.lunge_off != Vector2.ZERO: f.lunge_off = f.lunge_off.lerp(Vector2.ZERO, ease16) if f.lunge_off.length_squared() > 0.0001 else Vector2.ZERO
+		if f.knock_off != Vector2.ZERO: f.knock_off = f.knock_off.lerp(Vector2.ZERO, ease11) if f.knock_off.length_squared() > 0.0001 else Vector2.ZERO
 
 		# Wounded subtle blood drops while moving
 		if f.wounded and f.vel.length_squared() > 140.0:
@@ -3087,15 +3420,18 @@ func _step_fighters(dt: float) -> void:
 				if f.throw_windup_t <= 0.0:
 					_release_ai_throw(f)
 
+		var pace := _fighter_speed(f)
 		var seek := Vector2.ZERO
 		if f.has_goal and f.stagger_t <= 0.0 and (f.windup_t <= 0.0 or f.charge_windup) and f.throw_windup_t <= 0.0:
 			var to := f.goal - f.pos
 			if f.detour_t > 0.0:
 				f.detour_t -= dt
 				if f.pos.distance_squared_to(f.detour) > 25.0: to = f.detour - f.pos
-				else: f.detour_t = 0.0
+				else:
+					f.detour_t = 0.0
+					if not nav.clear_line(f.pos, f.goal): _go_round(f)     # the next corner, not back into the same rock
 			if to.length_squared() > 16.0:
-				var sp := _fighter_speed(f) * map.speed_factor_at(f.pos)
+				var sp := pace * map.speed_factor_at(f.pos)
 				if f.in_ford and f.role == "legionario":
 					sp *= 0.68
 				if f.role == "equites": sp *= cavalry_terrain_factor(f.pos)
@@ -3103,9 +3439,11 @@ func _step_fighters(dt: float) -> void:
 
 		var sep := _separation_vec(f, i)
 		var desired := seek + sep
-		if (built or raid != null) and seek.length_squared() > 25.0:
-			desired += _camp_avoidance(f, seek)
-		var max_sp := _fighter_speed(f) * 1.28
+		# Our men step round one another; a Roman keeps his place in the rank, except among walls (R5C).
+		var nimble := f.side == "lus" or walls or raid != null or f.role == "equites"
+		if nimble and seek.length_squared() > 25.0:
+			desired += _avoidance(f, i, seek)
+		var max_sp := pace * 1.28
 		if desired.length() > max_sp:
 			desired = desired.normalized() * max_sp
 		var stake_factor := stake_speed_factor(f.pos)
@@ -3114,21 +3452,18 @@ func _step_fighters(dt: float) -> void:
 			f.charge_run = 0.0
 			if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
 			f.charge_windup = false
-		f.vel = f.vel.lerp(desired * stake_factor, 1.0 - exp(-dt * 12.0))
+		f.vel = f.vel.lerp(desired * stake_factor, ease12)
 
 		var np := _slide_passable(f.pos, f.pos + f.vel * dt)
 		var displacement := np - f.pos
 		var moved := displacement.length()
 		f.vel = displacement / dt
 		f.pos = np
-		if (raid != null or place != null) and seek.length_squared() > 25.0:
+		if (nimble or f.target == null) and seek.length_squared() > 25.0:
 			f.stuck_t = f.stuck_t + dt if moved < seek.length() * dt * 0.25 else 0.0
 			if f.stuck_t > 0.5 and f.detour_t <= 0.0:
 				f.stuck_t = 0.0
-				var route := nav.find_path(f.pos, f.goal)
-				if not route.is_empty() and route[0] != f.goal:
-					f.detour = route[0]
-					f.detour_t = 2.5
+				_go_round(f)
 		if f.role == "equites":
 			if cavalry_terrain_factor(f.pos) < 0.85 or stake_speed_factor(f.pos) < 1.0:
 				f.charge_run = 0.0
@@ -3154,7 +3489,7 @@ func _step_fighters(dt: float) -> void:
 			_recover_stamina(f, 3.2 * dt)
 
 		# Shielded AI fighters visibly hold guard during LINE/defend/guard-pause (drives Astra's block pose!)
-		var has_shield := f.has_shield and (not f.shield_dropped) and (f.role in ["legionario", "lanceiro", "espadeiro", "viriato"])
+		var has_shield := f.has_shield and (not f.shield_dropped) and (f.role in SHIELD_ROLES)
 		var wants_guard := has_shield and f.in_combat and not f.panicking and not f.retreating and f.stagger_t <= 0.0 and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.stamina >= 6.0 and (f.guard_pause_t > 0.0 or (f.group != null and f.group.formation == Formation2D.FormationType.LINE and (f.group.order == "defend" or f.cooldown_t > 0.25)))
 		if wants_guard:
 			if not f.blocking:
@@ -3178,13 +3513,13 @@ func _step_fighters(dt: float) -> void:
 		var moving := f.vel.length_squared() > 25.0
 		var combat_facing := not f.panicking and not f.retreating and (f.blocking or f.windup_t > 0.0 or f.throw_windup_t > 0.0 or f.strike_anim_t > 0.0)
 		if combat_facing and f.target != null and f.target.alive:
-			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), 1.0 - exp(-dt * 10.0))
+			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), ease10)
 		elif moving:
-			f.heading = lerp_angle(f.heading, f.vel.angle(), 1.0 - exp(-dt * 10.0))
+			f.heading = lerp_angle(f.heading, f.vel.angle(), ease10)
 		elif f.target != null and f.target.alive:
-			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), 1.0 - exp(-dt * 10.0))
+			f.heading = lerp_angle(f.heading, (f.target.pos - f.pos).angle(), ease10)
 		elif f.group != null:
-			f.heading = lerp_angle(f.heading, f.group.heading, 1.0 - exp(-dt * 6.0))
+			f.heading = lerp_angle(f.heading, f.group.heading, ease6)
 		if moving and not combat_facing:
 			if absf(f.vel.x) > 4.0:
 				f.facing_left = f.vel.x < 0.0
@@ -3198,14 +3533,14 @@ func _step_fighters(dt: float) -> void:
 	for i in fighters.size():
 		var a := fighters[i]
 		if not a.alive or a.extracted: continue
-		for j in _near[i]:
+		for j in _touch[i]:
 			if j < i: continue
 			var b := fighters[j]
 			if not b.alive or b.extracted: continue
 			var diff := b.pos - a.pos
 			var d2 := diff.length_squared()
 			if d2 < HARD_MIN_DIST * HARD_MIN_DIST and (d2 > 0.0001 or built):
-				if built and not nav.clear_line(a.pos, b.pos): continue
+				if walls and not nav.clear_line(a.pos, b.pos): continue
 				var d := sqrt(d2)
 				var axis := diff / d if d > 0.01 else Vector2.from_angle(float(a.id % 8) * TAU / 8.0)
 				var push := axis * ((HARD_MIN_DIST - d) * 0.52)
@@ -3213,6 +3548,13 @@ func _step_fighters(dt: float) -> void:
 					a.pos = _slide_passable(a.pos, a.pos - push)
 				if not (b.is_hero and control_mode == ControlMode.MODE_B_HYBRID):
 					b.pos = _slide_passable(b.pos, b.pos + push)
+
+## The first corner of his own way to where he is going, for a man whom rock or a wall keeps from it.
+func _go_round(f: Fighter) -> void:
+	var route := nav.find_path(f.pos, f.goal)
+	if not route.is_empty() and route[0] != f.goal:
+		f.detour = route[0]
+		f.detour_t = 2.5
 
 func _throws(f: Fighter) -> bool:
 	return f.ammo > 0 and (f.role == "fundeiro" or f.role == "velite" or f.javelins)
@@ -3239,7 +3581,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			anim_event.emit({"type": "throw_windup", "id": f.id, "side": f.side, "role": f.role, "kind": pkind, "pos": f.pos, "dir": dir, "dur": f.throw_windup_max, "ammo": f.ammo})
 		return
 
-	if built and not nav.clear_line(f.pos, t.pos):
+	if walls and not nav.clear_line(f.pos, t.pos):
 		return # no melee through the stockade
 	var ready_charge := cavalry_can_charge(f)
 	var reach := 58.0 if ready_charge else (40.0 if f.weapon == WeaponKind.SPEAR else 29.0)
@@ -3562,7 +3904,8 @@ func _step_projectiles(dt: float) -> void:
 		if f != null:
 			p.done = true
 			var arc := _classify_arc(f, dir)
-			var is_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
+			# Men in loose order are hard to hit, men packed together easy (R5C).
+			var exposed: float = MISSILE_EXPOSURE[f.group.formation] if f.group != null else 1.0
 			if f.is_hero and f.blocking and f.aim_dir.dot(-dir) >= ARC_FRONT_MIN_DOT:
 				f.block_recoil_t = 0.20
 				_consume_stamina(f, 6.0)
@@ -3573,7 +3916,7 @@ func _step_projectiles(dt: float) -> void:
 				# Cohesive frontal shield block against missile fire!
 				f.block_recoil_t = 0.20
 				_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
-				var chip_dmg := p.dmg * 0.14 * (0.65 if is_col else 1.0)
+				var chip_dmg := p.dmg * 0.14 * exposed
 				fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 0.96})
 				sfx_requested.emit("shield_block", p.pos)
 				anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": chip_dmg, "cohesive": f.cohesion >= 0.45})
@@ -3581,7 +3924,7 @@ func _step_projectiles(dt: float) -> void:
 			else:
 				if p.attacker != null and p.attacker.is_hero:
 					stats["hero_throws_hit"] += 1
-				var pdmg := p.dmg * (0.65 if is_col else 1.0)
+				var pdmg := p.dmg * exposed
 				if arc == "rear": pdmg *= 1.25
 				elif arc == "flank": pdmg *= 1.12
 				if p.ambush_shot:
@@ -3611,7 +3954,7 @@ func _extract_orderly(f: Fighter) -> void:
 
 func raid_supplies_recovered() -> bool:
 	# A campaign band that took the cart and broke every Roman owns the field: nobody is left to run from.
-	if campaign and mission_kind == "raid_extract" and cart != null and cart.captured and hero != null and hero.alive and int(stats.get("rom_alive", 1)) == 0:
+	if campaign and mission_kind == "raid_extract" and cart != null and cart.captured and int(stats.get("rom_alive", 1)) == 0:
 		return true
 	return mission_kind == "raid_extract" and cart != null and cart.captured and hero != null and hero.alive and raid_leader_extracted and raid_extracted >= mission_required
 
@@ -3690,7 +4033,7 @@ func _check_end() -> void:
 			# still have fighting troops. The extraction deadline no longer applies.
 			if lus_n == 0 or rom_n == 0:
 				_finish_mission("VICTORY", "Supplies secured and the raid completed.")
-		elif hero == null or not hero.alive:
+		elif not campaign and (hero == null or not hero.alive):      # R5C: in the campaign his men can still win the field, and him
 			_finish_mission("DEFEAT", "%s fell during the raid." % hero_squad.name)
 		elif cart == null or cart.escaped:
 			_finish_mission("DEFEAT", "The Roman supplies escaped.")
@@ -3745,29 +4088,38 @@ func _finish(verdict: String) -> void:
 	ended = true
 	stats["verdict"] = verdict
 	stats["duration_s"] = snappedf(sim_time, 0.1)
+	stats["leader_down"] = hero != null and not hero.alive
+	stats["field_held"] = verdict == "VICTORY" and int(stats.get("rom_alive", 0)) == 0
 	battle_ended.emit(stats.duplicate(true))
 
 # ─────────────────────────── Helpers & Anti-Blob Geometry ───────────────────────────
 
-func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int) -> PackedVector2Array:
+## R5C: Line (LINE) two ranks deep, so that most of its men can strike; Compact (WEDGE) a block at most four wide, shoulder to
+## shoulder, for gates and streets; Loose (COLUMN) in open, staggered order. A front wider than the way narrows to it.
+func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, roman := false) -> PackedVector2Array:
 	var fwd := Vector2(cos(heading), sin(heading))
 	var right := Vector2(-fwd.y, fwd.x)
 	var out := PackedVector2Array()
+	var gap := Vector2(28.0, 28.0)      # between ranks, between files
+	var cols := clampi(ceili(n / 2.0), 4, 10)
+	if form == Formation2D.FormationType.WEDGE:
+		gap = Vector2(23.0, 23.0)
+		cols = clampi(ceili(n / 4.0), 2, 4)
+	elif form == Formation2D.FormationType.COLUMN:
+		gap = Vector2(36.0, 46.0)
+		cols = clampi(ceili(n / 3.0), 2, 6)
+		if roman:      # an escort on the road marches in file
+			gap = Vector2(32.0, 36.0)
+			cols = 2
+	cols = mini(cols, n)
+	if cols > 2:
+		var room := nav.corridor_width_at(anchor, heading, minf(cols * gap.y * 0.5 + 14.0, 150.0))
+		while cols > 2 and (cols - 1) * gap.y > room: cols -= 1
 	for i in n:
-		var local := Vector2.ZERO
-		if form == Formation2D.FormationType.WEDGE:
-			var row := (i + 1) / 2
-			var sgn := 0.0 if i == 0 else (-1.0 if i % 2 == 1 else 1.0)
-			local = Vector2(18.0 - float(row) * 26.0, sgn * float(row) * 26.0)
-		elif form == Formation2D.FormationType.COLUMN:
-			var c := i % 2
-			var r := i / 2
-			local = Vector2(16.0 - float(r) * 32.0, (float(c) - 0.5) * 36.0)
-		else:
-			var cols := mini(n, 4)
-			var c := i % cols
-			var r := i / cols
-			local = Vector2(12.0 - float(r) * 28.0, (float(c) - float(cols - 1) * 0.5) * 28.0)
+		var r := i / cols
+		var c := i % cols
+		var local := Vector2(-float(r) * gap.x, (float(c) - float(cols - 1) * 0.5) * gap.y)
+		if form == Formation2D.FormationType.COLUMN and not roman: local.y += gap.y * (0.25 if r % 2 == 0 else -0.25)
 		out.append(local)
 	var center := Vector2.ZERO
 	for local in out:
@@ -3782,12 +4134,13 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int) -
 
 # Small reciprocal right-hand sidestep on actual predicted congested
 # approaches. Keep the existing hard separation and grid obstacle checks.
-func _camp_avoidance(f: Fighter, seek: Vector2) -> Vector2:
+func _avoidance(f: Fighter, my_idx: int, seek: Vector2) -> Vector2:
 	var forward := seek.normalized()
 	var lateral := forward.orthogonal()
 	var pressure := 0.0
-	for other in fighters:
-		if other == f or not other.alive or other.extracted or other.side != f.side: continue
+	for j in _near[my_idx]:
+		var other := fighters[j]
+		if not other.alive or other.extracted or other.side != f.side: continue
 		var delta := other.pos - f.pos
 		var ahead := delta.dot(forward)
 		if ahead <= 0.0 or ahead >= 32.0 or absf(delta.dot(lateral)) > 15.0: continue
@@ -3803,14 +4156,14 @@ func _camp_avoidance(f: Fighter, seek: Vector2) -> Vector2:
 
 func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
 	var push := Vector2.ZERO
-	for j in _near[my_idx]:
+	for j in _touch[my_idx]:
 		var o := fighters[j]
 		if not o.alive or o.extracted: continue
 		var diff := f.pos - o.pos
 		var d2 := diff.length_squared()
 		var r := PERSONAL_R_FRIEND if o.side == f.side else PERSONAL_R_ENEMY
 		if d2 >= r * r or d2 < 0.0004: continue
-		if built and not nav.clear_line(f.pos, o.pos): continue
+		if walls and not nav.clear_line(f.pos, o.pos): continue
 		var d := sqrt(d2)
 		var strength := (r - d) * 3.8 + maxf(0.0, 14.0 - d) * 4.5
 		push += (diff / d) * strength
@@ -3861,6 +4214,26 @@ func _slide_passable(from: Vector2, to: Vector2) -> Vector2:
 	if map.passable(Vector2(from.x, to.y)): return Vector2(from.x, to.y)
 	return from
 
+## Where the men of a side who are still in the fight stand, for a round that asks about all of them.
+func _steady(side: String) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for f: Fighter in _side[side]:
+		if f.alive and not f.extracted and not f.panicking: out.append(f.pos)
+	return out
+
+static func _count_near(men: PackedVector2Array, p: Vector2, r: float) -> int:
+	var n := 0
+	var r2 := r * r
+	for q in men:
+		if q.distance_squared_to(p) <= r2: n += 1
+	return n
+
+static func _any_near(men: PackedVector2Array, p: Vector2, r: float) -> bool:
+	var r2 := r * r
+	for q in men:
+		if q.distance_squared_to(p) <= r2: return true
+	return false
+
 func _count_side_near(p: Vector2, r: float, side: String) -> int:
 	var n := 0
 	var r2 := r * r
@@ -3878,12 +4251,3 @@ func _nearest_visible_lus_fighter(p: Vector2, max_d: float) -> Fighter:
 		if raid != null and f.rom_known_t <= 0.0: continue   # Romans act only on raiders they have seen
 		if d2 < bd2: bd2 = d2; best = f
 	return best
-
-func _nearest_roman_squad(p: Vector2, max_d: float) -> Squad:
-	var best: Squad = null; var bd := max_d
-	for rsq in rom_squads:
-		if rsq.routed or rsq.alive_count() == 0: continue
-		var d := rsq.centroid().distance_to(p)
-		if d < bd: bd = d; best = rsq
-	return best
-
