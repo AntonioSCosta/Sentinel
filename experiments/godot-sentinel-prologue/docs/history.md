@@ -49,11 +49,28 @@ children, so as not to supply a biography that nobody has.
 | "Lusitanians" as one people with one identity | U | A Roman label; scholars question it. The characters say "your people" |
 | Personal names: Sunua, Arantonius, Cumelius, Camira | D | Found in inscriptions of Roman date [8][9][10]. Their use in 150 BC is I |
 | The name Apano | U | A masculine formed on the type *Apana*; not checked against a corpus |
+| The names Tongius, Tritia, Cilea, Doquirus, Talabus | U | Chosen to sound of the region. **Not checked against a corpus of inscriptions** |
+
+## The ditch
+
+| Claim | Mark | Source |
+|---|---|---|
+| There was a ditch, dug round the people while they waited | D | Appian 60 [2]. Nothing is said of its size, shape or how long it took |
+| A Roman camp ditch was at least about 1.5 m wide and 0.9 m deep; measured ones are typically about twice as wide as deep, with sloping sides | U | K. Gilliver's figures, as reported by B. Devereaux [11]. The ancient manuals were not read |
+| Hard soils on the northern plateau often made proper ditches difficult | U | Costa-García and others 2023 [12]; search extract only, and about a later period |
+| The earth normally goes to the *inside*, to make the bank behind which soldiers stand | U | [11] |
+| **Here it is thrown to the outside** | I | This ditch keeps people in, so the soldiers' side is the outer one. It is our reasoning, and Camira's: "You dig like that to keep something in." |
+| Size as drawn: about 2.2 m wide and 1 m deep, on the scale of the figures (about 20 pixels to a metre), shallower at the unfinished ends | G | |
+| One finished ring on one side, still open on the other | G | Appian says only that a few escaped |
 
 ## What we changed or simplified
 
 - **[I]** Appian describes three groups led to three plains. We follow one, hear of the second, and learn of the third.
 - **[G]** The way out through an unfinished ditch and reeds is ours. Appian says only that a few escaped.
+- **[G]** The scale: about thirty people and fifteen soldiers stand for thousands of both. That soldiers arrive one after another, that a blow with a staff
+  throws one off, and that prisoners sit that night by a small fire, is play, not history.
+- **[F]** Every survivor but Viriato, whom he saved and whom he did not. The last page of the prologue says so to the player.
+- **[I]** That soldiers seized people as well as killing them rests on the *Periochae*, which tells of survivors sold.
 - **[F]** The interpreter, the officer, the red standard, the horn, and every spoken line. One line, "If you want to be friends, I
   will give you good land", condenses what Appian has Galba say.
 - **[I]** The survivors' camp and the thirteen men lead into the campaign's own opening. In Appian, the survivors gather by the
@@ -80,3 +97,5 @@ children, so as not to supply a biography that nobody has.
 9. K. Witczak on Lusitanian names (Cumelius; search extract only): <https://pressto.amu.edu.pl/index.php/linpo/article/download/v10122-009-0010-1/28644/71044>
 10. *CMPL* article on names in Lusitania (Camira): <https://revistas.ucm.es/index.php/CMPL/en/article/view/80893>. Sunua: a stele of Cárquere, from a search
     summary whose exact page we did not trace.
+11. B. Devereaux, "Fortification, Part II: Roman Playing Cards", *ACOUP*, 2021 (read): <https://acoup.blog/2021/11/12/collections-fortification-part-ii-roman-playing-cards/>
+12. J. M. Costa-García and others, 2023 (search extract only): <https://digital.csic.es/bitstream/10261/340122/1/Costa-Garc%c3%ada%20et%20al_2023_New%20archaeological%20data%20for%20the%20study%20of%20the%20conquest%20and%20occupation%20of%20NW%20Iberia%20in%20Early%20Imperial%20times.pdf>
