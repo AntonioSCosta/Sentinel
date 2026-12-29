@@ -167,6 +167,9 @@ static func buy_food(state: Dictionary, ctx: SimContext, settlement_id: String, 
 	n = mini(n, floori(float(state.company.silver) / price))
 	if n <= 0:
 		return _no("cannot_afford" if Settlements.spare_food(s) >= 1.0 else "no_spare")
+	if Trade.on(state, ctx):     # R6B: the same deal as at the market
+		var d := deal(state, ctx, settlement_id, {Trade.FOOD: n})
+		return _ok(state, {"bought": n, "cost": d.cost}) if d.ok else d
 	var cost := ceili(n * price)
 	state.company.silver = int(state.company.silver) - cost
 	state.company.food = float(state.company.food) + n
@@ -187,6 +190,10 @@ static func sell_food(state: Dictionary, ctx: SimContext, settlement_id: String,
 	n = mini(n, floori(float(state.company.food)))
 	if n <= 0:
 		return _no("no_food")
+	if Trade.on(state, ctx):
+		n = mini(n, floori(int(s.silver) / Trade.sell_price(ctx, s, Trade.FOOD)))
+		var d := deal(state, ctx, settlement_id, {Trade.FOOD: -n}) if n > 0 else _no("they_no_silver")
+		return _ok(state, {"sold": n, "gain": d.gain}) if d.ok else d
 	var gain := floori(n * price * float(ctx.rules.trade.sell_food_factor))
 	state.company.food = float(state.company.food) - n
 	state.company.silver = int(state.company.silver) + gain
@@ -205,6 +212,8 @@ static func sell_item(state: Dictionary, ctx: SimContext, settlement_id: String,
 	var it := Company.item(state, item_id)
 	if it.is_empty() or Company.equipped_ids(state).has(item_id):
 		return _no("not_spare")
+	if Trade.on(state, ctx):
+		return deal(state, ctx, settlement_id, {it.kind: -1})
 	var gain := floori(float(ctx.rules.items[it.kind].value) * float(ctx.rules.trade.sell_item_factor))
 	state.company.items.erase(it)
 	state.company.silver = int(state.company.silver) + gain
@@ -245,8 +254,15 @@ static func buy_arms(state: Dictionary, ctx: SimContext, settlement_id: String) 
 	var price := Interactions.smith_price(state, ctx, s.id)
 	if int(state.company.silver) < price:
 		return _no("no_silver")
-	state.company.silver = int(state.company.silver) - price
-	var it := Company.add_item(state, kind)
+	var it := {}
+	if Trade.on(state, ctx):
+		var d := deal(state, ctx, settlement_id, {kind: 1})
+		if not d.ok:
+			return d
+		it = Company.item(state, d["items"][0])
+	else:
+		state.company.silver = int(state.company.silver) - price
+		it = Company.add_item(state, kind)
 	s.smith_sold = int(s.get("smith_sold", 0)) + 1
 	s.helped_day = Clock.day_of(state.hours)
 	Chronicle.add(state, ctx, "bought_arms", {"id": s.id, "item": kind, "n": price})
@@ -610,46 +626,41 @@ static func train(state: Dictionary, ctx: SimContext, warrior_id := "", path := 
 	return _ok(state, {"learnt": learnt})
 
 
-## R5E: why the company cannot build one of `kind` here and now ("" when it can).
-static func make_why(state: Dictionary, ctx: SimContext, kind: String) -> String:
+## R5E, R6B: why the company cannot build `n` of `kind` here and now ("" when it can).
+static func make_why(state: Dictionary, ctx: SimContext, kind: String, n := 1) -> String:
+	return _free(state) if _free(state) != "" else Works.build_why(state, ctx, kind, n)
+
+
+static func make(state: Dictionary, ctx: SimContext, kind: String, n := 1) -> Dictionary:
+	var why := make_why(state, ctx, kind, n)
+	return _no(why) if why != "" else _ok(state, Works.build(state, ctx, kind, n))
+
+
+## R6B: why nobody can cut timber or straw here and now.
+static func cut_why(state: Dictionary, ctx: SimContext, good: String) -> String:
+	return _free(state) if _free(state) != "" else Works.cut_why(state, ctx, good)
+
+
+static func cut(state: Dictionary, ctx: SimContext, good: String) -> Dictionary:
+	var why := cut_why(state, ctx, good)
+	return _no(why) if why != "" else _ok(state, Works.cut(state, ctx, good))
+
+
+static func stop_work(state: Dictionary, ctx: SimContext) -> Dictionary:
 	if _free(state) != "":
-		return _free(state)
-	var c: Dictionary = state.company
-	var r: Dictionary = ctx.rules.works.get(kind, {})
-	if r.is_empty():
-		return "unknown"
-	if state.get("locations", {}).get("pending") != null or float(c.busy_until) > float(state.hours):
-		return "busy"
-	if int(c.get("works", {}).get(kind, 0)) >= int(ctx.rules.works.most):
-		return "works_full"
-	if Company.hunted(state, ctx):
-		return "hunted"
-	var s := Company.settlement_here(state, ctx, Vision.company_pos(state))
-	var sold: bool = not s.is_empty() and s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
-	if not sold and not ctx.region.kind_for(Region.cell_of(Vision.company_pos(state)), state.intel.paths) in r.terrain:
-		return "no_timber" if not r.terrain.is_empty() else "no_straw"
-	if float(c.food) < float(r.food):
-		return "no_food"
-	return "no_silver" if int(c.silver) < int(r.silver) else ""
+		return _no(_free(state))
+	if Works.job(state).is_empty():
+		return _no("no_work")
+	Works.stop(state, ctx)
+	return _ok(state)
 
 
-## R5E: the company stops and builds a palisade or a ball of straw to take to a battle. Paid now, ready when the hours are up.
-static func make(state: Dictionary, ctx: SimContext, kind: String) -> Dictionary:
-	var why := make_why(state, ctx, kind)
-	if why != "":
-		return _no(why)
-	var r: Dictionary = ctx.rules.works[kind]
-	var c: Dictionary = state.company
-	c.food = float(c.food) - float(r.food)
-	c.silver = int(c.silver) - int(r.silver)
-	c.path = []
-	c.target = null
-	c.scout = null
-	if c.stance != "rest":
-		c.stance = "march"
-	c.busy_until = float(state.hours) + float(r.hours)
-	c["making"] = {"kind": kind, "until": c.busy_until}
-	return _ok(state, {"hours": r.hours})
+## R6B: a deal with a village or a merchant beside the company (Trade.quote says what it would do).
+static func deal(state: Dictionary, ctx: SimContext, who: String, lines: Dictionary) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var q := Trade.deal(state, ctx, who, lines)
+	return _ok(state, {"cost": q.cost, "gain": q.gain, "items": q["items"]}) if q.ok else _no(q.why)
 
 
 ## R6A: sends `ids` out after the game of the ground the company stands on (Hunting).

@@ -200,6 +200,8 @@ func _living(hunted: float) -> void:
 	if to != null and str(to.get("party", "")).begins_with("travellers") and Outlaws.beside(state, ctx).get("id", "") == to.party:
 		Commands.halt(state)
 		hud.toggle_meet()
+	elif to != null and str(to.get("party", "")).begins_with("merchant") and to.party in Trade.partners(state, ctx):     # R6B
+		_on_command("market", [to.party])
 
 
 ## R6A.1: what became of an ambush laid for a column is said out loud, and time holds when it came to nothing.
@@ -217,7 +219,7 @@ func _waylaid(since_h: float) -> void:
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted",
-	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "bandits_stole", "travellers_told",
+	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "cut_timber", "cut_straw", "merchant_robbed", "merchant_stripped", "bandits_stole", "travellers_told",
 	"waylay_passed", "waylay_nobody", "waylay_seen", "waylay_blocked"]
 
 
@@ -516,8 +518,23 @@ func _on_command(name: String, args: Array) -> void:
 			_report(r, "" if not r.ok else (strings.t("ui.drilled", {"n": r.learnt.size(), "hours": t.hours}) if args[0] == "" else
 				strings.t("ui.learnt", {"name": Company.warrior(state, args[0]).name, "path": strings.t("path." + str(args[1])), "hours": t.hours})))
 		"make":
-			var r := Commands.make(state, ctx, args[0])
-			_report(r, "" if not r.ok else strings.t("ui.works.started", {"what": strings.t("ui.works." + str(args[0])), "hours": r.hours}))
+			var r := Commands.make(state, ctx, args[0], args[1])
+			_report(r, "" if not r.ok else strings.t("ui.works.started", {"n": r.n, "what": strings.t("item." + str(args[0])), "hours": r.hours}))
+		"cut":     # R6B
+			var r := Commands.cut(state, ctx, args[0])
+			_report(r, "" if not r.ok else strings.t("ui.works.started", {"n": r.n, "what": strings.t("item." + str(args[0])), "hours": r.hours}))
+		"stop_work": _report(Commands.stop_work(state, ctx), strings.t("ui.works.stopped"))
+		"market":
+			if Trade.on(state, ctx):
+				Commands.halt(state)
+				hud.open_market(args[0] if not args.is_empty() else "")
+		"deal":
+			var r := Commands.deal(state, ctx, args[0], args[1])
+			_report(r, "" if not r.ok else strings.t("ui.trade.done", {"cost": r.cost, "gain": r.gain, "id": strings.name_of(ctx, args[0])}))
+			if r.ok:
+				map.feedback.sound("loot", 1.0)
+				hud.dealt()
+				_autosave()
 		"spoils": hud.toggle_spoils()
 		"hunt":
 			if Hunting.on(ctx):

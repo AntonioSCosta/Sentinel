@@ -1,0 +1,20 @@
+{
+  "about": "R6B: how a good is shown, apart from what it does (world_rules.json `items`, `materials`, `works`). One row for each id. icon: path of a texture, empty while there is none; mark: the drawn sign used until then (ActionIcons). The ids never change; the names are in strings.json (item.<id>, ui.works.<id>).",
+  "goods": {
+    "food": {"icon": "", "mark": "grain"},
+    "timber": {"icon": "", "mark": "log"},
+    "straw": {"icon": "", "mark": "sheaf"},
+    "falcata": {"icon": "", "mark": "blade"},
+    "lanca": {"icon": "", "mark": "spear"},
+    "funda": {"icon": "", "mark": "sling"},
+    "azagaia": {"icon": "", "mark": "spear"},
+    "gladius": {"icon": "", "mark": "blade"},
+    "pilum": {"icon": "", "mark": "spear"},
+    "caetra": {"icon": "", "mark": "shield"},
+    "scutum": {"icon": "", "mark": "shield"},
+    "pele": {"icon": "", "mark": "coat"},
+    "cota": {"icon": "", "mark": "coat"},
+    "stakes": {"icon": "", "mark": "log"},
+    "fire_roll": {"icon": "", "mark": "sheaf"}
+  }
+}

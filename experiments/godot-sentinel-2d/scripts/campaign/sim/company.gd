@@ -365,14 +365,43 @@ static func size_factor(ctx: SimContext, men: int) -> float:
 ## Carrying more food and spare gear than the men on their feet can bear slows the march, down to load_min.
 static func load_factor(state: Dictionary, ctx: SimContext) -> float:
 	var tr: Dictionary = ctx.rules.get("travel", {})
+	return pace_of(ctx, carried(state, ctx), capacity(state, ctx)) if not tr.is_empty() else 1.0
+
+
+## What the men on their feet can carry without slowing down, in rations.
+static func capacity(state: Dictionary, ctx: SimContext) -> float:
+	return maxf(1.0, fit_count(state, ctx) * float(ctx.rules.travel.carry_per_man))
+
+
+## What is carried: food, arms nobody wears, works (R5E) and materials (R6B), in rations. The materials of a work in hand
+## are still ours to carry, and what is being cut soon will be: nobody makes room for a deal by beginning a palisade.
+static func carried(state: Dictionary, ctx: SimContext) -> float:
 	var c: Dictionary = state.company
-	var cap := maxf(1.0, fit_count(state, ctx) * float(tr.carry_per_man))
-	var load := float(c.food) + spare_items(state, ctx).size() * float(tr.item_load)
-	for kind in c.get("works", {}):     # R5E
+	var load := float(c.food) + spare_items(state, ctx).size() * float(ctx.rules.travel.item_load)
+	for kind in c.get("works", {}):
 		load += int(c.works[kind]) * float(ctx.rules.works[kind].load)
-	if load <= cap:
-		return 1.0
-	return maxf(float(tr.load_min), 1.0 - float(tr.load_slow) * (load - cap) / cap)
+	for good in c.get("materials", {}):
+		load += int(c.materials[good]) * float(ctx.rules.materials[good].load)
+	var j: Dictionary = c.get("job", {})
+	if j.get("what", "") == "cut":
+		load += int(j.n) * float(ctx.rules.materials[j.good].load)
+	elif j.get("what", "") == "build":
+		for good in ctx.rules.works[j.kind].needs:
+			load += int(j.left) * int(ctx.rules.works[j.kind].needs[good]) * float(ctx.rules.materials[good].load)
+	return load
+
+
+static func pace_of(ctx: SimContext, load: float, cap: float) -> float:
+	var tr: Dictionary = ctx.rules.travel
+	return 1.0 if load <= cap else maxf(float(tr.load_min), 1.0 - float(tr.load_slow) * (load - cap) / cap)
+
+
+## R6B: materials into the stores, or out of them.
+static func stow(state: Dictionary, good: String, n: int) -> void:
+	var c: Dictionary = state.company
+	if not c.has("materials"):
+		c["materials"] = {}
+	c.materials[good] = maxi(0, int(c.materials.get(good, 0)) + n)
 
 
 ## Fatigue (0..100) for one tick: marching tires by terrain, standing still rests, a haven rests faster.
@@ -694,7 +723,7 @@ static func outlook(state: Dictionary, ctx: SimContext, pos: Vector2) -> Diction
 	for id in state.intel.known:
 		var k: Dictionary = state.intel.known[id]
 		var km := pos.distance_to(Vector2(k.pos[0], k.pos[1]))
-		if k.kind != "travellers" and float(state.hours) - float(k.h) <= 24.0 and km <= 8.0 and km < float(romans.get("km", INF)):
+		if not k.kind in ["travellers", "merchant"] and float(state.hours) - float(k.h) <= 24.0 and km <= 8.0 and km < float(romans.get("km", INF)):
 			romans = {"id": id, "km": km}
 	var better := {}
 	if not haven:

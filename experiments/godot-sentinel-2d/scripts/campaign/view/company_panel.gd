@@ -539,9 +539,9 @@ func _stores() -> void:
 	var c: Dictionary = state.company
 	var wide := LIST_W + MAN_W + 16.0
 	var need := Company.food_per_day(state, ctx, ctx.region.kind_at(Region.cell_of(Vision.company_pos(state))))
-	text(box, strings.t("ui.food", {"food": int(c.food), "days": int(float(c.food) / maxf(0.1, need))}) + "  ·  " + strings.t("ui.silver", {"n": c.silver})
+	var line := row(box, 14)
+	text(line, strings.t("ui.food", {"food": int(c.food), "days": int(float(c.food) / maxf(0.1, need))}) + "  ·  " + strings.t("ui.silver", {"n": c.silver})
 		+ ("  ·  " + strings.t("cond.load") if Company.load_factor(state, ctx) < 1.0 else ""), INK, 15)
-	var line := row(box)
 	if Spoils.due(state, ctx):
 		button(line, strings.t("ui.spoils"), func(): command.emit("spoils", []))
 	elif c.has("report"):
@@ -549,7 +549,7 @@ func _stores() -> void:
 	_works()
 	hint(text(box, strings.t("ui.co.stores.head"), GOLD, 17), strings.t("ui.co.stores.why"))
 	var used := Company.equipped_ids(state)
-	var list := scroller(box, Vector2(wide, TALL), 6)
+	var list := scroller(box, Vector2(wide, TALL - 75.0), 6)     # the works stand above it
 	for kind in ctx.rules.items:
 		var all: Array = c.items.filter(func(it): return it.kind == kind)
 		if all.is_empty():
@@ -572,22 +572,59 @@ func _stores() -> void:
 		text(r, item_tip(strings, ctx, kind), DIM, 15)
 
 
-## R5E: what is built here to be set down before a battle, what it costs, and why it cannot be built now.
+## R5E, R6B: what is built here to be set down before a battle: the materials in hand and where they are cut, what each work
+## takes, and why it cannot be built now. One press builds as many as are wanted.
 func _works() -> void:
+	var c: Dictionary = state.company
+	var job := Works.job(state)
 	hint(text(box, strings.t("ui.works"), GOLD, 17), strings.t("ui.works.why"))
+	var about := row(box, 14)
+	text(about, strings.t("ui.works.hands", {"n": Works.hands(state, ctx), "load": roundi(Company.carried(state, ctx)), "cap": roundi(Company.capacity(state, ctx))}), INK, 15)
+	if not job.is_empty():
+		var left := maxi(1, ceili(float(job.get("end", job.until)) - float(state.hours)))
+		text(about, strings.t("ui.works.cutting" if job.what == "cut" else "ui.works.building", {"n": job.get("left", job.get("n", 0)), "what": strings.t("item." + str(job.get("good", job.get("kind", "")))), "hours": left}), GOLD, 15)
+		button(about, strings.t("ui.works.stop"), func(): command.emit("stop_work", []), true, strings.t("ui.works.stop.tip." + str(job.what)), 14).name = "Stop_work"
+	for good in ctx.rules.materials:
+		if good == "about":
+			continue
+		var line := row(box, 14)
+		_good(line, good)
+		text(line, strings.t("ui.works.have", {"n": int(c.get("materials", {}).get(good, 0))}), INK, 16).custom_minimum_size.x = 120
+		var why := Commands.cut_why(state, ctx, good)
+		button(line, strings.t("ui.works.cut", {"hours": ctx.rules.materials[good].hours, "n": Works.cut_yield(state, ctx, good)}), func(): command.emit("cut", [good]), why == "", _err(why), 15).name = "Cut_" + good
+		if why != "" and job.is_empty():
+			text(line, _err(why), DIM, 15)
 	for kind in ["stakes", "fire_roll"]:
 		var it: Dictionary = ctx.rules.works[kind]
-		var why := Commands.make_why(state, ctx, kind)
 		var line := row(box, 14)
-		var its := text(line, strings.t("ui.works." + kind), INK, 17)
-		its.custom_minimum_size.x = 150
-		hint(its, strings.t("ui.works.%s.tip" % kind))
-		var making: bool = state.company.get("making", {}).get("kind", "") == kind
-		text(line, strings.t("ui.works.making" if making else "ui.works.have", {"n": int(state.company.get("works", {}).get(kind, 0))}), INK, 16).custom_minimum_size.x = 210
-		var cost := strings.t("ui.works.food", {"n": it.food}) if int(it.food) > 0 else strings.t("ui.works.silver", {"n": it.silver})
-		button(line, strings.t("ui.works.make", {"hours": it.hours, "cost": cost}), func(): command.emit("make", [kind]), why == "", strings.t("err." + why) if why != "" else "", 15).name = "Make_" + kind
-		if why != "":
-			text(line, strings.t("err." + why), RED, 15)
+		_good(line, kind)
+		text(line, strings.t("ui.works.have.of", {"n": int(c.get("works", {}).get(kind, 0)), "most": ctx.rules.works.most}), INK, 16).custom_minimum_size.x = 120
+		var needs := PackedStringArray()
+		for good in it.needs:
+			needs.append("%d %s" % [int(it.needs[good]), strings.t("item." + str(good))])
+		text(line, strings.t("ui.works.each", {"needs": ", ".join(needs), "crew": it.crew, "load": it.load}), DIM, 15).custom_minimum_size.x = 300
+		for n in range(1, int(ctx.rules.works.most) + 1):
+			var no := Commands.make_why(state, ctx, kind, n)
+			button(line, strings.t("ui.works.make", {"n": n, "hours": Works.build_hours(state, ctx, kind, n)}), func(): command.emit("make", [kind, n]), no == "", _err(no), 15).name = "Make_%s_%d" % [kind, n]
+		var why := Commands.make_why(state, ctx, kind)
+		if why != "" and job.is_empty():
+			text(line, _err(why), RED, 15)
+
+
+func _good(line: Control, good: String) -> void:
+	var pic := TextureRect.new()
+	pic.texture = GoodsLook.icon(good)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.custom_minimum_size = Vector2(22, 22)
+	line.add_child(pic)
+	var l := text(line, GoodsLook.name_of(strings, good), INK, 17)
+	l.custom_minimum_size.x = 120
+	hint(l, GoodsLook.tip(strings, ctx, good))
+
+
+func _err(why: String) -> String:
+	return strings.t("err." + why) if why != "" else ""
 
 
 ## Everybody, those who know the weapon and have the worst one first.

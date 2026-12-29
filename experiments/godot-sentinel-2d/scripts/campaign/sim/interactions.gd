@@ -28,7 +28,8 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			out.append(_a("recruit", int(s.volunteers) > 0 or int(lim.limit) > 0, "no_recruits" if lim.why == "" else str(lim.why)))
 			out.append(_a("trade", price >= 0.0 and Settlements.spare_food(s) >= 1.0, "refuses" if price < 0.0 else "no_spare"))
 			if Settlements.profile(ctx, id).has("smith"):
-				out.append(_a("smith", serves and int(state.company.silver) >= smith_price(state, ctx, id), "no_silver" if serves else "refuses"))
+				var ready := not Trade.on(state, ctx) or Trade.stock(s, smith_item(state, ctx, id)) > 0
+				out.append(_a("smith", serves and ready and int(state.company.silver) >= smith_price(state, ctx, id), "refuses" if not serves else ("no_silver" if ready else "no_stock")))
 			if not ctx.rules.has("valley") or site.kind == "village":
 				var wounded := _wounded(state, ctx)
 				var reason := "refuses" if not serves else ("no_wounded" if wounded == 0 else "")
@@ -88,10 +89,17 @@ static func _wounded(state: Dictionary, ctx: SimContext) -> int:
 ## The next piece a smith village forges (its list in turn) and its price in silver: value times the markup.
 static func smith_item(state: Dictionary, ctx: SimContext, id: String) -> String:
 	var items: Array = Settlements.profile(ctx, id).smith.items
-	return items[int(Settlements.by_id(state, id).get("smith_sold", 0)) % items.size()]
+	var s := Settlements.by_id(state, id)
+	for i in items.size():     # R6B: the next one he has made; with none ready, the one he would sell next
+		var kind: String = items[(int(s.get("smith_sold", 0)) + i) % items.size()]
+		if not Trade.on(state, ctx) or Trade.stock(s, kind) > 0:
+			return kind
+	return items[int(s.get("smith_sold", 0)) % items.size()]
 
 
 static func smith_price(state: Dictionary, ctx: SimContext, id: String) -> int:
+	if Trade.on(state, ctx):
+		return ceili(maxf(0.0, Trade.buy_price(state, ctx, Settlements.by_id(state, id), smith_item(state, ctx, id))) - 0.0001)
 	return ceili(float(ctx.rules.items[smith_item(state, ctx, id)].value) * float(ctx.rules.services.smith_markup))
 
 

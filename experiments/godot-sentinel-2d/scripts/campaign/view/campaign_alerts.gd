@@ -40,6 +40,10 @@ static func now(state: Dictionary, ctx: SimContext) -> Array:
 				if Outlaws.beside(state, ctx).get("id", "") == id:
 					good.append(_a("travellers.beside", {}, "good", ["meet", []]))
 				continue
+			if k.get("kind", "") == "merchant":     # R6B
+				var beside: bool = id in Trade.partners(state, ctx)
+				good.append(_a("merchant.beside" if beside else "merchant", {"with": id}, "good", ["market", [id]] if beside else ["follow", [id]]))
+				continue
 			if k.get("loaded", false):     # R6A.1
 				if not state.company.has("waylay"):
 					good.append(_a("convoy", {"with": id, "men": k.men}, "good", ["quarry", [id]]))

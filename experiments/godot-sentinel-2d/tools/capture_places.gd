@@ -151,6 +151,7 @@ func _fight(q: Array) -> void:
 			elif q[2] == "fall_back":
 				if sim.sim_time < 14.0: Play.command(sim, "fight", false)
 				else: Play.command(sim, "leave", false)
+			elif q[0] == "fort_left" and sim.sim_time > 40.0: Play.command(sim, "leave", false)     # the bands may beat this garrison: leaving is what is shown
 			else: Play.command(sim, q[2], false)
 			if t == 600 and q[0] in ["saved_won", "dead_left"]: sim._damage_fighter(sim.hero, 9999.0, null, Vector2.DOWN)
 		if sim.hero.alive and not sim.hero.extracted: _viriato(sim, hands, t, q[2])
@@ -282,7 +283,7 @@ func _natural() -> void:
 
 
 func _viriato(sim: HybridSim, hands: Object, t: int, plan: String) -> void:
-	if plan == "evacuate_go" and sim.sim_time > 26.0 or plan == "burn" and sim.place.progress >= 1.0:
+	if plan == "evacuate_go" and sim.sim_time > 26.0 or plan == "burn" and (sim.place.progress >= 1.0 or sim.sim_time > 40.0):
 		var way: PackedVector2Array = sim.nav.find_path(sim.hero.pos, sim._nearest_exit_for(sim.hero.pos))
 		sim.input_move = Vector2.ZERO
 		for wp in way:

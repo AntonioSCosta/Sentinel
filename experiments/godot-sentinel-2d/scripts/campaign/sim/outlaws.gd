@@ -4,12 +4,13 @@ extends RefCounted
 ## food, arms and a purpose, moving whether or not anybody sees it:
 ##   bandit       lives in the woods, steals from villages, carts and travellers, runs from whoever is stronger
 ##   travellers   people of a village on the road to another, with a little food; they know what they passed
+##   merchant     R6B: goes round the villages with a load and a purse (Trade)
 ##
 ## Where bandits come from: `state.bands_pool`, men without a home. It starts with a few, and grows only when a village
 ## burns, a man deserts or a beaten band scatters. A new band is made of men from the pool and of nothing else, and the arms
 ## it carries are a list, so what was taken from one is gone. Numbers: data/campaign/micro.json `outlaws`.
 
-const KINDS := ["bandit", "travellers"]
+const KINDS := ["bandit", "travellers", "merchant"]
 
 
 static func on(state: Dictionary, ctx: SimContext) -> bool:
@@ -99,6 +100,8 @@ static func tick(state: Dictionary, ctx: SimContext, dt: float) -> void:
 			continue
 		if p.kind == "bandit":
 			_bandit(state, ctx, p, dt)
+		elif p.kind == "merchant":
+			Trade.merchant(state, ctx, p, dt)
 		else:
 			_travellers(state, ctx, p, dt)
 
@@ -236,6 +239,10 @@ static func _dares(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
 static func _rob_road(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
 	var here := Rome.pos_of(p)
 	for b in state.bands:
+		if b.active and b.kind == "merchant" and b.goal.kind != "stay" and Rome.pos_of(b).distance_to(here) <= 1.0:     # R6B: not among the houses
+			Trade.robbed(state, ctx, p, b)
+			_go(ctx, p, _home(p), {"kind": "home"})
+			return true
 		if b.active and b.kind == "travellers" and Rome.pos_of(b).distance_to(here) <= 1.0:
 			p.food = float(p.food) + float(b.food)
 			b.food = 0.0
@@ -332,7 +339,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		var p := _form(state, ctx, int(r.gather_men))
 		if not p.is_empty():
 			state.bands_day = d + int(r.gap_days)
-	if bandits == state.bands.size() and d % int(r.travel_days) == 0:
+	if not state.bands.any(func(p): return p.kind == "travellers") and d % int(r.travel_days) == 0:
 		_set_out(state, ctx, d)
 
 
@@ -395,6 +402,15 @@ static func fought(state: Dictionary, ctx: SimContext, result: Dictionary, p: Di
 	if held_field and int(p.get("silver", 0)) > 0:
 		state.company.silver = int(state.company.silver) + int(p.silver)
 		p.silver = 0
+	if held_field and p.has("goods"):     # R6B: a merchant's load, on its way back to somebody who will use it
+		for good in p.goods:
+			if ctx.rules.materials.has(good):
+				Company.stow(state, good, int(p.goods[good]))
+			else:
+				for i in int(p.goods[good]):
+					Company.add_item(state, good)
+		cons.append({"code": "band_goods", "goods": p.goods})
+		p.erase("goods")
 	if not won:
 		return
 	for id in p.robbed:

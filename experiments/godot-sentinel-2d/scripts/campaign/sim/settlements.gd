@@ -226,6 +226,7 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss) * grain)
 		shift(state, ctx, s, 0.0, float(r.requisition_fear) * grain, "requisitioned")
 	s.away = mini(int(s.away), youth_cap(ctx, s))
+	Trade.raided(state, ctx, s, kind, ruin if kind == "punish" else grain)     # R6B
 	if harm.get("saved", false):
 		return before - float(s.food)
 	var seen: bool = harm.is_empty() and Vision.company_sees(state, ctx, ctx.region.site_pos(s.id))

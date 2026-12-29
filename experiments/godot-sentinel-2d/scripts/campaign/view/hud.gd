@@ -43,6 +43,7 @@ var _villages: NetworkPanel
 var _journal: JournalPanel
 var _hunt: HuntPanel       # R6A
 var _meet: MeetPanel
+var _trade: TradePanel
 var _window_key := ""   # what the open window was built from
 var _strip: ResultStrip
 var _spoils: SpoilsPanel
@@ -87,7 +88,7 @@ func _ready() -> void:
 	_chronicle.add_theme_font_size_override("font_size", 13)
 	_chronicle.add_theme_color_override("font_color", Color("b8ae94"))
 	_chronicle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_chronicle.custom_minimum_size.x = 555.0
+	_chronicle.custom_minimum_size.x = 540.0
 	chron.add_child(_chronicle)
 	chron.resized.connect(func() -> void: chron.position.y = 892 - chron.size.y)
 	_toast = _label(Vector2(8, 46), 15, GOLD)
@@ -109,7 +110,7 @@ func _ready() -> void:
 	field.name = "Orders"
 	field.get_theme_stylebox("panel").set_content_margin_all(5)
 	_field_row = Pane.row(field, 6)
-	field.resized.connect(func() -> void: field.position = Vector2(roundf(785.0 - field.size.x * 0.5), 892.0 - field.size.y))
+	field.resized.connect(func() -> void: field.position = Vector2(maxf(566.0, roundf(785.0 - field.size.x * 0.5)), 892.0 - field.size.y))
 	_strip = ResultStrip.new()
 	_strip.position = Vector2(16, 40)
 	add_child(_strip)
@@ -135,6 +136,7 @@ func _ready() -> void:
 	_journal = JournalPanel.new()
 	_hunt = HuntPanel.new()
 	_meet = MeetPanel.new()
+	_trade = TradePanel.new()
 	for w: Pane in _windows():
 		if w.has_signal("command"):
 			w.connect("command", func(n, a): command.emit(n, a))
@@ -215,7 +217,7 @@ func start_over() -> void:
 
 
 func _windows() -> Array:
-	return [_roster, _villages, _journal, _spoils, _hunt, _meet]
+	return [_roster, _villages, _journal, _spoils, _hunt, _meet, _trade]
 
 
 func toggle_roster() -> void:
@@ -234,6 +236,20 @@ func toggle_hunt() -> void:
 
 func toggle_meet() -> void:
 	_toggle(_meet)
+
+
+## R6B: the market of the village here, or the merchant beside us.
+func open_market(who := "") -> void:
+	_trade.state = state
+	_trade.ctx = ctx
+	_trade.open_on(who)
+	open_window(_trade)
+
+
+## After a deal: the same window, with nothing on the table.
+func dealt() -> void:
+	_trade.lines = {}
+	_rebuild_window()
 
 
 func _toggle(w: Pane) -> void:

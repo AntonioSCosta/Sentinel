@@ -26,6 +26,7 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	Exploration.init(state, ctx)
 	Locations.init(state)
 	Outlaws.init(state, ctx)
+	Trade.init(state, ctx)
 	Hunting.read_signs(state, ctx)
 	Vision.update_intel(state, ctx)
 	Exploration.tick(state, ctx)

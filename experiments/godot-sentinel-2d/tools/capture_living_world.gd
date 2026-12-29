@@ -311,7 +311,7 @@ func _campaign() -> void:
 	await shot("lw_camp_2back")
 	# a drill
 	await key(KEY_TAB)
-	await press(say("ui.co.drill"))
+	await press(say("ui.co.drill.cost", {"hours": g.ctx.rules.training.hours, "food": g.ctx.rules.training.food}))
 	await shot("lw_camp_3drill")
 	did["drill"] = float(s.company.get("drill_until", 0.0)) > float(s.hours)
 	if g.hud.window() != null: await click("Close")
@@ -328,6 +328,11 @@ func _campaign() -> void:
 			await create_timer(0.2).timeout
 			await shot("lw_camp_4card%d" % fights)
 			if fights < 2 and int(req.sides[1].at_start) <= int(req.sides[0].at_start) and await press(say("ui.enc.fight_real")):
+				for n in 100:
+					if g.battle != null: break
+					await create_timer(0.1).timeout
+				check(g.battle != null, "the battle opens")
+				if g.battle == null: break
 				await create_timer(0.8).timeout
 				if not await press("Form up"): await press("To battle")
 				if g.battle.sim.deployment != null: await key(KEY_SPACE)

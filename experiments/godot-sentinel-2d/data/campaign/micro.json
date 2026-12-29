@@ -46,9 +46,25 @@
   "outlaws": {
     "about": "R6A (scripts/campaign/sim/outlaws.gd). pool: men without a home when the war begins; it grows only when a village burns, a man deserts or a band scatters. first_men, gather_men: how many make the first band and the later ones; gather: the pool a new one needs; gap_days between them; most at a time; least: fewer scatter. arms: what they carry. dare: they attack when they are this many times the company; fear: they run when it is this many times them; roman_worth: what one Roman counts for. run_hours: how long they can run before their pace drops to winded_pace. pay_*: food or silver a man wants to go away; truce_days it buys. join_*: when some would rather follow Viriato.",
     "seed": 6060, "pool": 26, "first_men": 11, "gather": 8, "gather_men": 13, "first_gap": 9, "gap_days": 8, "most": 2, "least": 4, "food": 5, "lair_km": 2.2, "roam_km": 6, "sight_km": 2.6,
-    "speed_kmh": {"bandit": 3.9, "travellers": 3.0}, "hungry_days": 2, "steal_days": 3, "steal_gap_days": 4, "lair_hours": 14, "watch_hours": 10, "travel_days": 5,
+    "speed_kmh": {"bandit": 3.9, "travellers": 3.0, "merchant": 3.0}, "hungry_days": 2, "steal_days": 3, "steal_gap_days": 4, "lair_hours": 14, "watch_hours": 10, "travel_days": 5,
     "dare": 1.1, "fear": 1.0, "roman_worth": 1.25, "fame": 2, "trust": 6, "arms": ["lanca", "lanca", "falcata", "funda", "funda", "azagaia"],
     "pay_food": 0.35, "pay_silver": 0.8, "truce_days": 5, "warn_ratio": 1.6, "warn_days": 6, "join_fame": 12, "join_most": 4, "join_trust": -6, "join_loyalty": 32, "run_hours": 3, "winded_pace": 0.5, "told_km": 7, "burnt_men": 6
+  },
+  "market": {
+    "about": "R6B (scripts/campaign/sim/trade.gd). villages: makes, the most of a good that lies there (par) and the days one takes to make; wants, what it buys from a merchant; purse, the silver it earns its way back to, one every earn_days. What lies there beyond par is used up, one every use_days. room: how many beyond par it still buys from us. posture and supply: what they do to a price. raid_loss: share of the goods and the silver lost to a raid carried through. merchants: what each brings every time, and how many days he is away between. gate: where they come in. sight_km: how near trouble must be for a merchant to run for the houses; keep_km: how far from it the road he takes must pass.",
+    "gate": [0.5, 7.5], "posture": {"comprometida": 1.0, "amiga": 1.1, "neutra": 1.3}, "supply": {"scarce": 1.2, "usual": 1.0, "plenty": 0.9},
+    "cart_timber": 5, "material_paid": 0.4, "food_paid": 0.8, "food_room": 40, "room": 2, "use_days": 2, "earn_days": 3,
+    "merchant_markup": 1.7, "merchant_food": 1.4, "merchant_pays": 0.65, "merchant_room": 36, "stay_hours": 16, "sight_km": 2.2, "keep_km": 1.6,
+    "raid_loss": {"tribute": 0.3, "requisition": 0.4, "punish": 0.7},
+    "villages": {
+      "ribeira": {"purse": 26, "makes": {"straw": {"par": 20, "days": 0.5}, "timber": {"par": 6, "days": 2}, "funda": {"par": 2, "days": 6}}, "wants": {"lanca": 1}},
+      "vau":     {"purse": 14, "makes": {"timber": {"par": 14, "days": 0.7}, "falcata": {"par": 2, "days": 7}, "lanca": {"par": 3, "days": 4}, "caetra": {"par": 2, "days": 5}}, "wants": {"straw": 8}},
+      "penedo":  {"purse": 18, "makes": {"timber": {"par": 12, "days": 0.8}, "pele": {"par": 3, "days": 4}, "azagaia": {"par": 3, "days": 4}, "caetra": {"par": 1, "days": 7}}, "wants": {"falcata": 1, "straw": 8}}
+    },
+    "merchants": {
+      "boutius": {"men": 4, "first": 2, "away": 5, "silver": 30, "food": 14, "goods": {"straw": 6, "pele": 3, "funda": 2, "azagaia": 2}},
+      "reburrus": {"men": 5, "first": 6, "away": 7, "silver": 45, "food": 4, "goods": {"falcata": 2, "lanca": 2, "caetra": 2, "cota": 1}}
+    }
   },
   "escort_bonus": {
     "vigilancia": 2,

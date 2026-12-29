@@ -55,6 +55,25 @@ func _initialize() -> void:
 	var garrison := squad(sim, "First Cohort Tents")
 	check(garrison.centroid().distance_to(garrison.camp_post) < 12.0, "Sleeping tents stay put")
 
+	# 1b. R6B validation: sneaking past a sentry's back nobody strikes him; upright, or once he turns on them, they do.
+	for how in ["sneaking", "upright", "he turns"]:
+		sim = new_raid()
+		var tower := squad(sim, "North-East Tower")
+		var bears := squad(sim, "Bears")
+		var at := tower.centroid()
+		tower.heading = -PI * 0.5
+		place(bears, at + Vector2(-14, 22))
+		bears.stealth = how != "upright"
+		sim.cmd_move([bears], at + Vector2(-50, 64))
+		if how == "he turns":
+			sim.raid.raise_alarm(at, "test")
+			for m in bears.members: m.rom_known_t = 9.0
+		var struck := false
+		for i in (90 if how == "he turns" else 20):
+			sim.step()
+			struck = struck or bears.members.any(func(f): return f.target != null)
+		check(struck == (how != "sneaking"), "%s, a marching band %s the sentry beside it" % [how.capitalize(), "goes for" if struck else "leaves"])
+
 	# 2. Perception: facing, line of sight, night and posture.
 	sim = new_raid()
 	var gate := squad(sim, "South Gate Watch")   # tower at the south gate, facing south

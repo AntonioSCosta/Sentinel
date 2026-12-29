@@ -792,6 +792,10 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				c.silver = int(c.silver) + silver
 				for kind in items:
 					Company.add_item(state, kind)
+				if ctx.rules.has("market"):     # R6B: the carts themselves are good wood
+					var wood := roundi(float(ctx.rules.market.cart_timber) * share)
+					Company.stow(state, "timber", wood)
+					cons.append({"code": "carts_broken_up", "n": wood})
 				var f := Rome.fort(state, p.get("to", p.home))
 				if p.kind == "convoy":
 					f.convoy_due = false
@@ -1026,6 +1030,7 @@ static func _fall_back(state: Dictionary, ctx: SimContext) -> void:
 	state.company.path = []
 	state.company.target = null
 	state.company.stance = "march"
+	Works.lost(state)     # R6B
 
 
 static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt: Dictionary) -> void:
