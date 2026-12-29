@@ -8,6 +8,7 @@ extends Node2D
 ##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
 
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
+const WILD_TINT := Color(0.86, 0.70, 0.52)
 const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
 const DAMAGE_SHADER := preload("res://scripts/hybrid/damage_flash.gdshader")
@@ -398,7 +399,7 @@ func step_visuals(dt: float) -> void:
 			root.z_index = -1 if not f.alive else 0
 			continue
 		if Motion.SHEETS.has(d.role):
-			Motion.sync(d, f, sim.sim_time, sky_tint)
+			Motion.sync(d, f, sim.sim_time, sky_tint * WILD_TINT if sim.wild and f.side == "rom" else sky_tint)     # R6A: the same clothes as ours, older and browner
 			sp.position = action_offset
 			continue
 		var face_sgn := -1.0 if face_left else 1.0

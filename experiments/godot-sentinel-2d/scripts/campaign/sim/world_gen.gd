@@ -25,6 +25,8 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	_rome(state, ctx)
 	Exploration.init(state, ctx)
 	Locations.init(state)
+	Outlaws.init(state, ctx)
+	Hunting.read_signs(state, ctx)
 	Vision.update_intel(state, ctx)
 	Exploration.tick(state, ctx)
 	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})

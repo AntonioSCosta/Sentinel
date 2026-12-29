@@ -35,11 +35,24 @@ static func now(state: Dictionary, ctx: SimContext) -> Array:
 	for id in state.intel.known:
 		var k: Dictionary = state.intel.known[id]
 		if float(k.h) == h and k.get("how", "") == "seen":
+			if k.get("kind", "") == "travellers":
+				if Outlaws.beside(state, ctx).get("id", "") == id:
+					good.append(_a("travellers.beside", {}, "good", ["meet", []]))
+				continue
 			var after: bool = k.get("goal", "") == "pursue"
+			if k.get("kind", "") == "bandit":
+				(bad if after else warn).append(_a("bandits.after" if after else "bandits", {"with": id, "men": k.men}, "bad" if after else "warn", []))
+				continue
 			(bad if after else warn).append(_a("hunted" if after else "romans", {"with": id, "men": k.men}, "bad" if after else "warn", []))
 	var days := food_days(state, ctx)
 	if days <= 5:
 		(bad if days <= 2 else warn).append(_a(["food.none", "food.one"][days] if days < 2 else "food", {"n": days}, "bad" if days <= 2 else "warn", ["roster", ["stores"]]))
+	if days <= 5 and Hunting.on(ctx) and not Company.hunted(state, ctx) and Hunting.away(state).is_empty() and not Clock.is_night(ctx, h):     # R6A: hungry, with meat about
+		var signs: Dictionary = state.intel.get("game", {}).get(Hunting.key(Hunting.ground_of(ctx, Vision.company_pos(state))), {})
+		for k in ["deer", "boar", "hare"]:
+			if signs.get(k, "none") == "plenty":
+				good.append(_a("game", {"game": k}, "good", ["hunt", []]))
+				break
 	if Spoils.due(state, ctx):
 		warn.append(_a("spoils", {}, "warn", ["spoils", []]))
 	for s in state.settlements:
@@ -65,5 +78,8 @@ static func food_days(state: Dictionary, ctx: SimContext) -> int:
 static func say(a: Dictionary, strings: Strings, ctx: SimContext) -> String:
 	var args := {}
 	for k in a.args:
+		if k == "game":
+			args[k] = strings.t("game." + str(a.args[k]))
+			continue
 		args[k] = strings.name_of(ctx, str(a.args[k])) if k in ["id", "with"] else (strings.t("raid." + str(a.args[k])) if k == "kind" else a.args[k])
 	return strings.t("alert." + str(a.key), args)

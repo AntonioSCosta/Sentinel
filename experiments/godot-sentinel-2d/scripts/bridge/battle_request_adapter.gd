@@ -110,7 +110,7 @@ static func validate(req: Dictionary) -> Array[String]:
 	if seen.is_empty():
 		e.append("no_warriors")
 	for g in req.sides[1].groups:
-		if not (g.role in ["legionario", "velite"]) or int(g.men) < 0:
+		if not (g.role in ["legionario", "velite", "espadeiro", "lanceiro", "fundeiro"]) or int(g.men) < 0:
 			e.append("roman_group:" + str(g.get("id")))
 	return e
 

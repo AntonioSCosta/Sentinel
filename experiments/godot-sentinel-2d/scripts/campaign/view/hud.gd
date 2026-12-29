@@ -39,6 +39,8 @@ var _field_key := ""
 var _roster: CompanyPanel
 var _villages: NetworkPanel
 var _journal: JournalPanel
+var _hunt: HuntPanel       # R6A
+var _meet: MeetPanel
 var _window_key := ""   # what the open window was built from
 var _strip: ResultStrip
 var _spoils: SpoilsPanel
@@ -123,6 +125,8 @@ func _ready() -> void:
 	_spoils = SpoilsPanel.new()
 	_villages = NetworkPanel.new()
 	_journal = JournalPanel.new()
+	_hunt = HuntPanel.new()
+	_meet = MeetPanel.new()
 	for w: Pane in _windows():
 		if w.has_signal("command"):
 			w.connect("command", func(n, a): command.emit(n, a))
@@ -203,7 +207,7 @@ func start_over() -> void:
 
 
 func _windows() -> Array:
-	return [_roster, _villages, _journal, _spoils]
+	return [_roster, _villages, _journal, _spoils, _hunt, _meet]
 
 
 func toggle_roster() -> void:
@@ -213,6 +217,15 @@ func toggle_roster() -> void:
 ## The last battle's report and, while there is something to divide, the division.
 func toggle_spoils() -> void:
 	_toggle(_spoils)
+
+
+## R6A: the hunt, and a word with travellers.
+func toggle_hunt() -> void:
+	_toggle(_hunt)
+
+
+func toggle_meet() -> void:
+	_toggle(_meet)
 
 
 func _toggle(w: Pane) -> void:
@@ -405,6 +418,8 @@ func _tint(b: Button, col: Color) -> void:
 ## What the company is doing, for the bar of its orders.
 func doing() -> String:
 	var c: Dictionary = state.company
+	if not Hunting.away(state).is_empty():
+		return strings.t("ui.stance.hunt", {"n": maxi(1, ceili(float(c.hunt.until) - float(state.hours)))})
 	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:
@@ -446,6 +461,8 @@ func _refresh_field() -> void:
 	Pane.text(_field_row, doing(), GOLD, 14).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_order("rest", " [R]", not held, "")
 	_order("ambush", " [A]", lie == "", "" if lie == "" else strings.t("err." + lie))
+	if Hunting.on(ctx):
+		_order("hunt", " [G]", not held, "")
 	_order("halt", " [H]", moving and not held, "" if moving else strings.t("ui.halt.still"))
 	(_field_row.get_parent() as Control).set_deferred("size", Vector2.ZERO)   # shrink to the new buttons
 
@@ -455,7 +472,7 @@ func _order(id: String, shortcut: String, on: bool, why_not: String) -> void:
 	var b := Pane.button(_field_row, strings.t("ui." + id) + shortcut, func(): command.emit(id, []), on, strings.t("ui.%s.tip" % id) + ("" if why_not == "" else "\n" + why_not))
 	b.name = "Order_" + id
 	b.toggle_mode = true
-	b.button_pressed = state.company.stance == id
+	b.button_pressed = state.company.stance == id or id == "hunt" and not Hunting.away(state).is_empty()
 
 
 ## The windows, bottom right, then the help and the language.
@@ -529,7 +546,8 @@ func _refresh_card() -> void:
 	var fort: bool = req.encounter_type == "assalto-forte"
 	if not fort and not req.site.get("village") is Dictionary:     # a place says it in its own lines
 		_text(box, strings.t("ui.enc.initiative." + str(req.initiative)), INK, 15)
-	_text(box, strings.t("ui.enc.fort.ours" if fort else "ui.enc.vs", {"ours": req.sides[0].at_start, "theirs": them.at_start,
+	var band := Outlaws.is_band(them.source)
+	_text(box, strings.t("ui.enc.fort.ours" if fort else ("ui.enc.vs.band" if band else "ui.enc.vs"), {"ours": req.sides[0].at_start, "theirs": them.at_start,
 		"party": strings.name_of(ctx, str(them.source.id))}))
 	_text(box, strings.t("ui.enc.where", {"terrain": strings.t("terrain." + str(req.site.terrain)),
 		"weather": strings.t("ui.weather." + str(req.weather.id)),
@@ -554,8 +572,10 @@ func _refresh_card() -> void:
 		_place_lines(box, req)
 	elif ctx.rules.has("valley") and real_battle:
 		if req.initiative == "prepared":
-			_text(box, strings.t("ui.enc.shock", {"n": ctx.rules.valley.shock}), GOLD, 16)
-		if them.cargo != null:
+			_text(box, strings.t("ui.enc.shock.band" if band else "ui.enc.shock", {"n": ctx.rules.valley.shock}), GOLD, 16)
+		if band:
+			_band_lines(box, req)
+		elif them.cargo != null:
 			_text(box, strings.t("ui.enc.expect_guard"), INK, 14)
 		elif req.encounter_type != "assalto-acampamento":
 			_text(box, strings.t("ui.enc.break_patrol"), INK, 14)
@@ -584,6 +604,25 @@ func _refresh_card() -> void:
 		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed
 	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go)
+	if band:     # R6A: they are not Rome: there is something to say to them
+		_text(box, strings.t("ui.band.talk"), DIM, 14)
+		var talk := HBoxContainer.new()
+		box.add_child(talk)
+		var offers := Outlaws.terms(state, ctx, Rome.party(state, str(them.source.id)))
+		for how in offers:
+			var o: Dictionary = offers[how]
+			var b := _button(talk, strings.t("ui.band." + how, {"n": o.n}), "settle", [how], o.why == "")
+			b.name = "Band_" + how
+			b.tooltip_text = strings.t("ui.band.%s.tip" % how, {"n": o.n, "days": ctx.rules.outlaws.warn_days if how == "warn" else ctx.rules.outlaws.truce_days}) + ("" if o.why == "" else "\n" + strings.t("ui.band.why." + str(o.why), {"n": o.n, "fame": o.get("fame", 0)}))
+
+
+## R6A: who they are, what they have been doing and what there is to win.
+func _band_lines(box: VBoxContainer, req: Dictionary) -> void:
+	var p := Rome.party(state, str(req.sides[1].source.id))
+	_text(box, strings.t("ui.band.lead"), INK, 14)
+	if not p.robbed.is_empty():
+		_text(box, strings.t("ui.band.robbed", {"names": ", ".join(p.robbed.map(func(id): return strings.name_of(ctx, id)))}), INK, 14)
+	_text(box, strings.t("ui.enc.odds.band." + odds(state, ctx, req, int(int(p.men) / float(ctx.rules.outlaws.roman_worth)))), INK, 14)
 
 
 ## R5B: what the company knows of the place before it commits itself: never the garrison itself, only what was last seen of it.

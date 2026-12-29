@@ -192,6 +192,7 @@ func _draw() -> void:
 		if not feedback:
 			_draw_marks()
 		_draw_cues()
+	_draw_game()
 	_draw_sites()
 	if War.on(state):
 		_draw_war()
@@ -226,7 +227,7 @@ func _draw_marks() -> void:
 		fell[f.encounter] = int(fell.get(f.encounter, 0)) + 1
 	for id in state.encounter.receipts:
 		var rc: Dictionary = state.encounter.receipts[id]
-		if not rc.has("at") or rc.outcome == "withdrawn":
+		if not rc.has("at") or rc.outcome in ["withdrawn", "settled"]:
 			continue
 		var p := to_px(Vector2(rc.at[0], rc.at[1]))
 		if fell.has(id):
@@ -247,6 +248,29 @@ func _tag(p: Vector2, label: String, tint: Color, dot := Color.TRANSPARENT) -> v
 	if pad:
 		draw_circle(Vector2(x-6,y-5),4,dot)
 	draw_string(_font,Vector2(x,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tint)
+
+
+var _hearts := {}     # where each ground's sign stands: the land does not change
+
+## R6A: what the company has read of the game, one small animal to a ground, fainter the longer ago it was read.
+func _draw_game() -> void:
+	if not Hunting.on(ctx):
+		return
+	for key in state.intel.get("game", {}):
+		var row: Dictionary = state.intel.game[key]
+		for kind in ["boar", "deer", "hare"]:
+			if row.get(kind, "none") == "plenty" or kind == "deer" and row.get(kind, "none") == "some":
+				var g := Hunting._ground(key)
+				if not _hearts.has(key + kind):
+					_hearts[key + kind] = Hunting.heart(ctx, g, kind)
+				var heart: Vector2 = _hearts[key + kind]
+				if heart == Vector2.INF:
+					break
+				var p := to_px(heart) + Vector2(cell_px * 0.28, -cell_px * 0.28)
+				var age := (float(state.hours) - float(row.h)) / 24.0
+				var a := clampf(0.95 - age * 0.05, 0.45, 0.95)
+				draw_texture(GameArt.token(kind), (p - Vector2(18, 18)).round(), Color(1, 1, 1, a))
+				break
 
 
 func _draw_sites() -> void:
@@ -403,6 +427,16 @@ func _draw_parties() -> void:
 			_actor(4,at+Vector2(-7*direction,12),0.48,a,moving,false,left,phase)
 			if k.get("loaded", false):
 				draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-12*direction-6,-16),Vector2(12,12)),false,Color(1,1,1,a))
+		elif k.kind == "bandit":     # R6A: men of this land, in what they have
+			var worn := Color(0.86, 0.70, 0.52, a)
+			_actor(2,at+Vector2(-9*direction,0),0.56,a,moving,false,left,phase,worn)
+			_actor(1,at+Vector2(5*direction,7),0.57,a,moving,false,left,phase,worn)
+			_actor(3,at+Vector2(13*direction,-2),0.54,a,moving,false,left,phase,worn)
+		elif k.kind == "travellers":
+			for i in 3:
+				var src := Rect2((2*(i%2)+((int(_time*4)+i)%2 if moving else 0))*14,0,14,22)
+				var size := Vector2(10,16) if i == 1 else Vector2(13,20)
+				draw_texture_rect_region(TRAVELLERS,Rect2((at+Vector2(-16+i*13, i*3)-size*.5).round(),size),src,Color(1,1,1,a))
 		elif k.kind == "patrol":
 			_actor(5,at+Vector2(-7*direction,1),0.58,a,moving,false,left,phase)
 			_actor(4,at+Vector2(7*direction,8),0.59,a,moving,false,left,phase)
@@ -466,7 +500,7 @@ func _march_sample(id: String, p: Vector2, fresh: bool) -> Dictionary:
 	return _march[id].sample(p, _time, step_seconds, cell_px * 1.35, fresh)
 
 
-func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false,left := false,phase := 0.0) -> void:
+func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false,left := false,phase := 0.0,tint := Color.TRANSPARENT) -> void:
 	var frame := (int(phase)+role)%8 if moving else VauArt.FRAME_IDLE
 	var src := Rect2(Vector2(frame*72,role*4*56),Vector2(72,56))
 	var dst := Rect2((-Vector2(36,53)*s).round(),(Vector2(72,56)*s).round())
@@ -479,7 +513,7 @@ func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false,l
 		sheet = Motion.SHEETS[id]
 	# The art faces right by default. Mirror around the feet, not the map origin.
 	draw_set_transform(p.round(), 0.0, Vector2(-1.0 if left else 1.0, 1.0))
-	draw_texture_rect_region(sheet,dst,src,Color(.84,.80,.74,a) if weary else Color(1,1,1,a))
+	draw_texture_rect_region(sheet,dst,src,Color(.84,.80,.74,a) if weary else (tint if tint.a > 0.0 else Color(1,1,1,a)))
 	draw_set_transform(Vector2.ZERO)
 
 

@@ -960,10 +960,13 @@ func _build_end_overlay() -> void:
 	brow.add_child(bq)
 
 ## Campaign battle: the chosen ground and real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
-func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev := true) -> void:
+var _wild := false     # R6A: bandits, not Romans
+
+func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev := true, wild := false) -> void:
 	_campaign = true
+	_wild = wild
 	_start_title.text = tr(ground).to_upper()
-	_start_sub.text = tr("%d Lusitanians  ·  %d Romans") % [lus_n, rom_n] if rom_n > 0 else tr("%d Lusitanians") % lus_n     # a camp's garrison is not known from outside
+	_start_sub.text = tr("%d Lusitanians  ·  %d bandits" if wild else "%d Lusitanians  ·  %d Romans") % [lus_n, rom_n] if rom_n > 0 else tr("%d Lusitanians") % lus_n     # a camp's garrison is not known from outside
 	if not dev:
 		_dev_only.append(_btn_sky)
 		for c in _dev_only:
@@ -1101,7 +1104,7 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
 	_end_body.text = "" if _campaign else "%s  ·  %s  ·  %.1fs\n" % [str(res.get("encounter_id", _cur_scenario)), str(res.get("mode", "")), float(res.get("duration_s", 0.0))]
-	_end_body.text += tr("Lusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes") % [
+	_end_body.text += tr(("Lusitanians %d standing / %d withdrawn   ·   Bandits %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes") if _wild else "Lusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes") % [
 		int(res.get("lus_alive", 0)),
 		int(res.get("lus_extracted", 0)),
 		int(res.get("rom_dead", 0)),

@@ -35,7 +35,7 @@ static func cues(state: Dictionary, ctx: SimContext) -> Array:
 		out.append(_cue("refugees", Vector2(r.pos[0], r.pos[1]), clampf(float(r.families) / 6.0, 0.3, 1.0), r.from))
 	for pid in state.intel.known:
 		var k: Dictionary = state.intel.known[pid]
-		if str(k.get("goal", "")) in ["investigate", "pursue", "hunt"] and h - float(k.h) <= 12.0:
+		if k.kind != "bandit" and str(k.get("goal", "")) in ["investigate", "pursue", "hunt"] and h - float(k.h) <= 12.0:
 			out.append(_cue("search_patrol", Vector2(k.pos[0], k.pos[1]), 1.0 - (h - float(k.h)) / 12.0, pid))
 	for eid in state.encounter.receipts:
 		var rc: Dictionary = state.encounter.receipts[eid]

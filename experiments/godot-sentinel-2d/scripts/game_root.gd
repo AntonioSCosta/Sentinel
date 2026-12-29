@@ -155,7 +155,10 @@ func _process(delta: float) -> void:
 		_acc -= n
 		if n > 0:
 			var from_h := float(state.hours)
+			var hunted: float = state.company.get("hunted_last", {}).get("h", -1.0)
 			WorldSim.step(state, ctx, n)
+			if micro:
+				_living(hunted)
 			if hud.advancing and _news(from_h):
 				hud.advancing = false
 				hud.paused = true
@@ -183,10 +186,24 @@ func _process(delta: float) -> void:
 	hud.refresh(delta)
 
 
+## R6A: hunters who have just come in are heard, and travellers we were walking up to are met.
+func _living(hunted: float) -> void:
+	var l: Dictionary = state.company.get("hunted_last", {})
+	if float(l.get("h", -1.0)) != hunted:
+		hud.toast(strings.chronicle(ctx, {"h": l.h, "code": "hunt_" + str(l.outcome), "args": {"game": l.kind, "n": l.killed, "food": Hunting.rations(float(l.food)), "men": l.men}})
+			+ "".join(l.hurt.map(func(x): return " " + strings.t("chr.hunter_hurt", {"name": x.name}))))
+		map.feedback.sound("loot" if int(l.killed) > 0 else "invalid", 1.0)
+	var to: Variant = state.company.target
+	if to != null and str(to.get("party", "")).begins_with("travellers") and Outlaws.beside(state, ctx).get("id", "") == to.party:
+		Commands.halt(state)
+		hud.toggle_meet()
+
+
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
-	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted"]
+	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted",
+	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "bandits_stole", "travellers_told"]
 
 
 func _news(since_h: float) -> bool:
@@ -316,6 +333,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_L: _on_command("lang", [])
 		KEY_A: _on_command("ambush", [])
 		KEY_H: _on_command("halt", [])
+		KEY_G: _on_command("hunt", [])
 		KEY_TAB: _on_command("roster", [])
 		KEY_I: _on_command("stores", [])
 		KEY_V: _on_command("villages", [])
@@ -462,6 +480,38 @@ func _on_command(name: String, args: Array) -> void:
 			var r := Commands.make(state, ctx, args[0])
 			_report(r, "" if not r.ok else strings.t("ui.works.started", {"what": strings.t("ui.works." + str(args[0])), "hours": r.hours}))
 		"spoils": hud.toggle_spoils()
+		"hunt":
+			if Hunting.on(ctx):
+				hud.toggle_hunt()
+		"meet": hud.toggle_meet()
+		"go_hunt":
+			var r := Commands.hunt(state, ctx, args[0], args[1])
+			_report(r, "" if not r.ok else strings.t("ui.hunt.sent", {"n": r.n, "hours": r.hours}))
+			if r.ok:
+				map.feedback.sound("order", 1.0)
+				hud.close_window()
+				hud.paused = false
+		"end_hunt":
+			_report(Commands.end_hunt(state, ctx), strings.t("chr.hunt_called"))
+			map.feedback.sound("rally", 1.0)
+			hud.close_window()
+		"march_ground":
+			var order := Commands.move_to(state, ctx, args[0])
+			_report(order)
+			if order.ok:
+				hud.close_window()
+				hud.paused = false
+		"settle":
+			var r := Commands.settle(state, ctx, args[0])
+			_report(r, "" if not r.ok else strings.t("ui.band.%s.done" % args[0], {"n": r.n}))
+			if r.ok:
+				map.feedback.sound("rally" if args[0] == "join" else "order_done", 1.0)
+				_autosave()
+		"greet":
+			var r := Commands.greet(state, ctx, args[0])
+			_report(r, "" if not r.ok else (strings.t("ui.meet.told", {"id": strings.name_of(ctx, r.told)}) if r.told != "" else strings.t("ui.meet.nothing")))
+			if r.ok:
+				hud.close_window()
 		"divide":
 			var r := Commands.divide(state, ctx, args[0])
 			if r.ok:

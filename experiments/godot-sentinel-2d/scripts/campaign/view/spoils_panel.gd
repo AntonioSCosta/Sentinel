@@ -74,7 +74,7 @@ func _report(at: VBoxContainer, r: Dictionary) -> void:
 	if not r["items"].is_empty(): got.append(kinds(strings, r["items"]))
 	text(won, strings.t("ui.sp.nothing") if got.is_empty() else ", ".join(got), INK, 14, (W - 28.0) * 0.5)
 	if int(r.romans) > 0:
-		text(won, strings.t("ui.sp.romans", {"n": r.romans, "fame": Pane.signed(float(r.fame))}), INK, 14)
+		text(won, strings.t("ui.sp.bandits" if str(r["with"]).begins_with("bandits") else "ui.sp.romans", {"n": r.romans, "fame": Pane.signed(float(r.fame))}), INK, 14)
 	if not r.field:
 		text(won, strings.t("ui.sp.no_field"), DIM, 13, (W - 28.0) * 0.5)
 	for chip in extra:

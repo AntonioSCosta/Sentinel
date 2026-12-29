@@ -250,7 +250,7 @@ func _start_campaign() -> void:
 		encounter_failed.emit.call_deferred(started.errors)
 		return
 	battle_renderer.rebuild_world_nodes()
-	hud.set_campaign(int(sim.stats.lus_alive), 0 if sim.place is FortWatch else int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev)
+	hud.set_campaign(int(sim.stats.lus_alive), 0 if sim.place is FortWatch else int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev, sim.wild)
 	hud.set_terms(_terms())
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
@@ -361,7 +361,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	elif interactive and sim.raid == null:
 		_notice(tr("NO TIME TO FORM UP") + "\n" + tr(HybridHud.TERMS[terms.why]))
 	if sim.deployment == null and current_encounter.has("shock"):
-		_notice(tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock)
+		_notice(tr("SURPRISE    /    −%d enemy morale" if sim.wild else "SURPRISE    /    −%d Roman morale") % current_encounter.shock)
 
 ## A few words over the field, gone by themselves.
 func _notice(text: String) -> void:
@@ -423,7 +423,7 @@ func _begin_battle() -> void:
 	if sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
 		cam.goal_zoom = _hero_zoom()
 	if current_encounter.has("shock"):
-		_notice(tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock)
+		_notice(tr("SURPRISE    /    −%d enemy morale" if sim.wild else "SURPRISE    /    −%d Roman morale") % current_encounter.shock)
 
 func _toggle_pause() -> void:
 	if not _started or sim.ended: return

@@ -87,6 +87,11 @@ func resolve(request: Dictionary) -> Dictionary:
 		for i in legion_dead:
 			if SimRng.next(rng) < float(ta.loot_per_dead):
 				loot.append({"kind": SimRng.pick(rng, ["gladius", "gladius", "scutum", "pilum", "cota"])})
+	if outcome == "vitoria" and Outlaws.is_band(rom.get("source", {})):     # R6A: out of what they had in their hands
+		var arms: Array = rom.arms.duplicate()
+		for i in groups.reduce(func(n, g): return n + int(g.dead), 0):
+			if not arms.is_empty() and SimRng.next(rng) < float(ta.loot_per_dead):
+				loot.append({"kind": arms.pop_at(SimRng.int_in(rng, 0, arms.size() - 1))})
 	var cargo := "none"
 	if rom.cargo != null:
 		cargo = "captured" if outcome == "vitoria" else "escaped"

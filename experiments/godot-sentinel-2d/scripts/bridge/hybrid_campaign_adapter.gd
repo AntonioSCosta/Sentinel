@@ -188,10 +188,11 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	if assigned.size() != side.warriors.size() - 1:
 		errors.append("incomplete_group_membership")
 	enc.squads = squads
-	var left := {"legionario": [], "velite": []}   # role -> the request group id of each man still to place
+	var wild := Outlaws.is_band(req.sides[1].source)
+	var left := {"legionario": [], "velite": []}   # role -> [request group id, role] of each man still to place
 	for g in req.sides[1].groups:
 		for i in int(g.men):
-			left["legionario" if g.role == "legionario" else "velite"].append(str(g.id))
+			left["velite" if g.role in ["velite", "fundeiro"] else "legionario"].append([str(g.id), str(g.role)])
 	var romans := []
 	var roman_posts: Array = base.romans.duplicate()
 	if mission == "hold_zone":
@@ -199,6 +200,9 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 		# approach from the very back of a full-size demonstration column.
 		var zone: Vector2 = enc.mission_zone
 		roman_posts.sort_custom(func(a, b): return (a.pos as Vector2).distance_squared_to(zone) < (b.pos as Vector2).distance_squared_to(zone))
+	if wild:
+		romans = _bandits(req, roman_posts)
+		left = {}
 	for r in roman_posts:
 		var role := str(r.roles[0])
 		var queue: Array = left.get(role, [])
@@ -209,22 +213,24 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 		rd.roles = []
 		rd.member_groups = []
 		for i in n:
-			rd.roles.append(role)
-			rd.member_groups.append(queue.pop_front())
+			var man: Array = queue.pop_front()
+			rd.roles.append(man[1])
+			rd.member_groups.append(man[0])
 		romans.append(rd)
 	for role in left:
-		var same := romans.filter(func(rd: Dictionary) -> bool: return rd.roles[0] == role)
+		var same := romans.filter(func(rd: Dictionary) -> bool: return (rd.roles[0] in ["velite", "fundeiro"]) == (role == "velite"))
 		if same.is_empty() and not left[role].is_empty():
 			same = romans if not romans.is_empty() else []
 		var i := 0
-		for gid in left[role]:
+		for man in left[role]:
 			if same.is_empty():
 				errors.append("no_roman_post")
 				break
-			(same[i % same.size()].roles as Array).append(role)
-			(same[i % same.size()].member_groups as Array).append(gid)
+			(same[i % same.size()].roles as Array).append(man[1])
+			(same[i % same.size()].member_groups as Array).append(man[0])
 			i += 1
 	enc.romans = romans
+	enc["wild"] = wild
 	if req.sides[1].cargo == null:
 		enc.cart = {}
 	elif (base.get("cart", {}) as Dictionary).is_empty():
@@ -359,9 +365,13 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
 	if field_held and sim.mission_kind != "camp_raid":
 		var draw := SimRng.holder(int(req.seed) + 4)   # its own stream: the fight's draws stay as they were
+		var arms: Array = req.sides[1].arms.duplicate() if Outlaws.is_band(req.sides[1].source) else []     # R6A: what these had, and no more
 		for g in roman_groups:
 			for i in int(g.dead):
-				if SimRng.next(draw) < float(rules.spoils.field_arms):
+				if not arms.is_empty():
+					if SimRng.next(draw) < float(rules.spoils.field_arms):
+						loot.append({"kind": arms.pop_at(SimRng.int_in(draw, 0, arms.size() - 1))})
+				elif SimRng.next(draw) < float(rules.spoils.field_arms):
 					loot.append({"kind": SimRng.pick(draw, rules.spoils["from_" + str(groups[g.id].role)])})
 	return {
 		"contract": "sentinel.encounter.result", "contract_version": 1,
@@ -375,3 +385,31 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			"allies": side_allies(sim, req), "scenario": ground_of(req), "lus_routed": int(sim.stats.get("lus_routed", 0)), "mission": mission, "raid": raid, "village": village, "fort": fort, "works": works_of(sim)},
 	}
 
+
+## R6A: how a band of bandits stands: those with blades and spears in knots of eight at most where a patrol would have stood,
+## the slingers in one of their own; loose, with no centurion, and nobody has drilled them.
+static func _bandits(req: Dictionary, posts: Array) -> Array:
+	var knots := [[]]
+	var slings := []
+	for g in req.sides[1].groups:
+		for i in int(g.men):
+			if g.role == "fundeiro":
+				slings.append([str(g.id), "fundeiro"])
+				continue
+			if knots[-1].size() == 8:
+				knots.append([])
+			knots[-1].append([str(g.id), str(g.role)])
+	knots.append(slings)
+	knots = knots.filter(func(k): return not k.is_empty())
+	var out := []
+	for k in knots.size():
+		var rd: Dictionary = (posts[k % posts.size()] as Dictionary).duplicate(true)
+		var row := k / posts.size()
+		rd.erase("id")
+		rd.pos += Vector2.from_angle(float(rd.get("heading", 0.0)) + PI / 2.0) * 46.0 * (ceilf(row / 2.0) * (1.0 if row % 2 else -1.0))
+		rd.roles = knots[k].map(func(m): return m[1])
+		rd.member_groups = knots[k].map(func(m): return m[0])
+		rd.erase("exp_levels")
+		rd.merge({"name": "Bandits", "formation": Formation2D.FormationType.COLUMN, "officer": false, "experience": 1}, true)
+		out.append(rd)
+	return out

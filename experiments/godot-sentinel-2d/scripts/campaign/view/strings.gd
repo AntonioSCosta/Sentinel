@@ -107,6 +107,8 @@ func chronicle(ctx: SimContext, e: Dictionary) -> String:
 				key += "." + str(v)
 			"which":
 				args[k] = t("war.where." + str(v))
+			"game":
+				args[k] = t("game.%s%s" % [v, ".one" if int(e.args.get("n", 2)) == 1 else ""])
 			"rank":
 				args[k] = t("rank." + str(v))
 			"item":

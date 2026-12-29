@@ -92,7 +92,8 @@ static func ambush_why(state: Dictionary, ctx: SimContext) -> String:
 		return "no_road"
 	if float(ctx.region.terrain_at(p).cover) < 0.2:
 		return "no_cover"
-	return "busy" if float(state.company.get("drill_until", 0.0)) > float(state.hours) else ""   # R4: men at drill are not lying in wait
+	# R4: men at drill are not lying in wait, nor (R6A) are those out hunting
+	return "busy" if float(state.company.get("drill_until", 0.0)) > float(state.hours) or not Hunting.away(state).is_empty() else ""
 
 
 static func scout(state: Dictionary, ctx: SimContext, fort_id: String) -> Dictionary:
@@ -295,6 +296,8 @@ static func leave_wounded(state: Dictionary, ctx: SimContext, settlement_id: Str
 	if s.raid != null or not Company._in_haven(state, ctx, ctx.region.site_pos(s.id)):
 		return _no("cannot_nurse")
 	var hurt: Array = state.company.warriors.filter(func(w): return w.archetype != "chefe" and not Company.is_fit(ctx, w) and (ids.is_empty() or ids.has(w.id)))
+	if hurt.any(func(w): return Hunting.away(state).has(w.id)):
+		return _no("man_away")
 	if hurt.is_empty():
 		return _no("no_wounded")
 	_stay(state, s, hurt)
@@ -330,6 +333,8 @@ static func station(state: Dictionary, ctx: SimContext, settlement_id: String, i
 		return _no("invalid")
 	if men.any(func(w): return w.archetype == "chefe"):
 		return _no("chief_stays")
+	if men.any(func(w): return Hunting.away(state).has(w.id)):
+		return _no("man_away")
 	if men.any(func(w): return not Company.is_fit(ctx, w)):
 		return _no("unfit_guard")
 	if Garrison.guards(state, s.id).size() + men.size() > Garrison.limit(state, ctx, s):
@@ -517,6 +522,9 @@ static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_i
 	for o in Company.mending(state):
 		if o.equipment.values().has(item_id):
 			return _no("item_away")   # it is with a man mending in a village
+	for id in Hunting.away(state):
+		if id == warrior_id or Company.warrior(state, id).get("equipment", {}).values().has(item_id):
+			return _no("man_away")
 	var slot: String = ctx.rules.items[it.kind].slot
 	for o in state.company.warriors:
 		for sl in o.equipment:
@@ -533,6 +541,8 @@ static func unequip(state: Dictionary, warrior_id: String, slot: String) -> Dict
 	var w := Company.warrior(state, warrior_id)
 	if w.is_empty() or str(w.equipment.get(slot, "")) == "":
 		return _no("unknown")
+	if Hunting.away(state).has(warrior_id):
+		return _no("man_away")
 	w.equipment[slot] = ""
 	return _ok(state)
 
@@ -640,6 +650,37 @@ static func make(state: Dictionary, ctx: SimContext, kind: String) -> Dictionary
 	c.busy_until = float(state.hours) + float(r.hours)
 	c["making"] = {"kind": kind, "until": c.busy_until}
 	return _ok(state, {"hours": r.hours})
+
+
+## R6A: sends `ids` out after the game of the ground the company stands on (Hunting).
+static func hunt(state: Dictionary, ctx: SimContext, kind: String, ids: Array) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var why := Hunting.why_not(state, ctx, kind, ids)
+	if why != "":
+		return _no(why)
+	Hunting.go(state, ctx, kind, ids)
+	return _ok(state, {"hours": ctx.rules.hunting.species[kind].hours, "n": ids.size()})
+
+
+## R6A: the horn calls the hunters in, with nothing.
+static func end_hunt(state: Dictionary, ctx: SimContext) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	if Hunting.away(state).is_empty():
+		return _no("nobody")
+	Hunting.call_back(state, ctx)
+	return _ok(state)
+
+
+## R6A: something other than a fight with the bandits in front of us (Outlaws.terms: pay, silver, warn, join).
+static func settle(state: Dictionary, ctx: SimContext, how: String) -> Dictionary:
+	return Outlaws.settle(state, ctx, how)
+
+
+## R6A: a word with the travellers beside the company: "ask" or "give".
+static func greet(state: Dictionary, ctx: SimContext, how: String) -> Dictionary:
+	return _no(_free(state)) if _free(state) != "" else Outlaws.greet(state, ctx, how)
 
 
 ## R4: a hurt man is told to fight the next battle all the same (or let off again). He goes in as he is, and remembers it.
