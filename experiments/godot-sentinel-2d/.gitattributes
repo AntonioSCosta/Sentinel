@@ -1,0 +1,2 @@
+# A text of several lines in a script is the key of its translation: with CRLF from autocrlf on Windows it is not found.
+*.gd text eol=lf
