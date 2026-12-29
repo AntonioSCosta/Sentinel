@@ -3437,14 +3437,14 @@ func raid_supplies_recovered() -> bool:
 
 func mission_briefing() -> String:
 	if mission_kind == "raid_extract":
-		if mission_required == 1: return "Seize the cart, then withdraw %s." % hero_squad.name
-		return "Seize the cart, then withdraw %s and %d companions." % [hero_squad.name, mission_required - 1]
+		if mission_required == 1: return tr("Seize the cart, then withdraw %s.") % hero_squad.name
+		return tr("Seize the cart, then withdraw %s and %d companions.") % [hero_squad.name, mission_required - 1]
 	if raid != null:
 		return raid.briefing()
 	if mission_kind == "camp_assault":
-		return "Seize the command courtyard with %d warriors for %ds, then defeat the garrison." % [mission_required, ceili(mission_hold_s)]
+		return tr("Seize the command courtyard with %d warriors for %ds, then defeat the garrison.") % [mission_required, ceili(mission_hold_s)]
 	if mission_kind == "hold_zone":
-		return "Hold the neck with %d steady warriors for %ds." % [mission_required, ceili(mission_hold_s)]
+		return tr("Hold the neck with %d steady warriors for %ds.") % [mission_required, ceili(mission_hold_s)]
 	return ""
 
 func _update_mission(dt: float) -> void:
@@ -3462,21 +3462,21 @@ func mission_status_text() -> String:
 	var remaining := ceili(maxf(0.0, time_limit_s - sim_time))
 	if mission_kind == "raid_extract":
 		if raid_supplies_recovered():
-			return "Supplies safe · Withdraw or defeat Romans"
+			return tr("Supplies safe · Withdraw or defeat Romans")
 		var secured := cart != null and cart.captured
-		var leader_status := "safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field")
-		return "%s · Withdraw %d/%d · Leader %s · %ds" % ["Supplies secured" if secured else "Seize supplies", raid_extracted, mission_required, leader_status, remaining]
+		var leader_status := tr("safe" if raid_leader_extracted else ("left early" if hero != null and hero.extracted else "in field"))
+		return tr("%s · Withdraw %d/%d · Leader %s · %ds") % [tr("Supplies secured" if secured else "Seize supplies"), raid_extracted, mission_required, leader_status, remaining]
 	if raid != null:
 		return raid.status_text()
 	if mission_kind == "camp_assault":
 		if mission_hold_progress >= mission_hold_s:
-			return "Command courtyard secured · Defeat the remaining garrison"
-		return "Courtyard %d/%ds · %d/%d warriors · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, "Contested" if mission_rom_in_zone > 0 else "Secure the courtyard", remaining]
+			return tr("Command courtyard secured · Defeat the remaining garrison")
+		return tr("Courtyard %d/%ds · %d/%d warriors · %s · %ds") % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, tr("Contested" if mission_rom_in_zone > 0 else "Secure the courtyard"), remaining]
 	if mission_kind == "hold_zone":
 		if mission_hold_progress >= mission_hold_s:
-			return "Position held · Withdraw or defeat Romans"
+			return tr("Position held · Withdraw or defeat Romans")
 		var status := "Contested" if mission_rom_in_zone > 0 else ("Holding" if mission_lus_in_zone >= mission_required else "Need defenders")
-		return "Hold %d/%ds · %d/%d in zone · %s · %ds" % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, status, remaining]
+		return tr("Hold %d/%ds · %d/%d in zone · %s · %ds") % [floori(mission_hold_progress), ceili(mission_hold_s), mission_lus_in_zone, mission_required, tr(status), remaining]
 	return ""
 
 func _finish_mission(verdict: String, reason: String) -> void:

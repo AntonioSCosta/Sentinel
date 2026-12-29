@@ -92,6 +92,9 @@ var _hero_glyph: _HeroGlyph
 var _squad_row: HBoxContainer
 var _squad_btns: Dictionary = {}
 var _campaign := false
+var _dev_only: Array[Control] = []   ## R2: modes A and B, the light study; hidden from the campaign without --dev
+var _btn_begin: Button
+var _help_body: Label
 var _btn_replay: Button
 var _btn_quit: Button
 var _squad_morale_bars: Dictionary = {}
@@ -179,6 +182,7 @@ func _build_top_bar() -> void:
 	_btn_mode_b.text = "B · Hybrid"
 	_btn_mode_b.pressed.connect(func(): mode_switched.emit(HybridSim.ControlMode.MODE_B_HYBRID))
 	hb.add_child(_btn_mode_b)
+	_dev_only.append_array([_btn_mode_a, _btn_mode_b])
 
 	hb.add_child(VSeparator.new())
 
@@ -357,15 +361,15 @@ func _build_raid_panel() -> void:
 func set_raid_plan_ui(raid: RaidWatch) -> void:
 	_pause_label.text = "RAID PLAN  ·  Choose a priority, then go"
 	var seen := raid.sim.rom_squads.filter(func(q): return q.members.any(func(m): return m.alive and m.lus_seen)).size()
-	_raid_intel.text = "Watch groups in sight: %d. The rest of the garrison is unknown.\nCamp: %s.\nObjectives found so far are listed; others may be discovered inside. Withdraw (V) at any time: one objective is enough." % [
-		seen, RaidWatch.ALERT_NAMES[raid.known_alert()] if raid.known_alert() >= 0 else "no alarm heard"]
+	_raid_intel.text = tr("Watch groups in sight: %d. The rest of the garrison is unknown.\nCamp: %s.\nObjectives found so far are listed; others may be discovered inside. Withdraw (V) at any time: one objective is enough.") % [
+		seen, tr(RaidWatch.ALERT_NAMES[raid.known_alert()] if raid.known_alert() >= 0 else "no alarm heard")]
 	for ch in _raid_choices.get_children():
 		_raid_choices.remove_child(ch)   # free the names now, so the rebuilt buttons keep "Priority_<id>"
 		ch.queue_free()
 	for o in raid.known_objectives():
 		var b := Button.new()
 		b.name = "Priority_" + str(o.id)
-		b.text = "%s%s  ·  %s" % ["★ " if raid.priority == o.id else "", str(o.label), raid.progress_text(str(o.id))]
+		b.text = "%s%s  ·  %s" % ["★ " if raid.priority == o.id else "", tr(str(o.label)), raid.progress_text(str(o.id))]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(250, 30)
 		_style_btn(b, raid.priority == o.id)
@@ -626,6 +630,7 @@ func _build_start_overlay() -> void:
 		_start_overlay.visible = false
 		mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL))
 	row.add_child(btn_a)
+	_dev_only.append(btn_a)
 
 	var btn_b := Button.new()
 	btn_b.custom_minimum_size = Vector2(252, 68)
@@ -636,6 +641,7 @@ func _build_start_overlay() -> void:
 		_start_overlay.visible = false
 		mode_chosen.emit(HybridSim.ControlMode.MODE_B_HYBRID))
 	row.add_child(btn_b)
+	_btn_begin = btn_b
 
 func set_selected_scenario(sc_id: String) -> void:
 	_cur_scenario = sc_id
@@ -686,6 +692,7 @@ func _build_help_overlay() -> void:
 	vb.add_child(title)
 
 	var body := Label.new()
+	_help_body = body
 	body.text = """MODE B — Direct Control (Viriato) + Tactical
   WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl   Dodge
   LMB                Strike (Falcata 3-hit / Spear thrust)
@@ -789,16 +796,40 @@ func _build_end_overlay() -> void:
 	brow.add_child(bq)
 
 ## Campaign battle: the chosen ground and real head counts on the picker, no replay (a result is final), "Quit" returns to the map.
-func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "") -> void:
+func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev := true) -> void:
 	_campaign = true
-	_start_title.text = ground.to_upper()
-	_start_sub.text = "%d Lusitanians  ·  %d Romans  ·  [M] Switch Mode" % [lus_n, rom_n]
+	_start_title.text = tr(ground).to_upper()
+	_start_sub.text = tr("%d Lusitanians  ·  %d Romans") % [lus_n, rom_n]
+	if not dev:
+		_dev_only.append(_btn_sky)
+		for c in _dev_only:
+			c.visible = false
+		_btn_begin.text = "To battle"
+		_help_body.text = HELP_PLAY
 	if not briefing.is_empty(): _start_sub.text += "\n" + briefing
 	_scenarios_container.visible = false   # the campaign chose the ground; no other map from here
 	_btn_map.visible = false
 	_btn_replay.visible = false
 	_btn_switch_end.visible = false
 	_btn_quit.text = "Return to the map"
+
+const HELP_PLAY := """  WASD / Arrows      Move   |   Shift   Sprint   |   Ctrl   Dodge
+  LMB                Strike (Falcata 3-hit / Spear thrust)
+  RMB                Caetra Block  (timed = Perfect Parry)
+  Q / F / E          Swap Weapon / Javelin / Interact (Traps, Exits, Cart)
+  H                  War Horn (inspire nearby allies)
+  1-5 / ` (All)      Select Squads
+  Z / X / C / V      Follow / Hold / Attack / Retreat
+  G                  Ambush hold / release selected squads
+  T                  Night raid: stealth on / off (selected bands + Viriato)
+  Tab / Space        Formation / Tactical Pause (free RTS mouse)
+
+PREPARATION (optional, before combat)
+  P / B              Select stakes / burning straw ball
+  Left click         Confirm green placement preview (one choice)
+  Right click        Cancel placement
+  Space              Begin combat; E triggers a trap when nearby
+  F1                 Close"""
 
 func set_in_game_visible(v: bool) -> void:
 	_top_bar.visible = v
@@ -838,7 +869,7 @@ func set_preparation_ui(status: String, selected := "", placed := "") -> void:
 	_pause_label.text = "PREPARATION  ·  Select a trap and click the terrain"
 	_prep_panel.show()
 	_prep_status.text = status
-	_prep_slot.text = "0 / 1 prepared" if placed == "" else "1 / 1  ·  " + placed
+	_prep_slot.text = "0 / 1 prepared" if placed == "" else "1 / 1  ·  " + tr(placed)
 	_style_btn(_prep_stakes, selected == "stakes")
 	_style_btn(_prep_fire, selected == "fire_roll")
 	_prep_cancel.disabled = selected == ""
@@ -855,10 +886,8 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else (C_BONE if withdrew else C_ROM))
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
-	_end_body.text = "%s  ·  %s  ·  %.1fs\nLusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes" % [
-		str(res.get("encounter_id", _cur_scenario)),
-		str(res.get("mode", "")),
-		float(res.get("duration_s", 0.0)),
+	_end_body.text = "" if _campaign else "%s  ·  %s  ·  %.1fs\n" % [str(res.get("encounter_id", _cur_scenario)), str(res.get("mode", "")), float(res.get("duration_s", 0.0))]
+	_end_body.text += tr("Lusitanians %d standing / %d withdrawn   ·   Romans %d fallen / %d panicked\n%s %d kills · %d parries · %d javelins · %d ambush strikes") % [
 		int(res.get("lus_alive", 0)),
 		int(res.get("lus_extracted", 0)),
 		int(res.get("rom_dead", 0)),
@@ -870,7 +899,7 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		int(res.get("ambush_strikes", 0)),
 	]
 	if res.has("mission_outcome"):
-		_end_body.text += "\n" + str(res["mission_outcome"])
+		_end_body.text += "\n" + tr(str(res["mission_outcome"]))
 	var raid: Dictionary = res.get("raid", {})
 	if raid.has("outcome"):   # V0.9b: what the raid actually gained, as the campaign will count it
 		var pr: Dictionary = raid.get("prisoners", {})
@@ -878,10 +907,10 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		var found := {}   # consolidation: only what the raiders found is told (the result itself holds everything)
 		for o in raid.get("objectives", []):
 			if o.get("known", true): found[str(o.get("kind"))] = true
-		var parts := ["Raid: " + {"complete": "COMPLETE SUCCESS", "partial": "PARTIAL SUCCESS", "none": "NO OBJECTIVE MET", "defeat": "DEFEAT"}.get(str(raid.outcome), str(raid.outcome))]
-		if found.has("stores"): parts.append("rations burnt %d" % int(raid.get("provisions_destroyed", 0)))
-		if found.has("prisoners"): parts.append("captives out %d/%d" % [int(pr.get("evacuated", 0)), int(pr.get("held", 0))])
-		if found.has("arms"): parts.append("arms out %d%s" % [items.size(), (" (" + ", ".join(items) + ")") if not items.is_empty() else ""])
+		var parts := [tr("Raid: ") + tr({"complete": "COMPLETE SUCCESS", "partial": "PARTIAL SUCCESS", "none": "NO OBJECTIVE MET", "defeat": "DEFEAT"}.get(str(raid.outcome), str(raid.outcome)))]
+		if found.has("stores"): parts.append(tr("rations burnt %d") % int(raid.get("provisions_destroyed", 0)))
+		if found.has("prisoners"): parts.append(tr("captives out %d/%d") % [int(pr.get("evacuated", 0)), int(pr.get("held", 0))])
+		if found.has("arms"): parts.append(tr("arms out %d%s") % [items.size(), (" (" + ", ".join(items) + ")") if not items.is_empty() else ""])
 		_end_body.text += "\n" + "  ·  ".join(parts)
 	_end_overlay.visible = true
 
@@ -939,7 +968,7 @@ func sync(sim: HybridSim) -> void:
 		var horn_ready := sim.can_use_war_horn() and not _pause_badge.visible
 		_btn_horn.disabled = not horn_ready
 		if sim.war_horn_cd > 0.0:
-			_btn_horn.text = "H Horn %ds" % ceili(sim.war_horn_cd)
+			_btn_horn.text = tr("H Horn %ds") % ceili(sim.war_horn_cd)
 		elif sim.horn_nearby_count() == 0:
 			_btn_horn.text = "H Horn (alone)"
 		else:
@@ -962,28 +991,28 @@ func sync(sim: HybridSim) -> void:
 		var al := sq.alive_count()
 		var fm: String = form_g[clampi(int(sq.formation), 0, 2)]
 		var od: String = str(ord_g.get(sq.order, "·"))
-		btn.text = "%d %s %d %s%s" % [sq.key, sq.name, al, fm, "◌" if sq.stealth else ("◇" if sq.ambush_hold else od)]
+		btn.text = "%d %s %d %s%s" % [sq.key, tr(sq.name), al, fm, "◌" if sq.stealth else ("◇" if sq.ambush_hold else od)]
 		if sim.campaign and sq.training_tier > 0:
 			btn.text += " " + ("I" if sq.training_tier == 1 else "II")
 		var slowed := 0
 		for member in sq.alive_members():
 			if sim.stake_speed_factor(member.pos) < 1.0: slowed += 1
-		btn.tooltip_text = "%s · %d standing\nOrder: %s · Morale: %d%%" % [sq.name, al, sq.order.capitalize(), roundi(sq.morale)]
+		btn.tooltip_text = tr("%s · %d standing\nOrder: %s · Morale: %d%%") % [tr(sq.name), al, tr(sq.order.capitalize()), roundi(sq.morale)]
 		if sim.campaign:
 			var tier: String = ["New band", "Drilled", "Seasoned"][clampi(sq.training_tier, 0, 2)]
 			var role: String = {"mixed": "Mixed", "spears": "Spear wall", "raiders": "Raiders", "slingers": "Slingers"}.get(sq.specialty, "Mixed")
-			btn.tooltip_text += "\n%s · %s · %.1f/4 training · %d veterans" % [role, tier, sq.service_average, sq.veterans]
-			if sq.specialty == "spears": btn.tooltip_text += "\nTrained spears: defend in LINE for frontal protection."
-			elif sq.specialty == "raiders": btn.tooltip_text += "\nTrained swords: attack in WEDGE for lower strike stamina."
-			elif sq.specialty == "slingers": btn.tooltip_text += "\nTrained slingers: use high ground for lower throw stamina."
+			btn.tooltip_text += "\n" + tr("%s · %s · %.1f/4 training · %d veterans") % [tr(role), tr(tier), sq.service_average, sq.veterans]
+			if sq.specialty == "spears": btn.tooltip_text += "\n" + tr("Trained spears: defend in LINE for frontal protection.")
+			elif sq.specialty == "raiders": btn.tooltip_text += "\n" + tr("Trained swords: attack in WEDGE for lower strike stamina.")
+			elif sq.specialty == "slingers": btn.tooltip_text += "\n" + tr("Trained slingers: use high ground for lower throw stamina.")
 		if sq.ambush_hold:
-			btn.tooltip_text += "\nAmbush hold · no pursuit or missiles"
+			btn.tooltip_text += "\n" + tr("Ambush hold · no pursuit or missiles")
 		if sq.stealth:
-			btn.tooltip_text += "\nSneaking · slower, harder to see, strikes back only when attacked"
+			btn.tooltip_text += "\n" + tr("Sneaking · slower, harder to see, strikes back only when attacked")
 		elif sim.raid != null:
-			btn.tooltip_text += "\nUpright · visible from twice as far; T to sneak"
+			btn.tooltip_text += "\n" + tr("Upright · visible from twice as far; T to sneak")
 		if slowed > 0:
-			btn.tooltip_text += "\n%d crossing defensive stakes (−35%% speed)" % slowed
+			btn.tooltip_text += "\n" + tr("%d crossing defensive stakes (−35%% speed)") % slowed
 		_style_btn(btn, sq.selected and al > 0)
 		btn.disabled = (al == 0)
 		var mf: ColorRect = _squad_morale_bars[sq.key]

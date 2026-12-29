@@ -2,8 +2,96 @@
   "valley": {
     "shock": 20, "guard_hours": 6, "wreck_hours": 30,
     "crossings": [[7.5, 3.5], [8.5, 7.5]],
-    "care_hours": 1.0, "care_heal": 30, "care_food": 1,
+    "overrun_captives": 2, "care_hours": 1.0, "care_heal": 30, "care_food": 1,
     "retreat_food": 6, "defeat_food": 12
+  },
+  "logistics": {
+    "carry_days": 6,
+    "low_days": 2,
+    "route_guard_bonus": 2
+  },
+  "escort_bonus": {
+    "vigilancia": 1,
+    "castigo": 2,
+    "pretor": 4
+  },
+  "forts": {
+    "reserve": 24,
+    "reserve_per_convoy": 4,
+    "magazine": 90,
+    "patrol_min_garrison": 8
+  },
+  "war": {
+    "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
+    "start_day": 167,
+    "days_to_arrival": 17,
+    "days_to_rains": 35,
+    "hurry_days": 4,
+    "levy_first": 1,
+    "levy_gap": 2,
+    "levy_notice": 2,
+    "levy_order": [
+      "ribeira",
+      "vau"
+    ],
+    "levy_silver": {
+      "ribeira": 16,
+      "vau": 10
+    },
+    "reprisal_days": 2,
+    "vetilius_base": 16,
+    "vetilius_max": 32,
+    "food_per_man": 10,
+    "broken_men": 12,
+    "refused_men": 3,
+    "failures_end": 4,
+    "muster_hours": 24,
+    "demand_hours": 24,
+    "hungry_below": 1.5,
+    "hungry_days": 3,
+    "resolve": {
+      "base": 21,
+      "submitted": 5,
+      "anger": 5,
+      "hungry_column": 8,
+      "pact": 20,
+      "council": 15,
+      "walls": 10,
+      "grain": 8,
+      "band": 12,
+      "company": 12,
+      "company_men": 6,
+      "hunger": 15
+    },
+    "want": {
+      "ribeira": 3,
+      "vau": 2,
+      "penedo": 1
+    },
+    "larder": 30,
+    "ribeira_food": 3,
+    "hide_hours": 6,
+    "hide_days": 8,
+    "boats_silver": 25,
+    "boats_hours": 20,
+    "arms": 3,
+    "rivalry": 8,
+    "council_food": 12,
+    "rally_food": 10,
+    "harm_breaks": 2,
+    "band_men": 8,
+    "band_hours": 72,
+    "road_post": [
+      5.5,
+      6.5
+    ],
+    "crossing_seen": 3,
+    "crossing_hours": 48,
+    "place_km": 1.2,
+    "place_days": 6,
+    "escort_per_loss": 2,
+    "forget_days": 8,
+    "vau_news_km": 6
   },
   "name": "Two crossings",
   "width": 14,

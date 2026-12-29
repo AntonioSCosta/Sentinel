@@ -35,6 +35,9 @@ var _snap := {}   # taken while an encounter is pending; compared with the state
 var _card: PanelContainer
 var _card_id := ""
 var _acts: SiteActions
+var war: WarStrip
+var advancing := false     ## the game runs on until something worth a decision happens
+var dev := false           ## --dev: development choices stay visible
 var site_anchor := Vector2(-1, -1)   ## screen position of the selected site, set by the game each frame
 
 
@@ -93,6 +96,9 @@ func _ready() -> void:
 	_acts = SiteActions.new()
 	_acts.command.connect(func(n, a): command.emit(n, a))
 	add_child(_acts)
+	war = WarStrip.new()
+	war.command.connect(func(n, a): command.emit(n, a))
+	add_child(war)
 
 
 func _label(at: Vector2, size_px: int, col: Color) -> Label:
@@ -162,7 +168,8 @@ func refresh(delta: float) -> void:
 	_refresh_field()
 	# one panel at a time: the encounter card and the company panel take the place panel's room
 	var open_place := "" if state.encounter.pending != null or _roster.visible else selected
-	_acts.show_for(state, ctx, strings, open_place, site_anchor, Rect2(8, 44, 1584, 760))
+	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, Rect2(8, 92, 1584, 712) if War.on(state) else Rect2(8, 44, 1584, 760))
+	war.refresh(state, ctx, strings)
 	_refresh_card()
 	_refresh_strip(delta)
 	if _roster.visible and _roster_rev != int(state.revision):
@@ -182,7 +189,7 @@ func _draw_top() -> void:
 	if ctx.scenario == "micro04":
 		when = when.replace(":00", ":%02d" % int(fmod(state.hours, 1.0) * 60))
 		if paused and state.encounter.pending == null:
-			pace += "   [Space]"
+			pace += "   [%s]" % strings.t("ui.key_space")
 	_top.text = "%s   ·   %s   ·   %s" % [when, sky, pace]
 	_help.text = strings.t("ui.help") + "\n" + strings.t("ui.atlas_keys")
 	_company.text = status_line()
@@ -198,16 +205,16 @@ func status_line() -> String:
 	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:
-			stance = "Regrouping · %d min" % ceili(remaining * 60)
+			stance = strings.t("ui.stance.regroup", {"n": ceili(remaining * 60)}) if remaining < 1.0 else strings.t("ui.stance.busy", {"n": ceili(remaining)})
 		elif c.stance == "march" and c.path.is_empty() and c.target == null:
-			stance = "Standing by"
+			stance = strings.t("ui.stance.idle")
 	var parts := PackedStringArray([stance,
 		strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}),
 		_warn(strings.t("ui.food", {"food": int(c.food), "days": days}), days <= 2, days <= 5)])
 	if ctx.rules.has("valley"):
 		var hurt := Interactions._wounded(state, ctx)
 		if hurt:
-			parts.append("[color=#ffad7b]%d wounded  −%d%% march[/color]" % [hurt, roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))])
+			parts.append("[color=#ffad7b]" + strings.t("ui.wounded_march", {"n": hurt, "p": roundi(100 * (1.0 - ctx.rules.company.wounded_speed_factor))}) + "[/color]")
 	var tired := int(c.get("fatigue", 0.0))
 	if tired >= 30:
 		parts.append(_warn(strings.t("ui.fatigue", {"n": tired}), tired >= 70, true))
@@ -242,9 +249,10 @@ func _draw_chronicle() -> void:
 
 ## Field orders, bottom right: rebuilt only when the language changes. The place itself is in SiteActions (V0.6).
 func _refresh_field() -> void:
-	if _field_key == strings.locale:
+	var key := strings.locale + str(advancing)
+	if _field_key == key:
 		return
-	_field_key = strings.locale
+	_field_key = key
 	for ch in _field_row.get_children():
 		_field_row.remove_child(ch)
 		ch.queue_free()
@@ -254,10 +262,13 @@ func _refresh_field() -> void:
 
 ## Field orders, bottom right: always there, a word each; "?" opens the keys.
 func _field_buttons() -> void:
+	if ctx.rules.has("war"):
+		_button(_field_row, strings.t("ui.advance_on" if advancing else "ui.advance"), "advance")
 	_button(_field_row, strings.t("ui.rest"), "rest")
 	_button(_field_row, strings.t("ui.ambush"), "ambush")
 	_button(_field_row, strings.t("ui.halt"), "halt")
 	_button(_field_row, strings.t("ui.roster"), "roster")
+	_button(_field_row, strings.t("ui.lang"), "lang")
 	var q := _button(_field_row, "?", "")
 	q.pressed.connect(toggle_help)
 
@@ -301,11 +312,11 @@ func _refresh_card() -> void:
 			_text(box, strings.t("ui.enc.camp_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 	if ctx.rules.has("valley") and real_battle:
 		if req.initiative == "prepared":
-			_text(box, "Surprise   ·   −%d Roman morale at contact" % ctx.rules.valley.shock, GOLD, 16)
+			_text(box, strings.t("ui.enc.shock", {"n": ctx.rules.valley.shock}), GOLD, 16)
 		if them.cargo != null:
-			_text(box, "Expect a crossing guard.", INK, 14)
+			_text(box, strings.t("ui.enc.expect_guard"), INK, 14)
 		elif req.encounter_type != "assalto-acampamento":
-			_text(box, "Break the patrol. A retreat costs provisions.", INK, 14)
+			_text(box, strings.t("ui.enc.break_patrol"), INK, 14)
 	elif real_battle:
 		_text(box, strings.t("ui.enc.real"), DIM, 12)
 	else:
@@ -315,9 +326,9 @@ func _refresh_card() -> void:
 	if real_battle:
 		# V0.7: Hybrid Combat V3 on the chosen ground; the previous engine stays as a labelled regression fallback.
 		_button(row, strings.t("ui.enc.fight_real"), "fight_hybrid", [], HybridCampaignAdapter.ground_of(req) != "")
-		if req.encounter_type != "assalto-acampamento":
+		if req.encounter_type != "assalto-acampamento" and dev:
 			_button(row, strings.t("ui.enc.fight_legacy"), "fight")
-		elif HybridCampaignAdapter.raid_possible(req):
+		if req.encounter_type == "assalto-acampamento" and HybridCampaignAdapter.raid_possible(req):
 			# V0.9b: the same praetor's camp, entered by night with the same company (no separate campaign).
 			_text(box, strings.t("ui.enc.raid_hint"), INK, 13)
 			var read := supply_text(strings, state.intel.known.get(str(req.sides[1].source.id), {}))
@@ -357,6 +368,7 @@ func _refresh_strip(delta: float) -> void:
 	elif pending == null and not _snap.is_empty():
 		_strip.show_chips(ResultStrip.summarize(_snap, state, ctx), strings, ctx)
 		_snap = {}
+	_strip.position.y = 92.0 if War.on(state) else 40.0   # below the campaign line
 	_strip.relocalize(strings, ctx)
 	_strip.tick(delta)
 

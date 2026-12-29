@@ -56,7 +56,7 @@ func show_title(main: String, sub: String, note: String) -> void:
 
 
 func set_discoveries(found: int, total: int) -> void:
-	counter.text = "DISCOVERIES  %d / %d" % [found, total]
+	counter.text = tr("DISCOVERIES  %d / %d") % [found, total]
 
 
 func set_prompt(text: String) -> void:
@@ -65,7 +65,7 @@ func set_prompt(text: String) -> void:
 
 
 func show_note(label_text: String, body: String, already_read: bool) -> void:
-	note_title.text = label_text.to_upper() + ("   · READ BEFORE" if already_read else "")
+	note_title.text = tr(label_text).to_upper() + (tr("   · READ BEFORE") if already_read else "")
 	note_text.text = body
 	note_panel.visible = true
 	_note_time = 7.0
@@ -79,7 +79,7 @@ func show_end(heading: String, exit_line: String, found_this_visit: int, found_t
 	for l: Label in [title, subtitle, title_note]:
 		l.visible = false
 	end_title.text = heading
-	end_lines.text = "%s\n\nDiscoveries this visit: %d\nRead in the ruins: %d of %d\n\nThe visit is closed." % [
+	end_lines.text = tr("%s\n\nDiscoveries this visit: %d\nRead in the ruins: %d of %d\n\nThe visit is closed.") % [
 		exit_line, found_this_visit, found_total, total]
 	end_layer.visible = true
 

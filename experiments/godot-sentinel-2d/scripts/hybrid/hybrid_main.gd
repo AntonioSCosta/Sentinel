@@ -31,6 +31,7 @@ signal encounter_finished(result: Dictionary)
 signal encounter_failed(reasons: Array)
 signal returned()
 var campaign_request: Dictionary = {}
+var dev := true   ## false in the campaign without --dev: no modes A/B, no light study
 var campaign_approach := ""   ## V0.9b: "raid" when the player chose the night raid on the campaign card
 var campaign_rules: Dictionary = {}
 var _campaign_seed := 0
@@ -209,7 +210,7 @@ func _start_campaign() -> void:
 		encounter_failed.emit.call_deferred(started.errors)
 		return
 	battle_renderer.rebuild_world_nodes()
-	hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing())
+	hud.set_campaign(int(sim.stats.lus_alive), int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev)
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
 	hud.show_start_picker()
@@ -293,7 +294,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	sim.start_encounter(current_encounter, p_mode, p_seed)
 	if current_encounter.has("shock"):
 		var notice := Label.new()
-		notice.text = "SURPRISE    /    −%d Roman morale" % current_encounter.shock
+		notice.text = tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock
 		notice.add_theme_color_override("font_color", Color("ffe199"))
 		notice.add_theme_constant_override("outline_size", 6)
 		notice.add_theme_font_size_override("font_size", 19)
@@ -451,10 +452,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_SPACE:
 			_toggle_pause()
 			return
-		if kc == KEY_N:
+		if kc == KEY_N and dev:
 			_cycle_sky()
 			return
-		if kc == KEY_M:
+		if kc == KEY_M and dev:
 			var nxt := HybridSim.ControlMode.MODE_A_TACTICAL if sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID else HybridSim.ControlMode.MODE_B_HYBRID
 			_switch_mode_live(nxt)
 			return

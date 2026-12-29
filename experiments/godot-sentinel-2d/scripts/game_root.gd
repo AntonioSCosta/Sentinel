@@ -5,7 +5,7 @@ extends Node
 ## freezes a canonical `sentinel.encounter.request` v1, the battle returns a canonical `sentinel.encounter.result` v1,
 ## and `Encounters.apply` changes the world once (docs/CONTRACT.md).
 ##
-## Options after `--`:  --seed=N · --lang=pt-PT · --continue (load the autosave) · --test-adapter (the labelled stand-in
+## Options after `--`:  --seed=N · --lang=pt-PT (else the language last chosen) · --dev (previous engine, modes A and B) · --continue (load the autosave) · --test-adapter (the labelled stand-in
 ## instead of the real battle, for automated runs only).
 
 const SAVE_PATH := "user://sentinel_campaign.save"
@@ -48,6 +48,7 @@ func _ready() -> void:
 		save_path = "user://micro04.save"
 		autosave_path = "user://micro04_auto.save"
 	strings = Strings.new()
+	strings.set_locale(str(_args().get("lang", Strings.saved_locale())))
 	test_provider = TestTacticalAdapter.new(ctx.rules)
 	world = Node2D.new()
 	world.name = "World"
@@ -84,6 +85,7 @@ func _ready() -> void:
 			window.move_to_center()
 	use_real_battle = not args.has("test-adapter")
 	hud.real_battle = use_real_battle
+	hud.dev = args.has("dev")
 	var started := false
 	if args.has("continue"):
 		var r := SaveGame.read(autosave_path, ctx)
@@ -114,6 +116,9 @@ func _start(s: Dictionary) -> void:
 	if micro:
 		map.feedback.reset()
 		hud.paused = true
+		hud.advancing = false
+		if hud.war != null:
+			hud.war.reset()
 		_follow = true
 		map.position = VIEW.get_center() - map.to_px(Vision.company_pos(state)) * map.scale.x
 		_clamp_map()
@@ -134,14 +139,23 @@ func _start(s: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _away():
 		return
+	if not hud.paused and state.over == null:
+		hud.war.put_away()   # letting time run is an answer to the opening page
 	if not hud.paused and state.encounter.pending == null and state.over == null:
 		var speeds: Array = ctx.rules.speeds_hours_per_second
-		_acc += delta * float(speeds[hud.speed]) / float(ctx.rules.tick_hours)
-		map.step_seconds = clampf(float(ctx.rules.tick_hours) / float(speeds[hud.speed]), 0.05, 4.0 if micro else 0.6)
+		var pace := float(speeds[-1] if hud.advancing else speeds[hud.speed])
+		_acc += delta * pace / float(ctx.rules.tick_hours)
+		map.step_seconds = clampf(float(ctx.rules.tick_hours) / pace, 0.05, 4.0 if micro else 0.6)
 		var n := mini(int(_acc), 64)
 		_acc -= n
 		if n > 0:
+			var from_h := float(state.hours)
 			WorldSim.step(state, ctx, n)
+			if hud.advancing and _news(from_h):
+				hud.advancing = false
+				hud.paused = true
+	if hud.advancing and (state.encounter.pending != null or state.over != null):
+		hud.advancing = false
 	# the frozen request is on disk before anybody fights it: a crash in the battle resumes at the card
 	if state.encounter.pending != null and _saved_pending != str(state.encounter.pending.encounter_id):
 		_saved_pending = str(state.encounter.pending.encounter_id)
@@ -158,10 +172,23 @@ func _process(delta: float) -> void:
 	hud.selected = selected
 	if micro and selected != "":
 		var reach := float(ctx.rules.company.scout_km) if ctx.region.sites[selected].kind == "fort" else 1.0
-		if Vision.company_pos(state).distance_to(ctx.region.site_pos(selected)) > reach:
+		if Vision.company_pos(state).distance_to(ctx.region.site_pos(selected)) > reach and not (War.on(state) and selected in War.IDS):
 			hud.selected = ""
 	hud.site_anchor = map.to_global(map.to_px(ctx.region.site_pos(selected))) if selected != "" else Vector2(-1, -1)
 	hud.refresh(delta)
+
+
+## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
+const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken",
+	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
+	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "deserted", "volunteer", "scouted"]
+
+
+func _news(since_h: float) -> bool:
+	if Chronicle.since(state, since_h).any(func(e): return e.code in NEWS):
+		return true
+	var c: Dictionary = state.company   # arrived, or the work is done
+	return c.stance == "march" and c.path.is_empty() and c.target == null and float(c.busy_until) <= float(state.hours)
 
 
 ## The place panel closes by itself once the company has stood at the selected place and marches away to somewhere
@@ -269,11 +296,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _away() or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
-		KEY_SPACE: hud.paused = not hud.paused
+		KEY_SPACE:
+			hud.paused = not hud.paused
+			hud.advancing = false
 		KEY_1, KEY_2, KEY_3, KEY_4:
 			hud.speed = event.keycode - KEY_0
 			hud.paused = false
 		KEY_R: _on_command("rest", [])
+		KEY_T: _on_command("advance", [])
+		KEY_L: _on_command("lang", [])
 		KEY_A: _on_command("ambush", [])
 		KEY_TAB: hud.toggle_roster()
 		KEY_F5: _on_command("save", [])
@@ -329,6 +360,20 @@ func _on_command(name: String, args: Array) -> void:
 	if micro and name not in ["ambush", "fight", "fight_hybrid", "fight_raid"]:
 		map.feedback.sound("order", 1.28)
 	match name:
+		"advance":
+			hud.advancing = not hud.advancing and state.over == null
+			hud.paused = not hud.advancing
+			if hud.advancing and state.company.stance == "march" and state.company.path.is_empty() and state.company.target == null \
+					and float(state.company.busy_until) <= float(state.hours):
+				Commands.rest(state)   # waiting with nothing to do is resting
+		"lang":
+			strings.set_locale(Strings.LOCALES[(Strings.LOCALES.find(strings.locale) + 1) % Strings.LOCALES.size()])
+			Strings.save_locale(strings.locale)
+		"select":
+			selected = args[0]
+			_stood_at = ""
+		"new_campaign":
+			_start(WorldGen.new_campaign(int(Time.get_unix_time_from_system()) % 1000000, ctx))
 		"rest":
 			_report(Commands.rest(state))
 			if micro:
@@ -336,7 +381,7 @@ func _on_command(name: String, args: Array) -> void:
 		"halt": _report(Commands.halt(state))
 		"ambush":
 			var ambush := Commands.ambush(state, ctx)
-			_report(ambush)
+			_report(ambush, strings.t("ui.scouted_ground") if War.scouted(state, ctx, Vision.company_pos(state)) else "")
 			if micro:
 				map.feedback.sound("trap_snap" if ambush.ok else "invalid")
 				if ambush.ok:
@@ -372,8 +417,11 @@ func _on_command(name: String, args: Array) -> void:
 			if r.ok and r.get("scene", "") == "village":
 				_open_village(args[0])
 				return
-			if micro and r.ok and args[1] in ["rest", "help", "scout", "treat", "council"]:
+			if micro and r.ok and (args[1] in ["rest", "help", "scout", "treat", "council"] or float(state.company.busy_until) > float(state.hours)):
 				hud.paused = false
+			if r.ok and args[1].begins_with("war_"):
+				map.feedback.sound("rally" if args[1] in ["war_swear", "war_council"] else "order_done", 1.0)
+				_autosave()
 			if args[1] == "leave":
 				selected = ""
 			elif r.ok and r.has("visit_id"):
@@ -428,6 +476,8 @@ func _open_battle(req: Dictionary, hybrid := false, approach := "") -> void:
 		b = TacticalMain.new()
 	b.name = "TacticalBattle"
 	b.campaign_request = req.duplicate(true)
+	if hybrid:
+		b.dev = hud.dev
 	if hybrid and approach != "":
 		b.campaign_approach = approach   # V0.9b: "raid" — the player's choice on the card; the request is unchanged
 	b.campaign_rules = ctx.rules
