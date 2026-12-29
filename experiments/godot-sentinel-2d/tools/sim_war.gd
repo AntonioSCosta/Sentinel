@@ -5,6 +5,7 @@ extends SceneTree
 ## --guards=N (R5D): any plan, leaving N men (the greenest) in every village that will have them, while 8 can still march
 ## --hunt (R6A): any plan, sending four men after the likeliest game whenever the food is short of four days
 ## --bands=fight|pay|leave (R6A): what is done about bandits: fought when the odds are fair, paid when they are not, or left alone
+## --trade (R6B): any plan, dealing with whoever is beside the company: spare arms sold, bread bought for five days, timber for a palisade
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
 const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy"]
@@ -22,6 +23,7 @@ var captain := ""
 var guards := 0
 var hunting := false
 var bands := "leave"
+var trading := false
 
 
 func _initialize() -> void:
@@ -35,6 +37,7 @@ func _initialize() -> void:
 	guards = int(args.get("guards", 0))
 	hunting = args.has("hunt")
 	bands = str(args.get("bands", "leave"))
+	trading = args.has("trade")
 	var seeds := int(args.get("seeds", 8))
 	for plan in PLANS:
 		if args.has("plan") and args.plan != plan:
@@ -47,12 +50,12 @@ func _initialize() -> void:
 			tally[r.end] = int(tally.get(r.end, 0)) + 1
 			for k in sums:
 				sums[k] += r[k]
-			for k in r.hills: hill[k] = float(hill.get(k, 0.0)) + float(r.hills[k])
+			for k in r.hills: if k != "with": hill[k] = float(hill.get(k, 0.0)) + float(r.hills[k])
 			if args.has("v"):
 				print("  ", plan, " ", r)
 		print("%-10s %s | min %.0f acts %.0f fights %.1f longest wait %.0fs first act %.0fs" % [plan, tally, sums.min / seeds,
 			sums.acts / float(seeds), sums.fights / float(seeds), sums.wait / seeds, sums.first / seeds])
-		print("%-10s hills: %s" % [plan, " ".join(["hunts", "food", "hurt", "met", "beaten", "settled", "stole", "seen"].map(func(k): return "%s %.1f" % [k, float(hill.get(k, 0.0)) / seeds]))])
+		print("%-10s hills: %s" % [plan, " ".join(["hunts", "food", "hurt", "met", "beaten", "settled", "stole", "seen", "deals", "earned", "spent", "built"].map(func(k): return "%s %.1f" % [k, float(hill.get(k, 0.0)) / seeds]))])
 	quit()
 
 
@@ -103,7 +106,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (bands == "fight" and _clear(s)) or _decide(plan, s):
+		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (trading and _trade(s, hills)) or (bands == "fight" and _clear(s)) or _decide(plan, s):
 			acts += 1
 			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
 			t += THINK
@@ -267,6 +270,36 @@ func _forage(s: Dictionary, hills: Dictionary) -> bool:
 			var worth := float(Hunting.outlook(s, ctx, k, men).mean)
 			if worth > float(best.get("worth", 0.4)): best = {"k": k, "men": men, "worth": worth}
 	return not best.is_empty() and Commands.hunt(s, ctx, best.k, best.men).ok
+
+
+## R6B: once a day with each: sells the spare arms beyond two of a kind, buys bread, and a palisade's worth of timber if that is paid for.
+func _trade(s: Dictionary, hills: Dictionary) -> bool:
+	hills["built"] = s.chronicle.filter(func(e): return str(e.code).begins_with("built_")).size()
+	if Commands.make_why(s, ctx, "stakes") == "" and s.war.levy == null and Commands.make(s, ctx, "stakes").ok: return true
+	for who in Trade.partners(s, ctx):
+		if int(hills.get("with", {}).get(who, 0)) == Clock.day_of(s.hours): continue
+		if not hills.has("with"): hills["with"] = {}
+		hills["with"][who] = Clock.day_of(s.hours)
+		var lines := {}
+		var d := Trade.partner(s, ctx, who)
+		for kind in ctx.rules.items:
+			lines[kind] = -mini(maxi(0, Trade.ours(s, ctx, kind) - (0 if ctx.rules.items[kind].get("roman", false) else 2)), Trade.wants(ctx, d, kind))
+			if lines[kind] < 0 and not Trade.quote(s, ctx, who, lines).ok: lines[kind] = 0
+		for n in maxi(0, ceili(5.0 * Company.food_per_day(s, ctx, "plain") - float(s.company.food))):
+			lines["food"] = int(lines.get("food", 0)) + 1
+			if not Trade.quote(s, ctx, who, lines).ok:
+				lines.food -= 1
+				break
+		if float(s.company.food) + int(lines.get("food", 0)) > 12.0 and int(s.company.get("works", {}).get("stakes", 0)) < 1 and Trade.stock(d, "timber") >= 8:
+			lines["timber"] = 8
+			if not Trade.quote(s, ctx, who, lines).ok: lines.erase("timber")
+		var r := Commands.deal(s, ctx, who, lines)
+		if r.ok:
+			hills["deals"] = int(hills.get("deals", 0)) + 1
+			hills["earned"] = int(hills.get("earned", 0)) + r.gain
+			hills["spent"] = int(hills.get("spent", 0)) + r.cost
+			return true
+	return false
 
 
 ## R6A: goes after a band in sight that has robbed somebody and is no stronger than we are.

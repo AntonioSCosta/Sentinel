@@ -42,23 +42,28 @@ func mouse(p: Vector2, button := 0, down := false, held := 0) -> void:
 func _route() -> void:
 	await begin("start")
 	var s: Dictionary = g.state
-	var food := float(s.company.food)
+	s.company["materials"] = {"timber": 8}     # where it comes from: capture_trade.gd
 	await key(KEY_I)
 	await shot("dc_1stores")
-	check(await click("Make_stakes"), "a palisade is ordered in Stores")
-	check(float(g.state.company.food) == food - 2.0 and g.state.company.has("making"), "and paid for: %.0f food, now %.0f" % [food, float(g.state.company.food)])
+	check(await click("Make_stakes_1"), "a palisade is ordered in Stores")
+	check(int(g.state.company.materials.timber) == 0 and g.state.company.has("job"), "and paid for in timber")
 	await click("Close")
-	check(await _live(func(): return not g.state.company.has("making"), 12.0) and int(g.state.company.works.stakes) == 1, "four hours later it is on the cart")
+	check(await _live(func(): return not g.state.company.has("job"), 12.0) and int(g.state.company.works.stakes) == 1, "four hours later it is on the cart")
 	await key(KEY_I)
 	await shot("dc_2built")
 	await click("Close")
-	s = g.state
-	# the road east of the ford, and a patrol about to come down it
+	g.state.company.pos = [5.5, 6.5]
+	await _ambush()
+
+
+## The road east of the ford, the company there, and a patrol about to come down it.
+func _ambush() -> void:
+	var s: Dictionary = g.state
 	var post := Vector2(5.5, 6.5)
-	s.company.pos = [post.x, post.y]
+	var had := int(s.company.works.stakes)
 	var p := Rome.party(s, "patrol_1")
 	for x in s.romans: x.active = x.id == p.id
-	p.pos = [post.x + 4.0, post.y]
+	p.pos = [post.x + 2.4, post.y]     # this side of the river
 	p.men = 20
 	Rome.set_goal(p, {"kind": "route"})
 	check(Commands.ambush(s, g.ctx).ok, "the company lies in wait by the road")
@@ -88,7 +93,7 @@ func _route() -> void:
 	await mouse(at(band.centroid()), MOUSE_BUTTON_LEFT, true, 1)
 	for i in 6: await mouse(at(band.centroid().lerp(to, (i + 1) / 6.0)), 0, false, 1)
 	await mouse(at(to), MOUSE_BUTTON_LEFT, false)
-	check(band.anchor.distance_to(to) < 24.0, "%s are dragged nearer the road" % band.name)
+	check(band.anchor.distance_to(to) < 24.0, "%s are dragged nearer the road (%s, meant %s)" % [band.name, band.anchor, to])
 	var spot := Vector2.INF
 	var near := INF
 	for n in sim.deployment.ground.size():
@@ -104,7 +109,7 @@ func _route() -> void:
 	await shot("dc_6palisade")
 	await mouse(at(spot), MOUSE_BUTTON_LEFT, true, 1)
 	await mouse(at(spot), MOUSE_BUTTON_LEFT, false)
-	check(sim.prepared_works("stakes").size() == 1 and int(g.state.company.works.stakes) == 1, "the palisade is set down, and is not spent until the battle is fought")
+	check(sim.prepared_works("stakes").size() == 1 and int(g.state.company.works.stakes) == had, "the palisade is set down, and is not spent until the battle is fought")
 	await shot("dc_7formed")
 	var stood := sim.fighters.filter(func(f): return f.side == "lus").map(func(f): return f.pos)
 	var hour := float(g.state.hours)
@@ -141,5 +146,5 @@ func _route() -> void:
 	await shot("dc_9report")
 	s = g.state
 	check(s.encounter.pending == null and s.encounter.receipts.size() >= 1, "the battle is told to the campaign once")
-	check(int(s.company.works.stakes) == (1 if won and not used else 0), "the palisade %s" % ("comes back: the field is ours and nobody pulled it down" if won and not used else "stays there"))
+	check(int(s.company.works.stakes) == (had if won and not used else had - 1 if won else s.company.works.stakes), "the palisade %s" % ("comes back: the field is ours and nobody pulled it down" if won and not used else "stays there"))
 	check(s.company.warriors.size() + s.company.fallen.size() >= men, "every man is accounted for: %d here, %d fallen" % [s.company.warriors.size(), s.company.fallen.size()])

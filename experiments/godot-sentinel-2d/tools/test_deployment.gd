@@ -432,30 +432,18 @@ func _campaign() -> void:
 	var rules: Dictionary = ctx.rules.works
 	s.company.pos = [ctx.region.site_pos(s.settlements[0].id).x, ctx.region.site_pos(s.settlements[0].id).y]
 	s.romans.map(func(x): x.active = false)
-	check(not s.company.has("works") and Commands.make_why(s, ctx, "stakes") == "", "a campaign starts with none, and a village has the timber")
-	var food := float(s.company.food)
-	var silver := int(s.company.silver)
-	check(Commands.make(s, ctx, "stakes").ok and s.company.food == food - rules.stakes.food and not s.company.has("works"), "it is paid when it is begun")
+	check(not s.company.has("works") and Commands.make_why(s, ctx, "stakes") == "short_timber", "a campaign starts with none, and none can be built without timber")
+	s.company["materials"] = {"timber": 8, "straw": 8}     # R6B: test_trade.gd says where they come from
+	check(Commands.make(s, ctx, "stakes").ok and int(s.company.materials.timber) == 0 and not s.company.has("works"), "it is paid when it is begun")
 	check(Commands.make(s, ctx, "fire_roll").why == "busy" and Commands.train_why(s, ctx) != "", "and meanwhile the men do nothing else")
 	s = JSON.parse_string(JSON.stringify(s))
-	while s.company.has("making"): WorldSim.step(s, ctx, 1)
+	while s.company.has("job"): WorldSim.step(s, ctx, 1)
 	check(float(s.hours) - float(s.company.busy_until) < 0.5 and s.company.works == {"stakes": 1}, "it is ready when the hours are up, once, also across a save")
 	var load := Company.load_factor(s, ctx)
-	check(Commands.make(s, ctx, "fire_roll").ok and int(s.company.silver) == silver - rules.fire_roll.silver, "the ball of straw costs silver")
-	while s.company.has("making"): WorldSim.step(s, ctx, 1)
+	check(Commands.make(s, ctx, "fire_roll").ok and int(s.company.materials.straw) == 0, "the ball costs straw")
+	while s.company.has("job"): WorldSim.step(s, ctx, 1)
 	s.company.works.stakes = int(rules.most)
 	check(Commands.make_why(s, ctx, "stakes") == "works_full" and Company.load_factor(s, ctx) <= load, "there is a limit, and they weigh")
-	s.company.works.stakes = 0
-	s.company.food = 1.0
-	check(Commands.make_why(s, ctx, "stakes") == "no_food", "no food, no palisade")
-	s.company.food = 40.0
-	s.company.silver = 0
-	check(Commands.make_why(s, ctx, "fire_roll") == "no_silver", "no silver, no straw")
-	for at in ctx.region.sites:      # somewhere that is no village and no wood
-		s.company.pos = [ctx.region.site_pos(at).x + 3.0, ctx.region.site_pos(at).y + 3.0]
-		if ctx.region.kind_for(Region.cell_of(Vision.company_pos(s)), s.intel.paths) in ["plain", "road"] and Company.settlement_here(s, ctx, Vision.company_pos(s)).is_empty(): break
-	s.company.silver = 50
-	check(Commands.make_why(s, ctx, "stakes") == "no_timber" and Commands.make_why(s, ctx, "fire_roll") == "no_straw", "nor in the open, far from both")
 
 	print("\nWhat a battle leaves of it")
 	for won in [true, false]:
