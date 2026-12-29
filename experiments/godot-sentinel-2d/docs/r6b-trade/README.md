@@ -1,7 +1,7 @@
 # R6B — Trade and military construction
 
 Built on R6A.1. One store of goods, one silver, one clock and one save file: nothing here has an inventory or a currency of its
-own. Automated runs and captures below are not human playtests.
+own. Automated runs and captures below are not human playtests. Later checks and corrections: [final validation](../r6b-validation/README.md).
 
 ## What the player can do
 
@@ -46,6 +46,7 @@ numbers are used.
 
 - Two crews build two at once; three at most of each kind. Materials are paid when work begins.
 - While they work, the men cannot drill, hunt or lie in wait. Those out hunting do not count as hands.
+- Materials set aside for a work still count as load, and so does what is being cut.
 - Stopping keeps what is finished and returns the materials of the rest. Falling back from an enemy loses the work under way.
 
 No new kind of preparation was added, and no iron: nothing in the game would use it.
@@ -85,7 +86,7 @@ Known and left as it is:
 
 Ids are stable and none was changed. Numbers live in `world_rules.json`, names in `strings.json` (`item.<id>`), pictures in
 `looks.json`. To give a good its artwork, put the path of the texture in its `icon`. While it is empty, or the file is missing, the
-drawn sign named in `mark` is used.
+drawn sign named in `mark` is used. Sizes, places and tests: [handoff for R6C](../r6c-handoff.md).
 
 | Kind | Ids |
 | --- | --- |
