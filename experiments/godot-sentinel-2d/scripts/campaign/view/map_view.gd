@@ -6,6 +6,7 @@ extends Node2D
 ## at their last report, traces, cues, the company) is drawn each frame from the state.
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const March = preload("res://scripts/campaign/view/march_presentation.gd")
+const CIVIL := 100     ## _actor: a row of VauArt.CIVIL_ROW from here on, one of VauArt.ROLE_ROW below
 const TRAVELLERS = preload("res://assets/region/travellers.png")
 var _weary := false
 var feedback: Node2D
@@ -435,10 +436,12 @@ func _draw_parties() -> void:
 			_actor(2,at+Vector2(-9*direction,0),0.56,a,moving,false,left,phase,worn)
 			_actor(1,at+Vector2(5*direction,7),0.57,a,moving,false,left,phase,worn)
 			_actor(3,at+Vector2(13*direction,-2),0.54,a,moving,false,left,phase,worn)
-		elif k.kind == "merchant":     # R6B: a man, a mule and what it carries
-			_actor(9,at+Vector2(-5*direction,0),0.60,a,moving,false,left,phase,Color(0.82,0.70,0.52,a))
-			draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-5*direction-7,-15),Vector2(14,13)),false,Color(1,1,1,a))
-			_actor(1,at+Vector2(11*direction,6),0.55,a,moving,false,left,phase,Color(0.95,0.85,0.68,a))
+		elif k.kind == "merchant":     # R6B: an ox with baskets, the merchant with his staff, a porter with a sack. Nobody armed
+			_actor(7,at+Vector2(-9*direction,0),0.59,a,moving,false,left,phase)
+			for x in [-15, -4]:
+				draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(x*direction-5,-17),Vector2(11,11)),false,Color(1,1,1,a))
+			_actor(CIVIL + VauArt.CIVIL_ROW.anciao,at+Vector2(13*direction,5),0.62,a,moving,false,left,phase)
+			_actor(CIVIL + VauArt.CIVIL_ROW.carregador,at+Vector2(-3*direction,11),0.60,a,moving,false,left,phase)
 		elif k.kind == "travellers":
 			for i in 3:
 				var src := Rect2((2*(i%2)+((int(_time*4)+i)%2 if moving else 0))*14,0,14,22)
@@ -540,6 +543,9 @@ func _actor(role: int,p: Vector2,s: float,a: float,moving: bool,weary := false,l
 		var col := (int(phase) + role) % 8 if moving else (2 if weary else int(_time / .35 + role) % 4)
 		src.position = Vector2(col * 72, Motion.TABLE.clips[clip].row * 56)
 		sheet = Motion.SHEETS[id]
+	if role >= CIVIL:
+		src.position.y = (role - CIVIL) * 4 * 56
+		sheet = VauArt.tex("civil32")
 	# The art faces right by default. Mirror around the feet, not the map origin.
 	draw_set_transform(p.round(), 0.0, Vector2(-1.0 if left else 1.0, 1.0))
 	draw_texture_rect_region(sheet,dst,src,Color(.84,.80,.74,a) if weary else (tint if tint.a > 0.0 else Color(1,1,1,a)))
