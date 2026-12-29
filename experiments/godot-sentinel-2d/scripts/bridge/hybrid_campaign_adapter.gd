@@ -296,7 +296,7 @@ static func to_result(sim: HybridSim, req: Dictionary, rules: Dictionary) -> Dic
 			loot.append({"kind": kind})   # the existing loot path gives items to the company, exactly once
 	elif sim.mission_kind != "":
 		mission = {"kind": sim.mission_kind, "completed": won,
-			"progress": sim.raid_extracted if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
+			"progress": (maxi(sim.raid_extracted, sim.mission_required) if won else sim.raid_extracted) if sim.mission_kind == "raid_extract" else snappedf(sim.mission_hold_progress, 0.1),
 			"required": sim.mission_required if sim.mission_kind == "raid_extract" else sim.mission_hold_s}
 	return {
 		"contract": "sentinel.encounter.result", "contract_version": 1,

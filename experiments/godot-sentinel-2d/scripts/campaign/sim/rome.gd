@@ -321,11 +321,16 @@ static func _spotted(state: Dictionary, ctx: SimContext, p: Dictionary) -> void:
 	if p.kind == "convoy":
 		return
 	var strong := float(p.men) >= float(ctx.rules.patrol.pursue_ratio) * Company.fit_count(state, ctx)
-	if strong:
+	if strong and not _too_hungry_to_chase(ctx, p):
 		if p.goal.kind != "pursue":
 			set_goal(p, {"kind": "pursue", "last": [cp.x, cp.y], "seen": h})
 	elif fresh and band_at_least(ctx, state, "vigilancia"):   # once per new sighting; in routine times nobody marches out
 		_call_help(state, ctx, p, cp)
+
+
+## A column short of bread looks for bread first: a band in plain sight cannot lead it about until it starves.
+static func _too_hungry_to_chase(ctx: SimContext, p: Dictionary) -> bool:
+	return p.kind == "praetor" and ctx.rules.has("logistics") and autonomy(ctx, p) < float(ctx.rules.logistics.low_days)
 
 
 static func _call_help(state: Dictionary, ctx: SimContext, from: Dictionary, at: Vector2) -> void:
@@ -388,6 +393,8 @@ static func load_convoy(state: Dictionary, ctx: SimContext, p: Dictionary, for_p
 	var m: Dictionary = SimRng.weighted(state, ctx.rules.convoy_manifests)
 	p.manifest = m.id
 	var food := float(roundi(float(spec.food) * float(m.food_mult)))
+	if ctx.rules.forts.has("magazine_cap") and for_party.is_empty():   # R3: a full fort asks for men, not for more bread
+		food = minf(food, maxf(float(ctx.rules.forts.cart_min), float(ctx.rules.forts.magazine_cap) - float(fort(state, p.to).food)))
 	if ctx.rules.has("logistics"):
 		var lg: Dictionary = ctx.rules.logistics
 		if Clock.day_of(state.hours) < int(state.rome.get("route_guard_until", -1)):
@@ -711,7 +718,7 @@ static func logistics(state: Dictionary, ctx: SimContext, p: Dictionary) -> void
 		sp.state = "supplied"   # broke off hungry, then fed (a late convoy, a village): back to the hunt
 		_decide(p, g, _field_order(state, ctx))
 		return
-	if cur.kind in ["return", "raid", "pursue", "demand"]:
+	if cur.kind in ["return", "raid", "demand"] or cur.kind == "pursue" and not _too_hungry_to_chase(ctx, p):
 		return   # already going home, foraging, or after the company: decided tomorrow
 	var at_home := pos_of(p).distance_to(ctx.region.site_pos(p.home)) <= 1.0
 	if at_home:

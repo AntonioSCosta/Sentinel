@@ -7,7 +7,7 @@ extends RefCounted
 ## Every action runs an existing command, so the panel adds no rules of its own beyond `services`.
 
 const ICONS := {"enter": "door", "recruit": "spear", "trade": "grain", "rest": "fire", "treat": "herb", "smith": "anvil",
-	"ask": "ear", "help": "hand", "provisions": "grain", "council": "fire", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "leave": "path"}
+	"ask": "ear", "help": "hand", "leave_wounded": "herb", "provisions": "grain", "council": "fire", "shelter": "cave", "investigate": "eye", "scout": "eye", "free": "chain", "leave": "path"}
 
 
 ## Actions for site `id`, in display order. Empty when the site is not known.
@@ -37,6 +37,8 @@ static func available(state: Dictionary, ctx: SimContext, id: String) -> Array:
 				if reason == "" and ctx.rules.has("valley") and state.company.food < wounded * ctx.rules.valley.care_food:
 					reason = "no_meals"
 				out.append(_a("treat", reason == "", reason))
+			if state.company.warriors.any(func(w): return w.archetype != "chefe" and not Company.is_fit(ctx, w)):
+				out.append(_a("leave_wounded", s.raid == null and Company._in_haven(state, ctx, ctx.region.site_pos(id)), "cannot_nurse"))
 			out.append(_a("ask", serves and int(state.company.silver) >= int(ctx.rules.services.ask_silver) and int(s.get("ask_day", -1)) != Clock.day_of(state.hours),
 				"refuses" if not serves else ("asked" if int(s.get("ask_day", -1)) == Clock.day_of(state.hours) else "no_silver")))
 			out.append(_a("help", not gone and int(s.get("help_day", -9)) != Clock.day_of(state.hours), "helped"))
@@ -114,6 +116,8 @@ static func run(state: Dictionary, ctx: SimContext, id: String, action: String, 
 			return Commands.buy_arms(state, ctx, id)
 		"treat":
 			return Commands.treat(state, ctx, id)
+		"leave_wounded":
+			return Commands.leave_wounded(state, ctx, id)
 		"ask":
 			return Commands.ask(state, ctx, id)
 		"help":

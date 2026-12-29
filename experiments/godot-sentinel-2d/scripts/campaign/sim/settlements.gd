@@ -194,6 +194,7 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 		s.situation = "punished"
 		s.until = Clock.day_of(state.hours) + int(punish.days)
 		shift(state, ctx, s, 0.0, float(punish.fear), "punished")
+		Company.searched(state, ctx, s)
 	else:
 		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss))
 		shift(state, ctx, s, 0.0, float(r.requisition_fear), "requisitioned")

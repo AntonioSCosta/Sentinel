@@ -15,7 +15,7 @@ static func init(state: Dictionary, ctx: SimContext) -> void:
 	state.war = {"arrive": d + int(r.days_to_arrival), "end": d + int(r.days_to_rains), "came": false, "hurried": false,
 		"men0": 0, "failures": 0, "hungry": 0, "levy": null, "next_levy": d + int(r.levy_first), "levies": 0,
 		"reprisal": null, "pacts": {}, "deeds": {}, "harm": {}, "submitted": {}, "hidden": {}, "band": null,
-		"council": false, "target": "", "visits": {}, "suspect": {}, "seen_h": -1.0, "losses": 0, "loss_day": d,
+		"council": false, "offer": null, "next_offer": 0, "reminded": {}, "carts": 0, "target": "", "visits": {}, "suspect": {}, "seen_h": -1.0, "losses": 0, "loss_day": d,
 		"crossings": {}, "places": [], "stage": 0, "told_h": -99.0, "march_h": 0.0, "ending": null}
 
 
@@ -97,6 +97,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		w.loss_day = d
 	w.places = w.places.filter(func(x): return d - int(x[2]) < int(r.place_days))
 	if w.came:
+		_offers(state, ctx, d)
 		_hunger(state, ctx, d)
 	_note_stage(state, ctx)
 
@@ -117,7 +118,9 @@ static func _arrival(state: Dictionary, ctx: SimContext, d: int) -> void:
 	var at := ctx.region.site_pos("depot")
 	w.came = true
 	# The men he can lead into the hills are the men Castra Alta can feed: every cart that never arrived is missing here.
-	p.men = clampi(int(r.vetilius_base) + floori(float(f.food) / float(r.food_per_man)), int(r.vetilius_base), int(r.vetilius_max))
+	p.men = maxi(int(r.vetilius_min), mini(int(r.vetilius_max), int(r.vetilius_base) + floori(float(f.food) / float(r.food_per_man))) \
+		- int(r.men_per_cart) * int(w.get("carts", 0)))
+	w.next_offer = d + int(r.offer_first)
 	w.men0 = p.men
 	p.active = true
 	p.pos = [at.x, at.y]
@@ -159,6 +162,42 @@ static func _levies(state: Dictionary, ctx: SimContext, d: int) -> void:
 			break
 
 
+## R3: what Rome cannot take it tries to buy. While his men are fed, Vetilius courts one sworn community at a time, never
+## the one he is marching on: somebody has to go and answer, or its oath is gone when the days run out.
+static func _offers(state: Dictionary, ctx: SimContext, d: int) -> void:
+	var w: Dictionary = state.war
+	var r: Dictionary = ctx.rules.war
+	var fed: bool = str(Rome.supply(ctx, _praetor(state, ctx)).state) == "supplied"
+	if w.get("offer") != null:
+		var id: String = w.offer.id
+		if not w.pacts.has(id):
+			w.offer = null
+		elif d >= int(w.offer.day):
+			_close_offer(state, ctx)
+			if not fed:
+				_say(state, ctx, "offer_empty", {"id": id})
+				return
+			_say(state, ctx, "offer_taken", {"id": id})
+			Settlements.shift(state, ctx, Settlements.by_id(state, id), -6.0, -10.0, "took_the_offer")
+			_break(state, ctx, id)
+		return
+	if not fed or d < int(w.get("next_offer", 0)) or d + int(r.offer_notice) > int(w.end):
+		return
+	var best := ""
+	for id in IDS:   # the least sure of us
+		if w.pacts.has(id) and id != w.target and Settlements.by_id(state, id).raid == null \
+				and (best == "" or float(Settlements.by_id(state, id).trust) < float(Settlements.by_id(state, best).trust)):
+			best = id
+	if best != "":
+		w.offer = {"id": best, "day": d + int(r.offer_notice)}
+		_say(state, ctx, "offer", {"id": best, "days": int(r.offer_notice)})
+
+
+static func _close_offer(state: Dictionary, ctx: SimContext) -> void:
+	state.war.offer = null
+	state.war.next_offer = Clock.day_of(state.hours) + int(ctx.rules.war.offer_gap)
+
+
 static func _free_patrol(state: Dictionary) -> Dictionary:
 	for p in state.romans:
 		if p.active and p.kind == "patrol" and p.goal.kind in ["route", "rest", "investigate"] and not Vision._loaded(p):
@@ -177,8 +216,6 @@ static func _hunger(state: Dictionary, ctx: SimContext, d: int) -> void:
 		if int(w.hungry) >= int(ctx.rules.war.hungry_days):
 			_end(state, ctx, "starved")
 			return
-	elif int(w.hungry) > 0:
-		w.hungry = int(w.hungry) - 1
 	if d >= int(w.end):
 		_end(state, ctx, "held" if w.submitted.is_empty() else ("partial" if w.submitted.size() < IDS.size() else "submitted"))
 
@@ -355,6 +392,7 @@ static func escort(state: Dictionary, ctx: SimContext) -> int:
 
 static func _convoy_hit(state: Dictionary, ctx: SimContext) -> void:
 	state.war.losses = int(state.war.losses) + 1
+	state.war.carts = int(state.war.get("carts", 0)) + 1
 	state.war.loss_day = Clock.day_of(state.hours)
 	if int(state.war.losses) == 2:
 		_say(state, ctx, "escorts", {})
@@ -509,6 +547,7 @@ static func status(state: Dictionary, id: String) -> String:
 	if w.target == id: return "target"
 	if w.reprisal != null and w.reprisal.id == id: return "reprisal"
 	if w.levy != null and w.levy.id == id: return "levy"
+	if w.get("offer") != null and w.offer.id == id: return "offer"
 	if w.pacts.has(id): return "pact"
 	return "ready" if w.deeds.has(id) else "ask"
 
@@ -529,6 +568,12 @@ static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 		if w.levy != null and w.levy.id == id:
 			out.append(_o("war_pay", "" if int(c.silver) >= int(w.levy.silver) else "no_silver", {"silver": w.levy.silver}))
 			out.append(_o("war_refuse", "" if s.posture != "colabora" else "refuses", {}))
+		if w.get("offer") != null and w.offer.id == id:
+			var price: Array = r.offer_price[id]
+			var have: int = int(c.silver) if price[0] == "silver" else (int(c.food) if price[0] == "food" else Company.spare_items(state, ctx, "weapon").size())
+			out.append(_o("war_match_" + str(price[0]), "" if have >= int(price[1]) else "no_" + str(price[0]), {"n": price[1]}))
+			out.append(_o("war_remind", "reminded" if w.get("reminded", {}).has(id) else ("" if float(s.trust) >= float(r.heed_trust) else "unheard"),
+				{"hours": r.remind_hours}))
 		if s.kind == "village" and not w.hidden.has(id) and (w.levy != null and w.levy.id == id or w.pacts.has(id) or w.target == id \
 				or w.reprisal != null and w.reprisal.id == id):
 			out.append(_o("war_hide", "" if Settlements.spare_food(s) >= 5.0 and s.raid == null else "no_spare", {"hours": r.hide_hours}))
@@ -606,6 +651,23 @@ static func act(state: Dictionary, ctx: SimContext, id: String, action: String) 
 				c.items.erase(it)
 			w.deeds[id] = true
 			Settlements.shift(state, ctx, s, 6.0, 0.0, "gave_arms")
+		"war_match_silver", "war_match_food", "war_match_arms":
+			var n := int(r.offer_price[id][1])
+			if action == "war_match_arms":
+				for it in Company.spare_items(state, ctx, "weapon").slice(0, n):
+					c.items.erase(it)
+			else:
+				var purse := action.trim_prefix("war_match_")
+				c[purse] = c[purse] - n
+			_close_offer(state, ctx)
+			Settlements.shift(state, ctx, s, 6.0, 0.0, "matched_rome")
+		"war_remind":
+			if not w.has("reminded"):
+				w.reminded = {}
+			w.reminded[id] = d
+			_busy(state, float(r.remind_hours))
+			_close_offer(state, ctx)
+			Settlements.shift(state, ctx, s, 3.0, 3.0, "remembered_galba")
 		"war_swear":
 			w.pacts[id] = d
 			Settlements.shift(state, ctx, s, 8.0, -6.0, "sworn")

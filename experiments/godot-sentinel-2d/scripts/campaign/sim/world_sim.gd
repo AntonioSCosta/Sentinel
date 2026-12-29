@@ -57,8 +57,9 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	var c: Dictionary = state.company
 	var cell_kind := ctx.region.kind_for(Region.cell_of(Vision.company_pos(state)), state.intel.paths)
-	Company.tire(state, ctx, dt, not c.path.is_empty() and float(c.busy_until) <= float(state.hours), cell_kind)
-	if float(c.busy_until) > float(state.hours):
+	var camped := Company.camped(state, ctx)
+	Company.tire(state, ctx, dt, not c.path.is_empty() and float(c.busy_until) <= float(state.hours) and not camped, cell_kind)
+	if camped or float(c.busy_until) > float(state.hours):
 		return
 	var target: Variant = c.target
 	if target != null and target.has("party"):
@@ -78,6 +79,8 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 		Rome.walk(ctx, c, dt, Company.speed_kmh(state, ctx, kind) * weather)
 	var here := Company.settlement_here(state, ctx, Vision.company_pos(state))
 	var at: String = here.get("id", "")
+	if at != "" and not Company.mending(state).is_empty():
+		Company.rejoin(state, ctx, here)
 	if at != c.at:
 		c.at = at
 		if at != "":

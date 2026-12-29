@@ -113,7 +113,8 @@ static func normalize(v: Variant) -> Variant:
 static func _check(state: Dictionary) -> String:
 	var c: Dictionary = state.company
 	var ids := {}
-	for w in c.warriors:
+	var all: Array = c.warriors + c.get("mending", [])
+	for w in all:
 		if ids.has(w.id):
 			return "duplicate_warrior:" + str(w.id)
 		ids[w.id] = true
@@ -125,7 +126,7 @@ static func _check(state: Dictionary) -> String:
 			return "duplicate_item:" + str(it.id)
 		items[it.id] = true
 	var carried := {}
-	for w in c.warriors:
+	for w in all:
 		for slot in w.equipment:
 			var id: String = str(w.equipment[slot])
 			if id == "":
