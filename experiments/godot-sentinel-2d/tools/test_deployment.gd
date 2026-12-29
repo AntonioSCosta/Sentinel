@@ -1,6 +1,6 @@
 extends SceneTree
 ## R5E: the company forms up before the battle, and the battle starts from there.
-##   godot --headless --path . -s res://tools/test_deployment.gd [-- --part=terms|ground|bands|works|screen|campaign|words]
+##   godot --headless --path . -s res://tools/test_deployment.gd [-- --part=ground|sides|room|bands|works|screen|campaign]
 const Perf := preload("res://tools/perf_battle.gd")
 const Play := preload("res://tools/play_places.gd")
 const LINE := Formation2D.FormationType.LINE
@@ -29,6 +29,8 @@ func _run() -> void:
 		if a.begins_with("--part="): part = a.get_slice("=", 1)
 	ctx = SimContext.micro_valley()
 	if part in ["", "ground"]: _ground()
+	if part in ["", "sides"]: _sides()
+	if part in ["", "room"]: _room()
 	if part in ["", "bands"]: _bands()
 	if part in ["", "works"]: _works()
 	if part in ["", "campaign"]: _campaign()
@@ -146,6 +148,119 @@ func _ground() -> void:
 	check(bad.is_empty(), "in a village it is the village %s" % str(bad))
 
 
+## R6A.1: an ambush lies on both sides of the road, and the road stays open.
+func _sides() -> void:
+	print("\nBoth sides of the road")
+	var thin := []
+	var on_road := 0
+	var refused := []
+	var one := []
+	for family in ["woodland", "open", "rocky"]:
+		for seed in [3, 21, 147, 990]:
+			for men in [40, 100]:
+				var sim := field(family, men, seed, "prepared")
+				var dep := sim.deployment
+				var name := "%s seed %d, %d people" % [family, seed, men]
+				if dep.across != "" or dep.far_side() < Array(dep.ground).count(Deployment.MEN) * 0.2: thin.append("%s: %d tiles, %s" % [name, dep.far_side(), dep.across])
+				var stood := {}
+				for f in sim.fighters: stood[sim.map.world_to_tile(f.pos)] = true
+				for n in dep.ground.size():
+					if dep.ground[n] == Deployment.MEN and sim.map.kind[n] in Deployment.ROADS:
+						var t := Vector2i(n % sim.map.width_tiles, n / sim.map.width_tiles)
+						if not range(-1, 2).any(func(dx): return range(-1, 2).any(func(dy): return stood.has(t + Vector2i(dx, dy)))): on_road += 1
+				var moves := dep.arranged()
+				if not dep.place(moves): refused.append(name)
+				elif sim.lus_squads.map(func(q): return dep.side_of(q.anchor)).max() == sim.lus_squads.map(func(q): return dep.side_of(q.anchor)).min(): one.append(name)
+				sim.dispose()
+	check(thin.is_empty(), "on 24 roads, near and far side alike %s" % str(thin.slice(0, 3)))
+	check(on_road == 0, "nobody is placed on the road the column comes down (%d tiles)" % on_road)
+	check(refused.is_empty() and one.is_empty(), "drawn up by itself, the company waits on both sides of it %s %s" % [refused, one])
+	var sim := field("woodland", 60, 147, "prepared")
+	var dep := sim.deployment
+	var first: HybridSim.Squad = sim.lus_squads[0]
+	var second: HybridSim.Squad = sim.lus_squads[1]
+	var seats := {}
+	for n in range(0, dep.ground.size(), 5):
+		var p := Vector2((n % sim.map.width_tiles + 0.5) * 16.0, (n / sim.map.width_tiles + 0.5) * 16.0)
+		if dep.ground[n] != Deployment.MEN: continue
+		var q := first if dep.side_of(p) > 0.0 else second
+		if not seats.has(q) and dep.place([dep.move(q, {"at": p, "heading": (dep._enemy - p).angle()})]): seats[q] = p
+	check(seats.size() == 2 and dep.side_of(first.anchor) == 1.0 and dep.side_of(second.anchor) == -1.0, "one band goes to one side by hand and another to the other")
+	var stood := positions(sim)
+	dep.begin()
+	check(positions(sim) == stood, "and the battle begins with a band on either side")
+	sim.dispose()
+	sim = field("woodland", 60, 147, "prepared")
+	dep = sim.deployment
+	var home := dep._home_side()
+	for n in sim.map.reach.size():
+		if dep.side_of(Vector2((n % sim.map.width_tiles + 0.5) * 16.0, (n / sim.map.width_tiles + 0.5) * 16.0)) == -home and sim.map.kind[n] not in Deployment.ROADS: sim.map.cost[n] = 0.0
+	for q in sim.lus_squads:     # whoever was over there is brought back first
+		if dep.side_of(q.anchor) == -home:
+			for m in q.members: m.pos = sim.hero.pos
+			q.anchor = sim.hero.pos
+	sim.deployment = Deployment.new(sim, {"mode": "full", "why": "ambush"})
+	dep = sim.deployment
+	check(dep.across != "" and dep.far_side() == 0, "where rock closes the far side it says so: \"%s\"" % dep.across)
+	check(dep.arranged().all(func(m): return dep.side_of(m.at) == home), "and nobody is sent there")
+	sim.dispose()
+
+
+## R6A.1: a company of any size has room, and no two men start on one spot.
+func _room() -> void:
+	print("\nRoom for everybody")
+	var tight := []
+	var stuck := []
+	var small := []
+	var took := 0
+	for family in ["woodland", "open", "rocky"]:
+		for initiative in ["prepared", "player", "meeting"]:
+			for men in [25, 60, 100, 150]:
+				var sim := field(family, men, 21 if men != 100 else 5, initiative)
+				var dep := sim.deployment
+				var name := "%s %s, %d people" % [family, initiative, men]
+				if closest(sim) < 14.0: tight.append("%s: %.0f px" % [name, closest(sim)])
+				if not dep.place(dep.bands().map(func(q): return dep.move(q))): stuck.append(name + " as they stand")
+				var t := Time.get_ticks_msec()
+				var moves := dep.arranged()
+				took = maxi(took, Time.get_ticks_msec() - t)
+				if not dep.place(moves) or closest(sim) < 14.0: stuck.append(name + " drawn up")
+				var share := Array(dep.ground).count(Deployment.MEN) / float(range(sim.map.cost.size()).filter(func(n): return sim.map.cost[n] > 0.0 and sim.map.reach[n] == 1).size())
+				if share < {"prepared": 0.35, "player": 0.14, "meeting": 0.05}[initiative]: small.append("%s: %d%%" % [name, roundi(share * 100)])
+				sim.dispose()
+	for place in ["village", "fort"]:
+		var s := Play.campaign(ctx, 147)
+		var sim := formed(Play.village(s, ctx, "punish", 18) if place == "village" else Play.fort(s, ctx, 20), {"mode": "full", "why": "village" if place == "village" else "assault"})
+		if closest(sim) < 14.0 or not sim.deployment.place(sim.deployment.arranged()) or closest(sim) < 14.0: stuck.append(place)
+		sim.dispose()
+	check(tight.is_empty(), "from 25 to 150 people, nobody starts on another man's feet %s" % str(tight.slice(0, 4)))
+	check(stuck.is_empty(), "they can be placed where they stand, and drawn up by themselves, in the field, a village and before a camp %s" % str(stuck.slice(0, 4)))
+	check(small.is_empty(), "and there is ground enough to choose from %s" % str(small.slice(0, 4)))
+	check(took < 400, "drawn up in %d ms at most" % took)
+	var sim := field("open", 60, 11, "player")
+	var dep := sim.deployment
+	var sq: HybridSim.Squad = sim.lus_squads[0]
+	var wall := sq.anchor
+	for i in 40:     # a rock where the second man would stand: he steps aside, and the rest keep their places
+		wall = sq.anchor + Vector2.from_angle(i) * (20.0 + i * 3.0)
+		if dep.problem([dep.move(sq, {"at": wall})]) == "": break
+	var m := dep.move(sq, {"at": wall})
+	var t := sim.map.world_to_tile(m.slots[1])
+	sim.map.cost[sim.map.idx(t.x, t.y)] = 0.0
+	m = dep.move(sq, {"at": wall})
+	check(dep.place([m]) and sq.members.all(func(f): return sim.map.passable(f.pos)) and closest(sim) >= 14.0, "a man whose place is a rock steps beside it")
+	sim.dispose()
+
+
+## The two of our men who stand nearest to each other.
+func closest(sim: HybridSim) -> float:
+	var best := INF
+	var ours: Array = sim.fighters.filter(func(f): return f.side == "lus")
+	for i in ours.size():
+		for j in i: best = minf(best, ours[i].pos.distance_to(ours[j].pos))
+	return best
+
+
 func _bands() -> void:
 	print("\nMoving the bands")
 	var sim := field("open", 60, 11, "player")
@@ -163,8 +278,9 @@ func _bands() -> void:
 			var p := from + back.rotated(turn * 0.4 - 2.2) * reach
 			if dep.problem([dep.move(sq, {"at": p, "heading": 1.0, "form": COMPACT})]) == "": to = p
 	check(to != Vector2.INF, "there is somewhere else to put them")
-	check(dep.place([dep.move(sq, {"at": to, "heading": 1.0, "form": COMPACT})]), "the band goes there")
-	var slots := sim._compute_spaced_slots(sq.alive_count(), to, 1.0, COMPACT)
+	var there := dep.move(sq, {"at": to, "heading": 1.0, "form": COMPACT})
+	check(dep.place([there]), "the band goes there")
+	var slots: PackedVector2Array = there.slots
 	check(sq.alive_members().all(func(f): return slots.has(f.pos) and is_equal_approx(f.heading, 1.0)) and sq.formation == COMPACT, "every man in his own place in the formation, facing that way")
 	check(not dep.place([dep.move(sq, {"at": sim.rom_squads[0].centroid()})]) and dep.problem([dep.move(sq, {"at": sim.rom_squads[0].centroid()})]) == "Too close to the Romans.", "not among the Romans")
 	check(not dep.place([dep.move(sq, {"at": Vector2(24, 24)})]) and sq.anchor == to, "not at the edge of the field, and they stay where they were")
@@ -405,7 +521,8 @@ func _screen() -> void:
 			main.queue_free()
 			continue
 		hud.sync(sim)
-		check(hud._prep_title.text == sim.encounter_title and HybridHud.TERMS[terms.why] in hud._prep_terms.text and hud._prep_goal.text != "", "it says where, why there is time, and what for: %s" % hud._prep_terms.text)
+		check(hud._prep_title.text == sim.encounter_title and HybridHud.TERMS[terms.why] in hud._prep_terms.text, "it says where, and why there is time: %s" % hud._prep_terms.text)
+		check(not hud._prep_fire.visible and not hud._order_row.visible, "nothing on it that cannot be used now")
 		check(hud._prep_stakes.is_visible_in_tree() == (terms.mode == "full"), "what was brought is offered only when there is time to set it")
 		main._unhandled_input(_key(KEY_X))
 		main._unhandled_input(_key(KEY_R))
@@ -421,7 +538,10 @@ func _screen() -> void:
 		main._unhandled_input(_key(KEY_TAB))
 		check(sim.lus_squads[0].formation != form, "Tab changes its formation")
 		hud._deploy_btns.reset.pressed.emit()
-		check(sim.lus_squads[0].formation == form and sim.lus_squads[0].order == "defend", "Reset Deployment gives it back")
+		check(sim.lus_squads[0].formation == form and sim.lus_squads[0].order == "defend", "Reset gives it back")
+		if terms.mode == "full":
+			main._unhandled_input(_key(KEY_T))
+			check(positions(sim) != stood and sim.deployment != null and hud._prep_status.text == "", "T draws the company up by itself, and the battle still waits")
 		hud._prep_begin.pressed.emit()
 		hud.sync(sim)
 		check(sim.deployment == null and not main._paused and not hud._prep_panel.visible, "Begin Battle closes the panel and starts it")

@@ -17,7 +17,7 @@ signal quit_requested()
 signal trap_selected(kind: String)
 signal trap_removed()
 signal trap_turned(way: int)   ## -1 / +1: a step to the left or to the right
-signal deploy_action(kind: String)   ## R5E: line compact loose wider narrower hero band field reset
+signal deploy_action(kind: String)   ## R5E: line compact loose wider narrower hero band field reset; R6A.1: auto
 signal trap_markers_toggled(enabled: bool)
 signal raid_priority_chosen(id: String)
 
@@ -283,11 +283,11 @@ func _build_pause_badge() -> void:
 
 ## R5E: why there is time to form up, or why there is not (tr() keys; the campaign's card says the same in its own words).
 const TERMS := {
-	"ambush": "You are lying in wait. There is time to place every man.",
-	"planned": "You went looking for this fight. There is time to form up on your side of the field.",
-	"stood": "You watched them come for hours. There is time to form up on your side of the field.",
-	"village": "You were here before the raiders. There is time to make a stand of it.",
-	"assault": "You chose the hour. Form up out of sight of the walls.",
+	"ambush": "You lie in wait. Both sides of the road are yours.",
+	"planned": "You chose this fight. Form up on your side of the field.",
+	"stood": "You watched them come for hours.",
+	"village": "You were here before the raiders.",
+	"assault": "You chose the hour. Stay out of sight of the walls.",
 	"warned": "Your scouts saw them coming, but not by much.",
 	"surprised": "Nobody saw them until they were on you.",
 	"late": "The raiders are already among the houses.",
@@ -340,21 +340,19 @@ func _build_preparation_panel() -> void:
 	for f in [["Line", "line"], ["Compact", "compact"], ["Loose", "loose"]]:
 		_deploy_button(form, f[0], f[1], ORDER_TIP.form)
 	_prep_turn = _deploy_row(col)
-	for way in [["⟲ Turn [Q]", -1], ["[E] Turn ⟳", 1]]:
+	_deploy_button(_prep_turn, "−", "narrower", "Narrower front, more ranks  [-]")
+	_deploy_button(_prep_turn, "+", "wider", "Wider front, fewer ranks  [=]")
+	for way in [["⟲ [Q]", -1], ["[E] ⟳", 1]]:
 		var b := Button.new()
 		b.text = way[0]
-		b.tooltip_text = "Turn the chosen bands, or the palisade, by 15 degrees."
+		b.tooltip_text = "Turn the chosen bands, or the palisade."
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style_btn(b)
 		b.add_theme_font_size_override("font_size", 12)
 		var step: int = way[1]
 		b.pressed.connect(func(): trap_turned.emit(step))
 		_prep_turn.add_child(b)
-	var wide := _deploy_row(col)
-	_deploy_button(wide, "Narrower [-]", "narrower", "One man fewer in the front rank, and more ranks behind it.")
-	_deploy_button(wide, "Wider [=]", "wider", "One man more in the front rank, and fewer ranks behind it.")
-	col.add_child(HSeparator.new())
-	_prep_slot = _small(col)
+	_prep_slot = _small(col, 12, C_MUTED)
 	_prep_stakes = _work_button(col, VauArt.tex("fence"), "stakes")
 	_prep_fire = _work_button(col, preload("res://scripts/hybrid/trap_visual.gd").straw_icon(), "fire_roll")
 	var row := _deploy_row(col)
@@ -370,9 +368,7 @@ func _build_preparation_panel() -> void:
 		_style_btn(b)
 		b.add_theme_font_size_override("font_size", 12)
 		row.add_child(b)
-	col.add_child(HSeparator.new())
 	_prep_status = _small(col, 12, C_ACCENT)
-	_prep_status.custom_minimum_size.y = 64
 	var look := _deploy_row(col)
 	_deploy_button(look, "Viriato [0]", "hero", "Choose him and look at him.")
 	_deploy_button(look, "Band [F]", "band", "Look at the chosen bands, or at the whole company.")
@@ -384,7 +380,8 @@ func _build_preparation_panel() -> void:
 	_begin_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_prep_panel.visibility_changed.connect(func(): _begin_panel.visible = _prep_panel.visible)
 	var last := _deploy_row(_begin_panel)
-	_deploy_button(last, "Reset Deployment", "reset", "Everybody back where he stood, and what was set down back with the company.")
+	_deploy_button(last, "Automatic [T]", "auto", "The company draws itself up. You can still change it.")
+	_deploy_button(last, "Reset", "reset", "Everybody back where he stood, and what was set down back with the company.")
 	var begin := Button.new()
 	begin.text = "BEGIN BATTLE  [SPACE]"
 	begin.custom_minimum_size = Vector2(210, 44)
@@ -1052,22 +1049,24 @@ func set_paused_ui(paused: bool) -> void:
 
 ## R5E: `status` is what to do next, or why the last thing would not do.
 func set_preparation_ui(status: String, sim: HybridSim, selected := "") -> void:
-	_pause_label.text = "FORMING UP  ·  Nothing moves until you begin"
+	_pause_label.text = "FORMING UP"
 	_prep_panel.show()
 	_prep_status.text = status
+	_prep_status.visible = status != ""
 	_prep_held = selected
 	_sync_deployment(sim)
 
 func _sync_deployment(sim: HybridSim) -> void:
 	var dep := sim.deployment
 	_prep_title.text = sim.encounter_title
-	_prep_terms.text = "%s · %s" % [tr(TIME[dep.mode]), tr(TERMS[dep.why])]
+	_prep_terms.text = tr(TERMS[dep.why]) + ("" if dep.across == "" else " " + tr(dep.across))
 	var goal := sim.mission_briefing()
-	_prep_goal.text = goal if goal != "" else tr("Break them, or come away with your men.")
+	_prep_goal.text = goal
+	_prep_goal.visible = goal != ""
 	var chosen := dep.chosen()
 	var men: int = chosen.reduce(func(n, q): return n + q.alive_count(), 0)
 	var bands: Array = chosen.filter(func(q): return q != sim.hero_squad)
-	if chosen.is_empty(): _prep_band.text = tr("No band chosen: click on one, or on Viriato")
+	if chosen.is_empty(): _prep_band.text = tr("Drag a band to move it, right-drag to face it.")
 	elif chosen.size() > 1: _prep_band.text = tr("%d bands · %d men") % [chosen.size(), men]
 	elif bands.is_empty(): _prep_band.text = chosen[0].name
 	else: _prep_band.text = tr("%s · %d men · %d abreast") % [tr(chosen[0].name), men, sim.files_of(men, chosen[0].formation, chosen[0].files)] + ("" if chosen[0].ally == "" else "\n" + tr("Allies: they take your orders in battle, but they stand where they choose."))
@@ -1077,18 +1076,18 @@ func _sync_deployment(sim: HybridSim) -> void:
 	for f in ["wider", "narrower"]: _deploy_btns[f].disabled = bands.is_empty()
 	var last := sim.prepared_trap()
 	var turns := not chosen.is_empty() or _prep_held == "stakes" or _prep_held == "" and last != null and last.kind == "stakes"
-	for b: Button in _prep_turn.get_children(): b.disabled = not turns
+	for b: Button in _prep_turn.get_children().slice(2): b.disabled = not turns
 	var full := dep.mode == "full"
-	_prep_slot.text = tr("What the company brought") if full else tr("There is no time to build anything.")
+	_prep_slot.text = tr("There is no time to build anything.")
+	_prep_slot.visible = not full and sim.works.values().any(func(n): return int(n) > 0)
 	for w in [[_prep_stakes, "stakes", "Palisade  [P]", "Bars the way. It can be turned."], [_prep_fire, "fire_roll", "Straw ball  [B]", "You set it off. It burns friend and foe."]]:
 		var n := int(sim.works.get(w[1], 0))
 		var b: Button = w[0]
-		b.visible = full
-		b.disabled = n <= 0
-		b.text = "%s  ·  %s\n%s" % [tr(w[2]), tr("%d of %d left") % [n - sim.prepared_works(w[1]).size(), n] if n > 0 else tr("none"), tr(w[3])]
-		b.tooltip_text = "" if n > 0 else "They are made on the campaign map, in Stores: timber and time, or straw and silver."
+		b.visible = full and n > 0
+		b.text = "%s  ·  %s" % [tr(w[2]), tr("%d of %d left") % [n - sim.prepared_works(w[1]).size(), n]]
+		b.tooltip_text = w[3]
 		_style_btn(b, _prep_held == w[1])
-	_prep_cancel.get_parent().visible = full
+	_prep_cancel.get_parent().visible = full and (last != null or _prep_held != "")
 	_prep_cancel.disabled = _prep_held == ""
 	_prep_remove.disabled = last == null
 
@@ -1170,6 +1169,7 @@ func sync(sim: HybridSim) -> void:
 	_lbl_lus.text = str(lus_a)
 	_lbl_rom.text = str(rom_a) + (" + ?" if unknown else "")
 	if sim.deployment != null and _prep_panel.visible: _sync_deployment(sim)
+	_order_row.visible = sim.deployment == null
 	_lbl_cart_mark.visible = (sim.cart != null and sim.cart.captured)
 	_lbl_mission.visible = not sim.mission_kind.is_empty()
 	if _lbl_mission.visible:

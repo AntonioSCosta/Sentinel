@@ -254,6 +254,9 @@ func _start_campaign() -> void:
 	hud.set_terms(_terms())
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
+	if not dev and _terms().mode != "none":     # R6A.1: the card on the map has said all this; the forming up waits for the player by itself
+		_start_battle(HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed, true)
+		return
 	hud.show_start_picker()
 
 func _teardown_world() -> void:
@@ -357,7 +360,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 		_paused = true
 		hud.set_paused_ui(true)
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		_refresh_preparation(PREP_CHOOSE if terms.mode == "full" else PREP_LIMITED)
+		_refresh_preparation("" if terms.mode == "full" else PREP_LIMITED)
 	elif interactive and sim.raid == null:
 		_notice(tr("NO TIME TO FORM UP") + "\n" + tr(HybridHud.TERMS[terms.why]))
 	if sim.deployment == null and current_encounter.has("shock"):
@@ -447,11 +450,10 @@ func _toggle_pause() -> void:
 func _can_prepare() -> bool:
 	return _started and sim != null and sim.deployment != null and not sim.ended
 
-const PREP_CHOOSE := "Drag a band, or Viriato, to where he should stand. Drag with the right button to say which way they face. Nothing moves until you begin."
-const PREP_LIMITED := "They are nearly here. The bands can turn, change formation and shift a few steps. There is no time for more."
+const PREP_LIMITED := "They are nearly here: a few steps, no more."
 const PREP_HAND := {
-	"stakes": "Move the palisade over the ground. Q and E turn it. Left click sets it down, right click puts it away.",
-	"fire_roll": "Point at the ground the Romans will cross. Left click sets the ball, right click puts it away.",
+	"stakes": "Left click sets it down. Q and E turn it.",
+	"fire_roll": "Point at the ground they will cross.",
 }
 
 func _refresh_preparation(status: String) -> void:
@@ -473,7 +475,7 @@ func _select_trap(kind: String) -> void:
 	_rmb_down = false
 	battle_renderer.set_box(false, Rect2())
 	battle_renderer.set_preview([])
-	_refresh_preparation(PREP_HAND.get(kind, PREP_CHOOSE))
+	_refresh_preparation(PREP_HAND.get(kind, ""))
 
 func _remove_trap(o: HybridSim.WorldObject = null) -> void:
 	if not _can_prepare(): return
@@ -481,7 +483,7 @@ func _remove_trap(o: HybridSim.WorldObject = null) -> void:
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", cam.position)
 		_select_trap("")
-		_refresh_preparation("Taken back. It is with the company again.")
+		_refresh_preparation("")
 
 ## Fifteen degrees at a time: the palisade in hand, the chosen bands (R5E), or the palisade last set down.
 func _turn_trap(way: int) -> void:
@@ -526,10 +528,8 @@ func _show_trap_preview(target: Vector2, in_map: bool) -> void:
 	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger, "angle": _trap_angle, "problem": problem}
 	if problem != "":
 		_refresh_preparation(problem)
-	elif _trap_selection == "stakes":
-		_refresh_preparation("It fits here. Q and E turn it, left click sets it down.")
 	else:
-		_refresh_preparation("It fits here. During the battle go to the E mark and press E: the ball rolls along the dashed line and burns whoever is in the circle, yours too.")
+		_refresh_preparation(PREP_HAND[_trap_selection])
 
 func _confirm_trap(screen_point: Vector2) -> void:
 	_update_trap_preview(screen_point)
@@ -545,8 +545,8 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		_refresh_preparation(PLACED[sim.prepared_trap().kind])
 
 const PLACED := {
-	"stakes": "The palisade stands. Nobody walks or strikes through it, missiles fly over it. Q and E still turn it; right click on it takes it back.",
-	"fire_roll": "The ball is ready. During the battle go to the E mark and press E. Right click on it takes it back.",
+	"stakes": "Nobody passes or strikes through it. Missiles fly over. Right click takes it back.",
+	"fire_roll": "In battle, go to the E mark and press E. It burns your men too.",
 }
 
 # --- R5E: forming up ------------------------------------------------------------------------------------------------
@@ -566,7 +566,7 @@ func _place(moves: Array) -> void:
 	if sim.deployment.place(moves):
 		_on_sfx("order", moves[0].at)
 		_pulse_selected()
-		_refresh_preparation("They stand there. Q and E turn them. Drag again to change it, or begin.")
+		_refresh_preparation("")
 	else:
 		_on_sfx("invalid", moves[0].at)
 		_refresh_preparation(why)
@@ -596,12 +596,19 @@ func _on_deploy_action(kind: String) -> void:
 		"field":
 			cam.goal_zoom = cam._clamp_zoom(1.1)
 			cam.goal_pos = cam._clamp_pos(current_encounter.get("camera_focus", sim.hero.pos), cam.goal_zoom)
+		"auto":
+			var moves := dep.arranged()
+			if moves.is_empty():
+				_on_sfx("invalid", cam.position)
+				_refresh_preparation("There is no better way to draw them up here.")
+			else:
+				_place(moves)
 		"reset":
 			dep.reset()
 			battle_renderer.rebuild_world_nodes()
 			_on_sfx("order", sim.hero.pos)
 			_select_trap("")
-			_refresh_preparation("Everybody is back where they stood, and what was set down is with the company again.")
+			_refresh_preparation("")
 	hud.sync(sim)
 
 func _band_at(p: Vector2) -> HybridSim.Squad:
@@ -722,10 +729,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_H:
 			_use_war_horn()
 			return
-		if _can_prepare() and kc in [KEY_0, KEY_F, KEY_TAB, KEY_MINUS, KEY_EQUAL, KEY_X, KEY_R]:
+		if _can_prepare() and kc in [KEY_0, KEY_F, KEY_T, KEY_TAB, KEY_MINUS, KEY_EQUAL, KEY_X, KEY_R]:
 			match kc:
 				KEY_0: _on_deploy_action("hero")
 				KEY_F: _on_deploy_action("band")
+				KEY_T: _on_deploy_action("auto")
 				KEY_TAB: _on_quick_order("form")
 				KEY_MINUS: _on_deploy_action("narrower")
 				KEY_EQUAL: _on_deploy_action("wider")

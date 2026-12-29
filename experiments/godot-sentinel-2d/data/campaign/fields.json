@@ -14,12 +14,12 @@
   },
   "kinds": { "forest": "woodland", "refuge": "woodland", "hills": "rocky", "mountain": "rocky", "pass": "rocky", "plain": "open" },
   "deploy": {
-    "ambush": { "reach": 260, "foe": 82, "ahead": 9.0, "works": 1.4 },
-    "planned": { "reach": 170, "foe": 170, "ahead": 0.3, "works": 1.3 },
+    "ambush": { "reach": 300, "foe": 82, "ahead": 9.0, "works": 1.4 },
+    "planned": { "reach": 460, "foe": 170, "ahead": 0.45, "works": 1.2 },
     "village": { "reach": 330, "foe": 150, "ahead": 9.0, "works": 1.2 },
     "assault": { "reach": 240, "foe": 176, "ahead": 9.0, "works": 1.0 },
-    "limited": { "reach": 46, "foe": 150, "ahead": 0.2, "works": 0 },
-    "per_man": 2.0, "works_foe": 34, "wall": 60, "ally": 120
+    "limited": { "reach": 100, "foe": 150, "ahead": 0.2, "works": 0 },
+    "per_man": 3.0, "works_foe": 34, "wall": 60, "ally": 120
   },
   "lean": 0.22,
   "legion": 8,

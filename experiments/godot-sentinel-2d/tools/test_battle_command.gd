@@ -575,7 +575,7 @@ func _words() -> void:
 	print("\nThe words, in both languages")
 	var texts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/battle_pt.json"))
 	var said := {}
-	for t in HybridHud.ORDER_TIP.values() + HybridHud.FORM_NAMES + HybridSim.NO_WAY.values() + HybridMain.PREP_HAND.values() + HybridMain.PLACED.values() + [HybridMain.PREP_CHOOSE, HybridHud.HELP_PLAY]: said[t] = true
+	for t in HybridHud.ORDER_TIP.values() + HybridHud.FORM_NAMES + HybridSim.NO_WAY.values() + HybridMain.PREP_HAND.values() + HybridMain.PLACED.values() + [HybridMain.PREP_LIMITED, HybridHud.HELP_PLAY]: said[t] = true
 	for f in HybridHud.FORM_NAMES: said["Tab " + f] = true
 	for w in [["scripts/hybrid/hybrid_sim.gd", "(?:_refuse\\([^\"]*|order_refused\\.emit\\(|prep_problem = |No way[^\"]*|\\t\\treturn )\"((?:[^\"\\\\]|\\\\.){9,})\""], ["scripts/hybrid/hybrid_main.gd", "(?:_refresh_preparation\\(|tr\\(|else )\"((?:[^\"\\\\]|\\\\.)+)\""],
 			["scripts/hybrid/hybrid_hud.gd", "(?:return |tr\\()\"((?:[^\"\\\\]|\\\\.)+)\""]]:

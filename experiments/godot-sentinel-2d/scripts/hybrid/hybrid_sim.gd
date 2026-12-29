@@ -805,6 +805,11 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		_side[f.side].append(f)
 		if f.is_hero or f.is_officer: _leaders.append(f)
 
+	var stood := PackedVector2Array()     # R6A.1: two bands posted side by side never begin on each other's feet
+	for f in fighters:
+		f.pos = _free_place(f.pos, f.pos, stood, stood.size())
+		stood.append(f.pos)
+
 	for z: Dictionary in data.get("ambush_zones", []):
 		ambush_zones.append({"id": str(z.get("id", "")), "pos": z["pos"], "r": float(z.get("r", 54.0))})
 
@@ -4171,8 +4176,22 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, r
 	for i in out.size():
 		var local := out[i] - center
 		var cand := anchor + fwd * local.x + right * local.y
-		out[i] = cand if map.passable(cand) else nav.project_passable(cand, anchor)
+		out[i] = cand if map.passable(cand) else _free_place(nav.project_passable(cand, anchor), anchor, out, i)
 	return out
+
+## R6A.1: the nearest place to `p` that none of the first `n` of `taken` stands on: a rock in the line never puts two men on one spot.
+func _free_place(p: Vector2, anchor: Vector2, taken: PackedVector2Array, n: int) -> Vector2:
+	for r: float in [0.0, 16.0, 26.0, 38.0]:
+		for k in (1 if r == 0.0 else 12):
+			var q := p + Vector2.from_angle(k * TAU / 12.0) * r
+			if r > 0.0 and not (map.passable(q) and map.reachable(q) and nav.clear_line(anchor, q)): continue
+			var free := true
+			for j in n:
+				if taken[j].distance_squared_to(q) < 196.0:
+					free = false
+					break
+			if free: return q
+	return p
 
 # Small reciprocal right-hand sidestep on actual predicted congested
 # approaches. Keep the existing hard separation and grid obstacle checks.
