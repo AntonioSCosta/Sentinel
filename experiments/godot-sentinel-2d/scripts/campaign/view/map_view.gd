@@ -29,6 +29,7 @@ var state: Dictionary
 var ctx: SimContext
 var strings: Strings
 var selected := ""
+var quarry := {}           ## R6A.1: the column being looked at: {at, road, spots}, all of it guesswork (Waylay)
 var _font: Font
 var _blink := 0.0
 
@@ -196,6 +197,8 @@ func _draw() -> void:
 	_draw_sites()
 	if War.on(state):
 		_draw_war()
+	if not quarry.is_empty():
+		_draw_quarry()
 	_draw_parties()
 	_draw_company()
 	if state.weather.id=="rain":
@@ -445,10 +448,32 @@ func _draw_parties() -> void:
 			_actor(9,at+Vector2(-4*direction,0),0.68,a,false,false,left,phase)
 			_actor(4,at+Vector2(9*direction,6),0.57,a,moving,false,left,phase)
 			_actor(6 if k.kind=="praetor" else 4,at+Vector2(-6*direction,10),0.67,a,moving,false,left,phase)
+		if k.get("loaded", false) and k.has("dir"):     # which way the carts were going
+			var way := Vector2(k.dir[0], k.dir[1])
+			var tip := at + way * 40.0
+			draw_colored_polygon(PackedVector2Array([tip + way * 10, tip + way.orthogonal() * 7, tip - way.orthogonal() * 7]), Color(1, 0.85, 0.8, a))
 		# a party on our trail: its count blinks red (P4: no ring around the figures)
 		var hunting: bool = k.goal in ["investigate", "pursue", "hunt"] and age < 0.01
 		var read := Hud.supply_text(strings, k) if strings != null and k.kind == "praetor" else ""
 		_tag(at+Vector2(22,-18),str(k.men)+("" if fresh else " ?")+("" if read == "" else " · " + read),Color(ROMAN, 0.6 + 0.4 * _blink) if hunting else Color(1,0.85,0.8,a))
+
+
+## The road it will probably take, and the places to wait for it, numbered as in its panel.
+func _draw_quarry() -> void:
+	var prev := to_px(Vector2(quarry.at[0], quarry.at[1]))
+	for i in quarry.road.size():
+		var q := to_px(Vector2(quarry.road[i][0], quarry.road[i][1]))
+		draw_line(prev, q, Color("181712", 0.7), 9.0, true)
+		draw_dashed_line(prev, q, Color(ROMAN.lightened(0.45), 1.0 - 0.6 * i / quarry.road.size()), 5.0, 16.0)
+		if i % 3 == 2:
+			var way := (q - prev).normalized()
+			draw_colored_polygon(PackedVector2Array([q + way * 11, q - way * 7 + way.orthogonal() * 9, q - way * 7 - way.orthogonal() * 9]), Color(ROMAN.lightened(0.45), 1.0 - 0.6 * i / quarry.road.size()))
+		prev = q
+	for i in quarry.spots.size():
+		var at := to_px(quarry.spots[i].at)
+		draw_circle(at, 21.0, Color("181712"))
+		draw_arc(at, 21.0, 0, TAU, 40, GOLD, 3.0, true)
+		draw_string(_font, at + Vector2(-20, 9), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40, 25, GOLD)
 
 
 func _draw_company() -> void:

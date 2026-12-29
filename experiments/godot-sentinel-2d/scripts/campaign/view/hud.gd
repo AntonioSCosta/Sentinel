@@ -50,6 +50,9 @@ var _snap := {}   # taken while an encounter is pending; compared with the state
 var _card: PanelContainer
 var _card_id := ""
 var _acts: SiteActions
+var convoy: ConvoyPanel    ## R6A.1: the loaded column the player is looking at, and where it can be waited for
+var quarry := ""           ## its id; "" for none
+var on_screen := func(_km: Vector2) -> Vector2: return Vector2(-1, -1)   ## where a place on the map is on the screen; set by the game
 var war: WarStrip
 var advancing := false     ## the game runs on until something worth a decision happens
 var dev := false           ## --dev: development choices stay visible
@@ -113,6 +116,9 @@ func _ready() -> void:
 	_acts = SiteActions.new()
 	_acts.command.connect(func(n, a): command.emit(n, a))
 	add_child(_acts)
+	convoy = ConvoyPanel.new()
+	convoy.command.connect(func(n, a): command.emit(n, a))
+	add_child(convoy)
 	war = WarStrip.new()
 	war.command.connect(func(n, a): command.emit(n, a))
 	add_child(war)
@@ -302,6 +308,8 @@ func close_top() -> bool:
 		toggle_help()
 	elif _strip.visible:
 		_strip.visible = false
+	elif convoy.visible:
+		command.emit("quarry", [""])
 	elif _acts.visible:
 		command.emit("select", [""])
 	else:
@@ -327,6 +335,9 @@ func refresh(delta: float) -> void:
 	# one panel at a time: the encounter card and the company panel take the place panel's room
 	var open_place := "" if state.encounter.pending != null or window() != null else selected
 	_acts.show_for(state, ctx, strings, "" if war.reading() else open_place, site_anchor, _room())
+	convoy.show_for(state, ctx, strings, "" if state.encounter.pending != null or window() != null or not paused else quarry, on_screen, _room())
+	if not convoy.visible:
+		quarry = ""
 	war.refresh(state, ctx, strings)
 	_refresh_card()
 	_refresh_strip(delta)
@@ -420,6 +431,9 @@ func doing() -> String:
 	var c: Dictionary = state.company
 	if not Hunting.away(state).is_empty():
 		return strings.t("ui.stance.hunt", {"n": maxi(1, ceili(float(c.hunt.until) - float(state.hours)))})
+	if c.has("waylay"):
+		var left := maxf(0.0, float(c.waylay.eta) - float(state.hours))
+		return strings.t("ui.way.lying" if c.stance == "ambush" else "ui.way.going", {"eta": ConvoyPanel.hours(strings, left)})
 	if ctx.scenario == "micro04":
 		var remaining := float(c.busy_until) - float(state.hours)
 		if remaining > 0:

@@ -6,6 +6,7 @@ extends RefCounted
 
 const MAX := 6
 const DAY := 24.0
+const LATELY := 6.0     ## h a convoy that was seen or heard of is still worth a word
 
 
 static func now(state: Dictionary, ctx: SimContext) -> Array:
@@ -39,11 +40,17 @@ static func now(state: Dictionary, ctx: SimContext) -> Array:
 				if Outlaws.beside(state, ctx).get("id", "") == id:
 					good.append(_a("travellers.beside", {}, "good", ["meet", []]))
 				continue
+			if k.get("loaded", false):     # R6A.1
+				if not state.company.has("waylay"):
+					good.append(_a("convoy", {"with": id, "men": k.men}, "good", ["quarry", [id]]))
+				continue
 			var after: bool = k.get("goal", "") == "pursue"
 			if k.get("kind", "") == "bandit":
 				(bad if after else warn).append(_a("bandits.after" if after else "bandits", {"with": id, "men": k.men}, "bad" if after else "warn", []))
 				continue
 			(bad if after else warn).append(_a("hunted" if after else "romans", {"with": id, "men": k.men}, "bad" if after else "warn", []))
+		elif k.get("loaded", false) and h - float(k.h) < LATELY and not state.company.has("waylay") and Rome.party(state, id).get("active", false):
+			good.append(_a("convoy.late", {"with": id, "ago": int(h - float(k.h))}, "good", ["quarry", [id]]))
 	var days := food_days(state, ctx)
 	if days <= 5:
 		(bad if days <= 2 else warn).append(_a(["food.none", "food.one"][days] if days < 2 else "food", {"n": days}, "bad" if days <= 2 else "warn", ["roster", ["stores"]]))
