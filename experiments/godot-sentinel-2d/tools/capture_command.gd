@@ -80,6 +80,8 @@ func open_field(ground: String, men: int, seed: int, initiative := "player") -> 
 	var req := Perf.request(ctx, men, seed)
 	Perf.place(req, ground, "track" if ground == "woodland" else "road")
 	req.initiative = initiative
+	req.sides[0]["works"] = {"stakes": 1, "fire_roll": 1}     # R5E: only what the company carries can be set down
+	req["deployment"] = {"mode": "full", "why": "ambush"}
 	main = HybridMain.new()
 	main.campaign_request = req
 	main.campaign_rules = ctx.rules
