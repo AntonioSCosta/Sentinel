@@ -51,6 +51,7 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Rome.day(state, ctx)
 	War.day(state, ctx)
 	Outlaws.day(state, ctx)
+	Trade.day(state, ctx)
 	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
 		War.lost(state, ctx)
@@ -60,11 +61,7 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 
 static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	var c: Dictionary = state.company
-	if c.has("making") and float(c.making.until) <= float(state.hours):     # R5E
-		c["works"] = c.get("works", {})
-		c.works[c.making.kind] = int(c.works.get(c.making.kind, 0)) + 1
-		Chronicle.add(state, ctx, "built_" + str(c.making.kind), {})
-		c.erase("making")
+	Works.tick(state, ctx)
 	var cell_kind := ctx.region.kind_for(Region.cell_of(Vision.company_pos(state)), state.intel.paths)
 	var camped := Company.camped(state, ctx)
 	Company.tire(state, ctx, dt, not c.path.is_empty() and float(c.busy_until) <= float(state.hours) and not camped, cell_kind)

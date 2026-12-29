@@ -56,6 +56,7 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 		WorldUpgrade.to_v4(state, ctx)   # positions and the explored mask move to the R2-H map first
 	WorldUpgrade.to_v3(state, ctx)   # then fills what the world lacks; a no-op on a current save
 	Outlaws.init(state, ctx)
+	Trade.init(state, ctx)
 	if not state.intel.has("game"):
 		Hunting.read_signs(state, ctx)     # R6A: a campaign saved before there was anybody in the hills
 	var why := _check(state)
