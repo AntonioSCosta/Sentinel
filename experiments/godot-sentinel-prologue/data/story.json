@@ -101,7 +101,7 @@
    "goal": ["at_rocks"],
    "objective": "obj.wood",
    "card": "wood",
-   "at": [70, 610],
+   "at": [80, 860],
    "next": "shelter"
   },
   "shelter": {
@@ -502,7 +502,7 @@
    "id": "n_rope",
    "map": "wood",
    "when": ["b=wood", "rope", "!roped"],
-   "at": [420, 470],
+   "at": [448, 820],
    "r": 46,
    "hold": 1.2,
    "bark": "roped",
@@ -513,7 +513,7 @@
    "id": "n_guide",
    "map": "wood",
    "when": ["b=wood", "doquirus=with", "!shown"],
-   "at": [380, 430],
+   "at": [480, 560],
    "r": 90,
    "auto": true,
    "bark": "shown",
@@ -524,7 +524,7 @@
    "id": "n_mule",
    "map": "wood",
    "when": ["b=wood", "!mule"],
-   "at": [330, 190],
+   "at": [330, 300],
    "r": 30,
    "hold": 1.6,
    "knife": 1,
@@ -536,16 +536,16 @@
    "id": "n_voice",
    "map": "wood",
    "when": ["b=wood", "!heard_voice"],
-   "at": [700, 400],
+   "at": [870, 600],
    "say": "voice",
-   "r": 70,
+   "r": 90,
    "auto": true
   },
   {
    "id": "n_camp",
    "map": "wood",
    "when": ["b=wood", "!camp_seen"],
-   "at": [930, 570],
+   "at": [1330, 800],
    "r": 230,
    "auto": true,
    "bark": "camp",
@@ -569,7 +569,7 @@
    "id": "n_strangers",
    "map": "wood",
    "when": ["b=wood", "!strangers_free"],
-   "at": [1078, 622],
+   "at": [1478, 852],
    "r": 26,
    "hold": 2.4,
    "knife": 1,
@@ -581,8 +581,8 @@
    "id": "n_lure0",
    "map": "wood",
    "when": ["b=wood", "camp_seen", "!lured", "cumelius=with", "hp.cumelius>=3"],
-   "at": [830, 480],
-   "r": 44,
+   "at": [1230, 710],
+   "r": 48,
    "bark": "lure",
    "by": "cumelius",
    "do": ["lured"]
@@ -591,8 +591,8 @@
    "id": "n_lure1",
    "map": "wood",
    "when": ["b=wood", "camp_seen", "!lured", "cumelius=with", "hp.cumelius=2"],
-   "at": [830, 480],
-   "r": 44,
+   "at": [1230, 710],
+   "r": 48,
    "bark": "lure_lame",
    "by": "cumelius",
    "do": ["lured", "hp.cumelius=1"]
@@ -601,7 +601,7 @@
    "id": "n_rocks",
    "map": "wood",
    "when": ["b=wood"],
-   "at": [1120, 120],
+   "at": [1610, 144],
    "r": 56,
    "hold": 0.6,
    "do": ["at_rocks"]
@@ -2434,7 +2434,7 @@
    },
    {
     "id": "apano",
-    "at": [966, 600],
+    "at": [1366, 830],
     "when": ["apano=taken", "camp.apano"],
     "sit": true
    },
@@ -2446,7 +2446,7 @@
    },
    {
     "id": "sunua",
-    "at": [990, 612],
+    "at": [1390, 842],
     "when": ["sunua=taken", "camp.sunua"],
     "sit": true
    },
@@ -2458,7 +2458,7 @@
    },
    {
     "id": "cumelius",
-    "at": [1014, 602],
+    "at": [1414, 832],
     "when": ["cumelius=taken", "camp.cumelius"],
     "sit": true
    },
@@ -2470,7 +2470,7 @@
    },
    {
     "id": "camira",
-    "at": [1038, 614],
+    "at": [1438, 844],
     "when": ["camira=taken", "camp.camira"],
     "sit": true
    },
@@ -2482,7 +2482,7 @@
    },
    {
     "id": "tongius",
-    "at": [978, 634],
+    "at": [1378, 864],
     "when": ["tongius=taken", "camp.tongius"],
     "sit": true
    },
@@ -2494,7 +2494,7 @@
    },
    {
     "id": "tritia",
-    "at": [1002, 640],
+    "at": [1402, 870],
     "when": ["tritia=taken", "camp.tritia"],
     "sit": true
    },
@@ -2506,7 +2506,7 @@
    },
    {
     "id": "cilea",
-    "at": [1026, 636],
+    "at": [1426, 866],
     "when": ["cilea=taken", "camp.cilea"],
     "sit": true
    },
@@ -2518,7 +2518,7 @@
    },
    {
     "id": "doquirus",
-    "at": [1050, 642],
+    "at": [1450, 872],
     "when": ["doquirus=taken", "camp.doquirus"],
     "sit": true
    },
@@ -2530,13 +2530,13 @@
    },
    {
     "id": "talabus",
-    "at": [958, 622],
+    "at": [1358, 852],
     "when": ["talabus=taken", "camp.talabus"],
     "sit": true
    },
    {
     "id": "rope0",
-    "at": [1072, 606],
+    "at": [1472, 836],
     "when": ["!strangers_free"],
     "role": "mulher",
     "look": 0,
@@ -2544,7 +2544,7 @@
    },
    {
     "id": "rope0",
-    "at": [1160, 470],
+    "at": [1560, 700],
     "when": ["strangers_free"],
     "role": "mulher",
     "look": 0,
@@ -2553,7 +2553,7 @@
    },
    {
     "id": "rope1",
-    "at": [1090, 618],
+    "at": [1490, 848],
     "when": ["!strangers_free"],
     "role": "homem",
     "look": 3,
@@ -2561,7 +2561,7 @@
    },
    {
     "id": "rope1",
-    "at": [1160, 490],
+    "at": [1560, 720],
     "when": ["strangers_free"],
     "role": "homem",
     "look": 3,
@@ -3185,11 +3185,24 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [250, 130],
-    [470, 110]
+    [330, 210],
+    [560, 230],
+    [520, 400]
    ],
    "speed": 30,
-   "sight": 96,
+   "sight": 150,
+   "torch": true
+  },
+  {
+   "id": "n5",
+   "map": "wood",
+   "when": ["b=wood"],
+   "path": [
+    [300, 760],
+    [420, 560]
+   ],
+   "speed": 28,
+   "sight": 140,
    "torch": true
   },
   {
@@ -3197,11 +3210,11 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [640, 230],
-    [660, 470]
+    [780, 220],
+    [1080, 260]
    ],
    "speed": 32,
-   "sight": 100,
+   "sight": 150,
    "torch": true
   },
   {
@@ -3209,11 +3222,24 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [900, 330],
-    [960, 170]
+    [1330, 330],
+    [1420, 130]
    ],
    "speed": 30,
-   "sight": 100,
+   "sight": 150,
+   "torch": true
+  },
+  {
+   "id": "n4",
+   "map": "wood",
+   "when": ["b=wood"],
+   "path": [
+    [770, 520],
+    [800, 790],
+    [990, 790]
+   ],
+   "speed": 30,
+   "sight": 145,
    "torch": true
   },
   {
@@ -3221,11 +3247,11 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [890, 560],
-    [846, 610]
+    [1290, 790],
+    [1246, 840]
    ],
    "speed": 24,
-   "sight": 92,
+   "sight": 115,
    "camp": true
   },
   {
@@ -3233,11 +3259,11 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [960, 556],
-    [1064, 560]
+    [1360, 786],
+    [1464, 790]
    ],
    "speed": 24,
-   "sight": 84,
+   "sight": 110,
    "camp": true
   },
   {
@@ -3245,36 +3271,40 @@
    "map": "shelter",
    "when": ["b=torches"],
    "path": [
-    [470, 540],
+    [486, 770],
+    [474, 640],
     [466, 440],
     [430, 372],
     [550, 368],
     [470, 440],
-    [470, 540]
+    [474, 640],
+    [486, 770]
    ],
-   "speed": 38,
-   "sight": 84,
+   "speed": 42,
+   "sight": 140,
    "torch": true,
    "search": true,
-   "late": 5
+   "late": 1
   },
   {
    "id": "t2",
    "map": "shelter",
    "when": ["b=torches"],
    "path": [
-    [484, 540],
+    [500, 780],
+    [486, 660],
     [478, 470],
     [340, 390],
     [470, 400],
     [474, 470],
-    [484, 540]
+    [486, 660],
+    [500, 780]
    ],
-   "speed": 38,
-   "sight": 84,
+   "speed": 42,
+   "sight": 140,
    "torch": true,
    "search": true,
-   "late": 6.5
+   "late": 2.5
   }
  ],
  "people": {

@@ -272,12 +272,14 @@ func _next_thing() -> void:
 		var must := open.filter(func(x): return x.id in last or x.id in ["c_bread", "c_late"])
 		if g.story.v.b == "stones" and not g.story.v.has("stones"): must = open.filter(func(x): return x.id not in last)
 		open = extra if not extra.is_empty() else must
+	if open.any(func(x): return x.id.begins_with("n_lure")): open = open.filter(func(x): return x.id.begins_with("n_lure"))      # first the guards are called away
 	if open.is_empty():
 		ok(false, "something to do in " + b)
 		stuck = 9
 		return
 	open.sort_custom(func(p, q): return g.me.position.distance_to(g.place(p)) < g.me.position.distance_to(g.place(q)))
 	for x in open.slice(0, 3):
+		if b == "wood" and x.id.get_slice(".", 0) in ["n_free", "n_strangers"] and not g.story.v.has("lured"): await _lie_in_wait(x)
 		if await _go(x):
 			stuck = 0
 			return
@@ -287,7 +289,21 @@ func _next_thing() -> void:
 	if stuck > 4: ok(false, "could not do any of %s in %s" % [open.map(func(x): return x.id), b])
 
 
+## At the prisoners' fire: in the thicket behind it until the guards are at the far end of their round.
+func _lie_in_wait(x: Dictionary) -> void:
+	var den := Vector2(1510, 880)
+	var until := clock + 40.0
+	while clock < until and g.mode == "walk":
+		var way := g.world.way(g.me.position, den)
+		var far := g.me.position.distance_to(den) > 14.0 and way.size() > 1
+		_steer(g.me.position.direction_to(way[1]) if far else Vector2.ZERO, g.danger.men.any(func(m): return m.lost > 0.0))
+		await _frame()
+		if not far and g.danger.men.all(func(m): return m.lost <= 0.0 and m.seek <= 0.0 and (m.p.position.distance_to(g.place(x)) > 100.0 or m.p.position.distance_to(g.place(x)) > 74.0 and m.face.dot(m.p.position.direction_to(g.place(x))) < -0.3)): break
+	_steer(Vector2.ZERO, false)
+
+
 func _go(x: Dictionary) -> bool:
+	var shy: bool = g.story.v.b == "wood" and x.id.get_slice(".", 0) in ["n_free", "n_strangers"]
 	var until := clock + 45.0
 	var fresh := 0.0
 	var way := PackedVector2Array()
@@ -299,6 +315,7 @@ func _go(x: Dictionary) -> bool:
 		if not g.story.holds(x.when): break
 		var to := g.place(x)
 		if to == Vector2.INF: break
+		if shy and g.danger.men.any(func(m): return m.lost > 0.0 and m.p.position.distance_to(g.me.position) > 27.0): break      # seen: back into the dark
 		var man := _threat()
 		await _pictures()
 		if g._blow <= 0.0 and man != Vector2.INF:      # one of them is on him, or has hold of somebody: throws him off
@@ -329,7 +346,7 @@ func _go(x: Dictionary) -> bool:
 			way = g.world.way(g.me.position, to, maxf(12.0, g.reach(x) - 5.0))
 			if way.is_empty(): break
 		while way.size() > 1 and g.me.position.distance_to(way[0]) < 7.0: way.remove_at(0)
-		_steer(g.me.position.direction_to(way[0] if g.me.position.distance_to(way[0]) > 3.0 or way.size() < 2 else way[1]), g.danger.on() or read == 0.0)
+		_steer(g.me.position.direction_to(way[0] if g.me.position.distance_to(way[0]) > 3.0 or way.size() < 2 else way[1]), (g.danger.on() and not shy) or read == 0.0 and not shy)
 		var d := g.me.position.distance_to(to)
 		still = 0.0 if absf(d - best) > 1.0 else still + root.get_process_delta_time()
 		if absf(d - best) > 1.0: best = d
@@ -359,6 +376,6 @@ func _pictures() -> void:
 	await _burst_shot("13c-companions", b == "flight" and g.world.followers().size() >= 2 and clock - entered > 20.0)
 	await _burst_shot("13d-late", b == "flight" and clock - entered > 60.0)
 	await _burst_shot("14b-company", b == "wood" and g.world.followers().size() >= 2 and g.me.position.x > 300.0)
-	await _burst_shot("16-captives", b == "wood" and g.me.position.distance_to(Vector2(990, 590)) < 120.0)
+	await _burst_shot("16-captives", b == "wood" and g.me.position.distance_to(Vector2(1390, 820)) < 150.0)
 	await _burst_shot("16b-untying", b == "wood" and g._held > 0.4 and g._near.get("label", "") == "n_free")
 	await _burst_shot("18b-smothered", b == "torches" and g.story.v.has("smothered"))

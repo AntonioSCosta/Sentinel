@@ -11,11 +11,16 @@ const HUNT := 72.0            ## less than a man runs, more than one walks who i
 const REACH := 17.0
 const BLOW := 27.0            ## how far a blow lands
 const HALF_CONE := 0.95       ## radians to each side of where the soldier faces
-const NEAR := 30.0            ## closer than this they notice from any side
+const CORNER := 1.7           ## and as far as this from the corner of his eye, at half the distance
+const HEARD := [12.0, 34.0, 80.0]     ## how far somebody is heard from any side: still, walking, running
+const TURN := 5.0             ## radians a second: nobody looks two ways at once
+const LOOK := 0.35            ## suspicion at which a sentry stops and looks; he goes on below CALM, so he cannot waver between the two
+const CALM := 0.1
+const SHOUT := 190.0          ## how far the others hear him call
 const AT_ONCE := 3            ## soldiers after the player and those with him at the same time; the others have others to take
 const FIGHT := ["sling", "axe"]
 
-var men: Array = []           ## soldiers: {p, g, mode, t, hp, face, notice, lost, target, leg, think, lure}
+var men: Array = []           ## soldiers: {p, g, mode, t, hp, face, target, leg, think, lure, and where he walks: way, to, again; what he knows: see _fresh}
 var folk: Array = []          ## civilians on their own: {p, id, nature, state, led, until, call, t, think}
 var heard: Array = []         ## what the game should show or sound: [what, who or where, more]
 var shots: Array = []         ## stones in the air: [from, to, seconds left]
@@ -27,6 +32,8 @@ var world: World
 var story: Story
 var me: Person
 var _late: Array = []
+var _pace := {}               ## how fast each of those they look for is moving
+var _was := {}
 var _rng := RandomNumberGenerator.new()
 var _lured := false
 var _me_safe := 0.0
@@ -36,7 +43,7 @@ var _shout := 0.0
 func post(p_world: World, p_story: Story, p_me: Person) -> void:
 	world = p_world; story = p_story; me = p_me
 	men.clear(); folk.clear(); heard.clear(); shots.clear(); _late.clear()
-	clock = 0.0; grace = 2.0; _lured = false; _me_safe = 0.0
+	clock = 0.0; grace = 2.0; _lured = false; _me_safe = 0.0; _pace.clear(); _was.clear()
 	_rng.seed = 150
 	gap = Vector2(world.map.gap[0], world.map.gap[1]) if world.map.has("gap") else Vector2.INF
 	for g in story.guards:
@@ -59,7 +66,17 @@ func _stand(g: Dictionary) -> void:
 	if g.get("face", "") == "l": p.left = true
 	world.depth.add_child(p)
 	if g.get("torch", false): world.light(Vector2(6, -16), 1.7, p)
-	men.append({"p": p, "g": g, "mode": "go", "t": 0.0, "hp": 3, "face": Vector2.LEFT if p.left else Vector2.RIGHT, "notice": 0.0, "lost": 0.0, "target": null, "leg": 1 % g.path.size(), "think": men.size() * 0.07, "lure": 0.0})
+	var m := {"p": p, "g": g, "hp": 3, "face": Vector2.LEFT if p.left else Vector2.RIGHT, "think": men.size() * 0.07, "lure": 0.0,
+		"path": g.path.map(func(q): return world.open_near(Vector2(q[0], q[1])))}
+	_fresh(m)
+	men.append(m)
+
+
+## At the start of his round, knowing nothing. notice: suspicion, 0 to 1. looks: he has stopped for it. last: where he saw or heard
+## somebody. lost: seconds he goes on after them unseen. seek: seconds spent looking about there. wary: seconds of being quicker to notice.
+func _fresh(m: Dictionary) -> void:
+	m.merge({"mode": "go", "t": 0.0, "target": null, "leg": 1 % m.path.size(), "wait": 0.0, "way": PackedVector2Array(), "to": Vector2.INF, "again": 0.0,
+		"notice": 0.0, "calm": 0.0, "looks": false, "last": Vector2.INF, "lost": 0.0, "seek": 0.0, "wary": 0.0}, true)
 
 
 ## After the player was struck down: everybody back where they started, and a moment to get up.
@@ -69,15 +86,22 @@ func back_off() -> void:
 	for m in men:
 		if m.mode == "down": continue
 		if m.mode == "hold": _let_go(m)
-		m.p.position = Vector2(m.g.path[0][0], m.g.path[0][1])
-		m.leg = 1 % m.g.path.size()
-		m.notice = 0.0; m.lost = 0.0; m.target = null; m.mode = "go"; m.p.pose = ""
+		m.p.position = m.path[0]
+		m.p.pose = ""
+		_fresh(m)
 
 
-static func sees(from: Vector2, face: Vector2, sight: float, at: Vector2, hidden: bool) -> bool:
+## How plainly a sentry makes somebody out: 0 not at all, up to 1. Eyes reach `sight` ahead, half of it at the corner, farther for who
+## runs or stands in the light, hardly at all into a thicket; ears a little way to every side. gait 0 still, 1 walking, 2 running.
+static func sees(from: Vector2, face: Vector2, sight: float, at: Vector2, hidden: bool, gait := 1, lit := false, blocked := false) -> float:
 	var d := from.distance_to(at)
-	if hidden: return d < 16.0
-	return d < sight and (d < NEAR or absf(face.angle_to(at - from)) < HALF_CONE)
+	var off := absf(face.angle_to(at - from)) if d > 1.0 else 0.0
+	var eyes: float = sight * [0.7, 1.0, 1.25][gait] * (1.35 if lit else 1.0)
+	if hidden: eyes *= 0.16 if gait == 0 else 0.35
+	if blocked or off > CORNER: eyes = 0.0
+	elif off > HALF_CONE: eyes *= 0.5
+	var far: float = maxf(eyes, HEARD[gait])
+	return maxf(0.05, 1.0 - d / far) if d < far else 0.0
 
 
 func on() -> bool:
@@ -101,6 +125,7 @@ func step(dt: float, hidden: bool) -> void:
 	if story.v.has("lured") and not _lured:
 		_lured = true
 		for m in men: if m.g.get("camp", false) and m.mode == "go": m.lure = 15.0
+	if not sweep(): _measure(dt)
 	for f in folk.duplicate(): _person(f, dt)
 	for m in men.duplicate(): _soldier(m, dt, hidden)
 	for p in world.followers(): _mate(p, dt)
@@ -143,20 +168,33 @@ func _reachable(p: Person) -> bool:
 	return p == me or world.people.has(p.id) or folk.any(func(f): return f.p == p)
 
 
-## Walks towards a place; closer in, straight at somebody.
+## Walks towards a place. The way round what stands between is looked up once and walked: asked for again at every step it begins, each
+## time, at the corner he has just left, and he shakes there for good.
 func _go(m: Dictionary, to: Vector2, speed: float, dt: float) -> void:
 	var p: Person = m.p
-	m.face = p.position.direction_to(to)
-	var by_step := speed / (1.0 + 0.15 * ease_off) * dt
 	var was := p.position
-	p.shift(world.glide(was, was.move_toward(to, by_step)))
-	if p.position.distance_to(was) < by_step * 0.3 and was.distance_to(to) > 2.0:      # something stands between: round it
-		var round_it := world.way(was, to, 30.0)
-		if round_it.size() > 1: p.shift(was.move_toward(round_it[0] if was.distance_to(round_it[0]) > 3.0 else round_it[1], by_step))
-	for o in men:      # they do not walk in one another
+	m.again -= dt
+	if m.again <= 0.0 or to.distance_to(m.to) > 14.0:
+		m.to = to
+		m.again = 2.0
+		m.way = PackedVector2Array() if world.clear(was, to) else world.way(was, to, 40.0)
+	while m.way.size() > 1 and (was.distance_to(m.way[0]) < 5.0 or world.clear(was, m.way[1])): m.way.remove_at(0)
+	var aim: Vector2 = to if m.way.is_empty() else m.way[0]
+	var next := was.move_toward(aim, speed / (1.0 + 0.15 * ease_off) * dt)
+	for o in men:      # they walk round one another, not in one another
 		if o.p == p or o.mode == "down": continue
-		var by: Vector2 = p.position - o.p.position
-		if by.length() < 19.0: p.position = world.glide(p.position, p.position + (by.normalized() if by != Vector2.ZERO else Vector2.DOWN) * 30.0 * dt)
+		var by: Vector2 = was - o.p.position
+		if by.length() < 19.0: next += (by.normalized() if by != Vector2.ZERO else Vector2.DOWN).rotated(0.9) * 40.0 * dt * (1.0 - by.length() / 19.0)
+	var left := p.left
+	p.shift(world.glide(was, next))
+	p.left = left
+	_turn(m, was.direction_to(aim), dt)
+
+
+func _turn(m: Dictionary, to: Vector2, dt: float) -> void:
+	if to == Vector2.ZERO: return
+	m.face = m.face.rotated(clampf(m.face.angle_to(to), -TURN * dt, TURN * dt))
+	if absf(m.face.x) > 0.25: m.p.left = m.face.x < 0.0
 
 
 ## On the plain: takes whoever is nearest, and walks on into the ring when nobody is.
@@ -167,9 +205,8 @@ func _hunt_all(m: Dictionary, dt: float, hidden: bool) -> void:
 		m.think = 0.4
 		m.target = _nearest_for(m, hidden)
 	if m.target == null:
-		var to := Vector2(m.g.path[m.leg][0], m.g.path[m.leg][1])
-		_go(m, to, MARCH, dt)
-		if m.p.position.distance_to(to) < 12.0: m.leg = (m.leg + 1) % m.g.path.size()
+		_go(m, m.path[m.leg], MARCH, dt)
+		if m.p.position.distance_to(m.path[m.leg]) < 12.0: m.leg = (m.leg + 1) % m.path.size()
 		return
 	var d: float = m.p.position.distance_to(m.target.position)
 	_go(m, m.target.position, HUNT if d < 130.0 else MARCH + 12.0, dt)
@@ -200,40 +237,124 @@ func _nearest_for(m: Dictionary, hidden: bool) -> Person:
 	return best
 
 
-## In the wood: a round, or a post, and eyes. Notices, then comes; loses who gets out of sight.
+## Whom the sentries may find: him and those behind him, and by the hearth whoever sits at it.
+func prey() -> Array:
+	var out: Array = [me]
+	for id in world.people:
+		if not is_instance_valid(world.people[id]): continue      # those set free run off, and are gone
+		var p: Person = world.people[id]
+		if (p.row.get("follow", false) or story.beat().get("by", "") == "danger" and story.fate(id) == "with"): out.append(p)
+	return out
+
+
+func _measure(dt: float) -> void:
+	for p in prey():
+		_pace[p] = lerpf(_pace.get(p, 0.0), p.position.distance_to(_was.get(p, p.position)) / dt, minf(1.0, dt * 10.0))
+		_was[p] = p.position
+
+
+## 0 still, 1 walking, 2 running. Those who follow hurry a step now and then: they are only loud when he is.
+func gait(p: Person) -> int:
+	if _pace.get(p, 0.0) < 9.0: return 0
+	return 2 if _pace.get(me, 0.0) > Prologue.SPEED * 1.15 else 1
+
+
+## How plainly this man makes this person out now, with what stands between them, the light, and the thicket they are in.
+func _plainly(m: Dictionary, p: Person, hidden: bool) -> float:
+	var from: Vector2 = m.p.position
+	if from.distance_to(p.position) > float(m.g.sight) * 1.7: return 0.0
+	var dark: bool = story.v.has("smothered") or world.fires.is_empty()
+	var unseen: bool = hidden if p == me else (world.covered(p.position) or not p.row.get("follow", false) and dark)
+	var lit := world.fires.any(func(f): return f.distance_to(p.position) < 72.0) or men.any(func(o): return o != m and o.mode != "down" and o.g.get("torch", false) and o.p.position.distance_to(p.position) < 56.0)
+	var c := sees(from, m.face, float(m.g.sight), p.position, unseen, gait(p), lit)
+	return c if c == 0.0 or not world.blocked(from, p.position) else sees(from, m.face, float(m.g.sight), p.position, unseen, gait(p), lit, true)
+
+
+## In the wood: a round, and eyes and ears. Suspicion grows with how plainly he makes somebody out. First he stops and looks to where it
+## was; surer, he walks over; sure, he calls the others and gives chase. He goes where he last saw them, never where they are unseen;
+## there he looks about, and then takes up his round again, for a while more awake.
 func _keep_watch(m: Dictionary, dt: float, hidden: bool) -> void:
 	var p: Person = m.p
-	var at := me.position
-	var sight := float(m.g.sight)
-	var lit: bool = m.g.get("search", false) and not story.v.has("smothered") and p.position.distance_to(at) < 170.0     # a fire is seen from far
-	var seen: bool = grace <= 0.0 and (lit or sees(p.position, m.face, sight, at, hidden)) and m.lure <= 0.0
-	var near := 1.0 - clampf(p.position.distance_to(at) / sight, 0.0, 1.0)
-	if seen: m.notice = minf(1.0, m.notice + dt * (0.5 + 1.5 * near) / (1.0 + 0.35 * ease_off))
-	else: m.notice = maxf(0.0, m.notice - dt * 0.4)
-	if m.notice >= 1.0:
-		if m.lost <= 0.0: heard.append(["seen", p])
-		m.lost = 3.0
-	m.lost = maxf(0.0, m.lost - (0.0 if seen else dt))
 	if m.lure > 0.0:
 		m.lure -= dt
-		var to := Vector2(world.map.lure[0], world.map.lure[1]) + Vector2(16, 8) * men.find(m)
+		var to := world.open_near(Vector2(world.map.lure[0], world.map.lure[1]) + Vector2(34, 10) * (men.filter(func(o): return o.lure > 0.0).find(m) - 0.5))
 		if p.position.distance_to(to) > 6.0: _go(m, to, 58.0, dt)
-	elif m.lost > 0.0:
-		var who := me
-		for q in world.followers(): if p.position.distance_to(q.position) < p.position.distance_to(who.position) - 12.0: who = q
-		m.target = who
-		_go(m, who.position, HUNT, dt)
-		if p.position.distance_to(who.position) < REACH: _reach(m)
-	elif m.notice > 0.3:
-		m.face = p.position.direction_to(at)     # stops and looks
-		p.face(at)
+		return
+	var who: Person = null
+	var plain := 0.0
+	if grace <= 0.0 and not m.has("done"):
+		for q in prey():
+			var c := _plainly(m, q, hidden)
+			if c > plain: plain = c; who = q
+	m.wary = maxf(0.0, m.wary - dt)
+	if who:
+		m.last = who.position
+		m.calm = 1.2
+		m.notice = minf(1.0, m.notice + dt * (0.35 + 1.5 * plain) * (1.4 if m.wary > 0.0 else 1.0) / (1.0 + 0.35 * ease_off))
 	else:
-		var to := Vector2(m.g.path[m.leg][0], m.g.path[m.leg][1])
-		if p.position.distance_to(to) > 5.0: _go(m, to, float(m.g.speed), dt)
-		elif m.g.path.size() == 1: m.face = Vector2.LEFT if m.g.get("face", "") == "l" else Vector2.RIGHT
-		elif m.g.get("search", false) and m.leg == m.g.path.size() - 1: _gone(m)
-		else: m.leg = (m.leg + 1) % m.g.path.size()
-		if m.g.path.size() == 1 and p.position.distance_to(to) <= 5.0: p.left = m.g.get("face", "") == "l"
+		m.calm -= dt
+		if m.calm <= 0.0: m.notice = maxf(0.0, m.notice - dt * 0.3)
+	if m.notice >= 1.0 and who:
+		if m.lost <= 0.0: _call_out(m)
+		m.lost = 2.5
+		m.seek = 0.0
+	elif not who: m.lost = maxf(0.0, m.lost - dt)
+	if m.lost > 0.0:
+		m.target = who
+		if who and p.position.distance_to(who.position) < REACH: _reach(m)
+		elif p.position.distance_to(m.last) > 6.0: _go(m, m.last, HUNT, dt)
+		if m.lost <= 0.0 or not who and p.position.distance_to(m.last) <= 6.0: _seek(m, 5.0)
+		return
+	m.target = null
+	if m.seek > 0.0:      # looks about where they were
+		if p.position.distance_to(m.last) > 10.0 and m.wait <= 0.0: _go(m, m.last, 52.0, dt)
+		else:
+			m.wait = 1.0
+			m.seek -= dt
+			_turn(m, m.face.rotated(1.5 if fmod(m.seek, 2.6) > 1.3 else -1.5), dt * 0.35)
+			if m.seek <= 0.0:
+				m.wait = 0.0
+				m.looks = false
+				m.notice = 0.0
+				if m.g.get("search", false): m.leg = m.path.size() - 1       # these go home
+				heard.append(["calm", p])
+		return
+	if not m.looks and m.notice >= LOOK:
+		m.looks = true
+		heard.append(["wary", p])
+	elif m.looks and m.notice <= CALM: m.looks = false
+	if m.looks:
+		_turn(m, p.position.direction_to(m.last), dt)
+		if m.notice >= 0.65 and not who: _seek(m, 3.0)
+		return
+	m.wait -= dt
+	if m.wait > 0.0:      # at the end of a stretch he stands a moment, and looks both ways
+		if m.wait < 1.6: _turn(m, m.face.rotated(1.5 if m.wait > 0.8 else -1.5), dt * 0.3)
+		return
+	_go(m, m.path[m.leg], float(m.g.speed), dt)
+	if p.position.distance_to(m.path[m.leg]) <= 5.0:
+		if m.g.get("search", false) and m.leg == m.path.size() - 1: _gone(m)
+		else:
+			m.leg = (m.leg + 1) % m.path.size()
+			m.wait = 0.5 if m.g.get("search", false) else 2.0
+
+
+func _seek(m: Dictionary, secs: float) -> void:
+	m.last = world.open_near(m.last)
+	m.seek = secs
+	m.wait = 0.0
+	m.lost = 0.0
+	m.target = null
+	m.wary = 20.0
+
+
+## The others near him come to where he points; they have not seen anybody yet themselves.
+func _call_out(m: Dictionary) -> void:
+	heard.append(["seen", m.p])
+	for o in men:
+		if o == m or o.mode == "down" or o.lost > 0.0 or o.lure > 0.0 or o.p.position.distance_to(m.p.position) > SHOUT: continue
+		o.last = m.last
+		_seek(o, 4.0)
 
 
 func _gone(m: Dictionary) -> void:
@@ -249,6 +370,7 @@ func _reach(m: Dictionary) -> void:
 		m.t = 0.5
 		m.p.pose = "wind"
 		m.p.face(m.target.position)
+		m.face = m.p.position.direction_to(m.target.position)
 		return
 	m.mode = "hold"
 	m.target.halt()
@@ -301,6 +423,17 @@ func _take(m: Dictionary) -> void:
 		else: story.take(p.id)
 		heard.append(["dead" if fought else "taken", p])
 	else: heard.append(["down" if fought else "kneel", p])
+	if story.beat().get("by", "") == "danger":      # they have what they came for, and take them along
+		world.people.erase(p.id)
+		p.up()
+		p.busy = false
+		p.leaving = true
+		world.send(p, m.path[-1])
+		for o in men:
+			o.done = true
+			o.leg = o.path.size() - 1
+			o.seek = 0.0; o.lost = 0.0; o.notice = 0.0; o.looks = false
+		return
 	_lay(p, fought)
 
 
@@ -369,7 +502,7 @@ func _strike(m: Dictionary, stun: float, cut: bool, from: Vector2) -> String:
 	if m.mode == "hold": _let_go(m)
 	m.mode = "stun"
 	m.t = stun
-	m.notice = 1.0
+	m.notice = 1.0; m.lost = 2.5; m.calm = 1.2; m.seek = 0.0; m.lure = 0.0; m.last = from
 	m.p.pose = ""
 	m.p.shaking = 0.3
 	m.p.position = world.glide(m.p.position, m.p.position + from.direction_to(m.p.position) * 9.0)

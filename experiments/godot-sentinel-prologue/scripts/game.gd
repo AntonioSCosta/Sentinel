@@ -41,7 +41,6 @@ var _after_dark := Callable()
 var _idle := 0.0
 var _told := 0.0               ## seconds the objective has been there
 var _since := 0.0              ## seconds in this mode
-var _covers: Array = []
 var _near := {}
 var _held := 0.0               ## seconds the key has been down on something that takes time
 var _blow := 0.0               ## until he can strike again
@@ -434,7 +433,6 @@ func _enter(resumed := Vector2.INF) -> void:
 		world.depth.add_child(me)
 		me.position = world.settle(resumed if resumed != Vector2.INF else (Vector2(b.at[0], b.at[1]) if b.has("at") else (_first_place(b.map) if other_map else was)))
 		_safe = me.position
-		_covers = world.map.get("cover", [])
 		world.follow(0.0, me.position)
 		_clear_barks()
 		danger.ease_off = 0
@@ -615,7 +613,7 @@ func _process(dt: float) -> void:
 func hidden() -> bool:
 	if Input.is_action_pressed("run"): return false
 	if story.v.has("smothered") and story.v.b == "torches": return true
-	return _covers.any(func(c): return me.position.distance_to(Vector2(c[0], c[1])) < float(c[2]))
+	return world.covered(me.position)
 
 
 ## Holding somebody up is slow, and so is being hurt.
@@ -650,7 +648,7 @@ func _walk(dt: float) -> void:
 		danger.step(dt, hidden())
 		_hear()
 		if mode != "walk": return
-		if hidden(): _state.text = story.t("hidden")
+		if hidden(): _state.text = story.t("hidden" if danger.sweep() or danger.gait(me) == 0 else "hidden.moving")
 		if story.advance(): return _enter()
 	for x in story.open_things():
 		if x.get("auto", false) and me.position.distance_to(place(x)) < reach(x): return use(x)
@@ -711,7 +709,9 @@ func _hear() -> void:
 			"call": bark(who, story.t("bark.%s.%s" % ["call" if h[2] == "free" else "held", who.id]), 2.6, true)
 			"search": bark(who, _one_of("search"), 2.0)
 			"lead": bark(me, _one_of("lead"), 1.8)
-			"seen": bark(who, _one_of("roman"), 1.6)
+			"seen": bark(who, _one_of("roman"), 1.6); _sounds.shield.play()
+			"wary": bark(who, _one_of("wary"), 1.8)
+			"calm": bark(who, _one_of("calm"), 1.8)
 			"held": if who.position.distance_to(me.position) < 260.0: bark(who, _one_of("grabbed"), 1.6)
 			"hurt": bark(who, _one_of("hurt"), 1.8); _sounds.thud.play()
 			"struck": _shake = 0.4; _sounds.thud.play()
@@ -883,10 +883,15 @@ func _draw_marks() -> void:
 			var k := minf((half.x - 12) / maxf(1.0, absf(off.x)), (half.y - 12) / maxf(1.0, absf(off.y)))
 			_mark(centre + off * k, 3.0, Color(RUST, 0.6 + 0.3 * sin(t * 3.0)))
 	for m in danger.men:
+		if m.mode in ["go", "rest"] and not danger.sweep() and m.p.position.distance_to(me.position) < 300.0:      # which way he looks
+			var fan := PackedVector2Array([m.p.position])
+			for i in 9: fan.append(m.p.position + m.face.rotated((i - 4) * Danger.HALF_CONE / 4.0) * Vector2(1.0, 0.8) * 58.0)
+			var warm := RUST if m.looks or m.lost > 0.0 or m.seek > 0.0 else INK
+			_marks.draw_polygon(fan, PackedColorArray([Color(warm, 0.26)] + range(9).map(func(_i): return Color(warm, 0.0))))
 		if m.mode != "down" and not danger.sweep() and (m.notice > 0.02 or m.lost > 0.0):
 			var at: Vector2 = m.p.position + Vector2(-8, -42)
 			_marks.draw_rect(Rect2(at, Vector2(16, 2)), Color(0, 0, 0, 0.6))
-			_marks.draw_rect(Rect2(at, Vector2(16.0 * (1.0 if m.lost > 0.0 else m.notice), 2)), RUST)
+			_marks.draw_rect(Rect2(at, Vector2(16.0 * (1.0 if m.lost > 0.0 else m.notice), 2)), RUST if m.lost > 0.0 or m.looks else DIM)
 	for s in danger.shots: _marks.draw_line(s[0].lerp(s[1], 0.7 - s[2] * 4.0), s[0].lerp(s[1], 1.0 - s[2] * 4.0), Color(0.9, 0.88, 0.8, 0.8), 1.0)
 	for p in world.followers() + [me]:      # only wounds are marked: one drop for each
 		for i in story.whole(p.id) - story.hp(p.id): _marks.draw_circle(p.position + Vector2(-3.0 + i * 5.0, -41.0 * p.scale.y), 1.6, Color("a83a2a"))

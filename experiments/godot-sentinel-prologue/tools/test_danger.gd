@@ -1,7 +1,7 @@
 extends SceneTree
 ## People and soldiers as they move: what villagers do all day, what everybody does when the horn sounds, those who follow,
 ## wounds, death, prisoners, the ditch, and that none of it can leave the player stuck. In the real scene, without a window.
-##   godot --headless --fixed-fps 60 --path . -s res://tools/test_danger.gd [-- --part=village|plain|company|wood|save]
+##   godot --headless --fixed-fps 60 --path . -s res://tools/test_danger.gd [-- --part=village|plain|company|wood|sentries|routes|save]
 
 const SAVE := "user://test_danger.json"
 var g: Prologue
@@ -20,7 +20,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for p in ["village", "plain", "company", "wood", "save"]:
+	for p in ["village", "plain", "company", "wood", "sentries", "routes", "save"]:
 		if part != "" and part != p: continue
 		print(" ", p)
 		await call("_" + p)
@@ -183,7 +183,7 @@ func _company() -> void:
 	var closest := INF
 	var farthest := 0.0
 	var inside := 0
-	for to in [Vector2(300, 560), Vector2(463, 470), Vector2(620, 440), Vector2(800, 420), Vector2(900, 480), Vector2(1080, 170)]:
+	for to in [Vector2(405, 890), Vector2(492, 820), Vector2(850, 700), Vector2(1090, 640), Vector2(1430, 660), Vector2(1590, 180)]:
 		for i in 2400:
 			var way := g.world.way(g.me.position, to)
 			if g.me.position.distance_to(to) < 14.0 or way.size() < 2: break
@@ -219,6 +219,7 @@ func _company() -> void:
 		man.p.position = g.me.position + Vector2(50, 0)
 		man.notice = 1.0
 		man.lost = 3.0
+		man.last = g.me.position
 		man.face = Vector2.LEFT
 		var hit := false
 		for i in 60 * 14:
@@ -247,8 +248,8 @@ func _wood() -> void:
 	var facts := ["heard_voice", "cilea=taken", "camp.cilea", "tritia=taken", "camp.tritia", "apano=taken", "cumelius=with", "roped"]
 	await _at("wood", facts)
 	ok(g.world.people.has("cilea") and g.world.people.has("tritia") and not g.world.people.has("apano"), "who was taken last sits by the fire, who was taken first is far away")
-	ok(not g.world.way(Vector2(820, 420), Vector2(1120, 130), 30.0).is_empty(), "one can walk by")
-	g.me.position = Vector2(820, 470)
+	ok(not g.world.way(Vector2(1220, 650), Vector2(1610, 150), 30.0).is_empty(), "one can walk by")
+	g.me.position = Vector2(1220, 700)
 	await _steps(30)
 	ok(g.story.v.has("camp_seen"), "they are seen from the trees")
 	var before: Array = g.danger.men.filter(func(m): return m.g.get("camp", false)).map(func(m): return m.p.position.distance_to(Vector2(1000, 610)))
@@ -263,18 +264,25 @@ func _wood() -> void:
 	g.use(g.story.open_things().filter(func(x): return x.id == "n_strangers")[0])
 	await _steps(5)
 	ok(g.story.v.has("strangers_free"), "the strangers go their own way")
+	await _steps(400)
+	ok(not is_instance_valid(g.world.people.get("rope0")) and g.danger.prey().size() > 0, "and once they are gone nobody looks for them")
 	g.story.apply(["@night"])
 	ok(g.story.outcome().people.filter(func(p): return p.id == "tritia")[0].fate == "taken_captive", "who is left there is remembered as left")
 	# all by himself
 	await _at("wood", ["heard_voice"])
-	for to in [Vector2(540, 130), Vector2(1120, 130)]: ok(not g.world.way(g.me.position, to, 40.0).is_empty(), "alone, without rope or guide, there is a way to %s" % to)
+	for to in [Vector2(636, 190), Vector2(1610, 150)]: ok(not g.world.way(g.me.position, to, 40.0).is_empty(), "alone, without rope or guide, there is a way to %s" % to)
 	# eyes
 	var o := Vector2.ZERO
-	ok(Danger.sees(o, Vector2.RIGHT, 90, Vector2(70, 0), false), "seen in front")
-	ok(not Danger.sees(o, Vector2.RIGHT, 90, Vector2(-70, 0), false), "not seen behind")
-	ok(not Danger.sees(o, Vector2.RIGHT, 90, Vector2(120, 0), false), "not seen from afar")
-	ok(not Danger.sees(o, Vector2.RIGHT, 90, Vector2(40, 0), true), "not seen in a thicket")
-	ok(Danger.sees(o, Vector2.RIGHT, 90, Vector2(-20, 0), false), "heard up close")
+	var ahead := Vector2(110, 0)
+	var see := func(at, hidden, gait, lit := false, blocked := false): return Danger.sees(o, Vector2.RIGHT, 150, at, hidden, gait, lit, blocked)
+	ok(see.call(ahead, false, 1) > 0.0 and see.call(ahead / 2, false, 1) > see.call(ahead, false, 1), "seen in front, more plainly the closer")
+	ok(see.call(-ahead, false, 1) == 0.0 and see.call(ahead * 2, false, 1) == 0.0, "not behind him, not from afar")
+	ok(see.call(Vector2(0, 60), false, 1) > 0.0 and see.call(Vector2(0, 100), false, 1) == 0.0, "from the corner of the eye only half as far")
+	ok(see.call(ahead, false, 0) == 0.0 and see.call(ahead, false, 0, true) > 0.0, "whoever keeps still in the dark is harder to see than by a fire")
+	ok(see.call(Vector2(170, 0), false, 1) == 0.0 and see.call(Vector2(170, 0), false, 2) > 0.0, "whoever runs is seen from farther")
+	ok(see.call(Vector2(30, 0), true, 0) == 0.0 and see.call(Vector2(30, 0), true, 1) > 0.0 and see.call(Vector2(60, 0), true, 1) == 0.0, "a thicket hides him well when he keeps still, and less when he moves in it")
+	ok(see.call(Vector2(-25, 0), false, 1) > 0.0 and see.call(Vector2(-25, 0), false, 0) == 0.0 and see.call(Vector2(-70, 0), false, 2) > 0.0, "heard close behind walking, farther running, not standing")
+	ok(see.call(ahead, false, 1, false, true) == 0.0, "not through a trunk")
 	ok(Danger.HUNT < Prologue.RUN * 0.72, "one can outrun them even holding everybody up (%.0f against %.0f)" % [Danger.HUNT, Prologue.RUN * 0.72])
 	# torches: whatever is done, it ends
 	for smother in [true, false]:
@@ -288,6 +296,178 @@ func _wood() -> void:
 		ok(g.story.v.b == "care", "the torches go by (fire %s, %d of %d still there)" % ["out" if smother else "left burning", g.story.with().size(), had])
 		if smother: ok(g.story.with().size() == had, "and find nobody in the dark")
 		else: ok(g.story.with().size() == had - 1 and g.story.fate("camira") == "taken", "a fire left burning costs somebody")
+
+
+## How each man moves for a while: quick turns to and fro, steps back at once after a step, the ground covered, the points of the round reached.
+func _watch(secs: float, each := Callable()) -> Dictionary:
+	var out := {}
+	for i in int(secs * 60):
+		await process_frame
+		g.story.v["hp.viriato"] = 3
+		if g.mode != "walk": break
+		if each.is_valid(): each.call()
+		for m in g.danger.men:
+			if not out.has(m.g.id): out[m.g.id] = {"at": m.p.position, "left": m.p.left, "by": Vector2.ZERO, "turned": -999, "shakes": 0, "back": 0, "went": 0.0, "legs": {}}
+			var o: Dictionary = out[m.g.id]
+			var by: Vector2 = m.p.position - o.at
+			if m.p.left != o.left:
+				if i - o.turned < 24: o.shakes += 1
+				o.turned = i
+			if by.dot(o.by) < -0.001 and m.mode == "go": o.back += 1
+			o.went += by.length()
+			for k in m.path.size(): if m.p.position.distance_to(m.path[k]) < 8.0: o.legs[k] = 1
+			o.at = m.p.position; o.left = m.p.left; o.by = by
+	return out
+
+
+func _steady(out: Dictionary, what: String) -> void:
+	var worst := 0
+	var back := 0
+	for id in out:
+		worst = maxi(worst, out[id].shakes)
+		back = maxi(back, out[id].back)
+	ok(not out.is_empty() and worst <= 1 and back <= 4, "%s: nobody shakes (at most %d quick turns, %d steps back; it was 2049)" % [what, worst, back])
+
+
+## Sentries: they walk their whole round without shaking, notice what can be noticed, and know no more than they have seen.
+func _sentries() -> void:
+	await _at("wood", ["heard_voice", "camp_seen"])
+	g.me.position = Vector2(40, 960)
+	var out: Dictionary = await _watch(45)
+	_steady(out, "on their rounds")
+	ok(g.danger.men.all(func(m): return out[m.g.id].legs.size() == m.path.size()), "each reaches every point of his round: %s" % [g.danger.men.map(func(m): return "%s %d/%d" % [m.g.id, out[m.g.id].legs.size(), m.path.size()])])
+	for q in [Vector2(700, 260), Vector2(1000, 330), Vector2(1370, 740), Vector2(1200, 780), Vector2(470, 300)]:
+		await _at("wood", ["heard_voice", "camp_seen"])
+		_steady(await _watch(12, func(): g.me.position = q; g.danger._me_safe = 1.0), "somebody stands at %s" % q)
+	await _at("wood", ["heard_voice", "camp_seen", "cumelius=with", "lured"])
+	g.me.position = Vector2(40, 960)
+	_steady(await _watch(13), "called away from the fire")
+	for f in [["fire=small"], ["fire=small", "smothered"]]:
+		await _at("torches", f + ["apano=with", "camira=with"])
+		g.me.position = Vector2(1090, 300)
+		_steady(await _watch(22), "torches, %s" % [f])
+	# one man alone, looking east, and somebody at different places
+	var alone := func(at: Vector2, more := []) -> Dictionary:
+		await _at("wood", ["heard_voice", "camp_seen"] + more)
+		var m: Dictionary = g.danger.men[0]
+		for o in g.danger.men: if o != m: o.p.queue_free()
+		g.danger.men = [m]
+		g.danger.grace = 0.0
+		m.path = [Vector2(860, 200)]; m.leg = 0; m.wait = 0.0
+		m.p.position = Vector2(860, 200); m.face = Vector2.RIGHT
+		g.me.position = at
+		return m
+	var m: Dictionary = await alone.call(Vector2(975, 215))
+	var t := 0
+	for i in 300:
+		g.me.position.x -= 0.4 if i % 80 < 40 else -0.4      # up and down, in the open
+		m.face = Vector2.RIGHT
+		await process_frame
+		if m.lost > 0.0: break
+		t = i
+	ok(m.lost > 0.0 and t > 40, "walking in the open before him is noticed, after %.1f s" % (t / 60.0))
+	m = await alone.call(Vector2(1010, 150))
+	m.p.position = Vector2(930, 160)
+	m.path = [Vector2(930, 160)]
+	await _steps(240)
+	ok(m.notice < Danger.LOOK, "keeping still in a thicket 80 px before him is not (%.2f)" % m.notice)
+	m = await alone.call(Vector2(840, 300), ["camira=with", "sunua=with"])
+	for p in g.world.followers(): p.position = Vector2(900, 320)
+	await _steps(90)
+	ok(g.world.followers().all(func(p): return g.world.covered(p.position)), "those who follow come into the thicket with him")
+	m.p.position = Vector2(905, 230); m.path = [Vector2(905, 230)]
+	g.world.people.camira.position = Vector2(960, 250)
+	g.world.people.camira.busy = true
+	m.face = Vector2.RIGHT
+	for i in 400:
+		await process_frame
+		if m.lost > 0.0: break
+	ok(m.lost > 0.0 and m.target == g.world.people.camira, "one of them out in the open gives them away")
+	# he goes where he last saw somebody, not where they are
+	m = await alone.call(Vector2(940, 215))
+	m.notice = 1.0
+	await _steps(3)
+	var last: Vector2 = m.last
+	ok(m.lost > 0.0, "he comes")
+	g.me.position = Vector2(1160, 320)
+	var nearest := INF
+	var there := INF
+	var sought := false
+	for i in 60 * 14:
+		await process_frame
+		nearest = minf(nearest, m.p.position.distance_to(g.me.position))
+		there = minf(there, m.p.position.distance_to(last))
+		sought = sought or m.seek > 0.0
+	ok(there < 14.0 and nearest > 120.0 and sought, "to the place where he saw him, and looks about there, not after him through the trees")
+	ok(not m.looks and m.lost <= 0.0 and m.p.position.distance_to(m.path[0]) < 60.0, "and goes back to his post (%.0f px from it)" % m.p.position.distance_to(m.path[0]))
+	# he calls the others, and only those who can hear him
+	await _at("wood", ["heard_voice", "camp_seen"])
+	g.danger.grace = 0.0
+	var a: Dictionary = g.danger.men[0]; var b: Dictionary = g.danger.men[1]; var c: Dictionary = g.danger.men[2]
+	b.p.position = a.p.position + Vector2(150, 20)
+	g.me.position = a.p.position + Vector2(60, 0); a.face = Vector2.RIGHT; b.face = Vector2.RIGHT; a.notice = 1.0
+	g.danger.heard.clear()
+	g.danger._keep_watch(a, 0.016, false)
+	ok(b.seek > 0.0 and c.seek <= 0.0 and b.notice < 1.0, "his shout brings who is near to look, and nobody else")
+
+
+## Two ways through the wood, and three through the night at the shelter, for one and for many: from thicket to thicket, waiting for them to pass.
+func _routes() -> void:
+	var ways := {"over the ridge": [[190, 690], [250, 430], [440, 350], [545, 90], [730, 150], [1010, 150], [1300, 210], [1470, 280], [1610, 160]],
+		"round below it": [[405, 890], [610, 800], [850, 700], [1090, 640], [1430, 660], [1530, 520], [1620, 330], [1610, 160]]}
+	for name in ways:
+		for with in [[], ["apano", "camira", "tongius"], ["apano", "sunua", "cumelius", "camira", "tongius", "tritia", "cilea", "doquirus"]]:
+			await _at("wood", ["heard_voice", "camp_seen", "roped"] + with.map(func(id): return id + "=with"))
+			g.world.follow(0.0, g.me.position)
+			var seen := 0
+			var was := false
+			var secs := 0.0
+			var hit := {}
+			for q in ways[name]:
+				var to := Vector2(q[0], q[1])
+				var held := 0.0
+				var way := PackedVector2Array()
+				for i in 60 * 60:
+					if g.mode == "fell":
+						hit.fell = int(hit.get("fell", 0)) + 1
+						g._get_up()
+					if g.mode != "walk" or g.me.position.distance_to(to) < 10.0: break
+					var safe := g.danger.men.all(func(m): return m.p.position.distance_to(Geometry2D.get_closest_point_to_segment(m.p.position, g.me.position, g.me.position.move_toward(to, 190.0))) > 115.0)
+					if g.world.covered(g.me.position) and not safe and held < 24.0: held += 1.0 / 60.0
+					else:
+						if i % 20 == 0 or way.size() < 2: way = g.world.way(g.me.position, to)
+						while way.size() > 1 and g.me.position.distance_to(way[0]) < 6.0: way.remove_at(0)
+						if way.is_empty(): break
+						var chased := g.danger.men.any(func(m): return m.lost > 0.0)
+						g.me.shift(g.world.settle(g.me.position.move_toward(way[0], (Prologue.RUN if chased else Prologue.SPEED) * g.pace() / 60.0)))
+					await process_frame
+					secs += 1.0 / 60.0
+					var now := g.danger.men.any(func(m): return m.lost > 0.0)
+					if now and not was: seen += 1
+					was = now
+			var left := g.story.with().size()
+			await _steps(240)
+			ok(g.me.position.distance_to(Vector2(1610, 160)) < 40.0, "%s with %d: gets there in %.0f s, chased %d times, %d still with him" % [name, with.size(), secs, seen, left])
+			ok(g.world.followers().all(func(p): return p.position.distance_to(g.me.position) < 240.0), "  and nobody is left standing on the way")
+			ok(seen <= (1 if with.size() < 8 else 2), "  mostly unseen")
+	# the torches: put it out, lead them off, or have it burn
+	for how in ["smother", "lead", "nothing"]:
+		await _at("torches", ["fire=small", "apano=with", "camira=with", "cumelius=with"])
+		if how == "smother": g.use(g.story.open_things().filter(func(x): return x.id == "t_smother")[0])
+		var had := g.story.with().size()
+		var chased := false
+		for i in 60 * 70:
+			await process_frame
+			if g.mode == "fell": g._get_up()
+			if g.story.v.b != "torches": break
+			if how != "lead" or g.mode != "walk": continue
+			var man := g.danger._soldier_near(g.me.position)
+			chased = chased or g.danger.men.any(func(m): return m.lost > 0.0)
+			var to := Vector2(530, 470) if not chased else Vector2(1090, 300)      # shows himself at the stream, and runs for the trees
+			var way := g.world.way(g.me.position, to)
+			if way.size() > 1 and g.me.position.distance_to(to) > 10.0 and (chased or man.distance_to(g.me.position) > 60.0): g.me.shift(g.world.settle(g.me.position.move_toward(way[1], (Prologue.RUN if chased else Prologue.SPEED) / 60.0)))
+		ok(g.story.v.b == "care", "%s: the night goes on (%d of %d still there)" % [how, g.story.with().size(), had])
+		ok((g.story.with().size() == had) == (how != "nothing"), "  and it costs %s" % ("somebody" if how == "nothing" else "nobody"))
 
 
 ## Taken up again in the middle of anything.

@@ -68,7 +68,7 @@ func build(p_story: Story) -> void:
 	for p in map.props:
 		if p.size() < 4: stand(p[0], Vector2(p[1], p[2]))
 	for c in map.get("cover", []):
-		for i in 5: stand("scrub" if i % 2 == 0 else "heather", Vector2(c[0], c[1]) + Vector2.from_angle(i * 1.3 + c[0]) * c[2] * (0.35 + 0.12 * i))
+		for i in 5 + int(c[2] > 38): stand(c[3] if c.size() > 3 and i % 3 else ("scrub" if i % 2 == 0 else "heather"), Vector2(c[0], c[1]) + Vector2.from_angle(i * 1.3 + c[0]) * c[2] * (0.35 + 0.11 * i))
 	for s in map.get("scatter", []): _scatter(s)
 	for s in map.get("smoke", []): _smoke(Vector2(s[0], s[1]))
 	refresh()
@@ -286,6 +286,7 @@ func _hides(id: String, at: Vector2) -> bool:
 	var crown := Rect2(at.x - px.x * 0.45, at.y - px.y, px.x * 0.9, px.y)
 	var here: String = story.beat().map
 	for x in story.things: if x.map == here and x.has("at") and crown.has_point(Vector2(x.at[0], x.at[1])): return true
+	if sky.sky == 2: for c in map.get("cover", []): if crown.grow(c[2] * 0.4).has_point(Vector2(c[0], c[1])): return true      # at night one has to see where to hide
 	for a in story.actors.get(here, []): if crown.has_point(Vector2(a.at[0], a.at[1])): return true
 	for b in story.beats.values(): if b.map == here and b.has("at") and crown.has_point(Vector2(b.at[0], b.at[1])): return true
 	return false
@@ -355,7 +356,7 @@ func _make_grid() -> void:
 		_mark(Rect2(w[0] - r, r * 2.0), func(p): return ((p - w[0]) / r).length_squared() < 0.98)
 	for l in lines:
 		var gap: float = l[2] + BODY
-		_mark(Rect2(l[0], Vector2.ZERO).expand(l[1]).grow(gap), func(p): return Geometry2D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < gap - 0.4 and not fords.any(func(f): return p.distance_to(f[0]) < f[1]))
+		_mark(Rect2(l[0], Vector2.ZERO).expand(l[1]).grow(gap), func(p): return Geometry2D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < gap - 0.4 and not fords.any(func(f): return p.distance_to(f[0]) < f[1] - 8.0))     # not along the very edge of a crossing, where a step to the side is into the water
 
 
 func _mark(area: Rect2, inside: Callable) -> void:
@@ -378,6 +379,34 @@ func glide(from: Vector2, to: Vector2) -> Vector2:
 	for q in [from + Vector2(signf(by.x) * slow, 0), from + Vector2(0, signf(by.y) * slow)] if absf(by.x) > absf(by.y) else [from + Vector2(0, signf(by.y) * slow), from + Vector2(signf(by.x) * slow, 0)]:
 		if not solid(q): return q
 	return from
+
+
+## Can one walk straight from one place to the other?
+func clear(from: Vector2, to: Vector2) -> bool:
+	var n := int(from.distance_to(to) / 5.0) + 1
+	for i in range(1, n + 1): if solid(from.lerp(to, float(i) / n)): return false
+	return true
+
+
+## Does something that stands there keep one from seeing the other? Trunks, rock and walls do; water, ditches and low plants do not.
+func blocked(from: Vector2, to: Vector2) -> bool:
+	for w in walls:
+		if absf(w[0].x - from.x) > 320.0: continue
+		var q := Geometry2D.get_closest_point_to_segment(w[0], from, to)
+		if ((q - w[0]) / (w[1] * 0.9)).length_squared() < 1.0 and q.distance_to(from) > 4.0 and q.distance_to(to) > 4.0: return true
+	return false
+
+
+## In a thicket?
+func covered(at: Vector2) -> bool:
+	return map.get("cover", []).any(func(c): return at.distance_to(Vector2(c[0], c[1])) < float(c[2]))
+
+
+## The nearest place one can stand.
+func open_near(at: Vector2) -> Vector2:
+	if not solid(at): return at
+	var c := _cell(at, 60.0)
+	return at if c.x < 0 else Vector2(c) * 8.0
 
 
 ## Sends somebody walking, round whatever stands between.
@@ -460,6 +489,9 @@ func follow(dt: float, at: Vector2) -> void:
 	if trail.is_empty() or trail[-1].distance_to(at) > 4.0: trail.append(at)
 	if trail.size() > 260: trail = trail.slice(60)
 	var line := followers()
+	var nook := []      # he has stopped in a thicket: they come in with him
+	if trail.size() > 1 and trail[-1].distance_to(at) < 4.0:
+		for c in map.get("cover", []): if at.distance_to(Vector2(c[0], c[1])) < float(c[2]): nook = c
 	for n in line.size():
 		var p := line[n]
 		var k := maxi(0, trail.size() - 5 - (n / 2) * 6)
@@ -467,13 +499,16 @@ func follow(dt: float, at: Vector2) -> void:
 		var ahead: Vector2 = trail[mini(k + 3, trail.size() - 1)] - want
 		var side := want + ahead.normalized().orthogonal() * (8.0 if n % 2 == 0 else -8.0)
 		if not solid(side): want = side
+		if not nook.is_empty() and p.position.distance_to(at) < 130.0:
+			var in_it := Vector2(nook[0], nook[1]) + Vector2.from_angle(n * 2.4) * (float(nook[2]) - 6.0) * sqrt((n + 1.0) / (line.size() + 1.0))
+			if not solid(in_it): want = in_it
 		if p.position == Vector2.ZERO:
 			p.position = settle(at + Vector2.from_angle(n * 2.4) * (18.0 + 4.0 * n))
 			continue
 		if p.busy or p.goal != Vector2.INF or dt == 0.0: continue
 		var gap := p.position.distance_to(want)
-		if gap > 90.0 and solid(p.position.lerp(want, 0.5)): send(p, want, true)
-		elif gap > 5.0 and p.position.distance_to(at) > 15.0:
+		if gap > 60.0 and not clear(p.position, want): send(p, want, true)
+		elif gap > 5.0 and (p.position.distance_to(at) > 15.0 or not nook.is_empty()):
 			p.shift(glide(p.position, p.position.move_toward(want, minf(150.0, 40.0 + gap * 4.0) * dt)))
 	for i in line.size():     # nobody stands in anybody
 		for j in i:
