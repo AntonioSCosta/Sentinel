@@ -252,6 +252,8 @@ class Squad extends RefCounted:
 	var veterans := 0
 	var selected := false
 	var formation := Formation2D.FormationType.LINE
+	var files := 0               # R5E: men abreast as the player drew them up; 0 = as many as is usual
+	var ally := ""               # R5E: whose men they are when they are not the company's
 	var order := "defend"        # follow | defend | move | attack | retreat | patrol
 	var ambush_hold := false    # explicit player stance: stay quiet, defend only at melee reach
 	var flank_side := 1.0
@@ -406,6 +408,8 @@ var place: RefCounted = null ## R5B: VillageWatch ("village_defence") or FortWat
 var walls := false           ## R5C: something on the field that men cannot strike or push through: `built`, or a palisade
 var _fence := {}             ## tile index -> what it cost to cross before the palisade stood on it
 var prep_problem := ""       ## why the last place asked of `preparation_trigger` will not do
+var deployment: Deployment = null  ## R5E: the company is still forming up; nothing moves until it lets go
+var works := {}              ## R5E: kind -> how many of it the company brought ("stakes", "fire_roll")
 var built := false           ## walls and houses all over the field: men find their way round them singly, and do not strike through them
 var raid_extracted := 0  # orderly withdrawals AFTER the cart was seized
 var raid_leader_extracted := false
@@ -456,6 +460,9 @@ func sample_road(dist: float) -> Dictionary:
 
 func dispose() -> void:
 	_drop_fence()
+	if deployment != null:
+		deployment.sim = null
+	deployment = null
 	for f in fighters:
 		f.group = null
 		f.target = null
@@ -547,6 +554,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	withdrawal_pos = exits[0]["center"] if not exits.is_empty() else Vector2(160, 260)
 	roman_exit = data.get("roman_exit", HybridEncounterAdapter._resolve_roman_exit(map))
 	hunt = bool(data.get("hunt", false))
+	works = data.get("works", {"stakes": 1, "fire_roll": 1}).duplicate()
 	objectives.clear()
 	for obj in data.get("objectives", []):
 		objectives.append((obj as Dictionary).duplicate(true))
@@ -696,6 +704,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.service_average = float(profile.get("service", 0.0))
 		sq.veterans = int(profile.get("veterans", 0))
 		sq.side = "lus"
+		sq.ally = str(d.get("ally", "village" if d.get("militia", false) else ""))
 		sq.role = _norm_role(str(roles[0]))
 		sq.anchor = d["pos"]
 		sq.goal_anchor = sq.anchor
@@ -881,8 +890,8 @@ func queue_hero_throw() -> void:
 func queue_hero_dodge() -> void:
 	_buf_dodge_t = 0.16
 
-## One optional preparation per encounter. A valid new placement replaces the
-## previous choice; invalid placements never spend the slot.
+## What the company brought (`works`) can be put out before the battle. R5E: as many of a kind as there are; one more moves the
+## last. A place that will not do spends nothing.
 ## R5C: the stakes are a palisade. Nobody walks or strikes through it, missiles fly over it, and whoever is right beside it
 ## is slowed by the points. It stands at the angle it was given: the tiles under it are closed, to men and to the paths.
 const STAKE_HALF_LENGTH := 48.0
@@ -893,15 +902,16 @@ const FIRE_PUSH_PX := 92.0
 func prepare_rockfall(impact: Vector2) -> bool:
 	return prepare_guerrilla("rock_trap", impact)
 
-## `angle`: the way a palisade runs, in radians; left out, across the nearest road.
-func prepare_guerrilla(kind: String, impact: Vector2, angle := NAN) -> bool:
-	var trigger := preparation_trigger(kind, impact, angle)
+## `angle`: the way a palisade runs, in radians; left out, across the nearest road. `moving`: the work this one was until now.
+func prepare_guerrilla(kind: String, impact: Vector2, angle := NAN, moving: WorldObject = null) -> bool:
+	if moving == null: moving = _spare_work(kind)
+	var trigger := preparation_trigger(kind, impact, angle, moving)
 	if trigger == Vector2.INF:
 		return false
-	if not remove_preparation():
-		return false
+	if moving != null: remove_preparation(moving)
 	var trap := WorldObject.new()
-	trap.id = "prepared_stakes" if kind == "stakes" else "prepared_fire_roll"
+	trap.id = "prepared_%s_%d" % [kind, tick_serial]
+	tick_serial += 1
 	trap.kind = kind
 	trap.label = "Palisade" if kind == "stakes" else "Burning straw"
 	trap.pos = trigger
@@ -911,23 +921,42 @@ func prepare_guerrilla(kind: String, impact: Vector2, angle := NAN) -> bool:
 	if kind == "stakes":
 		trap.radius = STAKE_ZONE_RADIUS
 		trap.effect["axis"] = stake_axis(impact, angle)
-		for t in palisade_tiles(impact, trap.effect.axis):
-			_fence[t] = map.cost[t]
-			map.cost[t] = 0.0
-		walls = true
 	objects.append(trap)
+	_lay_fence()
 	return true
 
 ## Pure placement query, shared by hover preview and commit.
 ## A refusal leaves its reason in `prep_problem` (English tr() key).
-func preparation_trigger(kind: String, impact: Vector2, angle := NAN) -> Vector2:
-	var standing := _fence.duplicate()     # the palisade already there would be taken away first
-	_drop_fence()
+func preparation_trigger(kind: String, impact: Vector2, angle := NAN, moving: WorldObject = null) -> Vector2:
+	if int(works.get(kind, 0)) <= 0:
+		prep_problem = "You carry none of those."
+		return Vector2.INF
+	if moving == null: moving = _spare_work(kind)
+	_lay_fence(moving)
 	var at := _preparation_point(kind, impact, angle)
-	for t: int in standing: map.cost[t] = 0.0
-	_fence = standing
-	walls = built or not _fence.is_empty()
+	if at != Vector2.INF and deployment != null:
+		prep_problem = deployment.work_problem(kind, impact, at)
+		if prep_problem != "": at = Vector2.INF
+	_lay_fence()
 	return at
+
+var tick_serial := 0     ## names the works apart, so the screen knows a new one from the one that stood there
+
+## With every work of a kind already out, the last of them is the one another placing moves.
+func _spare_work(kind: String) -> WorldObject:
+	var out := prepared_works(kind)
+	return out.back() if out.size() >= int(works.get(kind, 0)) and not out.is_empty() else null
+
+## The palisades that stand close the tiles under them; `without` one, as if it were not there.
+func _lay_fence(without: WorldObject = null) -> void:
+	_drop_fence()
+	for o in prepared_works("stakes"):
+		if o == without or o.used: continue
+		for t in palisade_tiles(o.pos, o.effect.axis):
+			if _fence.has(t): continue
+			_fence[t] = map.cost[t]
+			map.cost[t] = 0.0
+	walls = built or not _fence.is_empty()
 
 func _preparation_point(kind: String, impact: Vector2, angle: float) -> Vector2:
 	prep_problem = ""
@@ -1052,21 +1081,21 @@ func stake_speed_factor(p: Vector2) -> float:
 			return STAKE_SPEED_FACTOR
 	return 1.0
 
-func remove_preparation() -> bool:
-	if ended or tick_count != 0: return false
-	for i in range(objects.size() - 1, -1, -1):
-		if bool(objects[i].effect.get("prepared", false)):
-			if objects[i].used:
-				return false
-			objects.remove_at(i)
-	_drop_fence()
+## Takes a work back, the last one if none is named. False when there was none to take, or the battle has begun.
+func remove_preparation(o: WorldObject = null) -> bool:
+	if o == null: o = prepared_trap()
+	if ended or tick_count != 0 or o == null or o.used: return false
+	objects.erase(o)
+	_lay_fence()
 	return true
 
+## What was put out before the battle, all of it or of one kind, in the order it was.
+func prepared_works(kind := "") -> Array:
+	return objects.filter(func(o): return bool(o.effect.get("prepared", false)) and (kind == "" or o.kind == kind))
+
 func prepared_trap() -> WorldObject:
-	for o in objects:
-		if bool(o.effect.get("prepared", false)):
-			return o
-	return null
+	var out := prepared_works()
+	return null if out.is_empty() else out.back()
 
 func horn_nearby_count() -> int:
 	if hero == null or not hero.alive or hero.extracted:
@@ -1625,6 +1654,7 @@ func cycle_formation(squads: Array) -> int:
 	for sq: Squad in squads:
 		if sq.alive_count() == 0: continue
 		sq.formation = nxt
+		sq.files = 0
 		if built and sq.order in ["move", "defend"] and sq.alive_members().any(func(f): return f.camp_goal != Vector2.INF):
 			# A formation change must replace the reserved slots as well.
 			# Keep the original travel destination while marching.
@@ -1666,14 +1696,14 @@ func preview_formation(squads: Array, dest: Vector2, heading: float) -> Array[Di
 			"heading": heading,
 			"origin": sq.centroid(),
 			"path": chk["path"],
-			"slots": _compute_spaced_slots(maxi(sq.alive_count(), 1), pt, heading, sq.formation),
+			"slots": _compute_spaced_slots(maxi(sq.alive_count(), 1), pt, heading, sq.formation, false, sq.files),
 		})
 	return out
 
 # ─────────────────────────── Fixed-Step Update ───────────────────────────
 
 func step(dt := FIXED_DT) -> void:
-	if ended: return
+	if ended or deployment != null: return
 	sim_time += dt
 	tick_count += 1
 	war_horn_cd = maxf(0.0, war_horn_cd - dt)
@@ -2905,7 +2935,7 @@ func _step_cart(dt: float) -> void:
 		if o.kind == "stakes" and not o.used and stake_speed_factor(cart.pos) < 1.0:
 			o.used = true
 			cart.stalled_t = float(o.effect.stall_s)
-			_drop_fence()
+			_lay_fence()
 			fx_requested.emit({"kind": "trap_trigger", "pos": o.pos, "dir": Vector2.DOWN, "scale": 1.0})
 			return
 	var lus_near := _count_side_near(cart.pos, 48.0, "lus")
@@ -2928,7 +2958,7 @@ func _step_cart(dt: float) -> void:
 # the movement order simply because the squad centroid has passed the gate.
 func _assign_camp_routes(sq: Squad, reserved: Array[Vector2], heading: float) -> void:
 	var members := sq.alive_members()
-	var slots := _compute_spaced_slots(members.size(), sq.goal_anchor, heading, sq.formation)
+	var slots := _compute_spaced_slots(members.size(), sq.goal_anchor, heading, sq.formation, false, sq.files)
 	for i in members.size():
 		var f := members[i]
 		var point := slots[i]
@@ -3018,7 +3048,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 
 	var slots := sq._slot_cache
 	if sq._slot_n != al.size() or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
-		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation, sq.side == "rom")
+		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation, sq.side == "rom", sq.files)
 		sq._slot_cache = slots
 		sq._slot_anchor = sq.anchor
 		sq._slot_heading = sq.heading
@@ -4096,24 +4126,29 @@ func _finish(verdict: String) -> void:
 
 ## R5C: Line (LINE) two ranks deep, so that most of its men can strike; Compact (WEDGE) a block at most four wide, shoulder to
 ## shoulder, for gates and streets; Loose (COLUMN) in open, staggered order. A front wider than the way narrows to it.
-func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, roman := false) -> PackedVector2Array:
+## Men abreast in a band of `n`: as many as was asked, or as is usual for the formation.
+func files_of(n: int, form: int, asked := 0) -> int:
+	if asked > 0: return mini(asked, n)
+	match form:
+		Formation2D.FormationType.WEDGE: return mini(clampi(ceili(n / 4.0), 2, 4), n)
+		Formation2D.FormationType.COLUMN: return mini(clampi(ceili(n / 3.0), 2, 6), n)
+	return mini(clampi(ceili(n / 2.0), 4, 10), n)
+
+func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, roman := false, files := 0) -> PackedVector2Array:
 	var fwd := Vector2(cos(heading), sin(heading))
 	var right := Vector2(-fwd.y, fwd.x)
 	var out := PackedVector2Array()
 	var gap := Vector2(28.0, 28.0)      # between ranks, between files
-	var cols := clampi(ceili(n / 2.0), 4, 10)
+	var cols := files_of(n, form, files)
 	if form == Formation2D.FormationType.WEDGE:
 		gap = Vector2(23.0, 23.0)
-		cols = clampi(ceili(n / 4.0), 2, 4)
 	elif form == Formation2D.FormationType.COLUMN:
 		gap = Vector2(36.0, 46.0)
-		cols = clampi(ceili(n / 3.0), 2, 6)
 		if roman:      # an escort on the road marches in file
 			gap = Vector2(32.0, 36.0)
-			cols = 2
-	cols = mini(cols, n)
+			cols = mini(2, n)
 	if cols > 2:
-		var room := nav.corridor_width_at(anchor, heading, minf(cols * gap.y * 0.5 + 14.0, 150.0))
+		var room := nav.corridor_width_at(anchor, heading, minf(cols * gap.y * 0.5 + 14.0, 150.0 if files == 0 else 210.0))
 		while cols > 2 and (cols - 1) * gap.y > room: cols -= 1
 	for i in n:
 		var r := i / cols

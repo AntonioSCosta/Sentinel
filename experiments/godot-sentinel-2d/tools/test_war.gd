@@ -177,7 +177,20 @@ func _carts() -> void:
 		road.war.band.task = "road"
 		road.war.band.until = float(road.hours) + 48.0
 		War._band(road, ctx, 0.25)
-	check(int(road.war.carts) == 1 and float(cv.cargo.food) == 12.0, "one convoy robbed three times over is one cart lost: %d, %.0f food left" % [int(road.war.carts), float(cv.cargo.food)])
+	# R5E: and it goes on with what is left, so it is no cart lost: Castra Alta's stores already tell of it
+	check(int(road.war.losses) == 1 and int(road.war.get("carts", 0)) == 0 and float(cv.cargo.food) == 12.0, "one convoy sent against three times is robbed once: %.0f food left" % float(cv.cargo.food))
+	var post := func() -> Dictionary: return War.options(road, ctx, "penedo").filter(func(o): return o.id == "war_band_road")[0]
+	road.war.band = {"men": 12, "pos": Array(ctx.rules.war.road_post).duplicate(), "path": [], "task": "", "target": "", "until": 0.0}
+	road.war.places = []
+	check(post.call().enabled, "Penedo's men can be sent to the road")
+	road.war.places = [[ctx.rules.war.road_post[0], ctx.rules.war.road_post[1], Clock.day_of(road.hours)]]
+	check(post.call().why == "road_searched", "but not where Rome is still searching after the last attack")
+	cv.pos = Array(ctx.rules.war.road_post).duplicate()
+	cv.cargo = {"food": 40, "silver": 0, "items": []}
+	road.war.band.task = "road"
+	road.war.band.until = float(road.hours) + 48.0
+	War._band(road, ctx, 0.25)
+	check(float(cv.cargo.food) == 40.0 and int(road.war.band.men) == 10, "whoever waits there all the same is beaten off")
 
 
 ## A band in plain sight used to lead the column about until it starved with full stores at home.

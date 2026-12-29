@@ -135,7 +135,7 @@ func _fight(q: Array) -> void:
 	await create_timer(0.8).timeout
 	var b: HybridMain = g.battle
 	await shot(q[0] + "_2briefing")
-	await press("To battle")     # Godot translates a button when it draws it: its text stays English
+	if not await press("Form up"): await press("To battle")     # Godot translates a button when it draws it: its text stays English
 	b.hud.close_help()
 	await shot(q[0] + "_3before")
 	if b._paused: b._toggle_pause()

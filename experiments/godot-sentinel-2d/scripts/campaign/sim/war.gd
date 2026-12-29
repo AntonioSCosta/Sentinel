@@ -393,9 +393,11 @@ static func escort(state: Dictionary, ctx: SimContext) -> int:
 	return int(ctx.rules.war.escort_per_loss) * mini(2, maxi(0, int(state.war.losses) - 1)) if on(state) else 0
 
 
-static func _convoy_hit(state: Dictionary, ctx: SimContext) -> void:
+## `lost`: the carts never arrive. Those Penedo's men rob go on with what is left, and Castra Alta's stores already tell of it (R5E).
+static func _convoy_hit(state: Dictionary, ctx: SimContext, lost := true) -> void:
 	state.war.losses = int(state.war.losses) + 1
-	state.war.carts = int(state.war.get("carts", 0)) + 1
+	if lost:
+		state.war.carts = int(state.war.get("carts", 0)) + 1
 	state.war.loss_day = Clock.day_of(state.hours)
 	if int(state.war.losses) == 2:
 		_say(state, ctx, "escorts", {})
@@ -426,8 +428,7 @@ static func fought(state: Dictionary, ctx: SimContext, req: Dictionary, result: 
 	var seized: bool = result.cargo.disposition == "captured"
 	var at := Vision.company_pos(state)
 	if req.initiative == "prepared":
-		var a: Array = req.site.anchor_km
-		w.places.append([a[0], a[1], Clock.day_of(state.hours)])
+		_mark(state, Vector2(req.site.anchor_km[0], req.site.anchor_km[1]))
 		_say(state, ctx, "ground_known", {})
 	if seized and req.sides[1].source.id.begins_with("convoy"):
 		_convoy_hit(state, ctx)
@@ -500,7 +501,7 @@ static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
 		if not p.active or int(p.men) <= 0 or _at(b).distance_to(Rome.pos_of(p)) > 1.3:
 			continue
 		if b.task == "road" and p.kind == "convoy" and p.goal.kind == "travel" and Vision._loaded(p) and not p.cargo.get("robbed", false):     # once each: what is left is not worth an ambush
-			if int(p.men) > int(b.men) * 2:
+			if int(p.men) > int(b.men) * 2 or scouted(state, ctx, _at(b)):     # R5E: Rome searches that ground for them as it does for us
 				b.men = int(b.men) - 2
 				_say(state, ctx, "band_beaten", {"men": p.men})
 			else:
@@ -509,10 +510,11 @@ static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
 				p.cargo["robbed"] = true
 				p.men = maxi(1, int(p.men) - 2)
 				b.men = int(b.men) - SimRng.int_in(state, 0, 2)
+				_mark(state, _at(b))
 				var share := floorf(food * 0.3)
 				state.company.food = float(state.company.food) + share
 				state.rome.route_guard_until = Clock.day_of(state.hours) + int(ctx.rules.logistics.route_guard_days)
-				_convoy_hit(state, ctx)
+				_convoy_hit(state, ctx, false)
 				Rome.gain(state, ctx, "patrulha")
 				_blame(state, ctx, _at(b))
 				_say(state, ctx, "band_struck", {"food": int(food), "share": int(share)})
@@ -529,6 +531,11 @@ static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
 			Settlements.shift(state, ctx, s, 8.0, -6.0, "defended")
 			_say(state, ctx, "band_held", {"id": b.target})
 			return
+
+
+## Rome was struck here, and will search the place for some days (scouted).
+static func _mark(state: Dictionary, at: Vector2) -> void:
+	state.war.places.append([at.x, at.y, Clock.day_of(state.hours)])
 
 
 static func _send(state: Dictionary, ctx: SimContext, task: String, target: String) -> void:
@@ -616,7 +623,8 @@ static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 				continue
 			if w.submitted.has(t) or w.band.task != "" and (w.band.target == t or w.band.task == t):
 				continue
-			out.append(_o("war_band_" + t, "" if int(w.band.men) >= 4 else "band_weak", {"men": w.band.men}))
+			var searched: bool = t == "road" and scouted(state, ctx, Vector2(r.road_post[0], r.road_post[1]))
+			out.append(_o("war_band_" + t, "band_weak" if int(w.band.men) < 4 else ("road_searched" if searched else ""), {"men": w.band.men}))
 	return out
 
 

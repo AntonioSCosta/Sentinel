@@ -71,6 +71,7 @@ var _show_trap_markers := false
 var _cursor := Vector2.INF
 var _leader_down := false
 var _placing_move := false ## R5C: the Move button was pressed and the next click says where
+var _carrying := false     ## R5E: the chosen bands hang on the pointer until the button is let go
 
 var _lmb_down := false
 var _lmb_start := Vector2.ZERO
@@ -98,6 +99,7 @@ func _ready() -> void:
 			hud.sync(sim))
 	hud.trap_removed.connect(_remove_trap)
 	hud.trap_turned.connect(_turn_trap)
+	hud.deploy_action.connect(_on_deploy_action)
 	hud.trap_markers_toggled.connect(func(enabled: bool):
 		_show_trap_markers = enabled
 		if battle_renderer != null: battle_renderer.show_trap_markers = enabled)
@@ -249,6 +251,7 @@ func _start_campaign() -> void:
 		return
 	battle_renderer.rebuild_world_nodes()
 	hud.set_campaign(int(sim.stats.lus_alive), 0 if sim.place is FortWatch else int(sim.stats.rom_alive), str(current_encounter.get("title", ground)), sim.mission_briefing(), dev)
+	hud.set_terms(_terms())
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
 	hud.show_start_picker()
@@ -324,27 +327,17 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	_lmb_down = false
 	_rmb_down = false
 	_trap_selection = ""
-	_placing_move = false; _leader_down = false
+	_placing_move = false; _leader_down = false; _carrying = false
 	_trap_preview_tile = Vector2i(-999, -999)
 	battle_renderer.trap_preview = {}
 	battle_renderer.set_preview([])
 	battle_renderer.set_box(false, Rect2())
 
 	sim.start_encounter(current_encounter, p_mode, p_seed)
-	if current_encounter.has("shock"):
-		var notice := Label.new()
-		notice.text = tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock
-		notice.add_theme_color_override("font_color", Color("ffe199"))
-		notice.add_theme_constant_override("outline_size", 6)
-		notice.add_theme_font_size_override("font_size", 19)
-		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		notice.position = Vector2(560, 60)
-		notice.size = Vector2(480, 36)
-		hud.add_child(notice)
-		var fade := notice.create_tween()
-		fade.tween_interval(2.2)
-		fade.tween_property(notice, "modulate:a", 0.0, 0.6)
-		fade.tween_callback(notice.queue_free)
+	var terms := _terms()
+	interactive = interactive or "--prepare-rockfall" in OS.get_cmdline_user_args()
+	if interactive and not sim.ended and sim.raid == null and terms.mode != "none":
+		sim.deployment = Deployment.new(sim, terms)
 	battle_renderer.rebuild_world_nodes()
 	hud.hide_start_picker()
 	hud.set_paused_ui(false)
@@ -355,14 +348,47 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	else:
 		var focus: Vector2 = current_encounter.get("camera_focus", sim.hero.pos)
 		cam.frame(focus, float(current_encounter.get("camera_zoom", 2.0)))
-	# Free play and player-initiated campaign ambushes start with an optional plan.
-	# Scripted/headless starts keep their previous no-pause behaviour.
+	battle_renderer.set_zone(sim.deployment)
+	cam.panel_px = 280.0 if sim.deployment != null else 0.0
+	# A start by hand opens on the forming up (R5E). Scripted and headless starts fight at once, as they always did.
 	if sim.raid != null and not sim.ended and interactive:
 		_toggle_pause()   # the raid opens on its plan: pick a priority from what the band knows, then go
-	if not sim.ended and ((interactive and _may_prepare()) or "--prepare-rockfall" in OS.get_cmdline_user_args()):
-		_toggle_pause()
+	if sim.deployment != null:
+		_paused = true
+		hud.set_paused_ui(true)
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		_refresh_preparation(PREP_CHOOSE)
+		_refresh_preparation(PREP_CHOOSE if terms.mode == "full" else PREP_LIMITED)
+	elif interactive and sim.raid == null:
+		_notice(tr("NO TIME TO FORM UP") + "\n" + tr(HybridHud.TERMS[terms.why]))
+	if sim.deployment == null and current_encounter.has("shock"):
+		_notice(tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock)
+
+## A few words over the field, gone by themselves.
+func _notice(text: String) -> void:
+	var notice := Label.new()
+	notice.text = text
+	notice.add_theme_color_override("font_color", Color("ffe199"))
+	notice.add_theme_constant_override("outline_size", 6)
+	notice.add_theme_font_size_override("font_size", 19)
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.position = Vector2(460, 66)
+	notice.size = Vector2(680, 36)
+	hud.add_child(notice)
+	var fade := notice.create_tween()
+	fade.tween_interval(1.4 + 0.02 * text.length())
+	fade.tween_property(notice, "modulate:a", 0.0, 0.6)
+	fade.tween_callback(notice.queue_free)
+
+## R5E: how far this battle may be prepared, and why: what the campaign says of it, or what a free one stands for.
+func _terms() -> Dictionary:
+	if sim.raid != null: return {"mode": "none", "why": "raid"}
+	if current_encounter.has("deployment"): return current_encounter.deployment
+	match sim.mission_kind:
+		"village_defence":
+			var warned := bool(current_encounter.get("village", {}).get("warned", false))
+			return {"mode": "full", "why": "village"} if warned else {"mode": "none", "why": "late"}
+		"fort_assault", "camp_assault": return {"mode": "full", "why": "assault"}
+	return {"mode": "full", "why": "ambush"}
 
 ## R5C: the more men on the field, the more of it the camera shows.
 func _hero_zoom() -> float:
@@ -387,9 +413,23 @@ func _switch_mode_live(p_mode: int) -> void:
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 	hud.sync(sim)
 
+## R5E: from where everybody stands now. There is no way back to the forming up.
+func _begin_battle() -> void:
+	if not _can_prepare() or not sim.deployment.begin(): return
+	battle_renderer.set_zone(null)
+	cam.panel_px = 0.0
+	_carrying = false
+	_toggle_pause()
+	if sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
+		cam.goal_zoom = _hero_zoom()
+	if current_encounter.has("shock"):
+		_notice(tr("SURPRISE    /    −%d Roman morale") % current_encounter.shock)
+
 func _toggle_pause() -> void:
 	if not _started or sim.ended: return
-	var leaving_preparation := _paused and sim.tick_count == 0
+	if sim.deployment != null:
+		_begin_battle()
+		return
 	_paused = not _paused
 	_lmb_down = false
 	_rmb_down = false
@@ -399,38 +439,32 @@ func _toggle_pause() -> void:
 	_trap_selection = ""
 	_trap_preview_tile = Vector2i(-999, -999)
 	battle_renderer.trap_preview = {}
-	if leaving_preparation and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID:
-		cam.goal_zoom = _hero_zoom()
-	if _paused and sim.tick_count == 0 and (_may_prepare() or "--prepare-rockfall" in OS.get_cmdline_user_args()):
-		_refresh_preparation(PREP_CHOOSE)
 	if _paused and sim.raid != null:
 		hud.set_raid_plan_ui(sim.raid)   # adapt the plan on any pause
 	_on_sfx("order", sim.hero.pos if sim.hero != null else Vector2.ZERO)
 
-## Who has time for stakes or a straw ball: whoever chose the ground, and (R5B) whoever was in the village before the raiders.
-## A night raid and an assault on a camp start quiet, with nothing to plant.
-func _may_prepare() -> bool:
-	if sim.raid != null: return false
-	if sim.place != null: return bool(current_encounter.get("village", {}).get("warned", false))
-	return campaign_request.is_empty() or str(campaign_request.get("initiative", "")) in ["prepared", "player"]
-
+## R5E: the company is forming up.
 func _can_prepare() -> bool:
-	return _started and _paused and sim != null and not sim.ended and sim.tick_count == 0 and (_may_prepare() or (sim.raid == null and "--prepare-rockfall" in OS.get_cmdline_user_args()))
+	return _started and sim != null and sim.deployment != null and not sim.ended
 
-const PREP_CHOOSE := "One thing can be made ready. Choose it, then click where it goes. Nothing is settled until the battle starts."
+const PREP_CHOOSE := "Drag a band, or Viriato, to where he should stand. Drag with the right button to say which way they face. Nothing moves until you begin."
+const PREP_LIMITED := "They are nearly here. The bands can turn, change formation and shift a few steps. There is no time for more."
 const PREP_HAND := {
 	"stakes": "Move the palisade over the ground. Q and E turn it. Left click sets it down, right click puts it away.",
 	"fire_roll": "Point at the ground the Romans will cross. Left click sets the ball, right click puts it away.",
 }
 
 func _refresh_preparation(status: String) -> void:
-	var placed := sim.prepared_trap()
-	var name_text := "" if placed == null else ("Palisade" if placed.kind == "stakes" else "Straw ball")
-	hud.set_preparation_ui(status, _trap_selection, name_text)
+	hud.set_preparation_ui(status, sim, _trap_selection)
 
 func _select_trap(kind: String) -> void:
 	if not _can_prepare(): return
+	if kind != "" and (int(sim.works.get(kind, 0)) <= 0 or sim.deployment.mode != "full"):
+		_on_sfx("invalid", cam.position)
+		_refresh_preparation("" if sim.deployment.mode != "full" else "You carry none of those. They are made on the campaign map, in Stores.")
+		return
 	_trap_selection = kind
+	if kind != "": _choose([])
 	_trap_angle = NAN
 	_placing_move = false
 	_trap_preview_tile = Vector2i(-999, -999)
@@ -441,16 +475,21 @@ func _select_trap(kind: String) -> void:
 	battle_renderer.set_preview([])
 	_refresh_preparation(PREP_HAND.get(kind, PREP_CHOOSE))
 
-func _remove_trap() -> void:
+func _remove_trap(o: HybridSim.WorldObject = null) -> void:
 	if not _can_prepare(): return
-	if sim.remove_preparation():
+	if sim.remove_preparation(o):
 		battle_renderer.rebuild_world_nodes()
+		_on_sfx("order", cam.position)
 		_select_trap("")
+		_refresh_preparation("Taken back. It is with the company again.")
 
-## Fifteen degrees at a time: the palisade in hand, or the one already standing.
+## Fifteen degrees at a time: the palisade in hand, the chosen bands (R5E), or the palisade last set down.
 func _turn_trap(way: int) -> void:
 	if not _can_prepare(): return
 	var standing := sim.prepared_trap()
+	if _trap_selection == "" and not sim.deployment.chosen().is_empty():
+		_place(sim.deployment.turned(sim.deployment.chosen(), way * PI / 12.0))
+		return
 	if _trap_selection == "stakes":
 		var preview := battle_renderer.trap_preview
 		var at: Vector2 = preview.target if not preview.is_empty() else cam.position
@@ -458,7 +497,7 @@ func _turn_trap(way: int) -> void:
 		if not preview.is_empty(): _show_trap_preview(at, true)
 	elif standing != null and standing.kind == "stakes":
 		var axis: Vector2 = standing.effect.axis
-		if sim.prepare_guerrilla("stakes", standing.pos, axis.angle() + way * PI / 12.0):
+		if sim.prepare_guerrilla("stakes", standing.pos, axis.angle() + way * PI / 12.0, standing):
 			battle_renderer.rebuild_world_nodes()
 			_on_sfx("order", standing.pos)
 			_refresh_preparation(PLACED.stakes)
@@ -506,9 +545,122 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		_refresh_preparation(PLACED[sim.prepared_trap().kind])
 
 const PLACED := {
-	"stakes": "The palisade stands. Nobody walks or strikes through it, missiles fly over it. Q and E still turn it; choose it again to move it.",
-	"fire_roll": "The ball is ready. During the battle go to the E mark and press E. Choose it again to move it.",
+	"stakes": "The palisade stands. Nobody walks or strikes through it, missiles fly over it. Q and E still turn it; right click on it takes it back.",
+	"fire_roll": "The ball is ready. During the battle go to the E mark and press E. Right click on it takes it back.",
 }
+
+# --- R5E: forming up ------------------------------------------------------------------------------------------------
+
+func _choose(squads: Array) -> void:
+	for sq in sim.deployment.bands(): sq.selected = squads.has(sq)
+	_pulse_selected()
+	hud.sync(sim)
+
+## Everybody goes there, or nobody does and the panel says why.
+func _place(moves: Array) -> void:
+	if moves.is_empty():
+		_on_sfx("invalid", cam.position)
+		_refresh_preparation("Choose a band first: click on it, or press its number.")
+		return
+	var why := sim.deployment.problem(moves)
+	if sim.deployment.place(moves):
+		_on_sfx("order", moves[0].at)
+		_pulse_selected()
+		_refresh_preparation("They stand there. Q and E turn them. Drag again to change it, or begin.")
+	else:
+		_on_sfx("invalid", moves[0].at)
+		_refresh_preparation(why)
+
+## What the pointer would do, drawn where it would be done.
+func _show_moves(moves: Array) -> void:
+	var out: Array[Dictionary] = []
+	var why := sim.deployment.problem(moves)
+	for m in moves:
+		out.append({"valid": why == "", "slots": m.slots, "anchor": m.at, "heading": m.heading, "origin": m.squad.centroid(), "path": PackedVector2Array([m.at]),
+			"problem": why if m == moves[0] else ""})
+	battle_renderer.set_preview(out)
+
+func _on_deploy_action(kind: String) -> void:
+	if not _can_prepare(): return
+	var dep := sim.deployment
+	match kind:
+		"line", "compact", "loose": _place(dep.reformed(dep.chosen(), ["line", "compact", "loose"].find(kind)))
+		"wider": _place(dep.widened(dep.chosen(), 1))
+		"narrower": _place(dep.widened(dep.chosen(), -1))
+		"hero":
+			_choose([sim.hero_squad])
+			cam.goal_pos = cam._clamp_pos(sim.hero.pos, cam.goal_zoom)
+		"band":
+			var at: Array = dep.chosen() if not dep.chosen().is_empty() else dep.bands()
+			cam.goal_pos = cam._clamp_pos(at.reduce(func(sum, q): return sum + q.anchor, Vector2.ZERO) / at.size(), cam.goal_zoom)
+		"field":
+			cam.goal_zoom = cam._clamp_zoom(1.1)
+			cam.goal_pos = cam._clamp_pos(current_encounter.get("camera_focus", sim.hero.pos), cam.goal_zoom)
+		"reset":
+			dep.reset()
+			battle_renderer.rebuild_world_nodes()
+			_on_sfx("order", sim.hero.pos)
+			_select_trap("")
+			_refresh_preparation("Everybody is back where they stood, and what was set down is with the company again.")
+	hud.sync(sim)
+
+func _band_at(p: Vector2) -> HybridSim.Squad:
+	var best: HybridSim.Squad = null
+	var near := 20.0
+	for sq in sim.deployment.bands():
+		for m in sq.alive_members():
+			var d: float = m.pos.distance_to(p + Vector2(0, 6))
+			if d < near:
+				near = d
+				best = sq
+	return best
+
+func _handle_deployment_mouse(ev: InputEvent) -> void:
+	var dep := sim.deployment
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		var w := cam.screen_to_world(mb.position)
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			var sq := _band_at(w)
+			_lmb_start = w
+			if sq == null:
+				_lmb_down = true
+				battle_renderer.set_box(true, Rect2(w, Vector2.ZERO))
+				return
+			if Input.is_key_pressed(KEY_SHIFT): _choose(dep.chosen() + [sq] if not sq.selected else dep.chosen().filter(func(q): return q != sq))
+			elif not sq.selected: _choose([sq])
+			_carrying = sq.selected
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if _carrying:
+				_carrying = false
+				battle_renderer.set_preview([])
+				if w.distance_to(_lmb_start) > 6.0: _place(dep.shifted(dep.chosen(), w - _lmb_start))
+			elif _lmb_down:
+				_lmb_down = false
+				battle_renderer.set_box(false, Rect2())
+				_finish_select(_lmb_start, w, Input.is_key_pressed(KEY_SHIFT))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			for o in sim.prepared_works():
+				if o.pos.distance_to(w) < 18.0:
+					_remove_trap(o)
+					return
+			_rmb_down = true
+			_rmb_start = w
+			if not dep.chosen().is_empty(): _show_moves(dep.abreast(dep.chosen(), w, dep.chosen()[0].heading))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and _rmb_down:
+			_rmb_down = false
+			battle_renderer.set_preview([])
+			_place(_right_drag(w))
+	elif ev is InputEventMouseMotion:
+		var w := cam.screen_to_world((ev as InputEventMouseMotion).position)
+		if _carrying: _show_moves(dep.shifted(dep.chosen(), w - _lmb_start))
+		elif _lmb_down: battle_renderer.set_box(true, Rect2(_lmb_start, w - _lmb_start).abs())
+		elif _rmb_down and not dep.chosen().is_empty(): _show_moves(_right_drag(w))
+
+func _right_drag(w: Vector2) -> Array:
+	var chosen := sim.deployment.chosen()
+	if chosen.is_empty(): return []
+	return sim.deployment.abreast(chosen, _rmb_start, (w - _rmb_start).angle() if w.distance_to(_rmb_start) > 10.0 else chosen[0].heading)
 
 func _cycle_sky() -> void:
 	_sky_idx = (_sky_idx + 1) % 3
@@ -561,7 +713,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_switch_mode_live(nxt)
 			return
 
-		if kc in [KEY_P, KEY_B] and _paused and sim.tick_count == 0:
+		if kc in [KEY_P, KEY_B] and _can_prepare():
 			_select_trap("stakes" if kc == KEY_P else "fire_roll")
 			return
 		if kc in [KEY_Q, KEY_E] and _can_prepare():
@@ -570,8 +722,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_H:
 			_use_war_horn()
 			return
-		if kc == KEY_E and _paused and sim.tick_count == 0:
-			_on_sfx("invalid", cam.position)
+		if _can_prepare() and kc in [KEY_0, KEY_F, KEY_TAB, KEY_MINUS, KEY_EQUAL, KEY_X, KEY_R]:
+			match kc:
+				KEY_0: _on_deploy_action("hero")
+				KEY_F: _on_deploy_action("band")
+				KEY_TAB: _on_quick_order("form")
+				KEY_MINUS: _on_deploy_action("narrower")
+				KEY_EQUAL: _on_deploy_action("wider")
+				KEY_X: _on_quick_order("move")
+				KEY_R: _on_quick_order("retreat")
 			return
 
 		var additive := Input.is_key_pressed(KEY_SHIFT)
@@ -581,7 +740,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_4: sim.select_squad_key(4, additive); _pulse_selected(); hud.sync(sim); return
 		if kc == KEY_5: sim.select_squad_key(5, additive); _pulse_selected(); hud.sync(sim); return
 		if kc in [KEY_6, KEY_7]: _on_squad_btn(-2 if kc == KEY_6 else -3); return
-		if kc == KEY_QUOTELEFT: sim.select_all(); _pulse_selected(); hud.sync(sim); return
+		if kc == KEY_QUOTELEFT: _on_squad_btn(-1); return
 		if kc == KEY_0 and sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL:
 			sim.select_squad_key(0, additive); hud.sync(sim); return
 
@@ -659,7 +818,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if _is_tactical_mouse_active():
 		if cam.handle_input(ev):
 			return
-		_handle_tactical_mouse(ev)
+		if _can_prepare(): _handle_deployment_mouse(ev)
+		else: _handle_tactical_mouse(ev)
 
 func _handle_tactical_mouse(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton:
@@ -700,7 +860,7 @@ func _handle_tactical_mouse(ev: InputEvent) -> void:
 
 func _finish_select(a: Vector2, b: Vector2, additive: bool) -> void:
 	var cands: Array[HybridSim.Squad] = []
-	if sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL and sim.hero_squad != null:
+	if (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or sim.deployment != null) and sim.hero_squad != null:
 		cands.append(sim.hero_squad)
 	for sq in sim.lus_squads:
 		cands.append(sq)
@@ -743,13 +903,14 @@ func _finish_right_order(start_w: Vector2, end_w: Vector2) -> void:
 	hud.sync(sim)
 
 func _pulse_selected() -> void:
-	for sq in sim.selected_squads():
+	for sq in (sim.deployment.chosen() if sim.deployment != null else sim.selected_squads()):
 		for m in sq.alive_members():
 			m.order_ack_t = 0.42
 
 ## -1 everybody, -2 those who fight hand to hand, -3 those who throw.
 func _on_squad_btn(k: int) -> void:
-	if k < -1: sim.select_kind(k == -3)
+	if _can_prepare() and k == -1: _choose(sim.deployment.bands().filter(func(q): return q.ally == ""))     # everybody he answers for
+	elif k < -1: sim.select_kind(k == -3)
 	else: sim.select_squad_key(k, Input.is_key_pressed(KEY_SHIFT))
 	_pulse_selected()
 	hud.sync(sim)
@@ -772,6 +933,14 @@ func _on_quick_order(kind: String) -> void:
 	if kind == "people":   # R5B: the village's people, not a band
 		if sim.place is VillageWatch and sim.place.kind == "punish": sim.place.toggle_evacuation()
 		hud.sync(sim)
+		return
+	if _can_prepare() and kind == "form":
+		var dep := sim.deployment
+		if not dep.chosen().is_empty(): _place(dep.reformed(dep.chosen(), (int(dep.chosen()[0].formation) + 1) % 3))
+		return
+	if _can_prepare() and kind in ["move", "retreat"]:
+		_on_sfx("invalid", cam.position)
+		_refresh_preparation("The battle has not begun: drag them to where they should stand.")
 		return
 	var sel := sim.selected_squads()
 	if sel.is_empty():

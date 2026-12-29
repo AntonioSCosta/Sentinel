@@ -17,6 +17,7 @@ signal quit_requested()
 signal trap_selected(kind: String)
 signal trap_removed()
 signal trap_turned(way: int)   ## -1 / +1: a step to the left or to the right
+signal deploy_action(kind: String)   ## R5E: line compact loose wider narrower hero band field reset
 signal trap_markers_toggled(enabled: bool)
 signal raid_priority_chosen(id: String)
 
@@ -84,6 +85,14 @@ var _prep_fire: Button
 var _prep_remove: Button
 var _prep_cancel: Button
 var _prep_turn: HBoxContainer
+var _prep_title: Label
+var _prep_terms: Label
+var _prep_goal: Label
+var _prep_band: Label
+var _prep_begin: Button
+var _begin_panel: PanelContainer     ## Reset and Begin, at the other end of the screen from the orders
+var _prep_held := ""           ## the work in hand
+var _deploy_btns := {}         ## R5E: action -> button
 var _said: PanelContainer      ## R5C: what an order came to, when it came to nothing
 var _said_label: Label
 var _said_t := 0.0
@@ -272,81 +281,130 @@ func _build_pause_badge() -> void:
 	_pause_label.add_theme_font_size_override("font_size", 11)
 	_pause_badge.add_child(_pause_label)
 
+## R5E: why there is time to form up, or why there is not (tr() keys; the campaign's card says the same in its own words).
+const TERMS := {
+	"ambush": "You are lying in wait. There is time to place every man.",
+	"planned": "You went looking for this fight. There is time to form up on your side of the field.",
+	"stood": "You watched them come for hours. There is time to form up on your side of the field.",
+	"village": "You were here before the raiders. There is time to make a stand of it.",
+	"assault": "You chose the hour. Form up out of sight of the walls.",
+	"warned": "Your scouts saw them coming, but not by much.",
+	"surprised": "Nobody saw them until they were on you.",
+	"late": "The raiders are already among the houses.",
+	"raid": "A night raid begins in the dark, where you left the path.",
+}
+const TIME := {"full": "Time to prepare", "limited": "Little time", "none": "No time"}
+
+func _small(col: Control, size := 12, colour := C_BONE) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", colour)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 250
+	col.add_child(l)
+	return l
+
+func _deploy_button(row: Control, text: String, action: String, tip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(b)
+	b.add_theme_font_size_override("font_size", 12)
+	b.pressed.connect(func(): deploy_action.emit(action))
+	row.add_child(b)
+	_deploy_btns[action] = b
+	return b
+
+func _deploy_row(col: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	col.add_child(row)
+	return row
+
+## R5E: everything about forming up, down the left side. Shown only while `HybridSim.deployment` is there.
 func _build_preparation_panel() -> void:
 	_prep_panel = PanelContainer.new()
-	_prep_panel.position = Vector2(12, 79)
-	_prep_panel.custom_minimum_size.x = 236
+	_prep_panel.position = Vector2(12, 48)
+	_prep_panel.custom_minimum_size.x = 268
 	add_child(_prep_panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 7)
+	col.add_theme_constant_override("separation", 6)
 	_prep_panel.add_child(col)
-	var title := Label.new()
-	title.text = "BEFORE THE BATTLE"
-	title.add_theme_color_override("font_color", C_ACCENT)
-	title.add_theme_font_size_override("font_size", 15)
-	col.add_child(title)
-	_prep_slot = Label.new()
-	_prep_slot.add_theme_color_override("font_color", C_BONE)
-	_prep_slot.add_theme_font_size_override("font_size", 12)
-	col.add_child(_prep_slot)
-	_prep_stakes = Button.new()
-	_prep_stakes.text = "Palisade   [P]\nBars the way · can be turned"
-	_prep_stakes.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_prep_stakes.icon = VauArt.tex("fence")
-	_prep_stakes.add_theme_constant_override("icon_max_width", 30)
-	_prep_stakes.custom_minimum_size = Vector2(218, 48)
-	_style_btn(_prep_stakes)
-	_prep_stakes.add_theme_font_size_override("font_size", 13)
-	_prep_stakes.pressed.connect(func(): trap_selected.emit("stakes"))
-	col.add_child(_prep_stakes)
-	_prep_fire = Button.new()
-	_prep_fire.text = "Burning straw ball   [B]\nYou set it off · burns friend and foe"
-	_prep_fire.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_prep_fire.icon = preload("res://scripts/hybrid/trap_visual.gd").straw_icon()
-	_prep_fire.add_theme_constant_override("icon_max_width", 30)
-	_prep_fire.custom_minimum_size = Vector2(218, 48)
-	_style_btn(_prep_fire)
-	_prep_fire.add_theme_font_size_override("font_size", 13)
-	_prep_fire.pressed.connect(func(): trap_selected.emit("fire_roll"))
-	col.add_child(_prep_fire)
-	_prep_turn = HBoxContainer.new()
-	col.add_child(_prep_turn)
-	for way in [["⟲  Turn  [Q]", -1], ["[E]  Turn  ⟳", 1]]:
+	_prep_title = _small(col, 16, C_ACCENT)
+	_prep_terms = _small(col)
+	_prep_goal = _small(col, 12, C_MUTED)
+	col.add_child(HSeparator.new())
+	_prep_band = _small(col, 13)
+	var form := _deploy_row(col)
+	for f in [["Line", "line"], ["Compact", "compact"], ["Loose", "loose"]]:
+		_deploy_button(form, f[0], f[1], ORDER_TIP.form)
+	_prep_turn = _deploy_row(col)
+	for way in [["⟲ Turn [Q]", -1], ["[E] Turn ⟳", 1]]:
 		var b := Button.new()
 		b.text = way[0]
-		b.tooltip_text = "Turn the palisade by 15 degrees. What it bars turns with it."
+		b.tooltip_text = "Turn the chosen bands, or the palisade, by 15 degrees."
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style_btn(b)
+		b.add_theme_font_size_override("font_size", 12)
 		var step: int = way[1]
 		b.pressed.connect(func(): trap_turned.emit(step))
 		_prep_turn.add_child(b)
-	_prep_status = Label.new()
-	_prep_status.custom_minimum_size = Vector2(218, 84)
-	_prep_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prep_status.add_theme_font_size_override("font_size", 12)
-	_prep_status.add_theme_color_override("font_color", C_BONE)
-	col.add_child(_prep_status)
-	var row := HBoxContainer.new()
-	col.add_child(row)
+	var wide := _deploy_row(col)
+	_deploy_button(wide, "Narrower [-]", "narrower", "One man fewer in the front rank, and more ranks behind it.")
+	_deploy_button(wide, "Wider [=]", "wider", "One man more in the front rank, and fewer ranks behind it.")
+	col.add_child(HSeparator.new())
+	_prep_slot = _small(col)
+	_prep_stakes = _work_button(col, VauArt.tex("fence"), "stakes")
+	_prep_fire = _work_button(col, preload("res://scripts/hybrid/trap_visual.gd").straw_icon(), "fire_roll")
+	var row := _deploy_row(col)
 	_prep_cancel = Button.new()
 	_prep_cancel.text = "Cancel"
-	_prep_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(_prep_cancel)
 	_prep_cancel.pressed.connect(func(): trap_selected.emit(""))
-	row.add_child(_prep_cancel)
 	_prep_remove = Button.new()
-	_prep_remove.text = "Remove placed"
-	_prep_remove.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(_prep_remove)
+	_prep_remove.text = "Take back"
+	_prep_remove.tooltip_text = "Takes back the last thing set down."
 	_prep_remove.pressed.connect(func(): trap_removed.emit())
-	row.add_child(_prep_remove)
+	for b: Button in [_prep_cancel, _prep_remove]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(b)
+		b.add_theme_font_size_override("font_size", 12)
+		row.add_child(b)
+	col.add_child(HSeparator.new())
+	_prep_status = _small(col, 12, C_ACCENT)
+	_prep_status.custom_minimum_size.y = 64
+	var look := _deploy_row(col)
+	_deploy_button(look, "Viriato [0]", "hero", "Choose him and look at him.")
+	_deploy_button(look, "Band [F]", "band", "Look at the chosen bands, or at the whole company.")
+	_deploy_button(look, "Field", "field", "Look at the whole field.")
+	_begin_panel = PanelContainer.new()
+	add_child(_begin_panel)
+	_begin_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	_begin_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_begin_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_prep_panel.visibility_changed.connect(func(): _begin_panel.visible = _prep_panel.visible)
+	var last := _deploy_row(_begin_panel)
+	_deploy_button(last, "Reset Deployment", "reset", "Everybody back where he stood, and what was set down back with the company.")
 	var begin := Button.new()
-	begin.text = "START BATTLE  [SPACE]"
-	begin.custom_minimum_size.y = 34
+	begin.text = "BEGIN BATTLE  [SPACE]"
+	begin.custom_minimum_size = Vector2(210, 44)
 	_style_btn(begin, true)
 	begin.pressed.connect(func(): pause_toggled.emit())
-	col.add_child(begin)
+	last.add_child(begin)
+	_prep_begin = begin
 	_prep_panel.hide()
+
+func _work_button(col: Control, icon: Texture2D, kind: String) -> Button:
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.icon = icon
+	b.add_theme_constant_override("icon_max_width", 30)
+	b.custom_minimum_size = Vector2(250, 44)
+	_style_btn(b)
+	b.add_theme_font_size_override("font_size", 12)
+	b.pressed.connect(func(): trap_selected.emit(kind))
+	col.add_child(b)
+	return b
 
 ## V0.9b raid plan. Opens when a raid starts (paused) and on every pause during it: the player picks or changes the
 ## priority among the objectives the band knows about. Temporary, so the in-game dock gains no permanent button.
@@ -405,7 +463,7 @@ func raid_priority_button(id: String) -> Button:
 	return _raid_choices.get_node_or_null("Priority_" + id) as Button
 
 func pointer_over_battle_ui(p: Vector2) -> bool:
-	return (_raid_panel.visible and _raid_panel.get_global_rect().has_point(p)) or (_prep_panel.visible and _prep_panel.get_global_rect().has_point(p)) or (_top_bar.visible and _top_bar.get_global_rect().has_point(p)) or (_bottom_dock.visible and _bottom_dock.get_global_rect().has_point(p))
+	return (_raid_panel.visible and _raid_panel.get_global_rect().has_point(p)) or (_prep_panel.visible and (_prep_panel.get_global_rect().has_point(p) or _begin_panel.get_global_rect().has_point(p))) or (_top_bar.visible and _top_bar.get_global_rect().has_point(p)) or (_bottom_dock.visible and _bottom_dock.get_global_rect().has_point(p))
 
 func _build_bottom_dock() -> void:
 	_bottom_dock = VBoxContainer.new()
@@ -816,10 +874,10 @@ MODE A — Pure Tactical
   E / R / Tab        Squad Trap Interact / Retreat / Formation
   G                  Ambush hold / release selected squads
 
-PREPARATION (optional, before combat)
-  P / B              Palisade / burning straw ball
-  Q / E              Turn the palisade
-  Left / Right click Set it down where it shows green / put it away
+FORMING UP (before combat)
+  Left / Right drag  Move the chosen bands / place them facing that way
+  Q / E / Tab / - =  Turn / formation / narrower, wider
+  P / B              Palisade / burning straw ball; right click takes it back
   Space              Begin combat; E sets off the ball at its mark
 SHARED
   M   Switch Mode A <-> B   |   N   Mist / Rain / Night   |   F1   Close"""
@@ -920,6 +978,11 @@ func set_campaign(lus_n: int, rom_n: int, ground: String, briefing := "", dev :=
 	_btn_switch_end.visible = false
 	_btn_quit.text = "Return to the map"
 
+## R5E: on the way in, how the battle opens.
+func set_terms(terms: Dictionary) -> void:
+	_start_sub.text += "\n" + "%s · %s" % [tr(TIME[terms.mode]), tr(TERMS[terms.why])]
+	if _btn_begin.text == "To battle" and terms.mode != "none": _btn_begin.text = "Form up"
+
 const HELP_PLAY := """VIRIATO
   WASD / Arrows      Walk   |   Shift   Run   |   Ctrl   Dodge
   Left click         Strike   |   Right click   Shield (just in time, a parry)
@@ -939,10 +1002,12 @@ YOUR MEN
   Space              Pause. Paused, right click gives the same orders:
                      on the ground, move; on a Roman, attack; drag to face a way.
 
-BEFORE THE BATTLE
-  P / B              Palisade / Burning straw ball   |   Q / E   Turn the palisade
-  Left / Right click Set it down where it shows green / Put it away
-  Space              Start. Later, E at the marked spot sets off the ball.
+FORMING UP (when there is time)
+  Left drag          Move the chosen bands, or Viriato, inside the light ground
+  Right drag         Stand here and face that way   |   Q / E   Turn
+  Tab   -   =        Formation   Narrower   Wider   |   0 / F   Look at him / them
+  P / B              Set down a palisade / a straw ball you brought. Right click takes it back
+  Space              Begin. Later, E at the marked spot sets off the ball.
 
   Men beside Viriato strike harder and guard better. Alone among many he dies.
   Striking tires him: he gets his breath back only while he does not strike.
@@ -982,16 +1047,47 @@ func set_paused_ui(paused: bool) -> void:
 	_btn_pause.text = "▶" if paused else "❚❚"
 	_style_btn(_btn_pause, paused)
 
-func set_preparation_ui(status: String, selected := "", placed := "") -> void:
-	_pause_label.text = "BEFORE THE BATTLE  ·  Make one thing ready, or start"
+## R5E: `status` is what to do next, or why the last thing would not do.
+func set_preparation_ui(status: String, sim: HybridSim, selected := "") -> void:
+	_pause_label.text = "FORMING UP  ·  Nothing moves until you begin"
 	_prep_panel.show()
 	_prep_status.text = status
-	_prep_slot.text = "Nothing made ready" if placed == "" else tr("Ready: %s") % tr(placed)
-	_prep_turn.visible = selected == "stakes" or (selected == "" and placed == "Palisade")
-	_style_btn(_prep_stakes, selected == "stakes")
-	_style_btn(_prep_fire, selected == "fire_roll")
-	_prep_cancel.disabled = selected == ""
-	_prep_remove.disabled = placed == ""
+	_prep_held = selected
+	_sync_deployment(sim)
+
+func _sync_deployment(sim: HybridSim) -> void:
+	var dep := sim.deployment
+	_prep_title.text = sim.encounter_title
+	_prep_terms.text = "%s · %s" % [tr(TIME[dep.mode]), tr(TERMS[dep.why])]
+	var goal := sim.mission_briefing()
+	_prep_goal.text = goal if goal != "" else tr("Break them, or come away with your men.")
+	var chosen := dep.chosen()
+	var men: int = chosen.reduce(func(n, q): return n + q.alive_count(), 0)
+	var bands: Array = chosen.filter(func(q): return q != sim.hero_squad)
+	if chosen.is_empty(): _prep_band.text = tr("No band chosen: click on one, or on Viriato")
+	elif chosen.size() > 1: _prep_band.text = tr("%d bands · %d men") % [chosen.size(), men]
+	elif bands.is_empty(): _prep_band.text = chosen[0].name
+	else: _prep_band.text = tr("%s · %d men · %d abreast") % [tr(chosen[0].name), men, sim.files_of(men, chosen[0].formation, chosen[0].files)] + ("" if chosen[0].ally == "" else "\n" + tr("Allies: they take your orders in battle, but they stand where they choose."))
+	for f in ["line", "compact", "loose"]:
+		_deploy_btns[f].disabled = bands.is_empty()
+		_style_btn(_deploy_btns[f], not bands.is_empty() and bands.all(func(q): return q.formation == ["line", "compact", "loose"].find(f)))
+	for f in ["wider", "narrower"]: _deploy_btns[f].disabled = bands.is_empty()
+	var last := sim.prepared_trap()
+	var turns := not chosen.is_empty() or _prep_held == "stakes" or _prep_held == "" and last != null and last.kind == "stakes"
+	for b: Button in _prep_turn.get_children(): b.disabled = not turns
+	var full := dep.mode == "full"
+	_prep_slot.text = tr("What the company brought") if full else tr("There is no time to build anything.")
+	for w in [[_prep_stakes, "stakes", "Palisade  [P]", "Bars the way. It can be turned."], [_prep_fire, "fire_roll", "Straw ball  [B]", "You set it off. It burns friend and foe."]]:
+		var n := int(sim.works.get(w[1], 0))
+		var b: Button = w[0]
+		b.visible = full
+		b.disabled = n <= 0
+		b.text = "%s  ·  %s\n%s" % [tr(w[2]), tr("%d of %d left") % [n - sim.prepared_works(w[1]).size(), n] if n > 0 else tr("none"), tr(w[3])]
+		b.tooltip_text = "" if n > 0 else "They are made on the campaign map, in Stores: timber and time, or straw and silver."
+		_style_btn(b, _prep_held == w[1])
+	_prep_cancel.get_parent().visible = full
+	_prep_cancel.disabled = _prep_held == ""
+	_prep_remove.disabled = last == null
 
 func set_sky_name(nm: String) -> void:
 	_btn_sky.text = nm
@@ -1062,12 +1158,15 @@ func sync(sim: HybridSim) -> void:
 	for f in sim.fighters:
 		if f.side == "lus" and f.alive and not f.extracted: lus_a += 1
 	var rom_a := 0
+	var unknown := false     # R5E: a garrison nobody has scouted is counted as it is seen
 	for rsq in sim.rom_squads:
 		if not rsq.routed:
 			for m in rsq.alive_members():
-				if not m.panicking: rom_a += 1
+				if not m.lus_seen and sim.raid == null: unknown = true
+				elif not m.panicking: rom_a += 1
 	_lbl_lus.text = str(lus_a)
-	_lbl_rom.text = str(rom_a)
+	_lbl_rom.text = str(rom_a) + (" + ?" if unknown else "")
+	if sim.deployment != null and _prep_panel.visible: _sync_deployment(sim)
 	_lbl_cart_mark.visible = (sim.cart != null and sim.cart.captured)
 	_lbl_mission.visible = not sim.mission_kind.is_empty()
 	if _lbl_mission.visible:
@@ -1112,6 +1211,7 @@ func sync(sim: HybridSim) -> void:
 			_btn_horn.text = "H Horn READY"
 		_style_btn(_btn_horn, horn_ready)
 
+	for k in ["move", "retreat"]: _btn_order[k].disabled = sim.deployment != null
 	var candidates := sim.selected_squads().filter(func(q: HybridSim.Squad): return q != sim.hero_squad and q.alive_count() > 0)
 	var all_holding := not candidates.is_empty() and candidates.all(func(q: HybridSim.Squad): return q.ambush_hold)
 	_btn_ambush.disabled = candidates.is_empty()

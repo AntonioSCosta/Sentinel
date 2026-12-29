@@ -563,6 +563,9 @@ func _refresh_card() -> void:
 		_text(box, strings.t("ui.enc.real"), DIM, 12)
 	else:
 		_text(box, strings.t("ui.enc.adapter"), RED, 12)
+	if real_battle:     # R5E: whether there is time to form up
+		var terms := HybridCampaignAdapter.deployment_of(req)
+		_text(box, strings.t("ui.dep." + str(terms.mode)) + " " + strings.t("ui.dep.why." + str(terms.why)), {"full": GOLD, "limited": INK, "none": Color("ffad7b")}[terms.mode], 14)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	if real_battle:

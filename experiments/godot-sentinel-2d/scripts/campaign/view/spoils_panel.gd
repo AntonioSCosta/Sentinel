@@ -60,6 +60,8 @@ func _report(at: VBoxContainer, r: Dictionary) -> void:
 		text(cost, strings.t("ui.sp.dead", {"name": d.name, "rank": strings.t("rank." + str(d.rank)), "n": d.battles}), RED, 14, (W - 28.0) * 0.5)
 	if not r.hurt.is_empty():
 		text(cost, strings.t("ui.sp.hurt", {"names": ", ".join(r.hurt.map(func(h): return "%s (%d)" % [h.name, h.health]))}), Color("ffad7b"), 14, (W - 28.0) * 0.5)
+	if r.has("works"):     # R5E
+		text(cost, strings.t("ui.sp.works", {"names": ", ".join(r.works.map(func(w): return "%d × %s" % [int(w.n), strings.t("ui.works." + str(w.kind))]))}), DIM, 13, (W - 28.0) * 0.5)
 	if not r.lost.is_empty():
 		text(cost, strings.t("ui.sp.lost", {"names": kinds(strings, r.lost)}), RED, 13, (W - 28.0) * 0.5)
 	var won := VBoxContainer.new()

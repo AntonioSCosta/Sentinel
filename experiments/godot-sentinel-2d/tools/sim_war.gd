@@ -5,7 +5,7 @@ extends SceneTree
 ## --guards=N (R5D): any plan, leaving N men (the greenest) in every village that will have them, while 8 can still march
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
-const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden"]
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy"]
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
 	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
 const WALK := 0.4       ## h/s while marching (speed 3)
@@ -57,11 +57,13 @@ func play(plan: String, seed: int) -> Dictionary:
 	var acts := 0
 	var fights := 0
 	var places := {"raids": 0, "defended": 0, "held": 0, "assaults": 0, "stormed": 0}     # R5B
+	var terms := {}     # R5E: how often there would have been time to form up, and why
 	var seen: int = s.chronicle.size()
 	while s.over == null and t < 3 * 3600.0:
 		if s.encounter.pending != null:
 			var strong: bool = int(s.encounter.pending.sides[1].at_start) <= Company.fit_count(s, ctx) * (1.3 if s.encounter.pending.initiative == "prepared" else 0.9)
 			var place := str(s.encounter.pending.battlefield.id)
+			terms[s.encounter.pending.deployment.why] = int(terms.get(s.encounter.pending.deployment.why, 0)) + 1
 			if plan == "reckless" or plan == "warden" and place in ["village", "roman_fort"]:
 				strong = true
 			if (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden"]) or not s.encounter.pending.conditions.withdrawal_allowed:
@@ -109,7 +111,7 @@ func play(plan: String, seed: int) -> Dictionary:
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "terms": terms, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
@@ -139,6 +141,9 @@ func _decide(plan: String, s: Dictionary) -> bool:
 				if Vision.company_pos(s).distance_to(by) > 0.2: return Commands.move_to(s, ctx, by).ok
 				if not fresh: return c.stance != "scout" and Commands.scout(s, ctx, "fort_alta").ok
 				return Encounters.assault_why(s, ctx, "fort_alta") == "" and Interactions.run(s, ctx, "fort_alta", "assault").ok
+	if plan == "envoy" and at == "penedo" and not w.pacts.has("penedo") and not w.deeds.has("penedo") and Company.spare_items(s, ctx, "weapon").size() < int(ctx.rules.war.arms):
+		for x in c.warriors:      # R5E: it never means to fight, so its own arms buy Penedo's oath
+			if x.archetype != "chefe" and str(x.equipment.get("weapon", "")) != "": return Commands.unequip(s, x.id, "weapon").ok
 	if plan == "carer" and at != "":   # men first: rest until all are fit, half rations when short, wounded left in good hands
 		var short: bool = float(c.food) < 6.0
 		if bool(c.get("short_rations", false)) != short:
@@ -154,12 +159,12 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		var here := Settlements.by_id(s, at)
 		if int(here.volunteers) > 0 and c.warriors.size() < 18 and Commands.recruit(s, ctx, at, 2).ok:
 			return true
-		if plan in ["diplomat", "refusal"] and c.path.is_empty() and Commands.help(s, ctx, at).ok:
+		if plan in ["diplomat", "refusal", "envoy"] and c.path.is_empty() and Commands.help(s, ctx, at).ok:
 			return true
 	if w.band != null and w.band.task == "":
 		var want := "war_band_road"
 		var danger: String = w.target if w.target != "" else (w.reprisal.id if w.reprisal != null else (w.levy.id if w.levy != null else ""))
-		if danger != "" and plan != "road":
+		if danger != "" and not plan in ["road", "envoy"]:
 			want = "war_band_" + danger
 		for o in War.options(s, ctx, "penedo"):
 			if o.id == want and o.enabled:
@@ -238,8 +243,8 @@ func _wants(plan: String, s: Dictionary, id: String, _at: String) -> bool:
 	if id.begins_with("war_band_"):
 		return false   # ordered below, one at a time
 	match id:
-		"war_pay": return plan in ["diplomat", "hunger", "newcomer", "carer"]
-		"war_refuse": return plan in ["refusal", "guerrilla", "arms"] or plan == "diplomat" and int(s.company.silver) < 10
+		"war_pay": return plan in ["diplomat", "hunger", "newcomer", "carer", "envoy"]
+		"war_refuse": return plan in ["refusal", "guerrilla", "arms"] or plan in ["diplomat", "envoy"] and int(s.company.silver) < 10
 		"war_boats_silver": return plan != "road"
 	return true
 
@@ -268,6 +273,8 @@ func _goal(plan: String, s: Dictionary, at: String) -> String:
 		return w.target
 	if w.levy != null and plan != "guerrilla":
 		return w.levy.id
+	if plan == "envoy" and not w.pacts.has("penedo") and not w.submitted.has("penedo"):
+		return "penedo"
 	for id in ["vau", "ribeira", "penedo"]:
 		if War.options(s, ctx, id).any(func(o): return (o.enabled or o.why == "too_far") and o.id in ["war_swear", "war_council", "war_boats_silver", "war_boats_work", "war_rally"]):
 			if id != at:

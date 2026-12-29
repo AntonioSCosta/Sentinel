@@ -241,11 +241,33 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	var friends := allies(state, ctx, p, cp)
 	if not friends.is_empty():
 		request.sides[0]["allies"] = friends     # R5C, additive: men who are not the company's and fight beside it
+	if state.company.get("works", {}).values().any(func(n): return int(n) > 0):
+		request.sides[0]["works"] = state.company.works.duplicate()     # R5E, additive: what the company built and carries
+	request["deployment"] = terms(state, ctx, p, request)     # R5E, additive
 	enc.next_id = int(enc.next_id) + 1
 	enc.pending = request
 	state.company.path = []
 	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
 	return request
+
+
+## R5E: how far the company may form up before this fight, and why (`Deployment`): {mode: full | limited | none, why, warning_h}.
+## Whoever chose the moment has all the time there is. Otherwise it is what was seen coming, and for how long: so the men on
+## watch, the hills, the weather and the night decide it.
+static func terms(state: Dictionary, ctx: SimContext, p: Dictionary, request: Dictionary) -> Dictionary:
+	var known: Dictionary = state.intel.known.get(p.id, {})
+	var seen := snappedf(float(state.hours) - float(known.get("since", state.hours)), 0.01) if known.get("how", "") == "seen" else 0.0
+	var village: Variant = request.site.get("village")
+	if village is Dictionary:
+		return {"mode": "full" if village.warned else "none", "why": "village" if village.warned else "late", "warning_h": seen}
+	if request.encounter_type in ["assalto-forte", "assalto-acampamento"]:
+		return {"mode": "full", "why": "assault", "warning_h": seen}
+	if request.initiative in ["prepared", "player"]:
+		return {"mode": "full", "why": "ambush" if request.initiative == "prepared" else "planned", "warning_h": seen}
+	if seen >= float(ctx.rules.encounter.stand_h):     # watched for that long, and the company stayed
+		return {"mode": "full", "why": "stood", "warning_h": seen}
+	var warned := seen >= float(ctx.rules.encounter.warning_h)
+	return {"mode": "limited" if warned else "none", "why": "warned" if warned else "surprised", "warning_h": seen}
 
 
 ## One warrior as a request carries him: what he is and what he has in his hands, by kind.
@@ -309,6 +331,29 @@ static func _validate_allies(req: Dictionary, result: Dictionary) -> String:
 	return ""
 
 
+## R5E: the works of the request and what the battle says became of them: "" when they agree.
+static func _validate_works(req: Dictionary, result: Dictionary) -> String:
+	var told: Variant = result.get("telemetry", {}).get("works", {})
+	if not told is Dictionary:
+		return "works"
+	for kind in told:
+		var row: Variant = told[kind]
+		if not row is Dictionary or not _whole(row.get("placed")) or not _whole(row.get("spent")) or int(row.spent) < 0 \
+				or int(row.spent) > int(row.placed) or int(row.placed) > int(req.sides[0].get("works", {}).get(kind, 0)):
+			return "works"
+	return ""
+
+
+## R5E: what was set down stays on the field unless the field is ours, and then only what was not used comes back.
+static func _apply_works(state: Dictionary, result: Dictionary, held_field: bool, cons: Array) -> void:
+	var told: Dictionary = result.get("telemetry", {}).get("works", {})
+	for kind in told:
+		var gone := int(told[kind].spent if held_field else told[kind].placed)
+		if gone > 0:
+			state.company.works[kind] = maxi(0, int(state.company.works[kind]) - gone)
+			cons.append({"code": "works_gone", "kind": kind, "n": gone})
+
+
 ## The allied dead are missing where they came from: the warband, or the young men of their village.
 static func _apply_allies(state: Dictionary, result: Dictionary, cons: Array) -> void:
 	for a in result.get("telemetry", {}).get("allies", []):
@@ -332,7 +377,7 @@ static func _village_block(state: Dictionary, ctx: SimContext, s: Dictionary, p:
 	var elapsed := 0.0 if p.goal.ends == null else clampf(1.0 - (float(p.goal.ends) - float(state.hours)) / hours, 0.0, 1.0)
 	var warned: bool = elapsed * hours < 1.0 and cp.distance_to(at) <= rp.distance_to(at) + 0.1
 	var militia := Garrison.militia(ctx, s) if warned else 0     # R5C: with time to arm, any village stands at its own doors
-	return {"id": s.id, "name": str(ctx.region.sites[s.id].get("name", s.id)), "raid": p.goal.raid, "families": int(s.families), "look": VillageLook.of(ctx, s),
+	return {"id": s.id, "name": str(ctx.region.sites[s.id].get("name", str(s.id).capitalize())), "raid": p.goal.raid, "families": int(s.families), "look": VillageLook.of(ctx, s),
 		"elapsed": snappedf(elapsed, 0.01), "warned": warned, "militia": militia,
 		"way_in": _village_road((rp if rp.distance_to(at) > 0.3 else ctx.region.site_pos(p.home)) - at), "ours": _village_road(cp - at)}
 
@@ -349,7 +394,8 @@ static func _fort_block(state: Dictionary, ctx: SimContext, p: Dictionary, cp: V
 		side = "east" if from.x > 0.0 else "west"
 	elif from.y < -0.05:
 		side = "north"
-	return {"id": p.id, "name": str(ctx.region.sites[p.id].get("name", p.id)), "side": side, "food": floori(float(Rome.fort(state, p.id).food)), "night": Clock.is_night(ctx, state.hours)}
+	return {"id": p.id, "name": str(ctx.region.sites[p.id].get("name", str(p.id).capitalize())), "side": side, "food": floori(float(Rome.fort(state, p.id).food)), "night": Clock.is_night(ctx, state.hours),
+		"scouted": float(state.hours) - float(state.intel.get("forts", {}).get(p.id, {}).get("h", -INF)) <= float(ctx.rules.encounter.scouted_days) * 24.0}     # R5E
 
 
 ## R5B: the company goes for a camp. Freezes the request like any contact; the garrison is the one the fort really has.
@@ -629,6 +675,8 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 	var place := _validate_place(req, result)
 	if place == "":
 		place = _validate_allies(req, result)
+	if place == "":
+		place = _validate_works(req, result)
 	return place if place != "" else _validate_raid(req, result)
 
 
@@ -688,6 +736,9 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		Company.mourned(state, ctx, w)
 		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
 	_apply_allies(state, result, cons)
+	_apply_works(state, result, held_field, cons)
+	for row in cons.filter(func(x): return x.code == "works_gone"):
+		report["works"] = report.get("works", []) + [{"kind": row.kind, "n": row.n}]
 	# Only the real Hybrid provider measures joint combat exposure; other providers
 	# and old result contracts must not invent training.
 	if result.provider.get("id", "") == "hybrid_combat_v3":

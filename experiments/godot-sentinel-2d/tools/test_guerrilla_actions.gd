@@ -163,12 +163,13 @@ func _initialize() -> void:
 	sim.hero.vel = Vector2.ZERO
 	sim.hero.pos = Vector2(300, 320)
 	check(not sim.prepare_guerrilla("fire_roll", Vector2(-50, -50)) and sim.prepared_trap() == initial, "Invalid placement preserves the previous preparation")
-	check(sim.prepare_guerrilla("fire_roll", impact) and sim.prepared_trap().kind == "fire_roll", "Fire roll is a valid alternative")
+	# R5E: the company may bring one of each, so the ball no longer replaces the palisade: it is taken back, and the way is free again.
+	check(sim.remove_preparation() and sim.prepare_guerrilla("fire_roll", impact) and sim.prepared_trap().kind == "fire_roll", "Fire roll is a valid alternative")
 	var prep_count := 0
 	for o in sim.objects:
 		if bool(o.effect.get("prepared", false)):
 			prep_count += 1
-	check(prep_count == 1 and sim.stake_speed_factor(impact) == 1.0, "One-slot replacement removes the old stakes and slowdown")
+	check(prep_count == 1 and sim.stake_speed_factor(impact) == 1.0, "Taking the stakes back removes them and the slowdown")
 	var roll := sim.prepared_trap()
 	var target_ally := sim.lus_squads[0].members[0]
 	var target_enemy := sim.rom_squads[0].members[0]

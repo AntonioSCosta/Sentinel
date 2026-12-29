@@ -35,6 +35,7 @@ var _fx: Array[Dictionary] = []
 var _order_fx: Array[Dictionary] = []
 var _preview: Array[Dictionary] = []
 var trap_preview: Dictionary = {}
+var _zone: Array = []            ## R5E: where the bands may stand, and where the works may
 var show_trap_markers := false
 var _box_rect := Rect2()
 var _box_active := false
@@ -370,8 +371,8 @@ func step_visuals(dt: float) -> void:
 		var sp: Sprite2D = d["sp"]
 		var bsc: float = float(d["base_sc"])
 
-		if f.extracted or (sim.raid != null and f.side == "rom" and f.alive and not f.lus_seen):
-			root.visible = false   # raid: only Romans a Lusitanian can actually see are drawn
+		if f.extracted or (f.side == "rom" and f.alive and not f.lus_seen):
+			root.visible = false   # a raid, or a camp nobody scouted: only Romans a Lusitanian can actually see are drawn
 			continue
 		root.visible = true
 		root.position = f.pos.round()
@@ -538,8 +539,38 @@ func step_visuals(dt: float) -> void:
 
 # ─────────────────────────── Ground Under-Layer (Discreet Selection Ticks Only When Needed) ───────────────────────────
 
+## R5E: the ground the company may form up on, light, with a line round it, and the rest of the field darker. With a work in
+## hand, the ground where works may stand.
+func set_zone(dep: Deployment) -> void:
+	_zone.clear()
+	if dep == null: return
+	var w := sim.map.width_tiles
+	var h := sim.map.height_tiles
+	for layer in 2:
+		var image := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		var lines := PackedVector2Array()
+		for y in h:
+			for x in w:
+				var open := _open(dep, layer, x, y)
+				if not open: image.set_pixel(x, y, Color(0.03, 0.04, 0.05, 0.42))
+				if x + 1 < w and open != _open(dep, layer, x + 1, y): lines.append_array([Vector2(x + 1, y) * 16.0, Vector2(x + 1, y + 1) * 16.0])
+				if y + 1 < h and open != _open(dep, layer, x, y + 1): lines.append_array([Vector2(x, y + 1) * 16.0, Vector2(x + 1, y + 1) * 16.0])
+		_zone.append({"shade": ImageTexture.create_from_image(image), "lines": lines, "size": Vector2(w, h) * 16.0})
+
+func _open(dep: Deployment, layer: int, x: int, y: int) -> bool:
+	var g := dep.ground[y * sim.map.width_tiles + x]
+	return g == Deployment.MEN or layer == 1 and g == Deployment.WORKS
+
+func _draw_zone(c: Node2D) -> void:
+	var z: Dictionary = _zone[0 if trap_preview.is_empty() else 1]
+	c.draw_texture_rect(z.shade, Rect2(Vector2.ZERO, z.size), false)
+	if z.lines.is_empty(): return
+	c.draw_multiline(z.lines, Color(0.04, 0.04, 0.05, 0.55), 3.4)
+	c.draw_multiline(z.lines, Color(0.93, 0.82, 0.52, 0.90), 1.5)
+
 func _draw_under(c: Node2D) -> void:
 	if sim == null: return
+	if sim.deployment != null and not _zone.is_empty(): _draw_zone(c)
 
 	if sim.mission_kind in ["hold_zone", "camp_assault"]:
 		var col := Color(0.91, 0.57, 0.35, 0.06) if sim.mission_rom_in_zone > 0 else Color(0.76, 0.83, 0.48, 0.035)
@@ -578,9 +609,9 @@ func _draw_under(c: Node2D) -> void:
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
 	if sim.raid == null or is_paused_view:
 		for f in sim.fighters:
-			if f.side == "rom" and f.alive and not f.extracted: _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
+			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen: _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
 	var check_squads: Array[HybridSim.Squad] = []
-	if sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL and sim.hero_squad != null:
+	if (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or sim.deployment != null) and sim.hero_squad != null:
 		check_squads.append(sim.hero_squad)
 	for sq in sim.lus_squads:
 		check_squads.append(sq)
@@ -633,7 +664,8 @@ func _draw_band_tags(c: Node2D) -> void:
 		var top := INF
 		for m in men: top = minf(top, m.pos.y)
 		var text := str(sq.key)
-		if sq.selected: text += "  " + tr(HybridHud.doing(sq))
+		if sq.ally != "": text += "  " + tr("allies")
+		elif sq.selected: text += "  " + tr(HybridHud.doing(sq))
 		var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
 		c.draw_set_transform(Vector2(sq.centroid().x, top - 44.0), 0.0, Vector2.ONE / zoom)
 		var box := Rect2(-w * 0.5, -8.0, w, 16.0)
@@ -702,6 +734,7 @@ func _draw_over(c: Node2D) -> void:
 			var p := s + Vector2(0, 2)
 			c.draw_line(p + Vector2(-4.5, 0), p + Vector2(4.5, 0), Color(0.04, 0.04, 0.05, 0.5), 2.4)
 			c.draw_line(p + Vector2(-4.0, 0), p + Vector2(4.0, 0), col, 1.4)
+		if pr.get("problem", "") != "": _plate(c, pr["anchor"] + Vector2(12, -24), pr.problem, Color(1.0, 0.36, 0.28))
 		var anc: Vector2 = pr["anchor"]
 		var hd: float = float(pr["heading"])
 		var fwd := Vector2(cos(hd), sin(hd))

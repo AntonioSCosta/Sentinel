@@ -87,7 +87,7 @@ func open_field(ground: String, men: int, seed: int, initiative := "player") -> 
 	root.add_child(main)
 	for i in 10: await process_frame
 	for b in main.hud.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and b.text == "To battle":
+		if b.is_visible_in_tree() and b.text in ["To battle", "Form up"]:
 			await press(b)
 			break
 	for i in 6: await process_frame

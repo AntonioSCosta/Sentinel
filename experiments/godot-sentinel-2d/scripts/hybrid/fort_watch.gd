@@ -30,6 +30,7 @@ var alarm_pos := Vector2.INF
 var night := false
 var reserve := {}                  ## Roman squad ids that begin in the tents
 var faced := {}                    ## as in VillageWatch
+var unseen: Array = []             ## R5E: the garrison nobody has made out yet; empty in a camp that was scouted
 var events: Array[String] = []
 
 
@@ -69,7 +70,7 @@ static func build(v: Dictionary, groups: Array, _lus: int) -> Dictionary:
 		"squads": squads, "romans": romans, "cart": {}, "objects": VillageWatch.ways_out(exits), "ambush_zones": [], "exits": exits, "objectives": [],
 		"roman_exit": _way_out(map, nav, v.side),
 		"fort": {"food": int(v.food), "night": bool(v.night), "stores": ScenarioMapLoader.vec2(b.stores_zone), "stores_r": float(b.stores_radius),
-			"reserve": romans.filter(func(r): return r.reserve).map(func(r): return r.id)}}}
+			"scouted": bool(v.get("scouted", true)), "reserve": romans.filter(func(r): return r.reserve).map(func(r): return r.id)}}}
 
 
 ## The road the beaten garrison runs for: never through the company's own start.
@@ -121,6 +122,18 @@ func _init(p_sim: HybridSim, cfg: Dictionary) -> void:
 	stores_r = float(cfg.stores_r)
 	for id in cfg.reserve:
 		reserve[int(id)] = true
+	if not bool(cfg.get("scouted", true)):
+		unseen = sim.fighters.filter(func(f): return f.side == "rom")
+		for f in unseen: f.lus_seen = false
+		_look()
+
+
+## R5E: whoever our men come near enough to make out is known from then on.
+func _look() -> void:
+	var eye := float(t.eye_px) * (float(t.night_eye) if night else 1.0)
+	unseen = unseen.filter(func(f):
+		f.lus_seen = not f.alive or sim.fighters.any(func(o): return o.side == "lus" and o.alive and not o.extracted and o.pos.distance_squared_to(f.pos) < eye * eye)
+		return not f.lus_seen)
 
 
 func step(_dt: float) -> void:
@@ -128,6 +141,8 @@ func step(_dt: float) -> void:
 
 
 func tick(dt: float) -> void:
+	if not unseen.is_empty():
+		_look()
 	if alarm_at < 0.0:
 		_watch()
 	var lus := 0

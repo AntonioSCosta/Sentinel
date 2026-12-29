@@ -8,7 +8,7 @@
   "refuge_r": 60.0, "guard_wait_s": 14.0, "way_out_px": 260.0, "time_s": 300.0, "lost_at": 0.5, "militia_max": 6
  },
  "fort": {
-  "about": "sight_px: how far the walls see by day (night: half). muster_s: how long the men in the tents take to form after the alarm. stores_s: seconds three men need at the stores. carry_each: rations one man carries out.",
-  "sight_px": 165.0, "night_sight": 0.5, "muster_s": 14.0, "night_muster_s": 34.0, "stores_s": 20.0, "carry_each": 2, "carry_won": 4, "need_px": 130.0, "court_shock": 15.0, "time_s": 420.0
+  "about": "sight_px: how far the walls see by day (night: half). muster_s: how long the men in the tents take to form after the alarm. eye_px: how far our men make out a garrison nobody has scouted (night: night_eye). stores_s: seconds three men need at the stores. carry_each: rations one man carries out.",
+  "sight_px": 165.0, "night_sight": 0.5, "eye_px": 235.0, "night_eye": 0.6, "muster_s": 14.0, "night_muster_s": 34.0, "stores_s": 20.0, "carry_each": 2, "carry_won": 4, "need_px": 130.0, "court_shock": 15.0, "time_s": 420.0
  }
 }

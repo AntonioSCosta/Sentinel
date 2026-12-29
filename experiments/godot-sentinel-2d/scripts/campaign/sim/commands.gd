@@ -600,6 +600,48 @@ static func train(state: Dictionary, ctx: SimContext, warrior_id := "", path := 
 	return _ok(state, {"learnt": learnt})
 
 
+## R5E: why the company cannot build one of `kind` here and now ("" when it can).
+static func make_why(state: Dictionary, ctx: SimContext, kind: String) -> String:
+	if _free(state) != "":
+		return _free(state)
+	var c: Dictionary = state.company
+	var r: Dictionary = ctx.rules.works.get(kind, {})
+	if r.is_empty():
+		return "unknown"
+	if state.get("locations", {}).get("pending") != null or float(c.busy_until) > float(state.hours):
+		return "busy"
+	if int(c.get("works", {}).get(kind, 0)) >= int(ctx.rules.works.most):
+		return "works_full"
+	if Company.hunted(state, ctx):
+		return "hunted"
+	var s := Company.settlement_here(state, ctx, Vision.company_pos(state))
+	var sold: bool = not s.is_empty() and s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
+	if not sold and not ctx.region.kind_for(Region.cell_of(Vision.company_pos(state)), state.intel.paths) in r.terrain:
+		return "no_timber" if not r.terrain.is_empty() else "no_straw"
+	if float(c.food) < float(r.food):
+		return "no_food"
+	return "no_silver" if int(c.silver) < int(r.silver) else ""
+
+
+## R5E: the company stops and builds a palisade or a ball of straw to take to a battle. Paid now, ready when the hours are up.
+static func make(state: Dictionary, ctx: SimContext, kind: String) -> Dictionary:
+	var why := make_why(state, ctx, kind)
+	if why != "":
+		return _no(why)
+	var r: Dictionary = ctx.rules.works[kind]
+	var c: Dictionary = state.company
+	c.food = float(c.food) - float(r.food)
+	c.silver = int(c.silver) - int(r.silver)
+	c.path = []
+	c.target = null
+	c.scout = null
+	if c.stance != "rest":
+		c.stance = "march"
+	c.busy_until = float(state.hours) + float(r.hours)
+	c["making"] = {"kind": kind, "until": c.busy_until}
+	return _ok(state, {"hours": r.hours})
+
+
 ## R4: a hurt man is told to fight the next battle all the same (or let off again). He goes in as he is, and remembers it.
 static func call_up(state: Dictionary, ctx: SimContext, warrior_id: String, on: bool) -> Dictionary:
 	if _free(state) != "":
