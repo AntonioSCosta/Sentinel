@@ -8,6 +8,8 @@ signal command(name: String, args: Array)
 
 ## R5D: the windows, always in the same corner, with the key that opens each.
 const NAV := [["roster", "Tab"], ["stores", "I"], ["villages", "V"], ["journal", "J"]]
+## How long the news stays over the map, in hours of the campaign.
+const NEWS_H := 12.0
 const TONE := {"bad": Color("ff9a80"), "warn": Color("f3cf7a"), "good": Color("b9e5ad")}
 const BG := Color(0.07, 0.075, 0.065, 0.92)
 const INK := Color("ddd3b8")
@@ -453,8 +455,12 @@ func _draw_chronicle() -> void:
 	var entries: Array = state.chronicle
 	for i in range(maxi(0, entries.size() - 3), entries.size()):
 		var e: Dictionary = entries[i]
+		if float(state.hours) - float(e.h) > NEWS_H:     # what is old is in the journal
+			continue
 		lines.append("%s  %s" % ["%02dh" % int(Clock.hour_of(e.h)), strings.chronicle(ctx, e)])
 	_chronicle.text = "\n".join(lines)
+	(_chronicle.get_parent() as Control).visible = not lines.is_empty()
+	(_chronicle.get_parent() as Control).set_deferred("size", Vector2.ZERO)
 	(_chronicle.get_parent() as Control).tooltip_text = strings.t("ui.nav.journal.tip")
 
 
@@ -567,9 +573,9 @@ func _refresh_card() -> void:
 		"weather": strings.t("ui.weather." + str(req.weather.id)),
 		"time": strings.t("time.night" if req.world_time.night else "time.day")}), DIM)
 	if real_battle:
-		_text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
+		var ground := _text(box, strings.t("ui.enc.ground", {"ground": strings.t("ground." + _ground(req))}), INK, 14)
 		if _ground(req).begins_with("field"):
-			_text(box, strings.t("ui.enc.land." + str(BattlefieldGenerator.spec_of(req).family)), DIM, 14)
+			Pane.hint(ground, strings.t("ui.enc.land." + str(BattlefieldGenerator.spec_of(req).family)))
 	if them.cargo != null:
 		_text(box, strings.t("ui.enc.cargo", {"food": them.cargo.get("food", 0), "silver": them.cargo.get("silver", 0)}), DIM)
 	if real_battle:
@@ -591,15 +597,13 @@ func _refresh_card() -> void:
 			_band_lines(box, req)
 		elif them.cargo != null:
 			_text(box, strings.t("ui.enc.expect_guard"), INK, 14)
-		elif req.encounter_type != "assalto-acampamento":
-			_text(box, strings.t("ui.enc.break_patrol"), INK, 14)
 	elif real_battle:
 		_text(box, strings.t("ui.enc.real"), DIM, 12)
 	else:
 		_text(box, strings.t("ui.enc.adapter"), RED, 12)
 	if real_battle:     # R5E: whether there is time to form up
 		var terms := HybridCampaignAdapter.deployment_of(req)
-		_text(box, strings.t("ui.dep." + str(terms.mode)) + " " + strings.t("ui.dep.why." + str(terms.why)), {"full": GOLD, "limited": INK, "none": Color("ffad7b")}[terms.mode], 14)
+		Pane.hint(_text(box, strings.t("ui.dep." + str(terms.mode)), {"full": GOLD, "limited": INK, "none": Color("ffad7b")}[terms.mode], 14), strings.t("ui.dep.why." + str(terms.why)))
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	if real_battle:
@@ -617,9 +621,8 @@ func _refresh_card() -> void:
 	else:
 		_button(row, strings.t("ui.enc.fight"), "fight")
 	var can_go: bool = req.conditions.withdrawal_allowed
-	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go)
+	_button(row, strings.t("ui.enc.withdraw") if can_go else strings.t("ui.enc.no_withdraw"), "withdraw", [], can_go).tooltip_text = strings.t("ui.enc.withdraw.tip") if can_go else ""
 	if band:     # R6A: they are not Rome: there is something to say to them
-		_text(box, strings.t("ui.band.talk"), DIM, 14)
 		var talk := HBoxContainer.new()
 		box.add_child(talk)
 		var offers := Outlaws.terms(state, ctx, Rome.party(state, str(them.source.id)))
@@ -633,7 +636,6 @@ func _refresh_card() -> void:
 ## R6A: who they are, what they have been doing and what there is to win.
 func _band_lines(box: VBoxContainer, req: Dictionary) -> void:
 	var p := Rome.party(state, str(req.sides[1].source.id))
-	_text(box, strings.t("ui.band.lead"), INK, 14)
 	if not p.robbed.is_empty():
 		_text(box, strings.t("ui.band.robbed", {"names": ", ".join(p.robbed.map(func(id): return strings.name_of(ctx, id)))}), INK, 14)
 	_text(box, strings.t("ui.enc.odds.band." + odds(state, ctx, req, int(int(p.men) / float(ctx.rules.outlaws.roman_worth)))), INK, 14)

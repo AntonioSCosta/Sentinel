@@ -76,6 +76,15 @@ static func text(parent: Control, what: String, col: Color, size_px: int, width 
 	return l
 
 
+## A word that explains itself when pointed at.
+static func hint(l: Label, tip: String) -> Label:
+	l.tooltip_text = tip
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	l.mouse_default_cursor_shape = Control.CURSOR_HELP
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return l
+
+
 static func button(parent: Control, what: String, on_press: Callable, enabled := true, tip := "", size_px := 14) -> Button:
 	var b := Button.new()
 	b.text = what

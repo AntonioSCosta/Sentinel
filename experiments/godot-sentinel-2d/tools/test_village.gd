@@ -476,10 +476,48 @@ func _run() -> void:
 	for n in quiet.hud.find_children("*", "Label", true, false):
 		if not quiet.hud.panel.is_ancestor_of(n) and n.visible and n.text != "":
 			labels += 1
-	check(not quiet.hud.panel.visible and labels == 2, "Walking in the open there is only the name and one line of how to leave (%d labels, no panel)" % labels)
+	check(not quiet.hud.panel.visible and labels == 1 and quiet.hud.way_out.is_visible_in_tree(), "After the first village there is only the name and the way out (%d labels, no panel)" % labels)
 	quiet.advance(0.05)
 	check(not quiet.hud.prompt.visible, "No prompt unless someone is within reach")
 	quiet.queue_free()
+
+	# --- R6A.1: leaving, from anywhere -------------------------------------------------------------------------------------------------
+	var here := WorldGen.new_campaign(147, ctx)
+	at_village(here, ctx, "vau")
+	var go := make_scene(here, ctx, "vau")
+	await process_frame
+	var kept := digest(go.state)
+	var gone := [0]
+	go.returned.connect(func(): gone[0] += 1)
+	var hit := func(code: Key) -> void:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.pressed = true
+		go._unhandled_input(e)
+	for code in [KEY_TAB, KEY_ESCAPE]:
+		hit.call(code)
+		check(go.talking == "leave" and go.hud.panel.visible and go.hud.speaker.text == "Leave Vau?" and gone[0] == 0, "%s asks first" % OS.get_keycode_string(code))
+		hit.call(KEY_ESCAPE)
+		check(go.talking == "" and not go.hud.panel.visible and gone[0] == 0, "and Escape stays")
+	go.hud.way_out.pressed.emit()
+	go.choose(1)
+	check(go.talking == "" and gone[0] == 0, "the button asks the same, and the second answer stays")
+	go.talk("chief")
+	hit.call(KEY_TAB)
+	check(go.talking == "chief", "in the middle of a conversation Tab does not walk out on it")
+	hit.call(KEY_ESCAPE)
+	check(go.talking == "" and gone[0] == 0, "Escape ends the conversation, not the visit")
+	go.talk("keeper")
+	(go.hud.options.get_child(1) as Button).grab_focus()
+	hit.call(KEY_ENTER)
+	check(go.talking == "keeper" and go.last_reply.get("given", 0) > 0, "Enter gives the answer that is lit: %s" % str(go.last_reply))
+	hit.call(KEY_ESCAPE)
+	kept = digest(go.state)
+	hit.call(KEY_TAB)
+	hit.call(KEY_ENTER)
+	hit.call(KEY_TAB)
+	check(gone[0] == 1 and go.ended and digest(go.state) == kept, "answered, it leaves once and changes nothing in the campaign")
+	go.queue_free()
 
 	# --- through the real campaign view ---------------------------------------------------------------------------------------------
 	var game := GameRoot.new()

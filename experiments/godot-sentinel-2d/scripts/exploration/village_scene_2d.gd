@@ -33,13 +33,14 @@ var avatar: ExplorationAvatar2D
 var cam: TacticalCamera2D
 var hud: VillageHud
 var folk: Array[VillageFolk] = []
-var talking := ""               ## "" | "chief" | "keeper" | "smith"
+var talking := ""               ## "" | "chief" | "keeper" | "smith" | "leave" (asked whether to go)
 var line := ""
 var last_reply := {}
 var ended := false
 var use_scripted_input := false
 var scripted_input := Vector2.ZERO
 
+static var _taught := false      ## the keys are told in the first village of a sitting only
 var _prompt := ""
 var _chief_name := ""
 var _night := false
@@ -113,7 +114,10 @@ func _ready() -> void:
 	add_child(hud)
 	hud.chosen.connect(choose)
 	hud.dismissed.connect(close_dialogue)
-	hud.show_title(strings.name_of(ctx, settlement_id), strings.t("vil.hint"))
+	hud.leaving.connect(ask_leave)
+	hud.way_out.text = strings.t("vil.leave")
+	hud.show_title(strings.name_of(ctx, settlement_id), strings.t("vil.hint") if not _taught else "")
+	_taught = true
 	_update_prompt()
 
 
@@ -146,10 +150,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam.zoom_by(1.0 / 1.12)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
-		if key in [KEY_E, KEY_SPACE, KEY_ENTER]:
+		if talking != "" and key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:     # the answer that is lit, not the way out of the talk
+			choose(hud.picked())
+		elif key in [KEY_E, KEY_SPACE, KEY_ENTER]:
 			try_interact()
-		elif key == KEY_ESCAPE:
+		elif key == KEY_ESCAPE and talking != "":
 			close_dialogue()
+		elif key in [KEY_ESCAPE, KEY_TAB]:
+			ask_leave()
 		elif key >= KEY_1 and key <= KEY_4:
 			choose(key - KEY_1)
 		elif talking != "" and key in [KEY_W, KEY_S]:
@@ -418,6 +426,16 @@ func try_interact() -> void:
 		leave()
 
 
+## Asks before going, from wherever Viriato stands. A conversation is finished first: nothing is answered for the player.
+func ask_leave() -> void:
+	if ended or talking != "":
+		return
+	talking = "leave"
+	hud.show_dialogue(strings.t("vil.leave.ask", {"name": strings.name_of(ctx, settlement_id)}), "", strings.t("vil.leave.said"),
+		[{"label": strings.t("vil.leave.yes"), "enabled": true}, {"label": strings.t("vil.leave.no"), "enabled": true}])
+	_update_prompt()
+
+
 func leave() -> void:
 	ended = true
 	close_dialogue()
@@ -504,6 +522,12 @@ func _measures(key: String, n: int, cost := 0) -> String:
 ## Answers option number `i` (0-based) of the open dialogue. Returns the campaign command's result.
 func choose(i: int) -> Dictionary:
 	if talking == "":
+		return {}
+	if talking == "leave":
+		if i == 0:
+			leave()
+		elif i == 1:
+			close_dialogue()
 		return {}
 	var opts := options(talking)
 	if i < 0 or i >= opts.size():

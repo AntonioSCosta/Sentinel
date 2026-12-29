@@ -33,6 +33,7 @@ func _sighted(seed_ := 147) -> Dictionary:
 	for i in 200:
 		WorldSim.step(s, ctx, 1)
 		if s.intel.known.get("convoy_1", {}).has("dir"): break
+	s.intel.rumours.clear()
 	s.chronicle = s.chronicle.filter(func(e): return e.code != "convoy_left")     # the news of its leaving names where it goes
 	return s
 

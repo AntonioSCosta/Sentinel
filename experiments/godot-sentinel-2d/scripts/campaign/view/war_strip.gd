@@ -21,6 +21,11 @@ var _key := ""
 var _shown := ""       # the page on the card: "", "intro" or an ending id
 var _page_id := ""
 var _closed := ""      # the last page the player put away
+var _said := ""        # the last advice, and since when it has been on the screen
+var _said_h := -1.0
+
+## How long an advice stays written under the line, in hours of the campaign. Afterwards it is where the days are told.
+const ADVICE_H := 12.0
 
 
 func _ready() -> void:
@@ -57,6 +62,7 @@ func put_away() -> void:
 func reset() -> void:
 	_closed = ""
 	_key = ""
+	_said = ""
 
 
 func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
@@ -77,6 +83,9 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 	var key := str([strings.locale, state.over, Company.fit_count(state, ctx), Clock.day_of(state.hours), War.IDS.map(func(id): return War.status(state, id)), War.stage(state),
 		state.war.came, state.war.failures, state.war.hungry, state.intel.get("forts", {}), state.revision])
 	if key == _key:
+		if _counsel.visible and float(state.hours) - _said_h > ADVICE_H:
+			_counsel.visible = false
+			_bar.reset_size()
 		return
 	_key = key
 	for ch in _row.get_children():
@@ -86,7 +95,7 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 	var d := Clock.day_of(state.hours)
 	var left := maxi(0, (int(w.end) if w.came else int(w.arrive)) - d)
 	var when := strings.t(("war.strip.here.one" if left == 1 else "war.strip.here") if w.came else ("war.strip.day" if left <= 1 else "war.strip.days"), {"n": left})
-	_label(when, RED if w.came or left <= 4 else GOLD, _vetilius_tip(state, ctx, strings))
+	_label(when, RED if w.came or left <= 4 else GOLD, _vetilius_tip(state, ctx, strings) + "\n\n" + counsel(state, ctx, strings))
 	_label(strings.t("war.stage." + War.STAGES[War.stage(state)]), DIM, strings.t("war.stage.tip"))
 	for id in War.IDS:
 		var st := War.status(state, id)
@@ -101,7 +110,10 @@ func refresh(state: Dictionary, ctx: SimContext, strings: Strings) -> void:
 		b.pressed.connect(func(): command.emit("select", [id]))
 		_row.add_child(b)
 	_counsel.text = counsel(state, ctx, strings)
-	_counsel.visible = _counsel.text != ""
+	if _counsel.text != _said:
+		_said = _counsel.text
+		_said_h = float(state.hours)
+	_counsel.visible = _counsel.text != "" and float(state.hours) - _said_h <= ADVICE_H
 	_bar.reset_size()
 
 
