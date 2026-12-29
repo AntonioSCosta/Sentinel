@@ -1,0 +1,233 @@
+{
+  "schema_version": "sentinel.settlements.catalogue/1",
+  "settlements": {
+    "vau": {
+      "id": "vau",
+      "name": {"en": "Vau", "pt-PT": "Aldeia do Vau"},
+      "kind": "village",
+      "economy_archetype": "trading",
+      "tags": ["trading", "river_crossing", "woodland_edge"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional riverside ford village preserved from the opening valley campaign."
+      },
+      "default_intel": "known",
+      "fortification_tier": 0,
+      "roman_proximity": "moderate",
+      "population": {"families": 25, "youth_rate": 0.50},
+      "identity": {"office": "barqueiros", "chief": {"name": "Arco", "trait": "desconfiado"}, "trust": 50, "fear": 30},
+      "profile": {"price_mult": 1.0, "recruits": ["fundeiro", "batedor", "lanceiro"], "recruit_xp": 0, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 2, "needs": "silver", "local_scene": "village", "smith": {"items": ["falcata", "lanca", "caetra"], "price_mult": 1.0}},
+      "market": {"purse": 16, "makes": {"timber": {"par": 14, "days": 0.7}, "falcata": {"par": 2, "days": 7}, "lanca": {"par": 3, "days": 4}, "caetra": {"par": 2, "days": 5}}, "wants": {"straw": 8}},
+      "summary": {"en": "Ford-keepers and river craftsmen guarding the western crossing.", "pt-PT": "Guardiães do vau e artesãos ribeirinhos na passagem ocidental."}
+    },
+    "ribeira": {
+      "id": "ribeira",
+      "name": {"en": "Ribeira", "pt-PT": "Aldeia da Ribeira"},
+      "kind": "village",
+      "economy_archetype": "farming",
+      "tags": ["farming", "grain_basket", "exposed"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional valley-floor grain farming village preserved from the opening campaign."
+      },
+      "default_intel": "known",
+      "fortification_tier": 0,
+      "roman_proximity": "high",
+      "population": {"families": 70, "youth_rate": 0.50},
+      "identity": {"office": "lavradores", "chief": {"name": "Camalo", "trait": "prudente"}, "trust": 30, "fear": 55},
+      "profile": {"price_mult": 0.75, "recruits": ["lanceiro", "lanceiro", "espadeiro"], "recruit_xp": 0, "rumours_bonus": 0, "news_km": 0, "haven": false, "tribute_weight": 3, "needs": "protection", "local_scene": "village"},
+      "market": {"purse": 26, "makes": {"straw": {"par": 20, "days": 0.5}, "timber": {"par": 6, "days": 2.0}, "funda": {"par": 2, "days": 6}}, "wants": {"lanca": 2}},
+      "summary": {"en": "Granary of the western valley: abundant straw and harvest, vulnerable to Roman levies.", "pt-PT": "Celeiro do vale ocidental: colheita e palha abundantes, mas exposta ao tributo romano."}
+    },
+    "penedo": {
+      "id": "penedo",
+      "name": {"en": "Castro do Penedo", "pt-PT": "Castro do Penedo"},
+      "kind": "castro",
+      "economy_archetype": "fortified",
+      "tags": ["fortified", "livestock", "warriors"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional fortified hilltop castro representing Lusitanian upland stock-herders."
+      },
+      "default_intel": "known",
+      "fortification_tier": 2,
+      "roman_proximity": "low",
+      "population": {"families": 40, "youth_rate": 0.70},
+      "identity": {"office": "pastores", "chief": {"name": "Tângino", "trait": "orgulhoso"}, "trust": 40, "fear": 30},
+      "profile": {"price_mult": 1.25, "recruits": ["espadeiro", "espadeiro", "lanceiro"], "recruit_xp": 20, "rumours_bonus": 0, "news_km": 1, "haven": false, "tribute_weight": 0, "needs": "honour", "local_scene": ""},
+      "market": {"purse": 18, "makes": {"timber": {"par": 12, "days": 0.8}, "pele": {"par": 3, "days": 4}, "azagaia": {"par": 3, "days": 4}, "caetra": {"par": 1, "days": 7}}, "wants": {"falcata": 1, "straw": 8}},
+      "summary": {"en": "Dry-stone hillfort of proud herders: experienced youths, hides, and javelins.", "pt-PT": "Castro muralhado de pastores orgulhosos: jovens aguerridos, peles e azagaias."}
+    },
+    "souto": {
+      "id": "souto",
+      "name": {"en": "Souto", "pt-PT": "Aldeia do Souto"},
+      "kind": "village",
+      "economy_archetype": "woodland",
+      "tags": ["woodland", "mountain", "haven"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional chestnut-woodland hamlet in the western Herminius foothills."
+      },
+      "default_intel": "rumoured",
+      "fortification_tier": 0,
+      "roman_proximity": "low",
+      "population": {"families": 30, "youth_rate": 0.50},
+      "identity": {"office": "serra", "chief": {"name": "Búcia", "trait": "generoso"}, "trust": 55, "fear": 25},
+      "profile": {"price_mult": 1.15, "recruits": ["batedor", "fundeiro"], "recruit_xp": 5, "rumours_bonus": 1, "news_km": 4, "haven": true, "tribute_weight": 1, "needs": "food", "local_scene": "village"},
+      "market": {"purse": 14, "makes": {"timber": {"par": 18, "days": 0.5}, "funda": {"par": 3, "days": 5}, "azagaia": {"par": 2, "days": 5}}, "wants": {"straw": 6, "falcata": 1}},
+      "summary": {"en": "Chestnut-grove shelter and scouts' watchpost on the western flank of the serra.", "pt-PT": "Abrigo entre castanheiros e olhos da serra no flanco ocidental."}
+    },
+    "covao": {
+      "id": "covao",
+      "name": {"en": "Covão", "pt-PT": "Aldeia do Covão"},
+      "kind": "village",
+      "economy_archetype": "mountain",
+      "tags": ["mountain", "livestock", "unknown_start", "haven"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional high-valley pastoral settlement representing transhumant mountain communities."
+      },
+      "default_intel": "unknown",
+      "fortification_tier": 1,
+      "roman_proximity": "low",
+      "population": {"families": 22, "youth_rate": 0.60},
+      "identity": {"office": "serra", "chief": {"name": "Ambato", "trait": "desconfiado"}, "trust": 35, "fear": 15},
+      "profile": {"price_mult": 1.10, "recruits": ["batedor", "fundeiro"], "recruit_xp": 10, "rumours_bonus": 0, "news_km": 1, "haven": true, "tribute_weight": 0, "needs": "food", "local_scene": "village"},
+      "market": {"purse": 12, "makes": {"pele": {"par": 4, "days": 3}, "funda": {"par": 3, "days": 4}, "timber": {"par": 10, "days": 1.0}}, "wants": {"lanca": 2, "straw": 6}},
+      "summary": {"en": "Secluded high-serra goatherds guarding knowledge of the Goatherds' Pass.", "pt-PT": "Pastores de alta serra que conhecem a Portela das Cabras."}
+    },
+    "lancia": {
+      "id": "lancia",
+      "name": {"en": "Lancia Oppidana", "pt-PT": "Lancia Oppidana"},
+      "kind": "castro",
+      "economy_archetype": "fortified",
+      "tags": ["fortified", "mountain", "unknown_start"],
+      "historical": {
+        "category": "disputed",
+        "basis": "Lancienses Oppidani attested on the Alcântara bridge inscription (CIL II 760, AD 104-106); exact pre-Roman seat disputed (Belmonte/Centum Cellas among proposals, A. Guerra 2007)."
+      },
+      "default_intel": "unknown",
+      "fortification_tier": 3,
+      "roman_proximity": "low",
+      "population": {"families": 60, "youth_rate": 0.60},
+      "identity": {"office": "pastores", "chief": {"name": "Pintamo", "trait": "orgulhoso"}, "trust": 30, "fear": 20},
+      "profile": {"price_mult": 1.20, "recruits": ["espadeiro", "lanceiro", "batedor"], "recruit_xp": 15, "rumours_bonus": 1, "news_km": 3, "haven": true, "tribute_weight": 0, "needs": "honour", "local_scene": "", "smith": {"items": ["falcata", "lanca", "caetra"], "price_mult": 1.1}},
+      "market": {"purse": 24, "makes": {"falcata": {"par": 2, "days": 6}, "caetra": {"par": 3, "days": 5}, "pele": {"par": 3, "days": 4}}, "wants": {"straw": 10}},
+      "summary": {"en": "Fortified highland oppidum dominating the eastern crests of the Herminius.", "pt-PT": "Castro fortificado de altitude que domina as cristas orientais do Hermínio."}
+    },
+    "fonte": {
+      "id": "fonte",
+      "name": {"en": "Fonte", "pt-PT": "Aldeia da Fonte"},
+      "kind": "village",
+      "economy_archetype": "roman_frontier",
+      "tags": ["roman_frontier", "smithing"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional ironworking settlement under the shadow of Castra Alta."
+      },
+      "default_intel": "rumoured",
+      "fortification_tier": 0,
+      "roman_proximity": "high",
+      "population": {"families": 45, "youth_rate": 0.50},
+      "identity": {"office": "ferreiros", "chief": {"name": "Cauno", "trait": "devedor"}, "trust": 15, "fear": 60},
+      "profile": {"price_mult": 1.35, "recruits": ["espadeiro", "lanceiro"], "recruit_xp": 0, "rumours_bonus": 0, "news_km": 1, "haven": false, "tribute_weight": 2, "needs": "protection", "local_scene": "village", "smith": {"items": ["falcata", "lanca", "caetra"], "price_mult": 1.0}},
+      "market": {"purse": 28, "makes": {"falcata": {"par": 3, "days": 5}, "lanca": {"par": 4, "days": 3}, "caetra": {"par": 2, "days": 5}}, "wants": {"timber": 10, "straw": 6}},
+      "summary": {"en": "Iron-forgers beside Castra Alta: finest local arms, but fearful of Roman reprisals.", "pt-PT": "Ferreiros à sombra de Castra Alta: boas armas, mas receosos de represálias romanas."}
+    },
+    "lameiro": {
+      "id": "lameiro",
+      "name": {"en": "Lameiro", "pt-PT": "Aldeia do Lameiro"},
+      "kind": "village",
+      "economy_archetype": "farming",
+      "tags": ["farming", "livestock"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional upland meadow and terraced farming village in the central hills."
+      },
+      "default_intel": "rumoured",
+      "fortification_tier": 0,
+      "roman_proximity": "moderate",
+      "population": {"families": 50, "youth_rate": 0.50},
+      "identity": {"office": "lavradores", "chief": {"name": "Reburro", "trait": "generoso"}, "trust": 35, "fear": 35},
+      "profile": {"price_mult": 0.85, "recruits": ["lanceiro", "lanceiro", "fundeiro"], "recruit_xp": 0, "rumours_bonus": 1, "news_km": 2, "haven": false, "tribute_weight": 2, "needs": "protection", "local_scene": "village"},
+      "market": {"purse": 22, "makes": {"straw": {"par": 18, "days": 0.6}, "pele": {"par": 2, "days": 5}, "lanca": {"par": 2, "days": 5}}, "wants": {"timber": 8, "falcata": 1}},
+      "summary": {"en": "Central hill pastures and grain terraces linking the valley track to Lancia.", "pt-PT": "Lameiros e searas centrais que ligam o trilho do vale a Lancia."}
+    },
+    "barca": {
+      "id": "barca",
+      "name": {"en": "Barca", "pt-PT": "Aldeia da Barca"},
+      "kind": "village",
+      "economy_archetype": "trading",
+      "tags": ["trading", "river_crossing"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional river-barge and drovers' crossing settlement on the eastern stream."
+      },
+      "default_intel": "rumoured",
+      "fortification_tier": 0,
+      "roman_proximity": "moderate",
+      "population": {"families": 36, "youth_rate": 0.50},
+      "identity": {"office": "barqueiros", "chief": {"name": "Medamo", "trait": "prudente"}, "trust": 30, "fear": 42},
+      "profile": {"price_mult": 0.90, "recruits": ["fundeiro", "lanceiro"], "recruit_xp": 0, "rumours_bonus": 2, "news_km": 3, "haven": false, "tribute_weight": 2, "needs": "silver", "local_scene": "village"},
+      "market": {"purse": 30, "makes": {"timber": {"par": 10, "days": 1.0}, "straw": {"par": 10, "days": 1.0}, "azagaia": {"par": 3, "days": 4}}, "wants": {"pele": 2, "caetra": 2}},
+      "summary": {"en": "Eastern river crossing and rumour hub frequented by travelling merchants.", "pt-PT": "Passagem fluvial oriental e ponto de notícias frequentado por mercadores."}
+    },
+    "igaedis": {
+      "id": "igaedis",
+      "name": {"en": "Igaedis", "pt-PT": "Igaedis"},
+      "kind": "castro",
+      "economy_archetype": "trading",
+      "tags": ["trading", "fortified"],
+      "historical": {
+        "category": "attested",
+        "basis": "Civitas Igaeditanorum (modern Idanha-a-Velha), securely attested in Roman inscriptions including the Alcântara bridge list (CIL II 760); 147 BC Lusitanian layout reconstructed."
+      },
+      "default_intel": "rumoured",
+      "fortification_tier": 2,
+      "roman_proximity": "moderate",
+      "population": {"families": 72, "youth_rate": 0.50},
+      "identity": {"office": "lavradores", "chief": {"name": "Cilio", "trait": "prudente"}, "trust": 30, "fear": 38},
+      "profile": {"price_mult": 1.00, "recruits": ["lanceiro", "espadeiro", "fundeiro"], "recruit_xp": 10, "rumours_bonus": 2, "news_km": 4, "haven": false, "tribute_weight": 2, "needs": "silver", "local_scene": "", "smith": {"items": ["falcata", "lanca", "caetra"], "price_mult": 1.05}},
+      "market": {"purse": 36, "makes": {"lanca": {"par": 3, "days": 4}, "caetra": {"par": 3, "days": 4}, "straw": {"par": 14, "days": 0.8}, "falcata": {"par": 2, "days": 6}}, "wants": {"timber": 10, "pele": 3}},
+      "summary": {"en": "Historic regional trade seat of the Igaeditani on the eastern plateau.", "pt-PT": "Sede histórica dos Igaeditani e centro de trocas no planalto oriental."}
+    },
+    "azinhal": {
+      "id": "azinhal",
+      "name": {"en": "Azinhal", "pt-PT": "Aldeia do Azinhal"},
+      "kind": "village",
+      "economy_archetype": "woodland",
+      "tags": ["woodland", "roman_frontier", "unknown_start"],
+      "historical": {
+        "category": "fictional",
+        "basis": "Fictional holm-oak and corkwood community on the southern Roman road margin."
+      },
+      "default_intel": "unknown",
+      "fortification_tier": 0,
+      "roman_proximity": "high",
+      "population": {"families": 38, "youth_rate": 0.50},
+      "identity": {"office": "lavradores", "chief": {"name": "Malgeino", "trait": "generoso"}, "trust": 30, "fear": 46},
+      "profile": {"price_mult": 0.85, "recruits": ["lanceiro", "fundeiro"], "recruit_xp": 0, "rumours_bonus": 0, "news_km": 1, "haven": false, "tribute_weight": 2, "needs": "protection", "local_scene": "village"},
+      "market": {"purse": 18, "makes": {"timber": {"par": 16, "days": 0.6}, "pele": {"par": 2, "days": 5}, "funda": {"par": 2, "days": 6}}, "wants": {"lanca": 2, "straw": 6}},
+      "summary": {"en": "Holm-oak timber cutters south of the Via Romana, pressed by patrol requisitions.", "pt-PT": "Madeireiros de azinheira a sul da Via Romana, pressionados pelas patrulhas."}
+    },
+    "erisana": {
+      "id": "erisana",
+      "name": {"en": "Erisana", "pt-PT": "Erisana"},
+      "kind": "castro",
+      "economy_archetype": "roman_frontier",
+      "tags": ["fortified", "roman_frontier", "unknown_start"],
+      "historical": {
+        "category": "disputed",
+        "basis": "Named by Appian (Iberica 69) as a town allied with Viriathus besieged by Fabius Maximus Servilianus; exact geographical location remains disputed."
+      },
+      "default_intel": "unknown",
+      "fortification_tier": 2,
+      "roman_proximity": "high",
+      "population": {"families": 56, "youth_rate": 0.60},
+      "identity": {"office": "pastores", "chief": {"name": "Tautalo", "trait": "orgulhoso"}, "trust": 35, "fear": 28},
+      "profile": {"price_mult": 1.15, "recruits": ["espadeiro", "lanceiro", "fundeiro"], "recruit_xp": 15, "rumours_bonus": 1, "news_km": 2, "haven": true, "tribute_weight": 1, "needs": "honour", "local_scene": ""},
+      "market": {"purse": 24, "makes": {"azagaia": {"par": 3, "days": 4}, "caetra": {"par": 2, "days": 5}, "pele": {"par": 2, "days": 5}}, "wants": {"falcata": 2, "timber": 8}},
+      "summary": {"en": "Walled frontier castro guarding the southeastern road approach from Roman territory.", "pt-PT": "Castro muralhado na fronteira sueste, frente ao avanço romano."}
+    }
+  }
+}
