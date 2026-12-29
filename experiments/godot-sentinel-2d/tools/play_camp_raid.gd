@@ -7,6 +7,7 @@ extends SceneTree
 ## loud:  the Wolves walk upright at the south gate, the camp raises the alarm and the band withdraws under pressure.
 ## arms:  V0.9b — the raid plan's priority is set to the smithy; the Bears slip in by the north gate, carry arms off
 ##        and everyone withdraws without fighting the garrison.
+## Add --fixed-fps 60 before -s: with frames of one length the patrols are met at the same moment on every run.
 ## Proves the wiring and gives evidence to look at; it is not a balance test.
 
 var main: HybridMain
@@ -137,6 +138,11 @@ func _run() -> void:
 	print("=== Camp raid UI play (%s): %d checks, %d failed ===" % [plan, checks, failed])
 	quit(failed)
 
+## The ditch patrol begins by walking towards the Bears: they lie low until it has gone by (R5C's formations pass it too close).
+func let_pass(sim: HybridSim, bears: HybridSim.Squad, ditch: HybridSim.Squad) -> void:
+	await wait_game(30.0, func(): return ditch.centroid().x < bears.centroid().x - 60.0)
+	check(sim.raid.alert == RaidWatch.Alert.CALM, "Lying low, the ditch patrol goes by without seeing anybody")
+
 func _quiet(sim: HybridSim) -> void:
 	var bears := squad("Bears")
 	await key(KEY_2)
@@ -145,6 +151,7 @@ func _quiet(sim: HybridSim) -> void:
 		await key(KEY_TAB)   # a column fits along the palisade
 	check(bears.formation == Formation2D.FormationType.COLUMN, "Tab puts the Bears in column")
 	var ditch: HybridSim.Squad = sim.rom_squads.filter(func(q): return q.name == "Ditch Patrol")[0]
+	await let_pass(sim, bears, ditch)
 	for wp in [Vector2(1010, 610), Vector2(1010, 40), Vector2(768, 40), Vector2(768, 104), Vector2(688, 150), Vector2(648, 198)]:
 		if wp == Vector2(1010, 40):
 			# Watch the ditch patrol (it is in view) and slip north once it has turned west.
@@ -204,6 +211,7 @@ func _arms(sim: HybridSim) -> void:
 	while bears.formation != Formation2D.FormationType.COLUMN:
 		await key(KEY_TAB)
 	var ditch: HybridSim.Squad = sim.rom_squads.filter(func(q): return q.name == "Ditch Patrol")[0]
+	await let_pass(sim, bears, ditch)
 	for wp in [Vector2(1010, 610), Vector2(1010, 40), Vector2(768, 40), Vector2(768, 104), smithy.pos]:
 		if wp == Vector2(1010, 40):
 			await wait_game(40.0, func(): return ditch.raid_route_i == 1 and ditch.centroid().x < 820.0)

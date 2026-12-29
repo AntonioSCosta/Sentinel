@@ -4,7 +4,7 @@ extends SceneTree
 ## step waits for the game to get there. It checks the journey as it goes and is also the footage recorder:
 ##   headless check:  godot --headless --fixed-fps 30 --path . --script res://tools/journey_v07.gd -- --seed=49
 ##   footage:         godot --fixed-fps 30 --write-movie out.avi --path . --script res://tools/journey_v07.gd -- --seed=49
-## `-- --seed=49 --route=pass` plays the other ground: an ambush from the hills above Patrol 3's road, on the Mountain Pass.
+## `-- --seed=49 --route=pass` plays the other ground: an ambush from the hills above Patrol 5's road, on the Mountain Pass.
 ## (--fixed-fps makes every frame the same length, so the run is the same each time.)
 
 const Walker := preload("res://tools/location_walker.gd")
@@ -75,9 +75,10 @@ func _at(id: String) -> bool:
 
 
 ## A left click on the place, as the player does it on the map.
-## The closest Roman force the company has seen (what the map shows); {} when none.
-func _nearest_sighted_roman(s: Dictionary) -> Dictionary:
+## The closest Roman force the company has seen (what the map shows), by its id; "" when none.
+func _nearest_sighted_roman(s: Dictionary) -> String:
 	var best := {}
+	var who := ""
 	var cp := Vision.company_pos(s)
 	for id in s.intel.known:
 		var k: Dictionary = s.intel.known[id]
@@ -86,12 +87,42 @@ func _nearest_sighted_roman(s: Dictionary) -> Dictionary:
 			continue
 		if best.is_empty() or cp.distance_to(Vector2(k.pos[0], k.pos[1])) < cp.distance_to(Vector2(best.pos[0], best.pos[1])):
 			best = k
-	return best
+			who = id
+	return who
 
 
 func _travel(id: String) -> bool:
 	gr._on_map_clicked(gr.ctx.region.site_pos(id), MOUSE_BUTTON_LEFT)
-	return await _until(func(): return _at(id) or gr.state.encounter.pending != null, 30 * 240)
+	return await _until(func():
+		_go_on()
+		return _at(id) or gr.state.encounter.pending != null, 30 * 240)
+
+
+## R5D: the game stops the clock by itself when something is sighted. The player reads it and lets time run again.
+func _go_on() -> void:
+	if gr.hud.paused and gr.state.encounter.pending == null:
+		_key(KEY_4)
+
+
+## Marches on past any Roman met on the way: Withdraw on the card, and on again. Since VS V0.2A a patrol watches the Vau from the
+## first day, so a road without meetings is no longer something the journey can count on.
+func _march_past(to: Vector2, there: Callable, name: String) -> bool:
+	for leg in 6:
+		if gr.state.encounter.pending == null:
+			gr._on_map_clicked(to, MOUSE_BUTTON_LEFT)
+			await _until(func():
+				_go_on()
+				return there.call() or gr.state.encounter.pending != null, 30 * 240)
+		var met: Variant = gr.state.encounter.pending
+		if met == null:
+			break
+		_chapter("%s. Met %s on the way: withdraw" % [name, str(met.sides[1].source.id)])
+		await _frames(60)
+		gr._on_command("withdraw", [])
+		await _frames(30)
+		_check("Withdrawing on the way closes that encounter once, as a withdrawal", gr.state.encounter.pending == null
+			and str(gr.state.encounter.receipts.get(str(met.encounter_id), {}).get("outcome", "")) == "withdrawn")
+	return there.call()
 
 
 func _run() -> void:
@@ -132,8 +163,8 @@ func _run() -> void:
 
 	# ── 5. travel to Oxthraca and walk the ruins ────────────────────────────────────────────────
 	_chapter("5. March to Oxthraca")
-	var arrived: bool = await _travel("oxthraca")
-	_check("The company reaches Oxthraca with no fight on the way", arrived and s.encounter.pending == null)
+	var arrived: bool = await _march_past(ctx.region.site_pos("oxthraca"), func(): return _at("oxthraca"), "5a")
+	_check("The company reaches Oxthraca, and nobody is left to fight on the way", arrived and s.encounter.pending == null)
 	if not arrived or s.encounter.pending != null:
 		return _finish()
 	await _frames(20)
@@ -184,8 +215,9 @@ func _run() -> void:
 		# R2-H: Rome patrols its corridors, not the way home to the Vau. The journey meets the weakest patrol on purpose
 		# (scripted fixture); organic meetings are covered by the campaign acceptance test.
 		_chapter("7a. Scout the hill patrol")
-		TestUtil.place_near(s, Rome.party(s, "patrol_3"), 1.5)
-		gr._on_map_clicked(Vector2(s.company.pos[0], s.company.pos[1]), MOUSE_BUTTON_LEFT)
+		TestUtil.place_near(s, Rome.party(s, "patrol_3"), 0.7)   # just out of contact
+		Vision.update_intel(s, ctx)
+		gr._on_command("follow", ["patrol_3"])   # clicking the ground let it walk off: days of chase, and the company starved
 		await _until(func(): return s.encounter.pending != null, 30 * 240)
 	var req: Variant = s.encounter.pending
 	_check("A Roman force meets the company on the way", req != null)
@@ -207,13 +239,14 @@ func _run() -> void:
 		return _finish()
 	b.hud.mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL)   # the "Mode A" button
 	await _frames(45)
+	await _form_up(b)
 	var sim: HybridSim = b.sim
 	var all: Array = sim.lus_squads.duplicate()
 	all.append(sim.hero_squad)
 	sim.cmd_attack_area(all, sim.rom_squads[0].centroid())   # right-click attack on the nearest Romans
-	var ended: bool = await _until(func(): return sim.ended, 30 * 300)
+	var ended: bool = await _fight_out(b)
 	_chapter("9. Battle over: %s" % str(sim.stats.get("verdict", "")))
-	_check("The battle ends by itself", ended, "%s after %.0f s" % [str(sim.stats.get("verdict", "")), sim.sim_time])
+	_check("The battle is fought to its end", ended, "%s after %.0f s" % [str(sim.stats.get("verdict", "")), sim.sim_time])
 	await _frames(150)   # the end card
 	var eid := str(req.encounter_id)
 	_check("The result is applied once under its receipt", s.encounter.pending == null and s.encounter.receipts.has(eid))
@@ -263,9 +296,10 @@ func _run() -> void:
 			if s.encounter.pending != null:
 				break
 			if i % 30 == 0:
-				var k := _nearest_sighted_roman(s)
-				if not k.is_empty():
-					gr._on_map_clicked(Vector2(k.pos[0], k.pos[1]), MOUSE_BUTTON_LEFT)   # a fresh sighting: follow it
+				_go_on()
+				var who := _nearest_sighted_roman(s)
+				if who != "":
+					gr._on_command("follow", [who])   # R6A.1: a click on a convoy opens its panel; Follow is the order there
 			await process_frame
 			_frame += 1
 		await _frames(30)
@@ -295,6 +329,34 @@ func _run() -> void:
 	_finish()
 
 
+## R5E: a battle opens with the company forming up, and nothing moves until the player begins it (Space). Caught by surprise
+## it does not form up: the fight is on already.
+func _form_up(b: HybridMain) -> void:
+	if b.sim.deployment == null:
+		_check("Caught by surprise, the battle is on already", b.sim.sim_time > 0.0)
+		return
+	_check("The battle waits while the company forms up", b.sim.sim_time == 0.0)
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_SPACE
+	ev.pressed = true
+	b._unhandled_input(ev)
+	await _frames(5)
+	_check("Space begins it", b.sim.deployment == null and b.sim.sim_time > 0.0)
+
+
+## R6A.1: a field that is won stays live until the player ends the battle (Enter). A lost one ends by itself.
+func _fight_out(b: HybridMain) -> bool:
+	await _until(func(): return b.sim.ended or not b.sim.aftermath.is_empty(), 30 * 300)
+	if not b.sim.ended:
+		await _frames(60)
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_ENTER
+		ev.pressed = true
+		b._unhandled_input(ev)
+		await _frames(5)
+	return b.sim.ended
+
+
 ## Holds the movement direction toward each tile of the route, one frame at a time, like a held key.
 func _walk(scene, target: Vector2, reached: Callable) -> bool:
 	for p: Vector2 in Walker.route(scene.map, scene.avatar.position, target):
@@ -312,28 +374,17 @@ func _walk(scene, target: Vector2, reached: Callable) -> bool:
 	return reached.call()
 
 
-## Seed 49, the Mountain Pass: march to a hill by Patrol 3's road, lie in ambush, fight it there, save and reload.
+## Seed 49, the Mountain Pass: march to a hill by Patrol 5's road, lie in ambush, fight it there, save and reload.
 func _run_pass() -> void:
 	await _frames(20)
 	var s: Dictionary = gr.state
 	var ctx: SimContext = gr.ctx
-	var spot := Vector2(26.5, 13.5)   # a hill cell above the road Patrol 3 walks (probed for seed 49)
+	var spot := Vector2(96.5, 57.5)   # a hill cell above the road Patrol 5 walks past the Vau (probed for seed 49 on the R2-H map)
 	_chapter("P1. Start (seed %d): march to the hills above the Roman road" % int(s.seed))
 	await _frames(45)
 	_key(KEY_4)
-	for leg in 4:   # a Roman met on the way is left behind (Withdraw on its card) and the march goes on
-		gr._on_map_clicked(spot, MOUSE_BUTTON_LEFT)
-		await _until(func(): return Vision.company_pos(s).distance_to(spot) < 0.3 or s.encounter.pending != null, 30 * 240)
-		if s.encounter.pending == null:
-			break
-		var met: Dictionary = s.encounter.pending
-		_chapter("P1b. Met %s on the way: withdraw" % str(met.sides[1].source.id))
-		await _frames(60)
-		gr._on_command("withdraw", [])
-		await _frames(30)
-		_check("Withdrawing on the way closes that encounter once, as a withdrawal", s.encounter.pending == null
-			and str(s.encounter.receipts.get(str(met.encounter_id), {}).get("outcome", "")) == "withdrawn")
-	_check("The company reaches the hills by the road", Vision.company_pos(s).distance_to(spot) < 0.3
+	var there: bool = await _march_past(spot, func(): return Vision.company_pos(s).distance_to(spot) < 0.3, "P1b")
+	_check("The company reaches the hills by the road", there
 		and str(ctx.region.kind_at(Vector2i(spot))) in ["hills", "mountain"])
 	_chapter("P2. Lie in ambush")
 	gr._on_command("ambush", [])   # the "Lie in ambush" button
@@ -357,13 +408,14 @@ func _run_pass() -> void:
 		return _finish()
 	b.hud.mode_chosen.emit(HybridSim.ControlMode.MODE_A_TACTICAL)
 	await _frames(45)
+	await _form_up(b)
 	var sim: HybridSim = b.sim
 	var all: Array = sim.lus_squads.duplicate()
 	all.append(sim.hero_squad)
 	sim.cmd_attack_area(all, sim.rom_squads[0].centroid())
 	_chapter("P4. Fight on the pass")
-	var ended: bool = await _until(func(): return sim.ended, 30 * 300)
-	_check("The battle on the pass ends by itself", ended, "%s after %.0f s" % [str(sim.stats.get("verdict", "")), sim.sim_time])
+	var ended: bool = await _fight_out(b)
+	_check("The battle on the pass is fought to its end", ended, "%s after %.0f s" % [str(sim.stats.get("verdict", "")), sim.sim_time])
 	await _frames(150)
 	var eid := str(req.encounter_id)
 	var receipt: Dictionary = s.encounter.receipts.get(eid, {})

@@ -102,6 +102,10 @@ func _run() -> void:
 		sim.cycle_formation([band])   # the Tab key's command: a column fits along the palisade
 	var route: Array = [Vector2(1010, 610), Vector2(1010, 40), Vector2(768, 40), Vector2(768, 104), smithy.pos, Vector2(768, 104), Vector2(768, 40)]
 	var wi := 0
+	# At the start the ditch patrol is coming along the palisade towards the band. Whoever sets out at once meets it at arm's
+	# length (since R5C's formations, near enough to be seen): lie low until it has gone by, as a player would.
+	while ditch.centroid().x > band.centroid().x - 60.0 and sim.sim_time < 30.0: sim.step()
+	check(sim.raid.alert == RaidWatch.Alert.CALM, "Lying low, the ditch patrol goes by without seeing anybody (%.0f s)" % sim.sim_time)
 	sim.cmd_move_or_defend([band], route[0], NAN, false)
 	var shot := false
 	var n := 0
