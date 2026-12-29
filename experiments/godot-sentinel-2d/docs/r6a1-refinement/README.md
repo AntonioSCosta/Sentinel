@@ -82,7 +82,8 @@ GTX 1060, 1600×900, vsync off, each version alone, one after the other.
 | map, paused / marching | 211 / 150 fps | 257 / 176 fps |
 | battle, 25 / 75 / 100 / 150 people | 165 / 94 / 72 / 51 fps | 165 / 96 / 78 / 54 fps |
 
-Differences this small are within what two runs of the same version show.
+Differences this small are within what two runs of the same version show. The R6A battle figures are the ones
+measured for its own pull request on the same computer; everything else was measured again, one version after the other.
 
 ## Known failures that were there before
 
