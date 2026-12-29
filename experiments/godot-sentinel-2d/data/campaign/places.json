@@ -2,8 +2,8 @@
  "about": "R5B: the numbers of the two battles fought at a place (VillageWatch, FortWatch). Seconds are battle seconds, distances battle pixels (16 to a tile). patience_s: how long a Roman rank faces us without striking before it goes at us.",
  "patience_s": 8.0,
  "village": {
-  "about": "legion, velites: most men to a Roman band. load_s: seconds four men need to load the granary; burn_s to fire a house. head_start_s: how long the people have been running when we were there first. people: figures shown, one for every people_per_family families. Romans turn on Lusitanians nearer than work_px while they work, guard_px when they stand guard. lost_at: the share of the harm that makes the raid a success for Rome although it left by itself.",
-  "legion": 7, "velites": 6, "load_s": 42.0, "burn_s": 20.0, "work_px": 105.0, "guard_px": 165.0, "work_r": 44.0,
+  "about": "legion, velites: most men to a Roman band. load_s: seconds four men need to load the granary; burn_s to fire a house. head_start_s: how long the people have been running when we were there first. people: figures shown, one for every people_per_family families. Romans turn on Lusitanians nearer than work_px while they work, guard_px when they stand guard. fence_px: a palisade this near a house or the granary covers it, and four men need fence_s to pull it down before they can work there. lost_at: the share of the harm that makes the raid a success for Rome although it left by itself.",
+  "legion": 7, "velites": 6, "load_s": 42.0, "burn_s": 20.0, "fence_px": 64.0, "fence_s": 24.0, "work_px": 105.0, "guard_px": 165.0, "work_r": 44.0,
   "people_per_family": 3.0, "people_min": 6, "people_max": 14, "people_speed": 60.0, "head_start_s": 4.0, "see_px": 150.0, "seize_px": 20.0, "hold_most": 4,
   "refuge_r": 60.0, "guard_wait_s": 14.0, "way_out_px": 260.0, "time_s": 300.0, "lost_at": 0.5, "militia_max": 6
  },

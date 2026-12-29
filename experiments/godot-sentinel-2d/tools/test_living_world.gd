@@ -440,7 +440,8 @@ func _battle() -> void:
 		check(float(s.company.food) <= food + stores, "food at most what they had")
 		var dead: int = res.roman_groups.reduce(func(n, g): return n + int(g.dead), 0)
 		check(men_of_the_hills(s) == pool - dead, "%d men of the hills fewer, no more and no less" % dead)
-		if won: check(float(Settlements.by_id(s, "vau").trust) > trust, "Vau, which they had robbed, thinks better of us")
+		var sons: int = res.warriors.filter(func(w): return w.status == "dead" and s.company.fallen.any(func(f): return f.id == w.id and f.get("origin", "") == "vau")).size()
+		if won: check(float(Settlements.by_id(s, "vau").trust) > trust + sons * float(ctx.campaign.death_trust), "Vau, which they had robbed, thinks better of us (but for %d sons lost)" % sons)
 		check(float(s.rome.attention) <= 100.0 and not s.chronicle.any(func(e): return str(e.code).begins_with("rome_lost")), "Rome lost nobody")
 		var fights: int = s.encounter.receipts.size()
 		for i in 60:

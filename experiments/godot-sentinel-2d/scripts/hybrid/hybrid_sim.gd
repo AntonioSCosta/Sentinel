@@ -371,8 +371,12 @@ var nav: Nav2D
 var rng := RandomNumberGenerator.new()
 var seed_v := 147
 
+signal field_won(result: Dictionary)   ## R6A.1: won, and the field stays live (`aftermath`); `battle_ended` follows once
+
 var control_mode := ControlMode.MODE_B_HYBRID
 var ended := false
+var linger := 0.0        ## R6A.1: s a won field stays live, for the beaten to run and be run after. Set by the scene; 0: over at once
+var aftermath := {}      ## {verdict, at} meanwhile: what was won is settled; only who lives and who gets away is not
 var sim_time := 0.0
 var tick_count := 0
 var war_horn_cd := 0.0
@@ -525,6 +529,7 @@ func start_encounter(data: Dictionary, p_mode := ControlMode.MODE_B_HYBRID, p_se
 	seed_v = p_seed
 	rng.seed = p_seed
 	ended = false
+	aftermath = {}
 	sim_time = 0.0
 	tick_count = 0
 	war_horn_cd = 0.0
@@ -1519,7 +1524,7 @@ func roman_squad_at(p: Vector2, r := POINT_R) -> Squad:
 func _standing_romans() -> Array[Squad]:
 	var out: Array[Squad] = []
 	for rsq in rom_squads:
-		if not rsq.routed and rsq.alive_members().any(func(m: Fighter): return m.lus_seen and not m.panicking): out.append(rsq)
+		if (not rsq.routed or not aftermath.is_empty()) and rsq.alive_members().any(func(m: Fighter): return m.lus_seen and (not m.panicking or not aftermath.is_empty())): out.append(rsq)
 	return out
 
 func _cmd_attack(squads: Array, pointed: Squad, at: Vector2) -> bool:
@@ -1734,8 +1739,8 @@ func step(dt := FIXED_DT) -> void:
 	# long as the others; the ground under them, the men by thirds and the orders each have their own.
 	match tick_count % AI_STEPS:
 		0:
-			if raid != null: raid.tick(AI_DT)
-			if place != null: place.tick(AI_DT)
+			if raid != null and aftermath.is_empty(): raid.tick(AI_DT)
+			if place != null and aftermath.is_empty(): place.tick(AI_DT)
 			_squad_tick()
 		2: _update_terrain_flags()
 		3: _men_tick(0)
@@ -2449,6 +2454,7 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 
 func _try_rally_fighter(f: Fighter) -> void:
 	if not f.panicking or f.has_rallied or f.is_hero or not f.alive or f.extracted: return
+	if f.side == "rom" and not aftermath.is_empty(): return     # what was won stays won
 	if f.foes_near > 0 or f.morale < 42.0: return
 	# V3.1: a man of a squad routed for good does not rally (he froze near the edge, neither leaving nor fighting)
 	if f.group != null and f.group.routed and f.group.morale < 38.0: return
@@ -2649,7 +2655,7 @@ func _squad_tick() -> void:
 	for sq in commanded:
 		if sq.order != "attack" or sq.target_squad == null or sq.alive_count() == 0:
 			continue
-		if sq.target_squad.alive_count() == 0 or sq.target_squad.routed:
+		if sq.target_squad.alive_count() == 0 or sq.target_squad.routed and aftermath.is_empty():
 			_attack_on(sq)
 		elif sq.repath_cd <= 0.0:
 			var point := _attack_destination(sq.target_squad, sq.centroid())
@@ -2938,7 +2944,7 @@ func _has_leader_near(p: Vector2, side: String, r: float) -> bool:
 	return false
 
 func _step_cart(dt: float) -> void:
-	if cart == null or cart.captured or cart.escaped: return
+	if cart == null or cart.captured or cart.escaped or not aftermath.is_empty(): return
 	if cart.stalled_t > 0.0:
 		cart.stalled_t = maxf(0.0, cart.stalled_t - dt)
 		cart.moving = false
@@ -3832,8 +3838,9 @@ func _resolve_ai_strike(f: Fighter) -> void:
 func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) -> void:
 	if not t.alive or t.extracted: return
 	if attacker != null:
-		attacker.fought = true
-		t.fought = true
+		if aftermath.is_empty():     # cutting down men who run teaches nobody anything
+			attacker.fought = true
+			t.fought = true
 		if attacker.pos.distance_squared_to(t.pos) < 3600.0 and not (_throws(attacker) and not attacker.javelins):
 			for sq: Squad in [attacker.group, t.group]:   # hand to hand: a rank under stones is still waiting
 				if sq != null: sq.quiet_t = 0.0
@@ -4068,6 +4075,9 @@ func _check_end() -> void:
 				if not m.panicking: rom_n += 1
 	stats["lus_alive"] = lus_n
 	stats["rom_alive"] = rom_n
+	if not aftermath.is_empty():
+		if lus_n == 0 or sim_time - float(aftermath.at) >= linger: conclude()
+		return
 
 	if mission_kind == "raid_extract":
 		if raid_supplies_recovered():
@@ -4121,12 +4131,27 @@ func _check_end() -> void:
 		or (not campaign and cart == null and lus_ext >= 6 and rom_broken >= 5)
 	)
 	if rom_n == 0 or extract_win:
-		_finish("VICTORY")
+		_finish("VICTORY", "You got away with the supplies." if rom_n > 0 else "The enemy is beaten and running." if int(stats.get("rom_dead", 0)) * 2 < _side.rom.size() else "Few of the enemy are left alive.")
 	elif lus_n == 0 or (cart != null and cart.escaped and rom_n > 6):
-		_finish("DEFEAT")
+		_finish("DEFEAT", "The carts got away, with their escort." if lus_n > 0 else "Your men left the field." if lus_ext > 0 else "Nobody is left to fight on.")
 
-func _finish(verdict: String) -> void:
+## The beaten have been run after long enough: the battle closes on what is on the field now, once.
+func conclude() -> void:
+	if ended or aftermath.is_empty(): return
+	if raid != null: stats["raid"] = raid.result()
+	if place is VillageWatch: stats.village.militia = place.result().militia     # the rest was settled when it was won
+	_finish(aftermath.verdict, str(stats.reason))
+
+func _finish(verdict: String, reason := "") -> void:
 	if ended: return
+	stats["reason"] = mission_outcome if reason == "" else reason
+	if aftermath.is_empty(): stats["more_fled"] = int(stats.get("rom_panicked", 0)) > int(stats.get("rom_dead", 0))
+	# Won by coming away with the goods, with Viriato already gone: there is no field left to walk.
+	if linger > 0.0 and aftermath.is_empty() and verdict == "VICTORY" and int(stats.get("rom_alive", 0)) == 0 and int(stats.get("lus_alive", 0)) > 0 and not hero.extracted:
+		aftermath = {"verdict": verdict, "at": sim_time}
+		stats["verdict"] = verdict
+		field_won.emit(stats.duplicate(true))
+		return
 	ended = true
 	stats["verdict"] = verdict
 	stats["duration_s"] = snappedf(sim_time, 0.1)

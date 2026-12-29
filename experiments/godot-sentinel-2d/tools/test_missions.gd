@@ -49,6 +49,7 @@ func _run():
 	sim._ai_tick()
 	sim._check_end()
 	check(sim.ended and sim.stats.verdict == "VICTORY" and sim.stats.lus_extracted >= 5 and sim.stats.mission_kind == "raid_extract", "Raid wins with secured supplies and Viriato plus four companions")
+	main._end_battle()     # R6A.1: the word over the field first; the report when asked for, or by itself
 	check("Supplies secured" in main.hud._end_body.text, "Mission outcome appears on the end screen")
 	# Explicit failure states and reset.
 	sim.start_encounter(main.current_encounter, HybridSim.ControlMode.MODE_A_TACTICAL, 147)

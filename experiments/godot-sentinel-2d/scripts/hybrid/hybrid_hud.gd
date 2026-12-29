@@ -13,6 +13,7 @@ signal squad_clicked(key: int)
 signal quick_order_clicked(kind: String)
 signal replay_requested(mode: int)
 signal scenario_switch_requested()
+signal end_requested()      ## R6A.1: the player has seen enough of a field that is won
 signal quit_requested()
 signal trap_selected(kind: String)
 signal trap_removed()
@@ -156,6 +157,7 @@ func _ready() -> void:
 	_build_said()
 	_build_start_overlay()
 	_build_help_overlay()
+	_build_outcome()
 	_build_end_overlay()
 	# CanvasLayer is not a Control; each root inherits the same Theme.
 	# Dynamically rebuilt squad buttons inherit it from their container.
@@ -888,19 +890,92 @@ SHARED
 	close.pressed.connect(func(): _help_overlay.visible = false)
 	vb.add_child(close)
 
+var _outcome: VBoxContainer     # R6A.1: how it ended, over the field and not in front of it
+var _outcome_title: Label
+var _outcome_why: Label
+var _btn_end: Button
+var _outcome_fade: Tween
+
+func _build_outcome() -> void:
+	_outcome = VBoxContainer.new()
+	_outcome.name = "Outcome"
+	_outcome.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_outcome.offset_top = 92
+	_outcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_outcome.add_theme_constant_override("separation", 0)
+	_outcome.visible = false
+	add_child(_outcome)
+	for px in [58, 19]:
+		var l := Label.new()
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_font_size_override("font_size", px)
+		l.add_theme_constant_override("outline_size", 10 if px > 30 else 6)
+		l.add_theme_color_override("font_outline_color", Color(0.05, 0.045, 0.035, 0.85))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_outcome.add_child(l)
+	_outcome_title = _outcome.get_child(0)
+	_outcome_title.add_theme_font_override("font", preload("res://assets/fonts/cinzel-latin-700-normal.woff2"))
+	_outcome_why = _outcome.get_child(1)
+	_outcome_why.add_theme_color_override("font_color", C_BONE)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_outcome.add_child(gap)
+	_btn_end = Button.new()
+	_btn_end.name = "EndBattle"
+	_btn_end.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_btn_end.focus_mode = Control.FOCUS_NONE
+	_style_btn(_btn_end, true)
+	_btn_end.pressed.connect(func(): end_requested.emit())
+	_outcome.add_child(_btn_end)
+
+## `live`: the field is won and still open: the words fade after a while and the way out stays.
+func show_outcome(res: Dictionary, live: bool) -> void:
+	var win := str(res.get("verdict", "")) == "VICTORY"
+	_outcome_title.text = outcome_title(res)
+	_outcome_title.add_theme_color_override("font_color", Color("e9cf92") if win else (C_BONE if _outcome_title.text == "RETREAT" else Color("cf8577")))
+	_outcome_why.text = tr(str(res.get("reason", "")))
+	_btn_end.text = tr("End battle  [Enter]") if live else tr("Continue  [Enter]")
+	if live: _outcome_why.text += "\n" + tr("Those who run can still be followed. End the battle when you have seen enough.")
+	_outcome.visible = true
+	for c: Control in [_outcome_title, _outcome_why]: c.modulate.a = 0.0
+	if _outcome_fade != null: _outcome_fade.kill()
+	_outcome_fade = create_tween()
+	_outcome_fade.tween_property(_outcome_title, "modulate:a", 1.0, 0.7)
+	_outcome_fade.parallel().tween_property(_outcome_why, "modulate:a", 1.0, 0.7).set_delay(0.3)
+	if live:
+		_outcome_fade.tween_interval(6.0)
+		_outcome_fade.tween_property(_outcome_title, "modulate:a", 0.0, 1.2)
+		_outcome_fade.parallel().tween_property(_outcome_why, "modulate:a", 0.0, 1.2)
+
+func hide_outcome() -> void:
+	_outcome.visible = false
+
+## What it was, in a word: what was won, not only that it was.
+static func outcome_title(res: Dictionary) -> String:
+	match str(res.get("verdict", "")):
+		"VICTORY":
+			return {"village_defence": "VILLAGE SAVED", "raid_extract": "SUPPLIES CAPTURED", "fort_assault": "CAMP TAKEN", "camp_assault": "CAMP TAKEN"}.get(str(res.get("mission_kind", "")),
+				"ENEMY ROUTED" if res.get("more_fled", false) else "VICTORY")     # more ran than fell
+		"WITHDRAWAL": return "RETREAT"
+	return "RETREAT" if int(res.get("lus_extracted", 0)) > 0 and int(res.get("lus_alive", 0)) == 0 else "DEFEAT"
+
 func _build_end_overlay() -> void:
 	_end_overlay = ColorRect.new()
 	_end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_end_overlay.color = Color(0.03, 0.035, 0.04, 0.72)
+	_end_overlay.color = Color(0.03, 0.035, 0.04, 0.12)     # R6A.1: the field stays in sight behind the report
 	_end_overlay.visible = false
 	add_child(_end_overlay)
 
-	var cc := CenterContainer.new()
+	var cc := VBoxContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.offset_bottom = -26
+	cc.alignment = BoxContainer.ALIGNMENT_END
 	_end_overlay.add_child(cc)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(480, 0)
+	card.custom_minimum_size = Vector2(560, 0)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cc.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -1001,13 +1076,14 @@ YOUR MEN
 
   Space              Pause. Paused, right click gives the same orders:
                      on the ground, move; on a Roman, attack; drag to face a way.
+  Enter              Once it is won, end the battle
 
 FORMING UP (when there is time)
   Left drag          Move the chosen bands, or Viriato, inside the light ground
   Right drag         Stand here and face that way   |   Q / E   Turn
   Tab   -   =        Formation   Narrower   Wider   |   0 / F   Look at him / them
   P / B              Set down a palisade / a straw ball you brought. Right click takes it back
-  Space              Begin. Later, E at the marked spot sets off the ball.
+  T / Space          Form everybody up / Begin. Later, E at the marked spot sets off the ball.
 
   Men beside Viriato strike harder and guard better. Alone among many he dies.
   Striking tires him: he gets his breath back only while he does not strike.
@@ -1080,7 +1156,7 @@ func _sync_deployment(sim: HybridSim) -> void:
 	var full := dep.mode == "full"
 	_prep_slot.text = tr("There is no time to build anything.")
 	_prep_slot.visible = not full and sim.works.values().any(func(n): return int(n) > 0)
-	for w in [[_prep_stakes, "stakes", "Palisade  [P]", "Bars the way. It can be turned."], [_prep_fire, "fire_roll", "Straw ball  [B]", "You set it off. It burns friend and foe."]]:
+	for w in [[_prep_stakes, "stakes", "Palisade  [P]", "Bars the way. It can be turned. Beside a house or the granary, raiders must tear it down first."], [_prep_fire, "fire_roll", "Straw ball  [B]", "You set it off. It burns friend and foe."]]:
 		var n := int(sim.works.get(w[1], 0))
 		var b: Button = w[0]
 		b.visible = full and n > 0
@@ -1097,8 +1173,8 @@ func set_sky_name(nm: String) -> void:
 func show_end_screen(res: Dictionary, mode: int) -> void:
 	_cur_mode = mode
 	var win := str(res.get("verdict", "")) == "VICTORY"
-	var withdrew := str(res.get("verdict", "")) == "WITHDRAWAL" or (int(res.get("lus_extracted", 0)) > 0 and not res.has("mission_outcome"))
-	_end_title.text = "VICTORY" if win else ("WITHDRAWN" if withdrew else "DEFEAT")
+	_end_title.text = outcome_title(res)
+	var withdrew := _end_title.text == "RETREAT"
 	_end_title.add_theme_color_override("font_color", C_ACCENT if win else (C_BONE if withdrew else C_ROM))
 	_btn_switch_end.visible = not _campaign
 	_btn_switch_end.text = "Try Mode A" if mode == HybridSim.ControlMode.MODE_B_HYBRID else "Try Mode B"
@@ -1114,8 +1190,8 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 		int(res.get("hero_throws_hit", 0)),
 		int(res.get("ambush_strikes", 0)),
 	]
-	if res.has("mission_outcome"):
-		_end_body.text += "\n" + tr(str(res["mission_outcome"]))
+	if str(res.get("reason", "")) != "":
+		_end_body.text = tr(str(res.reason)) + "\n" + _end_body.text
 	if _campaign and res.get("leader_down", false) and str(res.get("hero_name", "")) == "Viriato":     # R5C: what the campaign will make of it
 		_end_body.text += "\n" + tr("%s is found among the fallen, still breathing. He will not fight again for some time." if res.get("field_held", false) \
 			else "%s lies on a field his men could not hold. He is dead.") % "Viriato"
@@ -1143,6 +1219,7 @@ func show_end_screen(res: Dictionary, mode: int) -> void:
 	var fort: Dictionary = res.get("fort", {})
 	if not fort.is_empty() and int(fort.food) > 0:
 		_end_body.text += "\n" + tr("rations carried off %d  ·  burnt %d") % [int(fort.taken), int(fort.burnt)]
+	if _bottom_dock != null: _bottom_dock.visible = false     # nothing left to order
 	_end_overlay.visible = true
 
 func sync(sim: HybridSim) -> void:

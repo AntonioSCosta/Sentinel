@@ -30,6 +30,8 @@ const SFX_FILES := {
 signal encounter_finished(result: Dictionary)
 signal encounter_failed(reasons: Array)
 signal returned()
+const AFTERMATH_S := 60.0  ## R6A.1: s a won field stays live, unless the player ends the battle before
+const OUTCOME_S := 2.8     ## s the word of how it ended stands over the field before the report
 var campaign_request: Dictionary = {}
 var dev := true   ## false in the campaign without --dev: no modes A/B, no light study
 var campaign_approach := ""   ## V0.9b: "raid" when the player chose the night raid on the campaign card
@@ -70,6 +72,8 @@ var _trap_angle := NAN     ## how the palisade in hand is turned; NAN = across t
 var _show_trap_markers := false
 var _cursor := Vector2.INF
 var _leader_down := false
+var _outcome_t := 0.0      ## counts down to the report once the battle is over
+var _outcome_res := {}
 var _placing_move := false ## R5C: the Move button was pressed and the next click says where
 var _carrying := false     ## R5E: the chosen bands hang on the pointer until the button is let go
 
@@ -108,6 +112,7 @@ func _ready() -> void:
 	hud.quick_order_clicked.connect(_on_quick_order)
 	hud.replay_requested.connect(func(mode: int): _start_battle(mode, 147, true))
 	hud.scenario_switch_requested.connect(_open_scenario_picker)
+	hud.end_requested.connect(_end_battle)
 	hud.quit_requested.connect(func() -> void:
 		if campaign_request.is_empty():
 			get_tree().quit()
@@ -187,6 +192,7 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 	sim.order_issued.connect(_on_order_issued)
 	sim.order_refused.connect(_on_order_refused)
 	sim.battle_ended.connect(_on_battle_ended)
+	sim.field_won.connect(_on_field_won)
 
 	map_renderer = MapRenderer2D.new()
 	map_renderer.battle_lighting = true
@@ -339,6 +345,9 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	sim.start_encounter(current_encounter, p_mode, p_seed)
 	var terms := _terms()
 	interactive = interactive or "--prepare-rockfall" in OS.get_cmdline_user_args()
+	sim.linger = AFTERMATH_S if interactive else 0.0
+	_outcome_t = 0.0
+	hud.hide_outcome()
 	if interactive and not sim.ended and sim.raid == null and terms.mode != "none":
 		sim.deployment = Deployment.new(sim, terms)
 	battle_renderer.rebuild_world_nodes()
@@ -502,7 +511,7 @@ func _turn_trap(way: int) -> void:
 		if sim.prepare_guerrilla("stakes", standing.pos, axis.angle() + way * PI / 12.0, standing):
 			battle_renderer.rebuild_world_nodes()
 			_on_sfx("order", standing.pos)
-			_refresh_preparation(PLACED.stakes)
+			_refresh_preparation(_placed())
 		else:
 			_on_sfx("invalid", standing.pos)
 			_refresh_preparation(sim.prep_problem)
@@ -542,7 +551,14 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", point)
 		_select_trap("")
-		_refresh_preparation(PLACED[sim.prepared_trap().kind])
+		_refresh_preparation(_placed())
+
+## What the work last set down will do there.
+func _placed() -> String:
+	var o := sim.prepared_trap()
+	if o.kind == "stakes" and sim.place is VillageWatch and (sim.place as VillageWatch).covers(o):
+		return "It covers what they came for: they must tear it down first."
+	return PLACED[o.kind]
 
 const PLACED := {
 	"stakes": "Nobody passes or strikes through it. Missiles fly over. Right click takes it back.",
@@ -705,6 +721,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.close_help()
 			return
 		if not _started or hud.is_overlay_open():
+			return
+		if kc in [KEY_ENTER, KEY_KP_ENTER] and (not sim.aftermath.is_empty() or _outcome_t > 0.0):
+			_end_battle()
 			return
 		if kc == KEY_SPACE:
 			_toggle_pause()
@@ -1022,6 +1041,9 @@ func _process(dt: float) -> void:
 	if _started and not _leader_down and sim.hero != null and not sim.hero.alive and not sim.ended:
 		_leader_down = true
 		hud.say(tr("%s is down. Win the field or he dies." if sim.campaign and sim.hero.role == "viriato" else "%s is down.") % sim.hero_squad.name, true)
+	if _outcome_t > 0.0:
+		_outcome_t -= clamped_dt
+		if _outcome_t <= 0.0: _report()
 	if _started and not _paused and not sim.ended:
 		_acc = minf(_acc + clamped_dt, HybridSim.FIXED_DT * 4.0)
 		while _acc >= HybridSim.FIXED_DT:
@@ -1065,10 +1087,35 @@ func _on_fx(ev: Dictionary) -> void:
 func _on_order_issued(ev: Dictionary) -> void:
 	battle_renderer.add_order_event(ev)
 
+## R6A.1: won. The field stays as it is: he can go after them, look at it, or call it a day.
+func _on_field_won(res: Dictionary) -> void:
+	_on_sfx("rally", cam.position)
+	hud.show_outcome(res, true)
+
+## The player has seen enough.
+func _end_battle() -> void:
+	if sim == null: return
+	if not sim.ended:
+		_paused = false
+		hud.set_paused_ui(false)
+		sim.conclude()
+	elif _outcome_t > 0.0:
+		_outcome_t = 0.0
+		_report()
+
 func _on_battle_ended(res: Dictionary) -> void:
 	if not campaign_request.is_empty():
 		encounter_finished.emit(HybridCampaignAdapter.to_result(sim, campaign_request, campaign_rules))
-	hud.show_end_screen(res, sim.control_mode)
+	_outcome_res = res
+	if sim.linger <= 0.0 or not sim.aftermath.is_empty():
+		_report()
+		return
+	hud.show_outcome(res, false)     # lost, or left: the field stands still under a word of why
+	_outcome_t = OUTCOME_S
+
+func _report() -> void:
+	hud.hide_outcome()
+	hud.show_end_screen(_outcome_res, sim.control_mode)
 
 func _on_sfx(kind: String, _pos: Vector2) -> void:
 	if not _sfx_streams.has(kind) or _sfx_players.is_empty(): return

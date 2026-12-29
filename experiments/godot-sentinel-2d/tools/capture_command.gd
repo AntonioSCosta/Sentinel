@@ -177,7 +177,7 @@ func _palisade() -> void:
 	await wait(0.3)
 	await shot("2_in_hand")
 	for i in 3: await key(KEY_E)
-	await press(main.hud._prep_turn.get_child(1))
+	await press(main.hud._prep_turn.get_child(3))
 	await wait(0.3)
 	await shot("3_turned")
 	await point(sim.hero.pos)

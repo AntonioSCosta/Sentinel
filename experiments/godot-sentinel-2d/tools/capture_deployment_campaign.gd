@@ -73,8 +73,8 @@ func _route() -> void:
 	await press(say("ui.enc.fight_real"))
 	await create_timer(0.8).timeout
 	await shot("dc_4briefing")
-	check(await press("Form up"), "there is time to form up")
 	var b: HybridMain = g.battle
+	check(b.sim.deployment != null, "there is time to form up")     # R6A.1: straight to the ground, with no page to close
 	var sim := b.sim
 	await shot("dc_5deploy")
 	# one band nearer the road
