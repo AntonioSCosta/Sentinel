@@ -373,7 +373,8 @@ static func capacity(state: Dictionary, ctx: SimContext) -> float:
 	return maxf(1.0, fit_count(state, ctx) * float(ctx.rules.travel.carry_per_man))
 
 
-## What is carried: food, arms nobody wears, works (R5E) and materials (R6B), in rations.
+## What is carried: food, arms nobody wears, works (R5E) and materials (R6B), in rations. The materials of a work in hand
+## are still ours to carry, and what is being cut soon will be: nobody makes room for a deal by beginning a palisade.
 static func carried(state: Dictionary, ctx: SimContext) -> float:
 	var c: Dictionary = state.company
 	var load := float(c.food) + spare_items(state, ctx).size() * float(ctx.rules.travel.item_load)
@@ -381,6 +382,12 @@ static func carried(state: Dictionary, ctx: SimContext) -> float:
 		load += int(c.works[kind]) * float(ctx.rules.works[kind].load)
 	for good in c.get("materials", {}):
 		load += int(c.materials[good]) * float(ctx.rules.materials[good].load)
+	var j: Dictionary = c.get("job", {})
+	if j.get("what", "") == "cut":
+		load += int(j.n) * float(ctx.rules.materials[j.good].load)
+	elif j.get("what", "") == "build":
+		for good in ctx.rules.works[j.kind].needs:
+			load += int(j.left) * int(ctx.rules.works[j.kind].needs[good]) * float(ctx.rules.materials[good].load)
 	return load
 
 
