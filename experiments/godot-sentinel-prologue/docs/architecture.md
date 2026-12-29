@@ -35,8 +35,13 @@ historical milestones are dated cards; optional talk is a thing that no goal wai
 or come back. `danger.gd` moves bodies and writes those facts; it decides nothing about the story. The end of a beat never waits for an optional person.
 
 **Fighting.** No code of the main game's battle is used: it is built for ordered squads on its own maps. What is shared is its figures, its sounds and its rhythm of
-wind-up, blow and recovery. This is a means of protecting somebody for a moment, about 500 lines including the civilians, and it should be thrown away rather than grown if the prologue moves
+wind-up, blow and recovery. This is a means of protecting somebody for a moment, about 650 lines including the civilians, and it should be thrown away rather than grown if the prologue moves
 into the main project (R8-C).
+
+**Sentries** (the wood and the torches) have one record each: suspicion, the place where they last saw somebody, and how long they go on. Four states: on his round,
+stopped and looking (from 0.35 until it falls to 0.1, so he cannot waver), searching a place, giving chase. `Danger.sees()` is one pure function of distance, angle, light, gait, thicket and
+what stands between; every number is a constant at the top of the file. They act on `last`, never on where the player is. The way to a place is looked up once
+(`_go`); that lookup at every step was the cause of the shaking.
 
 **The ditch** is one list of points per stretch in `maps.json`. The picture (a height the shader looks at from the south: bank, lip, slope, bottom) and what stops
 people are computed from the same points, and both run out towards the unfinished ends.

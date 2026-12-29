@@ -14,7 +14,7 @@ number, no message that a choice "will be remembered".
 | I. Before | The village at dawn, 150 BC | Walks his own round: at least three of six visits, a measure of grain to give or keep. Apano follows him | 22 people and animals on daily rounds: grinding, hauling, mending a roof, tending sheep, children running. They greet him and stop when he has come to speak to them |
 | II. The promise | The fire, that night; dawn | Says how his people should go; has time for two talks of four; packs two things of four | Everyone sits by the fire. At dawn they carry their things to the gate |
 | III. The plain | A Roman meeting place, days later | Lays down his knife or hides it; sees the ditch; then the horn | The ring of soldiers closes a little with every scene. After the horn, everyone acts for themselves (below) |
-| III. The wood | That night, in the rain | Gets who is left up to the rocks. Everything on the way is optional | Patrols with torches; a voice; a dead mule with barley; a fire with prisoners round it |
+| III. The wood | That night, in the rain | Gets who is left up to the rocks. Everything on the way is optional | Two ways: over the ridge, or round below it. Patrols with torches; a voice; a dead mule with barley; a fire with prisoners round it |
 | IV. The living | An overhang, night to dawn | A fire or none; torches if there is one; wounds, bread; a stone for each name | The wounded lie down. Some may not get up |
 | V. Three winters | The same place, 149 and 147 BC | Hears that Galba went free; takes down a falcata; looks at the valley with those who are left | The camp grows, in a way that follows what he vowed |
 
@@ -51,7 +51,8 @@ children, the door, the stranger, the ewe, the water and the wood.
 | **The voice**, answered | Talabus comes, badly wounded and slow. He may die that night |
 | The voice, not answered | He is taken, and sits at the fire with the others |
 | **The fire** at the camp | Watch, lure the guards away with Cumelius, untie one at a time, or walk by. Nobody is told afterwards that they should have |
-| **Hearth**: a small fire | Warm, and seen from the stream: torches come. Smother it in time, or somebody is taken |
+| **Hearth**: a small fire | Warm, and seen from the stream: torches come. Smother it in time, lead them away into the trees, or somebody is taken |
+| **At the stream**, with the fire burning | Showing himself draws the torches after him and off the others. He can be hurt; they are not |
 | Hearth: none | Safe. Without blankets, the weakest loses strength |
 | **Bread**, if short: equal, weakest first, himself | Who loses strength: the weakest, the strongest, or Viriato |
 | **Wounds** | There are hands and herbs for one to four. A grave wound nobody treats kills by morning (never the boy) |

@@ -1,9 +1,9 @@
-# SENTINEL: The Promise (R8-A.2 prologue prototype)
+# SENTINEL: The Promise (R8-A.3 prologue prototype)
 
 A playable, stand-alone prototype of the game's opening: Galba's betrayal of the Lusitanians, 150 BC, and the three winters that lead to the campaign.
-About 7 to 11 minutes at reading pace (estimated by a scripted player), in five short chapters. It is a separate Godot project. It touches neither the campaign nor its saves.
+About 7 to 13 minutes at reading pace (estimated by a scripted player), in five short chapters. It is a separate Godot project. It touches neither the campaign nor its saves.
 
-**Status: not approved for production.** The first human playtest of the previous version (R8-A) gave it **2.2 of 5**. This version answers that playtest, and **no person has played it yet**. All checks below are automated.
+**Status: a consolidated prototype, not approved as the opening of the game.** The first human playtest (R8-A) gave it **2.2 of 5**. The owner then played R8-A.2, found it noticeably better, and asked for steadier and sharper sentries and for more room at night. R8-A.3 does that, and **no person has played R8-A.3 yet**. All checks below are automated.
 
 ![The betrayal](docs/shots/13-betrayal.jpg)
 
@@ -19,7 +19,19 @@ godot --path experiments/godot-sentinel-prologue
 WASD or arrows to walk, Shift to run, **E to speak or take, held down for what takes time** (lifting somebody, untying a rope), **F, J or the left mouse button to strike**, 1 to 3 or arrows and E to answer, Esc to
 pause. It saves by itself. *Go back a little* in the pause menu returns to the start of the present objective. Saves of R8-A are set aside.
 
-## What the playtest said, and what changed
+## R8-A.3: the night
+
+![Sentries before and after](docs/shots/compare/sentries.gif)
+
+| Asked | What was wrong | Now |
+|---|---|---|
+| Two sentries shake | All three patrols of the wood were stuck. When something stood in the way they asked for a new path at every step, and every new path began at the corner they had just left: one step forward, one back, up to 2,049 turns in 40 s | The way is looked up once and walked. Every sentry reaches every point of his round. Test: no quick turns to and fro in ten situations |
+| Sentries notice too little | They saw 5 m ahead, only the player, and through trees. Stuck, they also always faced the same way | They see 7 m, farther by firelight or when somebody runs, half as far from the corner of the eye, and hear steps behind them. Trunks and rock block the view. Those who follow you can give you away |
+| Fair, understandable | A sentry chased you wherever you were for three seconds | He stops and looks, then walks over, then calls out and gives chase. He goes where he **last saw** you, looks about, and gives up. A faint fan shows where he looks; a bar shows his suspicion; a word says what he thinks |
+| More room at night | One wood of 1200×700, one way through | 1720×1000, with a ridge in the middle: **over it**, short, two torches, or **round below it**, long, thickets, past the prisoners. 23 thickets to hide in. Those who follow come into the thicket with you |
+| | The shelter had no other side | 1240×800, a second ford and 11 thickets. Put the fire out, **or show yourself at the stream and lead the torches away**. A fire left burning costs somebody |
+
+## What the first playtest said, and what changed in R8-A.2
 
 | Criticism | Change |
 |---|---|
@@ -47,8 +59,8 @@ pause. It saves by itself. *Go back a little* in the pause menu returns to the s
 
 | Check | Command (`godot --headless --path . -s ...`) | Result |
 |---|---|---|
-| Story: files, 400 random players against random soldiers, choices that matter, wounds, death, the night, the handoff, saves, broken files, languages | `res://tools/test_story.gd` | 858 checks, 0 failed |
-| People and soldiers in the real scene: daily rounds, flight, the ditch, following, fighting, death, prisoners, torches, saving in the middle | `--fixed-fps 60 ... res://tools/test_danger.gd` (or `-- --part=village`, `plain`, `company`, `wood`, `save`) | 89 checks, 0 failed |
+| Story: files, 400 random players against random soldiers, choices that matter, wounds, death, the night, the handoff, saves, broken files, languages | `res://tools/test_story.gd` | 876 checks, 0 failed |
+| People and soldiers in the real scene: daily rounds, flight, the ditch, following, fighting, death, prisoners, **sentries (steadiness, eyes, ears, memory), both ways through the wood with 0, 3 and 8 companions, three ways through the torches**, saving in the middle | `--fixed-fps 60 ... res://tools/test_danger.gd` (or `-- --part=village`, `plain`, `company`, `wood`, `sentries`, `routes`, `save`) | 135 checks, 0 failed |
 | Everything on offer, and every stop of every round, can be walked to | `res://tools/test_ways.gd -- --from=0` (then 3) | 3,399 checks, 0 failed |
 | First screen with missing files, a broken save, or a save of the first version | `res://tools/test_start.gd` | pass |
 | Each person on the plain can be brought out, in three seating arrangements | `res://tools/play.gd -- --each=apano,sunua` (and the others) | 21 of 21 |
@@ -60,18 +72,18 @@ Played by a script that presses keys. **These are checks, not playtests.** They 
 
 | | Saves himself (`alone`) | The boy, and those who can fight (`some`) | Tries to reach everybody (`all`) |
 |---|---|---|---|
-| Alive and with him in 147 | Camira | Apano, Cumelius, Camira, Tongius, Tritia, Cilea | Apano, Sunua, Cumelius, Camira, Cilea, Talabus |
-| Taken | Apano, Cumelius, Tritia, Cilea | | Tritia, Doquirus |
-| Dead | Sunua, Tongius | Sunua | Tongius |
+| Alive and with him in 147 | Camira | Apano, Cumelius, Camira | Cumelius, Camira, Cilea, Doquirus, Talabus |
+| Taken | Apano, Cumelius, Tritia, Cilea | Tritia, Cilea | Apano, Sunua, Tritia |
+| Dead | Sunua, Tongius | Sunua, Tongius | Tongius |
 | Elsewhere, or never met | Doquirus; Talabus | Doquirus; Talabus | |
-| Would join the company | nobody | Cumelius, Tongius | Cumelius, Talabus |
-| Struck down | 0 times | 0 | 6 |
-| Length at 180 words a minute | 6.8 min | 8.1 min | 11 min |
+| Would join the company | nobody | Cumelius | Cumelius, Talabus |
+| Struck down | 0 times | 0 | 5 |
+| Length at 180 words a minute | 6.9 min | 9.2 min | 12.5 min |
 
-The same way of playing does not always save the same people: it depends on who is reached first.
+The same way of playing does not always save the same people: it depends on who is reached first. With sharper sentries fewer of the prisoners at the fire come away than in R8-A.2.
 
 - `--fixed-fps 60` before `--path` makes the headless play fast; `--read=180` reads at 180 words a minute. `--shots=DIR` takes pictures; leave out `--headless`.
-- In a window at 1600×900: a steady 60 frames a second, soldiers included (median 16.7 ms, 99% under 17.9 ms). The worst single frame, 0.2 s, is a map being built behind a black screen; with soldiers about it is 0.11 s, once.
+- In a window at 1600×900: a steady 60 frames a second, soldiers included (median 16.7 ms, 99% under 17.5 ms), the larger night maps included. The worst single frame, 0.14 s, is a map being built behind a black screen; with soldiers about it is 0.12 s, once.
 
 ## Known limitations
 
@@ -81,7 +93,7 @@ The same way of playing does not always save the same people: it depends on who 
 - Fighting is deliberately small: one blow, no blocking. It exists to pull people free, not to win.
 - Companions do what they do: they cannot be given orders.
 - Prisoners cannot be followed after that night; what became of them is one line.
-- Soldiers in the wood see through trees, though not into thickets.
+- A sentry who is hit with the staff again and again cannot answer. It wins nothing, but it looks foolish.
 - No gamepad, key remapping, volume or text-size settings. Holding E has no press-once alternative.
 - English only. The structure takes other languages; no translation exists.
 - History: several points are marked unverified in `docs/history.md`, among them five of the names, the shape of the houses, and the size of the ditch.
@@ -98,7 +110,8 @@ All can be undone.
 6. **Not everybody can be saved** on one journey, and the game never says who was possible.
 7. **The council still cannot be won**, Arantonius always dies, and it still ends in August 147 BC, handing over facts, never food, silver or gear.
 8. Cut: the middle winter, the stranger, telling the children, and the errands.
-9. Working title *The Promise*. A separate project with copied art and three copied sounds.
+9. **Seven sentries in the wood** instead of five, and the numbers of what they see and hear.
+10. Working title *The Promise*. A separate project with copied art and three copied sounds.
 
 ## What is in `assets/`
 
