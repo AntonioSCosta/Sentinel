@@ -88,7 +88,7 @@ func _ready() -> void:
 	_chronicle.add_theme_font_size_override("font_size", 13)
 	_chronicle.add_theme_color_override("font_color", Color("b8ae94"))
 	_chronicle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_chronicle.custom_minimum_size.x = 555.0
+	_chronicle.custom_minimum_size.x = 540.0
 	chron.add_child(_chronicle)
 	chron.resized.connect(func() -> void: chron.position.y = 892 - chron.size.y)
 	_toast = _label(Vector2(8, 46), 15, GOLD)
@@ -110,7 +110,7 @@ func _ready() -> void:
 	field.name = "Orders"
 	field.get_theme_stylebox("panel").set_content_margin_all(5)
 	_field_row = Pane.row(field, 6)
-	field.resized.connect(func() -> void: field.position = Vector2(roundf(785.0 - field.size.x * 0.5), 892.0 - field.size.y))
+	field.resized.connect(func() -> void: field.position = Vector2(maxf(566.0, roundf(785.0 - field.size.x * 0.5)), 892.0 - field.size.y))
 	_strip = ResultStrip.new()
 	_strip.position = Vector2(16, 40)
 	add_child(_strip)
