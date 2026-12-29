@@ -141,7 +141,7 @@ static func from_scenario_data(data: Dictionary, map: EaglesRoadMap) -> Dictiona
 			"pos": ScenarioSource2D.vec2(obj["px"]),
 		})
 
-	var cam_focus := ScenarioSource2D.vec2(battle.get("camera_focus", [EaglesRoadMap.W_PX * 0.5, EaglesRoadMap.H_PX * 0.5]))
+	var cam_focus := ScenarioSource2D.vec2(battle.get("camera_focus", [map.width_px * 0.5, map.height_px * 0.5]))
 	var rom_exit := _resolve_roman_exit(map)
 
 	var enc := {
@@ -406,15 +406,15 @@ static func _check_point(errors: Array[String], label: String, p: Vector2, map: 
 
 static func _resolve_roman_exit(map: EaglesRoadMap) -> Vector2:
 	if map.road_waypoints.is_empty():
-		return Vector2(EaglesRoadMap.W_PX - 16.0, EaglesRoadMap.H_PX * 0.5)
+		return Vector2(map.width_px - 16.0, map.height_px * 0.5)
 	var last := map.road_waypoints[map.road_waypoints.size() - 1]
 	# Clamp map-border endpoint (e.g. x=1024 -> x=1012) cleanly inside tile bounds
-	var p := Vector2(clampf(last.x, 12.0, EaglesRoadMap.W_PX - 12.0), clampf(last.y, 12.0, EaglesRoadMap.H_PX - 12.0))
+	var p := Vector2(clampf(last.x, 12.0, map.width_px - 12.0), clampf(last.y, 12.0, map.height_px - 12.0))
 	if map.passable(p) and map.reachable(p):
 		return p
 	for i in range(map.road_waypoints.size() - 2, -1, -1):
 		var cand := map.road_waypoints[i]
-		var cp := Vector2(clampf(cand.x, 12.0, EaglesRoadMap.W_PX - 12.0), clampf(cand.y, 12.0, EaglesRoadMap.H_PX - 12.0))
+		var cp := Vector2(clampf(cand.x, 12.0, map.width_px - 12.0), clampf(cand.y, 12.0, map.height_px - 12.0))
 		if map.passable(cp) and map.reachable(cp):
 			return cp
 	return p

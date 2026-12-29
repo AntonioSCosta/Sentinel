@@ -29,6 +29,19 @@ company's cell, and a place within 2 km of the company. The registry is data, `w
 
 The first matching entry in list order wins. A new map is one entry; nothing in code changes.
 
+### R5A: ground made for the place (`field`)
+
+In the valley the registry is `micro.json` → `battlefields`: a praetor's camp keeps `roman_camp`, a fight at a ford or a
+bridge keeps `o_vau`, and everything else is `field`. A `field` has no file: `BattlefieldGenerator` makes it from the
+request alone, so a save with the battle waiting opens on the same ground. It reads `seed`, `site.patch` (the land and the
+road round the company), `initiative`, `encounter_type`, the head counts, whether there is cargo, and one new optional field:
+
+```json
+"battlefield": {"id": "field", "scenario": "", "wanted": "", "heading": [1.0, 0.0]}
+```
+
+`heading` is the way the Romans were going; without it the road runs east. The older world keeps its fixed maps.
+
 ## What a provider must do to make a map `playable`
 
 1. **Read the map from the request.** Load `battlefield.scenario` (e.g. `HybridEncounterAdapter.load_imported_scenario`

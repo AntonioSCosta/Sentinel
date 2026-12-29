@@ -19,6 +19,9 @@ var width_px: int:
 var height_px: int:
 	get: return height_tiles * TILE
 var ground_texture_path := ""
+var road_style := "road"   # R5A: "road", "track" or "" (no way through: the line is still where the Romans come from)
+var border_trees := 180     # trees drawn round the outside of the field
+var art_seed := -1          # where the scenery falls; -1 = as the landscape profile says
 var ground_padding := 0  # authored terrain apron, outside the playable grid
 # Optional O3 channel samples (world x, world y, half-width); absent on combat maps.
 var authored_stream := PackedVector3Array()

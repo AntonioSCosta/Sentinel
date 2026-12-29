@@ -439,7 +439,7 @@ static func visit(state: Dictionary, ctx: SimContext, site_id: String) -> Dictio
 	return {"ok": true, "why": "", "request": Locations.enter(state, ctx, site_id)}
 
 
-## Gives an item to a warrior (taking it from whoever carried it) in the item's slot.
+## Gives an item to a warrior in the item's slot. What another man was carrying is an exchange (R5A): he takes what this one had there.
 static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_id: String) -> Dictionary:
 	if _free(state) != "":
 		return _no(_free(state))
@@ -454,7 +454,7 @@ static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_i
 	for o in state.company.warriors:
 		for sl in o.equipment:
 			if o.equipment[sl] == item_id:
-				o.equipment[sl] = ""
+				o.equipment[sl] = w.equipment[slot]
 	w.equipment[slot] = item_id
 	return _ok(state)
 

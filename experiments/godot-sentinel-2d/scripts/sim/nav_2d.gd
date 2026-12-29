@@ -32,11 +32,17 @@ func validate_destination(from: Vector2, to: Vector2) -> Dictionary:
 	return {"valid": true, "reason": "", "point": end_p, "path": path}
 
 func clear_line(a: Vector2, b: Vector2) -> bool:
+	# map.passable() written out: this is asked tens of thousands of times a second
+	const T := EaglesRoadMap.TILE
+	var cost := map.cost
+	var w := map.width_tiles
+	var right := map.width_px - 8.0
+	var bottom := map.height_px - 8.0
 	var dist := a.distance_to(b)
 	var steps := int(dist / 6.0) + 1
 	for i in steps + 1:
 		var p := a.lerp(b, float(i) / float(steps))
-		if not map.passable(p):
+		if p.x < 8.0 or p.y < 8.0 or p.x > right or p.y > bottom or cost[int(p.y / T) * w + int(p.x / T)] <= 0.0:
 			return false
 	return true
 
@@ -49,33 +55,44 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		return PackedVector2Array()
 	var si := map.idx(s.x, s.y)
 	var gi := map.idx(g.x, g.y)
-	var gcost := {si: 0.0}
-	var came := {}
+	var w := map.width_tiles
+	var h := map.height_tiles
+	var cost := map.cost
+	var gcost := PackedFloat64Array()
+	gcost.resize(w * h)
+	gcost.fill(INF)
+	gcost[si] = 0.0
+	var came := PackedInt32Array()
+	came.resize(w * h)
+	came.fill(-1)
+	var closed := PackedByteArray()
+	closed.resize(w * h)
 	var heap: Array = [[0.0, si]]
-	var closed := {}
 	while not heap.is_empty():
 		var cur: int = _pop(heap)[1]
 		if cur == gi:
 			break
-		if closed.has(cur):
+		if closed[cur] == 1:
 			continue
-		closed[cur] = true
-		var cx := cur % map.width_tiles
-		var cy := cur / map.width_tiles
+		closed[cur] = 1
+		var cx := cur % w
+		var cy := cur / w
+		var here := gcost[cur]
 		for d: Vector2i in _DIRS:
 			var nx := cx + d.x; var ny := cy + d.y
-			if not map.in_bounds(nx, ny): continue
-			var ni := map.idx(nx, ny)
-			var k := map.cost[ni]
-			if k <= 0.0 or closed.has(ni): continue
-			if d.x != 0 and d.y != 0 and (map.cost[map.idx(nx, cy)] <= 0.0 or map.cost[map.idx(cx, ny)] <= 0.0):
+			if nx < 0 or ny < 0 or nx >= w or ny >= h: continue
+			var ni := ny * w + nx
+			var k := cost[ni]
+			if k <= 0.0 or closed[ni] == 1: continue
+			var diagonal := d.x != 0 and d.y != 0
+			if diagonal and (cost[cy * w + nx] <= 0.0 or cost[ny * w + cx] <= 0.0):
 				continue
-			var ng: float = gcost[cur] + k * (1.414 if d.x != 0 and d.y != 0 else 1.0)
-			if not gcost.has(ni) or ng < gcost[ni]:
+			var ng: float = here + k * (1.414 if diagonal else 1.0)
+			if ng < gcost[ni]:
 				gcost[ni] = ng
 				came[ni] = cur
 				_push(heap, [ng + Vector2(nx - g.x, ny - g.y).length(), ni])
-	if gi != si and not came.has(gi):
+	if gi != si and came[gi] < 0:
 		return PackedVector2Array()
 	var cells: Array[int] = []
 	var c := gi

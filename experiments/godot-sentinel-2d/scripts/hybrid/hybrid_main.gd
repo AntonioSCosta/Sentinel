@@ -46,6 +46,7 @@ var hud: HybridHud
 
 var current_scenario_id := "o-vau"
 var current_encounter := {}
+var field_report := {}   ## R5A: how the generated ground came out (family, attempts, fallback, size)
 
 var _atmo_layer: CanvasLayer
 var _atmo_mat: ShaderMaterial
@@ -123,7 +124,7 @@ func _ready() -> void:
 
 ## Loads either `"o-vau"` (native) or `"mountain-pass"` (via ScenarioMapLoader) and rebuilds map/sim/renderer cleanly.
 func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_HYBRID, p_seed := 147) -> bool:
-	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp", "roman-camp-raid"] else "o-vau"
+	current_scenario_id = scenario_id if scenario_id in ["o-vau", "mountain-pass", "o-vau-equites", "o-vau-raid", "mountain-hold", "roman-camp", "roman-camp-raid", "field"] else "o-vau"
 	_teardown_world()
 
 	map = EaglesRoadMap.new()
@@ -148,8 +149,14 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 		current_encounter = HybridEncounterAdapter.o_vau_raid_encounter(map)
 	elif current_scenario_id == "o-vau-equites":
 		current_encounter = HybridEncounterAdapter.o_vau_equites_encounter(map)
+	elif current_scenario_id == "field":     # R5A: the ground where the campaign's two parties met
+		var made := BattlefieldGenerator.generate(BattlefieldGenerator.spec_of(campaign_request))
+		map = made.map
+		current_encounter = made.encounter
+		field_report = made.report
 	else:
 		current_encounter = HybridEncounterAdapter.o_vau_encounter(map)
+	cam.world_size = Vector2(map.width_px, map.height_px)
 
 	nav = Nav2D.new(map)
 	sim = HybridSim.new(map, nav)
@@ -398,7 +405,7 @@ func _update_trap_preview(screen_point: Vector2) -> void:
 		return
 	var world := cam.screen_to_world(screen_point)
 	var tile := map.world_to_tile(world)
-	var in_map := world.x >= 0.0 and world.y >= 0.0 and world.x < EaglesRoadMap.W_PX and world.y < EaglesRoadMap.H_PX
+	var in_map := world.x >= 0.0 and world.y >= 0.0 and world.x < map.width_px and world.y < map.height_px
 	if in_map and tile == _trap_preview_tile and not battle_renderer.trap_preview.is_empty(): return
 	var target := map.tile_to_world(tile.x, tile.y) if in_map else world
 	var trigger := sim.preparation_trigger(_trap_selection, target) if in_map else Vector2.INF

@@ -23,7 +23,7 @@ extends RefCounted
 
 const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
-const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp"}   ## campaign battlefield id -> hybrid scenario id
+const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field"}   ## campaign battlefield id -> hybrid scenario id
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
@@ -32,7 +32,7 @@ static func provider_info() -> Dictionary:
 	return {"id": PROVIDER_ID, "version": PROVIDER_VERSION, "is_test_adapter": false, "experimental": true}
 
 
-## The hybrid scenario the request is fought on: "o-vau" or "mountain-pass"; "" when the request names a ground this
+## The hybrid scenario the request is fought on: "o-vau", "mountain-pass", "field" (R5A: made for the place); "" when the request names a ground this
 ## provider cannot play (refused, never replaced). No battlefield field (requests before V0.6) means O Vau.
 static func ground_of(req: Dictionary) -> String:
 	var bf: Variant = req.get("battlefield")
@@ -45,7 +45,7 @@ static func ground_of(req: Dictionary) -> String:
 static func mission_for(req: Dictionary) -> String:
 	if ground_of(req) == "roman-camp" and req.encounter_type == "assalto-acampamento":
 		return "camp_assault"
-	if ground_of(req) == "o-vau" and req.encounter_type == "assalto-coluna" and req.sides[1].cargo != null:
+	if ground_of(req) in ["o-vau", "field"] and req.encounter_type == "assalto-coluna" and req.sides[1].cargo != null:
 		return "raid_extract"
 	if ground_of(req) == "mountain-pass" and req.encounter_type == "campo-aberto" and req.initiative == "roman":
 		return "hold_zone"
@@ -97,7 +97,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	var mission := mission_for(req)
 	enc.erase("mission_kind")
 	if mission == "raid_extract":
-		enc.title = "O Vau — Supply Raid"
+		if ground_of(req) == "o-vau": enc.title = "O Vau — Supply Raid"
 		enc.mission_kind = mission
 		enc.mission_required = mission_requirement(req)
 		enc.time_limit_s = 240.0

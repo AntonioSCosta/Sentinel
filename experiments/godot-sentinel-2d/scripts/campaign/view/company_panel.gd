@@ -11,9 +11,9 @@ const ROLE := {"chefe": "viriato", "espadeiro": "espadeiro", "lanceiro": "lancei
 	"batedor": "lanceiro"}
 const FILTERS := ["all", "veterans", "recruits", "wounded", "waver"]
 const SORTS := ["band", "rank", "health", "loyalty", "name"]
-const LIST_W := 650.0
-const MAN_W := 540.0
-const TALL := 480.0
+const LIST_W := 740.0
+const MAN_W := 680.0
+const TALL := 520.0
 
 var state: Dictionary
 var ctx: SimContext
@@ -28,7 +28,7 @@ var _scroll := 0
 
 func _init() -> void:
 	super()
-	custom_minimum_size.y = 732.0   # the same window on every tab
+	custom_minimum_size.y = 800.0   # the same window on every tab
 
 
 func rebuild() -> void:
@@ -60,7 +60,7 @@ func step(by: int) -> void:
 # --- the men ----------------------------------------------------------------------------------------------------------
 
 func _men() -> void:
-	text(box, CompanyWords.condition(state, ctx, strings), INK, 14, LIST_W + MAN_W + 16.0)
+	text(box, CompanyWords.condition(state, ctx, strings), INK, 16, LIST_W + MAN_W + 16.0)
 	for id in ["night_camp", "short_rations"]:
 		var said := CompanyWords.order(state, ctx, strings, id)
 		_order_line(said[0], said[1], func(): command.emit("order", [id, not state.company.get(id, false)]), true)
@@ -74,13 +74,13 @@ func _men() -> void:
 	var bar := row(box)
 	for f in FILTERS:
 		var n: int = state.company.warriors.filter(_shown.bind(f)).size()
-		var b := button(bar, "%s %d" % [strings.t("ui.co.filter." + f), n], func(): filter = f; rebuild(), true, "", 13)
+		var b := button(bar, "%s %d" % [strings.t("ui.co.filter." + f), n], func(): filter = f; rebuild(), true, "", 15)
 		b.toggle_mode = true
 		b.button_pressed = filter == f
-	text(bar, strings.t("ui.co.sort"), DIM, 13)
+	text(bar, strings.t("ui.co.sort"), DIM, 15)
 	var by := OptionButton.new()
 	by.focus_mode = Control.FOCUS_NONE
-	raise_(by, 13)
+	raise_(by, 15)
 	for s in SORTS:
 		by.add_item(strings.t("ui.co.sort." + s))
 	by.selected = SORTS.find(sort)
@@ -103,7 +103,7 @@ func _men() -> void:
 		for w in men:
 			list.add_child(_line(w))
 	if men.is_empty():
-		text(list, strings.t("ui.co.nobody"), DIM, 14)
+		text(list, strings.t("ui.co.nobody"), DIM, 16)
 	(list.get_parent() as ScrollContainer).set_deferred("scroll_vertical", _scroll)
 	var sheet := scroller(sides, Vector2(MAN_W, TALL), 5)
 	if who != "":
@@ -114,7 +114,7 @@ func _order_line(label: String, said: String, on_press: Callable, open: bool) ->
 	var line := row(box, 10)
 	var o := button(line, label, on_press, open)
 	o.custom_minimum_size.x = 210
-	text(line, said, DIM, 13)
+	text(line, said, DIM, 15)
 
 
 func _shown(w: Dictionary, f: String) -> bool:
@@ -146,15 +146,27 @@ func _band(list: Control, g: int) -> void:
 	var profile := Company.group_profile(fit.filter(func(w): return w.id != leader.get("id", "")), ctx.rules, state)
 	var line := row(list, 12)
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
-	text(line, "%d · %s  %d/%d" % [g, tr(Company.group_name(g)), fit.size(), men.size()], GOLD, 14)
+	text(line, "%d · %s  %d/%d" % [g, tr(Company.group_name(g)), fit.size(), men.size()], GOLD, 16)
 	var said := strings.t("ui.co.no_band") if int(profile.count) == 0 else strings.t("ui.co.band_profile", {"specialty": strings.t("ui.co.spec." + profile.specialty),
 		"tier": strings.t("ui.co.tier." + str(profile.tier)), "service": "%.1f" % float(profile.service), "veterans": profile.veterans})
-	text(line, said, DIM, 12).tooltip_text = strings.t("ui.co.band_tip")
+	text(line, said, DIM, 14).tooltip_text = strings.t("ui.co.band_tip")
 	line.set_drag_forwarding(Callable(), _can_drop, func(_at, data): command.emit("group", [data.wid, g]))
 
 
 func _can_drop(_at: Vector2, data: Variant) -> bool:
 	return data is Dictionary and data.has("wid")
+
+
+## A man's line takes a man (into that band) or a piece of kit (into his hands).
+func _can_drop_on_man(_at: Vector2, data: Variant, w: Dictionary) -> bool:
+	return data is Dictionary and (data.has("wid") or data.has("item") and data.from != w.id)
+
+
+func _drop_on_man(_at: Vector2, data: Variant, w: Dictionary) -> void:
+	if data.has("wid"):
+		command.emit("group", [data.wid, int(w.group)])
+	else:
+		command.emit("equip", [w.id, data.item])
 
 
 ## One man on one line: face, name, rank, trade, arms, and what is out of the ordinary today.
@@ -171,7 +183,7 @@ func _line(w: Dictionary) -> Control:
 		sb.border_width_left = 3
 		b.add_theme_stylebox_override(st, sb)
 	b.pressed.connect(func(): who = w.id; rebuild())
-	b.set_drag_forwarding(func(_at): return _drag(w), _can_drop, func(_at, data): command.emit("group", [data.wid, int(w.group)]))
+	b.set_drag_forwarding(func(_at): return _drag(w), _can_drop_on_man.bind(w), _drop_on_man.bind(w))
 	var r := HBoxContainer.new()
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.offset_left = 6
@@ -188,11 +200,11 @@ func _line(w: Dictionary) -> Control:
 		l.custom_minimum_size.x = wide
 		l.clip_text = true
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cell.call(w.name, INK if fit else RED, 15, 118)
-	cell.call(_pips(Company.rank(ctx, w).id), GOLD, 13, 48)
-	cell.call(strings.t("path." + str(w.path)) if str(w.path) != "" else strings.t("arch." + str(w.archetype)), GOLD if str(w.path) != "" else DIM, 13, 92)
-	cell.call(_arms(w), INK, 12, 170)
-	cell.call(_out_of_the_ordinary(w), RED if not fit else GOLD, 12, 110)
+	cell.call(w.name, INK if fit else RED, 17, 118)
+	cell.call(_pips(Company.rank(ctx, w).id), GOLD, 15, 48)
+	cell.call(strings.t("path." + str(w.path)) if str(w.path) != "" else strings.t("arch." + str(w.archetype)), GOLD if str(w.path) != "" else DIM, 15, 92)
+	cell.call(_arms(w), INK, 14, 170)
+	cell.call(_out_of_the_ordinary(w), RED if not fit else GOLD, 14, 110)
 	for ch in r.get_children():
 		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
@@ -244,18 +256,18 @@ func _sheet(at: Control, w: Dictionary) -> void:
 	top.add_child(id)
 	text(id, "%s  %s %s" % [w.name, _pips(Company.rank(ctx, w).id), strings.t("rank." + str(Company.rank(ctx, w).id))], GOLD, 19)
 	if w.archetype == "chefe":
-		text(id, strings.t("arch.chefe") + " · " + strings.t("trait." + str(w.trait)), INK, 14)
+		text(id, strings.t("arch.chefe") + " · " + strings.t("trait." + str(w.trait)), INK, 16)
 	else:
-		text(id, strings.t("ui.co.who", {"trade": strings.t("arch." + str(w.archetype)), "id": strings.name_of(ctx, str(w.origin)), "trait": strings.t("trait." + str(w.trait))}), INK, 14)
+		text(id, strings.t("ui.co.who", {"trade": strings.t("arch." + str(w.archetype)), "id": strings.name_of(ctx, str(w.origin)), "trait": strings.t("trait." + str(w.trait))}), INK, 16)
 		var since := maxi(0, Clock.day_of(state.hours) - int(w.get("joined_day", 0)))
-		text(id, CompanyWords._count(strings, "ui.co.since", since, {"date": _date(int(w.get("joined_day", 0)))}), DIM, 12)
+		text(id, CompanyWords._count(strings, "ui.co.since", since, {"date": _date(int(w.get("joined_day", 0)))}), DIM, 14)
 	var next := _next_rank(w)
 	text(at, strings.t("ui.hp", {"n": int(w.health)}) + "  ·  " + strings.t("ui.morale", {"n": int(w.morale)})
 		+ ("" if w.archetype == "chefe" else "  ·  " + strings.t("bond." + Company.bond(ctx, w), {"n": int(w.loyalty)}))
 		+ "  ·  " + strings.t("ui.co.xp", {"n": int(w.xp)}) + next, INK if fit else RED, 14)
 	if not fit:
 		var line := row(at)
-		text(line, strings.t("ui.co.cannot", {"n": ceili(float(ctx.rules.health.wounded_below) - float(w.health))}), RED, 13)
+		text(line, strings.t("ui.co.cannot", {"n": ceili(float(ctx.rules.health.wounded_below) - float(w.health))}), RED, 15)
 		var on: bool = w.get("called", false)
 		var able := on or float(w.health) >= float(ctx.rules.health.call_above)
 		button(line, strings.t("ui.co.call.off" if on else "ui.co.call.on"), func(): command.emit("call_up", [w.id, not on]), able,
@@ -265,9 +277,9 @@ func _sheet(at: Control, w: Dictionary) -> void:
 	if w.archetype != "chefe":
 		_path(at, w)
 	var bands := row(at)
-	text(bands, strings.t("ui.co.band"), GOLD, 14)
+	text(bands, strings.t("ui.co.band"), GOLD, 16)
 	for g in range(1, int(ctx.rules.company.max_groups) + 1):
-		var b := button(bands, Company.group_name(g), func(): command.emit("group", [w.id, g]), int(w.group) != g, strings.t("ui.co.band_tip"), 13)
+		var b := button(bands, Company.group_name(g), func(): command.emit("group", [w.id, g]), int(w.group) != g, strings.t("ui.co.band_tip"), 15)
 		b.toggle_mode = true
 		b.button_pressed = int(w.group) == g
 	_record(at, w)
@@ -280,16 +292,30 @@ func _next_rank(w: Dictionary) -> String:
 	return ""
 
 
+## R5A: what he carries, one box to a slot, and what lies in the stores under it. Kit is dragged from the stores to a box or to
+## a man in the list, from a box back to the stores, or from one man to another, who hands over what he had. The buttons do the same.
 func _kit(at: Control, w: Dictionary) -> void:
-	text(at, strings.t("ui.co.kit"), GOLD, 14)
+	text(at, strings.t("ui.co.kit"), GOLD, 16)
+	var slots := row(at, 10)
 	for slot in ["weapon", "shield", "armor"]:
-		var line := row(at)
-		text(line, strings.t("slot." + slot), DIM, 13).custom_minimum_size.x = 70
 		var it := Company.item(state, str(w.equipment[slot]))
-		var name_ := text(line, strings.t("item." + str(it.kind)) if not it.is_empty() else strings.t("slot.empty"), INK if not it.is_empty() else DIM, 14)
-		name_.custom_minimum_size.x = 170
+		var held := PanelContainer.new()
+		held.name = "Slot_" + slot
+		held.custom_minimum_size = Vector2((MAN_W - 40.0) / 3.0, 0)
+		held.set_meta("slot", slot)
+		held.set_meta("man", w.id)
+		held.add_theme_stylebox_override("panel", _slot_look(slot, w.id))
+		slots.add_child(held)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 3)
+		col.mouse_filter = Control.MOUSE_FILTER_PASS
+		held.add_child(col)
+		text(col, strings.t("slot." + slot), DIM, 14)
+		text(col, strings.t("item." + str(it.kind)) if not it.is_empty() else strings.t("slot.empty"), INK if not it.is_empty() else DIM, 18)
 		if not it.is_empty():
-			name_.tooltip_text = item_tip(strings, ctx, it.kind)
+			held.tooltip_text = item_tip(strings, ctx, it.kind)
+		held.set_drag_forwarding(func(_at): return _drag_item(it, w.id) if not it.is_empty() else null,
+			func(_at, data): return _fits(data, slot, w.id), func(_at, data): command.emit("equip", [w.id, data.item]))
 		var others := _choices(w, slot)
 		var mb := MenuButton.new()
 		mb.name = "Change_" + slot
@@ -297,13 +323,77 @@ func _kit(at: Control, w: Dictionary) -> void:
 		mb.flat = false
 		mb.disabled = others.is_empty()
 		mb.tooltip_text = strings.t("ui.co.change.none") if others.is_empty() else ""
-		raise_(mb, 13)
+		raise_(mb, 14)
 		for i in others.size():
 			mb.get_popup().add_item(others[i].text, i)
 			mb.get_popup().set_item_tooltip(i, item_tip(strings, ctx, others[i].kind))
 		mb.get_popup().id_pressed.connect(func(i): command.emit("equip", [w.id, others[i].id]))
-		line.add_child(mb)
-		button(line, strings.t("ui.co.take_off"), func(): command.emit("unequip", [w.id, slot]), not it.is_empty(), "", 13)
+		var acts := row(col, 6)
+		acts.add_child(mb)
+		button(acts, strings.t("ui.co.take_off"), func(): command.emit("unequip", [w.id, slot]), not it.is_empty(), "", 14)
+	_shelf(at)
+
+
+## The stores as something to drag from, and to drop on what a man should put away: one piece of each kind, with how many there are.
+func _shelf(at: Control) -> void:
+	var shelf := PanelContainer.new()
+	shelf.name = "Shelf"
+	shelf.add_theme_stylebox_override("panel", _slot_look("", ""))
+	shelf.set_meta("slot", "")
+	shelf.set_drag_forwarding(Callable(), func(_at, data): return data is Dictionary and str(data.get("from", "")) != "",
+		func(_at, data): command.emit("unequip", [data.from, data.slot]))
+	at.add_child(shelf)
+	var flow := HFlowContainer.new()
+	flow.custom_minimum_size.x = MAN_W - 40.0
+	flow.mouse_filter = Control.MOUSE_FILTER_PASS
+	shelf.add_child(flow)
+	var kinds := {}
+	for it in Company.spare_items(state, ctx, ""):
+		kinds.get_or_add(it.kind, []).append(it)
+	text(flow, strings.t("ui.co.shelf" if not kinds.is_empty() else "ui.co.shelf.empty") + "  ", DIM, 14)
+	for kind in kinds:
+		var piece := button(flow, strings.t("item." + str(kind)) + (" ×%d" % kinds[kind].size() if kinds[kind].size() > 1 else ""), Callable(), true, item_tip(strings, ctx, kind), 15)
+		piece.name = "Piece_" + str(kind)
+		piece.mouse_default_cursor_shape = Control.CURSOR_DRAG
+		piece.set_drag_forwarding(func(_at): return _drag_item(kinds[kind][0], ""), func(_at, data): return data is Dictionary and str(data.get("from", "")) != "",
+			func(_at, data): command.emit("unequip", [data.from, data.slot]))
+
+
+func _drag_item(it: Dictionary, from: String) -> Dictionary:
+	var pv := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.27, 0.21, 0.12, 0.96)
+	sb.border_color = GOLD
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(7)
+	pv.add_theme_stylebox_override("panel", sb)
+	text(pv, strings.t("item." + str(it.kind)), Color("fff0cb"), 17)
+	set_drag_preview(pv)
+	return {"item": it.id, "slot": str(ctx.rules.items[it.kind].slot), "from": from}
+
+
+func _fits(data: Variant, slot: String, man: String) -> bool:
+	return data is Dictionary and data.has("item") and data.slot == slot and data.from != man
+
+
+## A box's look: gold where what is being dragged can go, faded where it cannot.
+func _slot_look(slot: String, man: String) -> StyleBoxFlat:
+	var data: Variant = get_viewport().gui_get_drag_data() if is_inside_tree() and get_viewport().gui_is_dragging() else null
+	var carrying: bool = data is Dictionary and data.has("item")
+	var open: bool = carrying and (_fits(data, slot, man) if slot != "" else data.from != "")
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.33, 0.26, 0.12) if open else Color(0.115, 0.108, 0.085, 0.45 if carrying else 1.0)
+	sb.border_color = GOLD if open else Color("4a3d28")
+	sb.set_border_width_all(2 if open else 1)
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(8 if open else 9)
+	return sb
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_DRAG_BEGIN, NOTIFICATION_DRAG_END] and is_visible_in_tree():
+		for held in find_children("*", "PanelContainer", true, false).filter(func(c): return c.has_meta("slot")):
+			held.add_theme_stylebox_override("panel", _slot_look(held.get_meta("slot"), held.get_meta("man", "")))
 
 
 ## What he could take in `slot`: one of each kind from the stores, then what the others carry, with the holder's name.
@@ -326,37 +416,37 @@ func _choices(w: Dictionary, slot: String) -> Array:
 ## How he fights today against an ordinary man with the same health: only what differs.
 func _skills(at: Control, w: Dictionary) -> void:
 	if w.archetype == "chefe":
-		text(at, strings.t("fight.chief"), INK, 13, MAN_W - 20.0)
+		text(at, strings.t("fight.chief"), INK, 15, MAN_W - 20.0)
 	var f := Company.fighting(w, ctx.rules, state)
 	var line := row(at, 12)
-	var title := text(line, strings.t("ui.co.fights"), GOLD, 14)
+	var title := text(line, strings.t("ui.co.fights"), GOLD, 16)
 	var said := 0
 	for k in ["damage", "block", "pierce", "taken", "throw", "ambush", "speed", "stamina"]:
 		var by := roundi((float(f[k]) if k in ["block", "pierce"] else float(f[k]) - 1.0) * 100.0)
 		if by == 0 or (k == "throw" and not f["class"] in ["javelin", "sling"]):
 			continue
 		var good := by < 0 if k in ["taken", "stamina"] else by > 0
-		text(line, "%s %s%%" % [strings.t("fight." + k), signed(by)], GREEN if good else RED, 13).tooltip_text = strings.t("fight.%s.tip" % k)
+		text(line, "%s %s%%" % [strings.t("fight." + k), signed(by)], GREEN if good else RED, 15).tooltip_text = strings.t("fight.%s.tip" % k)
 		said += 1
 	if int(f.ammo) > 0:
-		text(line, strings.t("fight.ammo", {"n": f.ammo}), GREEN, 13)
+		text(line, strings.t("fight.ammo", {"n": f.ammo}), GREEN, 15)
 	elif said == 0 and w.archetype == "chefe":
 		title.text = ""
 	elif said == 0:
-		text(line, strings.t("fight.plain"), INK, 13)
+		text(line, strings.t("fight.plain"), INK, 15)
 	if f.strange:
-		text(at, strings.t("fight.strange"), RED, 13)
+		text(at, strings.t("fight.strange"), RED, 15)
 	elif f["class"] == "":
-		text(at, strings.t("fight.unarmed"), RED, 13)
+		text(at, strings.t("fight.unarmed"), RED, 15)
 
 
 func _path(at: Control, w: Dictionary) -> void:
 	var line := row(at)
-	text(line, strings.t("ui.co.path"), GOLD, 14)
+	text(line, strings.t("ui.co.path"), GOLD, 16)
 	if str(w.path) != "":
 		var on := Company.path_active(w, ctx.rules, state)
-		text(line, strings.t("path." + str(w.path)), INK, 14)
-		text(at, strings.t("path.%s.why" % w.path) if on else strings.t("path.%s.idle" % w.path), DIM if on else RED, 13, MAN_W - 20.0)
+		text(line, strings.t("path." + str(w.path)), INK, 16)
+		text(at, strings.t("path.%s.why" % w.path) if on else strings.t("path.%s.idle" % w.path), DIM if on else RED, 15, MAN_W - 20.0)
 		return
 	var reasons := {}
 	for p in ctx.rules.paths:
@@ -364,13 +454,13 @@ func _path(at: Control, w: Dictionary) -> void:
 			continue
 		var why := Commands.train_why(state, ctx, w.id, p)
 		var tip := strings.t("path.%s.why" % p) + "\n" + _effects(ctx.rules.paths[p].battle) + ("" if why == "" else "\n" + strings.t("err." + why))
-		button(line, strings.t("path." + str(p)), func(): command.emit("train", [w.id, p]), why == "", tip, 13).name = "Path_" + str(p)
+		button(line, strings.t("path." + str(p)), func(): command.emit("train", [w.id, p]), why == "", tip, 15).name = "Path_" + str(p)
 		reasons[why] = true
 	var t: Dictionary = ctx.rules.training
 	if reasons.size() == 1 and not reasons.has(""):
-		text(at, strings.t("err." + str(reasons.keys()[0])), DIM, 13, MAN_W - 20.0)
+		text(at, strings.t("err." + str(reasons.keys()[0])), DIM, 15, MAN_W - 20.0)
 	else:
-		text(at, strings.t("ui.co.path.cost", {"hours": t.hours, "food": t.food}), DIM, 13, MAN_W - 20.0)
+		text(at, strings.t("ui.co.path.cost", {"hours": t.hours, "food": t.food}), DIM, 15, MAN_W - 20.0)
 
 
 ## "guard +10% · pace −8%", from the rules themselves.
@@ -383,13 +473,13 @@ func _effects(battle: Dictionary) -> String:
 
 
 func _record(at: Control, w: Dictionary) -> void:
-	text(at, strings.t("ui.co.record"), GOLD, 14)
+	text(at, strings.t("ui.co.record"), GOLD, 16)
 	var s: Dictionary = w.service
-	text(at, strings.t("ui.co.record.sum", {"battles": s.battles, "won": s.won, "kills": s.kills, "wounds": s.wounds}) if int(s.battles) > 0 else strings.t("ui.co.record.none"), INK, 13)
+	text(at, strings.t("ui.co.record.sum", {"battles": s.battles, "won": s.won, "kills": s.kills, "wounds": s.wounds}) if int(s.battles) > 0 else strings.t("ui.co.record.none"), INK, 15)
 	var log: Array = s.log.duplicate()
 	log.reverse()
 	for e in log.slice(0, 6):
-		text(at, "%s  %s" % [_date(int(e.d)), log_line(strings, ctx, e)], DIM, 12)
+		text(at, "%s  %s" % [_date(int(e.d)), log_line(strings, ctx, e)], DIM, 14)
 
 
 static func log_line(strings: Strings, ctx: SimContext, e: Dictionary) -> String:
@@ -419,27 +509,27 @@ func _stores() -> void:
 		button(line, strings.t("ui.sp.last"), func(): command.emit("spoils", []))
 	var used := Company.equipped_ids(state)
 	var list := scroller(box, Vector2(wide, TALL + 100.0), 6)
-	text(list, strings.t("ui.co.stores.why"), DIM, 13, wide - 20.0)
+	text(list, strings.t("ui.co.stores.why"), DIM, 15, wide - 20.0)
 	for kind in ctx.rules.items:
 		var all: Array = c.items.filter(func(it): return it.kind == kind)
 		if all.is_empty():
 			continue
 		var spare: Array = all.filter(func(it): return not used.has(it.id))
 		var r := row(list, 14)
-		text(r, strings.t("item." + str(kind)), GOLD if ctx.rules.items[kind].get("roman", false) else INK, 15).custom_minimum_size.x = 150
-		text(r, strings.t("ui.co.spare", {"n": spare.size(), "used": all.size() - spare.size()}), INK if not spare.is_empty() else DIM, 14).custom_minimum_size.x = 210
+		text(r, strings.t("item." + str(kind)), GOLD if ctx.rules.items[kind].get("roman", false) else INK, 17).custom_minimum_size.x = 150
+		text(r, strings.t("ui.co.spare", {"n": spare.size(), "used": all.size() - spare.size()}), INK if not spare.is_empty() else DIM, 16).custom_minimum_size.x = 210
 		var mb := MenuButton.new()
 		mb.name = "Give_" + str(kind)
 		mb.text = strings.t("ui.equip")
 		mb.flat = false
 		mb.disabled = spare.is_empty()
-		raise_(mb, 13)
+		raise_(mb, 15)
 		var men := _suited(kind)
 		for i in men.size():
 			mb.get_popup().add_item(_suit_text(men[i], kind), i)
 		mb.get_popup().id_pressed.connect(func(i): command.emit("equip", [men[i].id, spare[0].id]))
 		r.add_child(mb)
-		text(r, item_tip(strings, ctx, kind), DIM, 13)
+		text(r, item_tip(strings, ctx, kind), DIM, 15)
 
 
 ## Everybody, those who know the weapon and have the worst one first.
@@ -476,7 +566,7 @@ func _gone() -> void:
 	var fallen: Array = state.company.fallen.duplicate()
 	var left: Array = state.company.get("deserted", []).duplicate()
 	if fallen.is_empty() and left.is_empty():
-		text(list, strings.t("ui.co.gone.none"), INK, 15)
+		text(list, strings.t("ui.co.gone.none"), INK, 17)
 	if not fallen.is_empty():
 		text(list, strings.t("ui.co.gone.fallen", {"n": fallen.size()}), GOLD, 16)
 	fallen.reverse()
