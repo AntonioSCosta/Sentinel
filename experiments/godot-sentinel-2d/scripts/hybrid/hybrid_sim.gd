@@ -3232,6 +3232,7 @@ func _in_the_way(f: Fighter, goal: Vector2) -> Fighter:
 		var o := fighters[j]
 		if o.side == f.side or not o.alive or o.extracted or o.panicking: continue
 		if raid != null and f.side == "rom" and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
+		if f.group != null and f.group.stealth and o.target != f: continue     # sneaking past: strike only at a foe who has turned on us
 		var to := o.pos - f.pos
 		var d := to.length()
 		if d > reach or (way != Vector2.ZERO and d > 0.5 and way.dot(to / d) < 0.2) or not nav.clear_line(f.pos, o.pos): continue
