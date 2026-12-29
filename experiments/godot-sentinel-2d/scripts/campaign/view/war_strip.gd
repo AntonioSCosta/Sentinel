@@ -188,7 +188,9 @@ func _page(state: Dictionary, ctx: SimContext, strings: Strings, page: String) -
 	_card.add_child(box)
 	var head := "war.intro." if page == "intro" else "war.end.%s." % page
 	var good: bool = page == "intro" or state.war.ending.kind != "defeat"
-	_text(box, strings.t(head + "title"), GOLD if good else RED, 28)
+	var top := Pane.row(box)
+	_text(top, strings.t(head + "title"), GOLD if good else RED, 28)
+	top.add_child(Pane.cross(_close.bind(page), strings.t("ui.close")))
 	_text(box, strings.t(head + "body"), INK, 17)
 	if page == "intro":
 		_text(box, strings.t("war.intro.hint"), GOLD, 16)
@@ -237,7 +239,7 @@ func _label(text: String, col: Color, tip: String) -> void:
 	_row.add_child(l)
 
 
-func _text(box: VBoxContainer, text: String, col: Color, px: int) -> void:
+func _text(box: Control, text: String, col: Color, px: int) -> void:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -81,6 +81,8 @@ static func ambush(state: Dictionary, ctx: SimContext) -> Dictionary:
 		return _no("no_road")
 	if float(ctx.region.terrain_at(p).cover) < 0.2:
 		return _no("no_cover")
+	if float(state.company.get("drill_until", 0.0)) > float(state.hours):   # R4: men at drill are not lying in wait
+		return _no("busy")
 	state.company.path = []
 	state.company.target = null
 	state.company.stance = "ambush"
@@ -445,6 +447,9 @@ static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_i
 	var it := Company.item(state, item_id)
 	if w.is_empty() or it.is_empty():
 		return _no("unknown")
+	for o in Company.mending(state):
+		if o.equipment.values().has(item_id):
+			return _no("item_away")   # it is with a man mending in a village
 	var slot: String = ctx.rules.items[it.kind].slot
 	for o in state.company.warriors:
 		for sl in o.equipment:
@@ -452,6 +457,103 @@ static func equip(state: Dictionary, ctx: SimContext, warrior_id: String, item_i
 				o.equipment[sl] = ""
 	w.equipment[slot] = item_id
 	return _ok(state)
+
+
+## R4: what he carries in `slot` goes back to the company's stores.
+static func unequip(state: Dictionary, warrior_id: String, slot: String) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var w := Company.warrior(state, warrior_id)
+	if w.is_empty() or str(w.equipment.get(slot, "")) == "":
+		return _no("unknown")
+	w.equipment[slot] = ""
+	return _ok(state)
+
+
+## R4: why today's drill cannot be held ("" when it can). With a warrior and a path, the drill is his alone: he learns it for good.
+static func train_why(state: Dictionary, ctx: SimContext, warrior_id := "", path := "") -> String:
+	if _free(state) != "":
+		return _free(state)
+	var t: Dictionary = ctx.rules.training
+	if warrior_id != "":
+		var w := Company.warrior(state, warrior_id)
+		if w.is_empty() or w.archetype == "chefe" or not (ctx.rules.paths.get(path) is Dictionary):
+			return "unknown"
+		if str(w.get("path", "")) != "":
+			return "has_path"
+		if not Company.is_fit(ctx, w):
+			return "man_hurt"
+		if int(w.xp) < int(t.path_xp):
+			return "too_green"
+		var weapons: Array = ctx.rules.paths[path].weapons
+		if not weapons.is_empty() and not weapons.has(Company.weapon_class(w, ctx.rules, state)):
+			return "wrong_weapon"
+	elif Company.pupils(state, ctx).is_empty():
+		return "no_pupils"
+	if state.get("locations", {}).get("pending") != null or float(state.company.busy_until) > float(state.hours):
+		return "busy"
+	if int(state.company.get("train_day", -1)) == Clock.day_of(state.hours):
+		return "trained_today"
+	if Company.hunted(state, ctx):
+		return "hunted"
+	return "no_food" if float(state.company.food) < float(t.food) else ""
+
+
+## R4: the day's drill. It takes hours, food and breath, so Rome marches while the men learn. Without a warrior it teaches
+## every fit recruit, up to the rank a drill can give; with one, it gives him his path.
+static func train(state: Dictionary, ctx: SimContext, warrior_id := "", path := "") -> Dictionary:
+	var why := train_why(state, ctx, warrior_id, path)
+	if why != "":
+		return _no(why)
+	var t: Dictionary = ctx.rules.training
+	var c: Dictionary = state.company
+	var learnt := []
+	if warrior_id != "":
+		var w := Company.warrior(state, warrior_id)
+		w.path = path
+		Company.remember(state, w, "path", {"path": path})
+		Chronicle.add(state, ctx, "learnt_path", {"warrior": w.id, "name": w.name, "path": path})
+		learnt.append(w.id)
+	else:
+		var xp := int(t.xp) + (int(t.teacher_xp) if not Company.teacher(state, ctx).is_empty() else 0)
+		for w in Company.pupils(state, ctx):
+			Company.gain_xp(state, ctx, w, mini(xp, int(t.cap) - int(w.xp)))
+			learnt.append(w.id)
+		Chronicle.add(state, ctx, "drilled", {"n": learnt.size(), "xp": xp})
+	c.train_day = Clock.day_of(state.hours)
+	c.food = float(c.food) - float(t.food)
+	c.fatigue = minf(100.0, float(c.get("fatigue", 0.0)) + float(t.fatigue))
+	c.path = []
+	c.target = null
+	c.scout = null
+	if c.stance != "rest":
+		c.stance = "march"
+	c.busy_until = float(state.hours) + float(t.hours)
+	c.drill_until = c.busy_until
+	return _ok(state, {"learnt": learnt})
+
+
+## R4: a hurt man is told to fight the next battle all the same (or let off again). He goes in as he is, and remembers it.
+static func call_up(state: Dictionary, ctx: SimContext, warrior_id: String, on: bool) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var w := Company.warrior(state, warrior_id)
+	if w.is_empty() or Company.is_fit(ctx, w):
+		return _no("unknown")
+	if on and float(w.health) < float(ctx.rules.health.call_above):
+		return _no("too_hurt")
+	w["called"] = on
+	return _ok(state)
+
+
+## R4: divides the spoils of the last battles, once (Spoils.why says what a plan may hold).
+static func divide(state: Dictionary, ctx: SimContext, plan: Dictionary) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var why := Spoils.why(state, ctx, plan)
+	if why != "":
+		return _no(why)
+	return _ok(state, {"outcome": Spoils.divide(state, ctx, plan)})
 
 
 static func set_group(state: Dictionary, ctx: SimContext, warrior_id: String, group: int) -> Dictionary:

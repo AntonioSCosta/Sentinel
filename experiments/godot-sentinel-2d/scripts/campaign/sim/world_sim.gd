@@ -90,7 +90,7 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 		var f := Rome.fort(state, c.scout.fort)
 		if Vision.company_pos(state).distance_to(ctx.region.site_pos(f.id)) <= float(ctx.rules.company.scout_km):
 			c.scout.hours = float(c.scout.hours) + dt
-			if float(c.scout.hours) >= float(ctx.rules.company.scout_hours):
+			if float(c.scout.hours) >= float(ctx.rules.company.scout_hours) * (float(ctx.rules.paths.scout.scout_hours) if Company.has_path(ctx, c, "scout") else 1.0):
 				_scouted(state, ctx, f)
 
 

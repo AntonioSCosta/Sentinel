@@ -25,7 +25,7 @@ func resolve(request: Dictionary) -> Dictionary:
 	for w in lus.warriors:
 		var p := _power(w)
 		if prepared:
-			p *= float(_rules.archetypes[w.archetype].get("ambush_mult", 1.0))
+			p *= float(_rules.archetypes[w.archetype].get("ambush_mult", 1.0)) * float(Company.fighting(w, _rules).ambush)
 		L += p
 	if prepared:
 		L *= float(ta.ambush_mult)
@@ -96,12 +96,8 @@ func resolve(request: Dictionary) -> Dictionary:
 
 
 func _power(w: Dictionary) -> float:
-	var p := float(_rules.archetypes[w.archetype].power)
+	var rank_power := 0.0
 	for r in _rules.xp.ranks:
 		if r.id == w.rank:
-			p += float(r.power)
-	for slot in w.equipment:
-		var it: Variant = w.equipment[slot]
-		if it != null:
-			p += float(_rules.items[it.kind].power)
-	return p * (0.4 + 0.6 * float(w.health) / 100.0) * (0.7 + 0.3 * float(w.morale) / 100.0)
+			rank_power = float(r.power)
+	return Company.prowess(w, _rules, rank_power)

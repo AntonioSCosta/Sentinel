@@ -77,6 +77,8 @@ func name_of(ctx: SimContext, id: String) -> String:
 func chronicle(ctx: SimContext, e: Dictionary) -> String:
 	var args := {}
 	var key := "chr." + str(e.code)
+	if e.code == "deserted" and not e.args.get("took", []).is_empty():
+		key += "_took"
 	var paths: bool = e.code in ["path_found", "rumour_path"]
 	for k in e.args:
 		var v: Variant = e.args[k]
@@ -109,6 +111,8 @@ func chronicle(ctx: SimContext, e: Dictionary) -> String:
 				args[k] = t("rank." + str(v))
 			"item":
 				args[k] = t("item." + str(v))
+			"path":
+				args[k] = t("path." + str(v))
 			_:
 				args[k] = v if v is float else str(v)   # t() writes 3.0 as 3
 	if e.code == "rome_band":

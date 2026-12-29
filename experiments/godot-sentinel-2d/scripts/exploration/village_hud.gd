@@ -4,10 +4,12 @@ extends CanvasLayer
 ## beside whatever the company stands next to, and, while someone is speaking, one panel: who they are, what they say and
 ## at most four answers. Nothing else is ever on screen: no stat bars, no portraits, no minimap, no lists.
 ##
-## The answers are real buttons, so arrows, Enter, the mouse and the number keys all work.
+## The answers are real buttons, so arrows, Enter, the mouse and the number keys all work. The cross (or Escape) ends the talk.
 
 ## An answer was picked (0-based).
 signal chosen(index: int)
+## The player closed the conversation without an answer.
+signal dismissed
 
 const TITLE := preload("res://assets/fonts/cinzel-latin-700-normal.woff2")
 const BODY := preload("res://assets/fonts/eb-garamond-latin-400-normal.woff2")
@@ -78,6 +80,10 @@ func _ready() -> void:
 	speaker = _label(head, TITLE, 22, BRONZE)
 	role = _label(head, BODY, 18, DIM)
 	role.size_flags_vertical = Control.SIZE_SHRINK_END
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	head.add_child(Pane.cross(func(): dismissed.emit(), ""))
 	box.add_child(_rule(5, 11))
 	said = _label(box, BODY, 22, INK)
 	said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

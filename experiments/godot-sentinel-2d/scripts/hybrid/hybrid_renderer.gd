@@ -544,7 +544,12 @@ func _draw_under(c: Node2D) -> void:
 		var text_label := "WITHDRAW" if sim.cart.captured else "SEIZE SUPPLIES"
 		var col := Color(0.93, 0.77, 0.45, 0.85)
 		c.draw_arc(mark_pos, 16.0, 0.0, TAU, 32, col, 1.5)
-		c.draw_string(_font, mark_pos + Vector2(-25, 28), tr(text_label), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+		var said := tr(text_label)
+		if sim.cart_by_hand() and sim.cart.unload_t > 0.0:
+			var part: float = sim.cart.unload_t / HybridSim.CART_UNLOAD_S
+			said = tr("UNLOADING %d%%") % int(part * 100.0)
+			c.draw_arc(mark_pos, 16.0, -PI * 0.5, -PI * 0.5 + TAU * part, 32, col, 4.0)
+		c.draw_string(_font, mark_pos + Vector2(-25, 28), said, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
 
 	# Subtle singed ground follows the path, with no dotted circles. Once the
 	# ball stops, at most two neighbouring vegetation tiles burn in place.

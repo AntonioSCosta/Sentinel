@@ -236,7 +236,7 @@ func test_place_panel_previews_a_far_place_with_its_sources_and_disabled_actions
 		out = "no sources line (%s) in %s" % [history, texts]
 	else:
 		var buttons: Array = panel.find_children("*", "Button", true, false)
-		var open: Array = buttons.filter(func(b): return not b.disabled and b.text != "?" and b.text != strings.t("act.leave"))
+		var open: Array = buttons.filter(func(b): return not b.disabled and b.text != "?" and b.name != "Close" and b.text != strings.t("act.leave"))
 		var preview: Array = buttons.filter(func(b): return b.disabled)
 		if not open.is_empty():
 			out = "actions open far away: %s" % [open.map(func(b): return b.text)]

@@ -23,8 +23,16 @@ func _initialize() -> void:
 		and str(s.rng) == str(before.rng) and int(s.revision) == int(before.revision))
 	_check("silver, food, fame and items are kept", int(s.company.silver) == int(before.company.silver)
 		and is_equal_approx(float(s.company.food), float(before.company.food)) and s.company.items.size() == before.company.items.size())
+	# R4 gives each man a loyalty, a skill and a service record: what an older save says of him stays as it was
+	var added := {}
+	var kept: Array = s.company.warriors.map(func(w):
+		var old: Dictionary = w.duplicate(true)
+		for k in ["loyalty", "path", "service"]:
+			added[k] = added.get(k, 0) + int(old.erase(k))
+		return old)
 	_check("the roster is kept warrior for warrior", s.company.warriors.size() == before.company.warriors.size()
-		and str(s.company.warriors) == str(before.company.warriors))
+		and str(kept) == str(before.company.warriors))
+	_check("and each man gets the fields he lacked", added.values().all(func(n): return n == kept.size()), str(added))
 	_check("discoveries, rumours and known sites are kept", str(s.intel.known) == str(before.intel.known)
 		and str(s.intel.rumours) == str(before.intel.rumours) and str(s.intel.paths) == str(before.intel.paths))
 	_check("receipts and cooldowns are kept (no result can apply twice)", str(s.encounter.receipts) == str(before.encounter.receipts)

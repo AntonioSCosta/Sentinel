@@ -2,6 +2,7 @@ extends SceneTree
 ## R2 measurement: plays the first campaign with scripted captains, one per strategy, on several seeds, and prints how
 ## each ends, when, and how the time went. Fights use the labelled test adapter, so results say what the campaign
 ## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
+## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
 const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless"]
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
@@ -14,6 +15,7 @@ const FIGHT := 150.0    ## seconds a real battle takes
 var ctx: SimContext
 var trace := false
 var words := Strings.new()
+var captain := ""
 
 
 func _initialize() -> void:
@@ -23,6 +25,7 @@ func _initialize() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	ctx = SimContext.micro_valley()
 	trace = args.has("trace")
+	captain = str(args.get("captain", ""))
 	var seeds := int(args.get("seeds", 8))
 	for plan in PLANS:
 		if args.has("plan") and args.plan != plan:
@@ -66,7 +69,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if _decide(plan, s):
+		if (captain != "" and _manage(s)) or _decide(plan, s):
 			acts += 1
 			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
 			t += THINK
@@ -92,7 +95,10 @@ func play(plan: String, seed: int) -> Dictionary:
 	var e: Variant = s.war.ending
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
-		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food)}
+		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
+		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
 
 ## One order, or false to let time pass.
@@ -152,6 +158,33 @@ func _decide(plan: String, s: Dictionary) -> bool:
 	if goal != "" and goal != at:
 		return Commands.move_to(s, ctx, ctx.region.site_pos(goal)).ok
 	return at != "" and c.stance != "rest" and Commands.rest(s).ok
+
+
+## R4: divides what there is to divide in the captain's way, and trains while the company has nothing on its hands.
+func _manage(s: Dictionary) -> bool:
+	if Spoils.due(s, ctx):
+		var here := Spoils.village_here(s, ctx)
+		var l := Spoils.left(s, ctx)
+		var arms: Array = l["items"].map(func(it): return it.id)
+		var plan := {}
+		match captain:
+			"fair": plan = Spoils.fair(s, ctx)
+			"generous": plan = {"men": {"silver": l.silver, "food": 0, "items": arms}}
+			"open":   # the men's usual part, and what is left of the arms to a village that needs them, if we stand in one
+				plan = Spoils.fair(s, ctx)
+				if here.is_empty() and Clock.day_of(s.hours) - int(Spoils.pot(s).day) < int(ctx.rules.spoils.wait_days):
+					return false
+				if not here.is_empty():
+					plan["to"] = here.id
+					plan["village"] = {"items": arms.filter(func(id): return not plan.men["items"].has(id))}
+		return Commands.divide(s, ctx, plan).ok
+	if captain == "greedy" or not s.company.path.is_empty() or s.company.stance == "ambush" or float(s.company.food) < 6.0:
+		return false
+	for w in s.company.warriors:
+		for p in ["swordsman", "spearman", "skirmisher"]:
+			if Commands.train_why(s, ctx, w.id, p) == "":
+				return Commands.train(s, ctx, w.id, p).ok
+	return Company.pupils(s, ctx).size() >= 3 and Commands.train(s, ctx).ok
 
 
 func _hunt(s: Dictionary) -> bool:
