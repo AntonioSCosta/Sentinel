@@ -15,7 +15,9 @@ func _initialize() -> void:
 		root.add_child(w)
 		var built := ""
 		var at := Vector2.ZERO
-		while not s.over():
+		var steps := 0
+		while not s.over() and steps < 200:
+			steps += 1
 			var b := s.beat()
 			if b.map + b.sky + str(b.get("card", "")) != built:
 				built = b.map + b.sky + str(b.get("card", ""))
@@ -26,7 +28,16 @@ func _initialize() -> void:
 				w.cast()
 			for id in s.cast():     # everybody where they are going to be
 				var a: Dictionary = s.cast()[id]
-				if w.people.has(id) and is_instance_valid(w.people[id]) and not a.get("follow", false): w.people[id].position = Vector2(a.at[0], a.at[1])
+				if w.people.has(id) and is_instance_valid(w.people[id]): w.people[id].position = at if a.get("follow", false) else Vector2(a.at[0], a.at[1])
+			for id in s.cast():     # and at every stop of their round
+				var a: Dictionary = s.cast()[id]
+				for stop in a.get("do", []):
+					count += 1
+					if w.way(Vector2(a.at[0], a.at[1]), Vector2(stop[0], stop[1]), 40.0).is_empty():
+						fails += 1
+						print("  FAIL %s cannot get to %s in %s" % [id, stop, s.v.b])
+			if s.beat().get("by", "") == "danger": s.v.torches_gone = 1
+			if s.advance(): continue
 			var open := s.open_things()
 			for x in open:
 				var to: Vector2 = w.people[x.actor].position if x.has("actor") else Vector2(x.at[0], x.at[1])
@@ -34,6 +45,10 @@ func _initialize() -> void:
 				if w.way(at, to, float(x.get("r", Prologue.REACH)) - 5.0).is_empty():
 					fails += 1
 					print("  FAIL no way to %s in %s from %s" % [x.id, s.v.b, at])
+			if open.is_empty():
+				fails += 1
+				print("  FAIL nothing to do in %s" % s.v.b)
+				break
 			var x: Dictionary = open[rng.randi() % open.size()]
 			at = w.settle(w.people[x.actor].position if x.has("actor") else Vector2(x.at[0], x.at[1]))
 			if x.has("say") and not s.choices(x.say).is_empty(): s.apply(s.choices(x.say)[rng.randi() % s.choices(x.say).size()].do)

@@ -42,12 +42,16 @@ func _run() -> void:
 		ok(g.mode == "title" and _buttons(g).size() == 2, "a broken save is set aside: %s" % bad)
 		g.free()
 	var s := Story.new()
+	var old := {"format": "sentinel.prologue.save", "version": 1, "facts": {"b": "meet"}}
+	g = await _open(Story.DIR, JSON.stringify({"now": old, "beat": old, "at": [10, 10]}))
+	ok(g.mode == "title" and _buttons(g).size() == 2, "a save of the first version is set aside, not misread")
+	g.free()
 	s.enter("flight")
 	g = await _open(Story.DIR, JSON.stringify({"now": s.to_save(), "beat": s.to_save(), "at": [-500.0, 90000.0]}))
 	ok(_buttons(g).size() == 3, "a good save can be continued")
 	g._resume(g._saved())
 	for i in 200: await process_frame
-	ok(g.mode in ["walk", "caught"] and g.story.v.b == "flight" and g.world.open(g.me.position), "and a place outside the map becomes one inside it (%s)" % g.mode)
+	ok(g.mode in ["walk", "fell"] and g.story.v.b == "flight" and g.world.open(g.me.position), "and a place outside the map becomes one inside it (%s)" % g.mode)
 	g.free()
 	DirAccess.remove_absolute(SAVE)
 	print("test_start: %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))

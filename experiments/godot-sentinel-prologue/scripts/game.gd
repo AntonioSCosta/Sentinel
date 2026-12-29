@@ -1,25 +1,28 @@
 class_name Prologue
 extends Node
-## Runs the prologue: title, cards, walking, speaking, being hunted, the end. What happens is decided by Story, where one can
-## walk by World; this node takes the keys, moves Viriato, shows the words and keeps the save.
+## Runs the prologue: title, cards, walking, speaking, being hunted, the end. What may happen is decided by Story, where one can
+## walk by World, what soldiers and frightened people do by Danger; this node takes the keys, moves Viriato, shows the words
+## and keeps the save.
 ## Arguments after `--`:  --lang=xx   --save=PATH   --data=DIR/
 
 const ZOOM := 3.0
 const SPEED := 64.0
 const RUN := 104.0
 const REACH := 32.0
-const LOST_AFTER := 25.0       ## seconds without getting on before the edge of the screen points the way
+const LOST_AFTER := 20.0       ## seconds without getting on before the edge of the screen points the way
+const SHOWN := 7.0             ## how long the objective stays on the screen
 const INK := Color("e9e0cc")
 const DIM := Color("a89f8b")
 const RUST := Color("c9834a")
-const KEYS := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "use": [KEY_E, KEY_ENTER, KEY_SPACE], "run": [KEY_SHIFT], "menu": [KEY_ESCAPE]}
+const LOOPS := ["wind", "rain", "fire", "stream", "crowd", "crickets", "dread"]
+const ONCE := ["horn", "alarm", "step", "clash", "shield", "sling", "thud", "thunder"]
+const KEYS := {"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "use": [KEY_E, KEY_ENTER, KEY_SPACE], "run": [KEY_SHIFT], "strike": [KEY_F, KEY_J], "menu": [KEY_ESCAPE]}
 
 var story: Story
 var world: World
-var watch: Watch
+var danger: Danger
 var me: Person
-var mode := "title"            ## title card say choose walk menu caught end missing
-var caught_times := 0
+var mode := "title"            ## title card say choose walk menu fell end missing
 var save_path := "user://prologue.json"
 var data_dir := Story.DIR
 var lang := ""
@@ -36,13 +39,22 @@ var _dark := 1.0               ## 1 black, 0 clear
 var _dark_to := 0.0
 var _after_dark := Callable()
 var _idle := 0.0
+var _told := 0.0               ## seconds the objective has been there
 var _since := 0.0              ## seconds in this mode
 var _covers: Array = []
 var _near := {}
+var _held := 0.0               ## seconds the key has been down on something that takes time
+var _blow := 0.0               ## until he can strike again
+var _shake := 0.0
+var _barks: Array = []         ## words over people's heads: {who, l: Label, left, far}
+var _thunder := 9.0
+var _flash := 0.0
+var _taught := false           ## the key to strike was shown
 
 var _cam: Camera2D
 var _marks: Node2D
 var _sky: Control
+var _over: Control
 var _shade: TextureRect
 var _black: ColorRect
 var _objective: Label
@@ -71,8 +83,9 @@ func _ready() -> void:
 			InputMap.action_add_event(k, e)
 	world = World.new()
 	add_child(world)
-	watch = Watch.new()
-	add_child(watch)
+	world.said.connect(func(who, key): bark(who, story.t("bark." + key)))
+	danger = Danger.new()
+	add_child(danger)
 	_cam = Camera2D.new()
 	_cam.zoom = Vector2.ONE * ZOOM
 	add_child(_cam)
@@ -81,15 +94,15 @@ func _ready() -> void:
 	_marks.draw.connect(_draw_marks)
 	add_child(_marks)
 	_ui()
-	for s in ["wind", "rain", "fire", "stream", "horn", "alarm"]:
+	for s in LOOPS + ONCE:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/%s.wav" % s)
-		if s not in ["horn", "alarm"]:
+		if s in LOOPS:
 			p.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			p.stream.loop_end = int(p.stream.get_length() * p.stream.mix_rate)
 			p.volume_db = -60.0
 			p.autoplay = true
-		else: p.volume_db = -9.0
+		else: p.volume_db = {"step": -24.0, "clash": -13.0, "shield": -13.0, "sling": -12.0, "thud": -11.0, "thunder": -10.0}.get(s, -9.0)
 		add_child(p)
 		_sounds[s] = p
 	story = Story.new(data_dir, lang)
@@ -134,6 +147,10 @@ func _ui() -> void:
 	_objective.position = Vector2(48, 36)
 	_state = _label(root, 24, RUST)
 	_state.position = Vector2(48, 74)
+	_over = Control.new()
+	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_over)
 	_prompt = _label(root, 28, INK)
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt.offset_left = -500; _prompt.offset_right = 500; _prompt.offset_top = -100; _prompt.offset_bottom = -50
@@ -228,10 +245,13 @@ func _to(m: String) -> void:
 	mode = m
 	_since = 0.0
 	_talk.visible = m in ["say", "choose"]
-	_card.visible = m in ["card", "caught"]
+	_card.visible = m in ["card", "fell"]
+	_menu.offset_left = 110 if m == "end" else 300      # the last page has two columns
+	_menu.offset_right = -_menu.offset_left
 	_menu.visible = m in ["title", "menu", "end", "missing"]
-	_objective.visible = m in ["walk", "say", "choose"] and _dark_to < 0.5
+	_objective.visible = m in ["walk", "choose"] and _dark_to < 0.5
 	_prompt.visible = m == "walk"
+	_over.visible = m in ["walk", "say", "choose"]
 
 
 func _title() -> void:
@@ -251,6 +271,7 @@ func _title() -> void:
 func _page_note(text: String) -> void:
 	var l := _label(_menu, 24, DIM)
 	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -288,13 +309,49 @@ func _end() -> void:
 	var f := FileAccess.open(save_path.get_basename() + "_outcome.json", FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(story.outcome(), " "))
 	_fade(1.0, func():
-		var kept := []
-		for k in [["council", "voice"], ["lead", "vow"], ["newcomer", "door"]]:
-			if story.v.has(k[1]): kept.append([story.t("%s.choice.%s" % [k[0], story.v[k[1]]]), 29, INK])
-		_page(_menu, [[story.t("ui.end.title"), 48, INK, 1], [" ", 6, DIM], [story.t("ui.end.kept"), 26, RUST]] + kept + [[" ", 6, DIM], [story.t("ui.end.fiction"), 24, DIM], [story.t("ui.end.prototype"), 24, DIM]])
+		_page(_menu, [[story.t("ui.end.title"), 44, INK, 1]])
+		_roster()
+		_page_note(story.t("ui.end.fiction"))
+		_page_note(story.t("ui.end.prototype"))
 		_button(_menu, story.t("ui.restart"), start)
 		_button(_menu, story.t("ui.quit"), _quit).grab_focus()
 		_to("end"))
+
+
+## Everybody by name: who is in the hills with him three years on, and what they are now; and who is not, and what became of them.
+func _roster() -> void:
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 60)
+	sides.alignment = BoxContainer.ALIGNMENT_CENTER
+	_menu.add_child(sides)
+	var here := story.with()
+	var gone := story.survivors().filter(func(id): return id not in here and story.fate(id) != "") + ["arantonius"]
+	for side in [["ui.end.with", here], ["ui.end.gone", gone]]:
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 660
+		col.add_theme_constant_override("separation", 3)
+		sides.add_child(col)
+		_label(col, 26, RUST).text = story.t(side[0])
+		var rows: Array = side[1].map(func(id): return [story.t("name." + id), epitaph(id)])
+		if side[0] == "ui.end.with":
+			if rows.is_empty(): rows.append(["", story.t("ui.end.nobody")])
+			if int(story.v.get("others", 0)) > 0 or story.v.has("strangers_free"): rows.append([story.t("ui.end.strangers"), story.t("ui.end.strangers.text")])
+			rows.append(["", story.t("ui.end.vow." + story.v.get("vow", "live"))])
+		for r in rows:
+			var l := _label(col, 23, INK if side[0] == "ui.end.with" else Color("b9b0a0"))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.text = (r[0] + ".  " if r[0] != "" else "") + r[1]
+
+
+## What became of somebody, in one line.
+func epitaph(id: String) -> String:
+	var f := story.fate(id)
+	if f == "with": return story.t("later." + id) + (" " + story.t("later.scar") if story.v.has("scar." + id) and id != "apano" else "")
+	if id == "arantonius": return story.t("end.arantonius")
+	if f == "dead": return story.t("end.dead.night" if story.v.has("night." + id) else ("end.dead" if story.v.has("saw." + id) else "end.left"))
+	if story.v.has("took." + id): return story.t("end.took")
+	if f == "fled": return story.t("end.fled")
+	return story.t("end.taken.seen" if story.v.has("camp_seen") else "end.taken")
 
 
 # ─────────────────────────── the save ───────────────────────────
@@ -354,12 +411,14 @@ func _enter(resumed := Vector2.INF) -> void:
 	if resumed == Vector2.INF: _snapshot = story.to_save()
 	_idle = 0.0
 	_objective.text = story.t(b.objective)
+	_told = 0.0
 	var look := "%s %s" % [b.map, b.sky]
 	var card: String = b.get("card", "") if resumed == Vector2.INF else ""
 	if look == _built and card == "":
 		world.refresh()
 		world.cast()
 		_dress()
+		danger.post(world, story, me)
 		_keep()
 		_open(b, resumed)
 		return
@@ -376,8 +435,10 @@ func _enter(resumed := Vector2.INF) -> void:
 		me.position = world.settle(resumed if resumed != Vector2.INF else (Vector2(b.at[0], b.at[1]) if b.has("at") else (_first_place(b.map) if other_map else was)))
 		_safe = me.position
 		_covers = world.map.get("cover", [])
-		watch.ease_off = 0
-		watch.post(world, story)
+		world.follow(0.0, me.position)
+		_clear_barks()
+		danger.ease_off = 0
+		danger.post(world, story, me)
 		_cam.limit_left = 0; _cam.limit_top = 0
 		_cam.limit_right = int(world.size.x); _cam.limit_bottom = int(world.size.y)
 		_cam.position = me.position
@@ -413,8 +474,11 @@ func _open(b: Dictionary, resumed: Vector2) -> void:
 func use(x: Dictionary) -> void:
 	if x.has("actor") and world.people.has(x.actor):
 		var p: Person = world.people[x.actor]
-		p.left = me.position.x < p.position.x
-		me.left = p.position.x < me.position.x
+		p.face(me.position)
+		me.face(p.position)
+	if x.has("bark"):
+		var by: Person = world.people.get(x.get("by", x.get("actor", "")), me)
+		bark(by, story.t("bark." + x.bark), 4.0)
 	if x.has("say"): _speak([x.say], x.get("do", []))
 	else:
 		story.apply(x.get("do", []))
@@ -502,10 +566,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			"say": _next_line()
 			"card":
 				if _since > 0.7: _open(story.beat(), Vector2.INF)
-			"caught":
-				if _since > 0.7: _let_go()
+			"fell":
+				if _since > 0.7: _get_up()
 			"walk":
-				if not _near.is_empty(): use(_near)
+				if not _near.is_empty() and not _near.has("hold"): use(_near)
+	elif mode == "walk" and not e.is_echo() and (e.is_action_pressed("strike") or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): strike()
 
 
 ## Keys 1 to 3 answer as well.
@@ -534,46 +599,221 @@ func _process(dt: float) -> void:
 	if not is_instance_valid(me): return
 	if mode == "walk": _walk(minf(dt, 0.05))
 	_cam.position = _cam.position.lerp(me.position, minf(1.0, dt * 6.0))
+	_shake = maxf(0.0, _shake - dt)
+	_cam.offset = Vector2(sin(_since * 61.0), cos(_since * 47.0)) * 5.0 * _shake
 	_listen(dt)
-	_shade.modulate.a = lerpf(_shade.modulate.a, 0.7 + 0.3 * watch.alarm(), minf(1.0, dt * 4.0))
+	var hurt := 1.0 - float(story.hp("viriato")) / 3.0
+	_shade.modulate = _shade.modulate.lerp(Color(1.0 + 4.0 * hurt, 1.0, 1.0, minf(1.0, 0.65 + 0.35 * danger.alarm() + 0.2 * hurt)), minf(1.0, dt * 4.0))
+	_told += dt
+	_objective.modulate.a = clampf(SHOWN - _told, 0.0, 1.0) if _idle < LOST_AFTER or danger.on() else 1.0
+	_say_barks(dt)
 	_talk.offset_top = _talk.offset_bottom - maxf(150.0, _talk.get_combined_minimum_size().y)     # wrapped text makes the box grow but never shrink
 	_marks.queue_redraw()
 	_sky.queue_redraw()
 
 
 func hidden() -> bool:
-	return not Input.is_action_pressed("run") and _covers.any(func(c): return me.position.distance_to(Vector2(c[0], c[1])) < float(c[2]))
+	if Input.is_action_pressed("run"): return false
+	if story.v.has("smothered") and story.v.b == "torches": return true
+	return _covers.any(func(c): return me.position.distance_to(Vector2(c[0], c[1])) < float(c[2]))
+
+
+## Holding somebody up is slow, and so is being hurt.
+func pace() -> float:
+	var k := 1.0
+	for id in story.with():
+		if not world.people.has(id): continue
+		k *= float(story.people[id].get("pace", 1.0)) if not story.people[id].has("pace_if") or story.holds(story.people[id].pace_if) else 1.0
+		if story.hp(id) == 1: k *= 0.93
+	return maxf(0.72, k)
 
 
 func _walk(dt: float) -> void:
 	_idle += dt
+	_blow = maxf(0.0, _blow - dt)
+	if _blow < 0.35 and me.pose == "strike": me.pose = ""
 	var dir := Input.get_vector("left", "right", "up", "down")
-	var pace := RUN if Input.is_action_pressed("run") else SPEED
-	if story.v.has("with_cumelius"): pace *= 0.9
-	if dir != Vector2.ZERO: me.shift(world.settle(me.position + dir * pace * dt))
+	var speed := (RUN if Input.is_action_pressed("run") else SPEED) * pace()
+	if dir != Vector2.ZERO:
+		var was := int(me._step / 4.0)
+		me.shift(world.settle(me.position + dir * speed * dt))
+		_face = dir.normalized()
+		if int(me._step / 4.0) != was:
+			_sounds.step.pitch_scale = 0.9 + 0.2 * float(hash(int(me._step)) % 10) / 10.0
+			_sounds.step.play()
+	me.limp = story.hp("viriato") < 3
+	world.player = me.position
 	world.follow(dt, me.position)
 	world.see_through(me.position, dt)
-	if not watch.men.is_empty():
-		if watch.step(dt, world, me.position, hidden()):
-			caught_times += 1
-			_page(_card, [[story.t("caught"), 40, INK], [story.t("caught.sub"), 30, DIM], [" ", 8, DIM], [story.t("ui.again"), 24, RUST]])
-			_fade(1.0, _to.bind("caught"))
-			return
-		_state.text = story.t("seen") if watch.alarm() >= 1.0 else (story.t("hidden") if hidden() else "")
-	else: _state.text = ""
+	_state.text = ""
+	if danger.on():
+		danger.step(dt, hidden())
+		_hear()
+		if mode != "walk": return
+		if hidden(): _state.text = story.t("hidden")
+		if story.advance(): return _enter()
+	for x in story.open_things():
+		if x.get("auto", false) and me.position.distance_to(place(x)) < reach(x): return use(x)
 	_near = nearest()
-	_prompt.text = "" if _near.is_empty() else "%s   %s" % [story.t("ui.next"), story.t("do." + _near.id)]
+	_hold(dt, dir)
+	_prompt.text = "" if _near.is_empty() else story.t("ui.hold" if _near.has("hold") else "ui.next") + "   " + what(_near)
+	if _near.is_empty() and danger.on() and not _taught and _foe_near():
+		_prompt.text = story.t("ui.strike") + "   " + story.t("do.strike")
 
 
-## Taken, and slipping away: back where something was last done, with everything done still done.
-func _let_go() -> void:
+func what(x: Dictionary) -> String:
+	return story.t("do." + x.get("label", x.id)).replace("{who}", story.called(x.get("who", "")))
+
+
+func _foe_near() -> bool:
+	return danger.men.any(func(m): return m.mode != "down" and m.p.position.distance_to(me.position) < 34.0)
+
+
+## Things that take time are done with the key held down, and dropped by walking off.
+func _hold(dt: float, dir: Vector2) -> void:
+	if _near.is_empty() or not _near.has("hold") or dir != Vector2.ZERO or not Input.is_action_pressed("use") or _since < 0.2:
+		if me.pose == "talk": me.pose = ""
+		_held = 0.0
+		return
+	_held += dt
+	me.pose = "talk"
+	if _held >= takes(_near):
+		_held = 0.0
+		me.pose = ""
+		use(_near)
+
+
+func takes(x: Dictionary) -> float:
+	return float(x.hold) * (0.45 if x.has("knife") and story.v.has("knife") else 1.0)
+
+
+var _face := Vector2.RIGHT
+
+
+func strike() -> void:
+	if _blow > 0.0 or not danger.on(): return
+	_blow = 0.75
+	me.pose = "strike"
+	var got := danger.strike(_face)
+	if got == "": return
+	_taught = true
+	_shake = 0.12
+	_sounds["shield" if got == "shield" else "thud"].play()
+
+
+## What the soldiers and the frightened did in this step, made to be seen and heard.
+func _hear() -> void:
+	var all := danger.heard
+	danger.heard = []
+	for h in all:
+		var who: Person = h[1]
+		match h[0]:
+			"call": bark(who, story.t("bark.%s.%s" % ["call" if h[2] == "free" else "held", who.id]), 2.6, true)
+			"search": bark(who, _one_of("search"), 2.0)
+			"lead": bark(me, _one_of("lead"), 1.8)
+			"seen": bark(who, _one_of("roman"), 1.6)
+			"held": if who.position.distance_to(me.position) < 260.0: bark(who, _one_of("grabbed"), 1.6)
+			"hurt": bark(who, _one_of("hurt"), 1.8); _sounds.thud.play()
+			"struck": _shake = 0.4; _sounds.thud.play()
+			"clash": if who.position.distance_to(me.position) < 300.0 and not _sounds.clash.playing: _sounds.clash.play()
+			"stone": _sounds.sling.play()
+			"joined":
+				bark(who, story.t("bark.joined"), 3.0)
+				world.refresh()
+				world.cast()
+				_keep()
+			"soldier_down", "down": if who.position.distance_to(me.position) < 300.0: _sounds.thud.play()
+			"taken", "dead":
+				_sounds.thud.play()
+				story.v["saw." + who.id] = 1
+				var near: Person = me
+				for p in world.followers(): if near == me or p.position.distance_to(me.position) < near.position.distance_to(me.position): near = p
+				bark(near, story.t("bark.lost_%s" % h[0]).replace("{who}", story.called(who.id)), 3.5)
+				world.refresh()
+				world.cast()
+				_keep()
+			"fell":
+				_fell()
+				return
+
+
+func _one_of(kind: String) -> String:
+	var n := 0
+	while story.words.has("bark.%s.%d" % [kind, n]): n += 1
+	return story.t("bark.%s.%d" % [kind, int(danger.clock * 10.0) % n])
+
+
+## Struck down. History says that he lived, so he does: somebody stops to pull him up, and pays for it.
+func _fell() -> void:
+	story.v.fell = int(story.v.get("fell", 0)) + 1
+	me.pose = "lie"
+	_shake = 0.5
+	_sounds.thud.play()
+	var line: Array = story.with().filter(func(id): return world.people.has(id)).map(func(id): return world.people[id])      # at the shelter nobody follows, and still somebody gets up
+	line.sort_custom(func(a, b): return a.position.distance_to(me.position) < b.position.distance_to(me.position))
+	var grown := line.filter(func(p): return not story.people[p.id].has("child"))
+	var lost: String = "" if line.is_empty() else (line if grown.is_empty() else grown)[0].id
+	if lost != "":
+		story.take(lost)
+		story.v["took." + lost] = 1
+	_page(_card, [[story.t("fell"), 40, INK], [story.t("fell.lost" if lost != "" else "fell.alone").replace("{who}", story.t("name." + lost)), 30, DIM], [" ", 8, DIM], [story.t("ui.again"), 24, RUST]])
+	_fade(1.0, _to.bind("fell"))
+
+
+func _get_up() -> void:
+	story.v["hp.viriato"] = 2
 	me.position = _safe
+	me.pose = ""
 	world.trail.clear()
 	_cam.position = me.position
-	watch.ease_off += 1
-	watch.back_to_rounds()
+	danger.back_off()
+	if story.beat().get("by", "") == "danger": story.v.torches_gone = 1     # they have what they came for
 	_dark_to = 0.0
 	_to("walk")
+	_changed()
+
+
+# ─────────────────────────── words over heads ───────────────────────────
+
+## Somebody says something in passing. `far`: heard from outside the picture too, at its edge, with the name.
+func bark(who: Person, text: String, secs := 3.0, far := false) -> void:
+	for b in _barks.duplicate(): if b.who == who: _drop(b)
+	var l := _label(_over, 25, INK)
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.reset_size()
+	_barks.append({"who": who, "l": l, "left": secs, "far": far, "text": text})
+
+
+func _drop(b: Dictionary) -> void:
+	b.l.queue_free()
+	_barks.erase(b)
+
+
+func _clear_barks() -> void:
+	for b in _barks.duplicate(): _drop(b)
+
+
+func _say_barks(dt: float) -> void:
+	for b in _barks.duplicate():
+		if mode == "walk": b.left -= dt
+		if b.left <= 0.0 or not is_instance_valid(b.who):
+			_drop(b)
+			continue
+		var at: Vector2 = (b.who.position + Vector2(0, -44.0 * b.who.scale.y) - _cam.get_screen_center_position()) * ZOOM + Vector2(800, 450)
+		var box := Rect2(30, 120, 1540, 660)
+		var out: bool = not box.has_point(at)
+		b.l.visible = not out or b.far
+		if out and b.far:
+			b.l.text = "%s: %s" % [story.t("name." + b.who.id), b.text]
+			at = at.clamp(box.position, box.end)
+		else: b.l.text = b.text
+		b.l.reset_size()
+		b.l.position = Vector2(clampf(at.x - b.l.size.x * 0.5, 20.0, 1580.0 - b.l.size.x), at.y - b.l.size.y).round()
+		b.l.modulate = Color(1, 1, 1, clampf(b.left * 2.0, 0.0, 1.0)) if not out else Color(RUST * 1.2, clampf(b.left * 2.0, 0.0, 1.0))
+	for i in _barks.size():     # one above the other when they would cover each other
+		for j in i:
+			if _barks[i].l.visible and _barks[j].l.visible and _barks[i].l.get_rect().intersects(_barks[j].l.get_rect()): _barks[i].l.position.y = _barks[j].l.position.y - 30.0
 
 
 func place(x: Dictionary) -> Vector2:
@@ -589,6 +829,7 @@ func nearest() -> Dictionary:
 	var best := {}
 	var d := INF
 	for x in story.open_things():
+		if x.get("auto", false) or x.has("actor") and world.people.has(x.actor) and world.people[x.actor].busy: continue     # in somebody's hands
 		var q := me.position.distance_to(place(x))
 		if q < reach(x) and q < d:
 			d = q
@@ -604,10 +845,25 @@ func _listen(dt: float) -> void:
 		for i in w[0].size() - 1:
 			stream = minf(stream, Geometry2D.get_closest_point_to_segment(me.position, Vector2(w[0][i][0], w[0][i][1]), Vector2(w[0][i + 1][0], w[0][i + 1][1])).distance_to(me.position))
 	var quiet := mode in ["title", "end"]
-	var loud := {"wind": 0.32, "rain": 0.55 if world.sky.get("falls", "") == "rain" else 0.0, "fire": 0.7 * clampf(1.0 - fire / 150.0, 0.0, 1.0), "stream": 0.4 * clampf(1.0 - stream / 170.0, 0.0, 1.0)}
+	var many := 0
+	for id in world.people: if is_instance_valid(world.people[id]) and world.people[id].position.distance_to(me.position) < 260.0: many += 1
+	var storm: bool = world.sky.get("falls", "") == "rain"
+	var alarm := danger.alarm() if danger.on() else 0.0
+	var loud := {"wind": 0.32, "rain": 0.5 if storm else 0.0, "fire": 0.7 * clampf(1.0 - fire / 150.0, 0.0, 1.0), "stream": 0.4 * clampf(1.0 - stream / 170.0, 0.0, 1.0),
+		"crowd": (0.5 if danger.sweep() and danger.on() else 0.16) * clampf(many / 12.0, 0.0, 1.0) if world.sky.get("falls", "") != "snow" else 0.0,
+		"crickets": 0.22 if world.sky.sky == 2 and not storm and world.sky.get("falls", "") == "" else 0.0,
+		"dread": 0.55 * alarm + (0.12 if story.v.b in ["knife", "ditch"] else 0.0)}
+	_sounds.crowd.pitch_scale = 1.22 if danger.sweep() and danger.on() else 1.0
 	for s in loud:
 		var p: AudioStreamPlayer = _sounds[s]
 		p.volume_db = linear_to_db(maxf(0.001, move_toward(db_to_linear(p.volume_db), 0.0 if quiet else loud[s], dt * 0.5)))
+	_flash = maxf(0.0, _flash - dt)
+	if storm and not quiet:
+		_thunder -= dt
+		if _thunder < 0.7 and _thunder + dt >= 0.7: _flash = 0.22       # the light comes before the sound
+		if _thunder <= 0.0:
+			_sounds.thunder.play()
+			_thunder = 13.0 + float(hash(int(_since * 100.0)) % 12)
 
 
 # ─────────────────────────── drawn over the world ───────────────────────────
@@ -619,18 +875,25 @@ func _draw_marks() -> void:
 	var centre := _cam.get_screen_center_position()
 	for x in story.open_things():
 		var at := place(x)
-		if at == Vector2.INF: continue
+		if at == Vector2.INF or x.get("auto", false): continue
 		var up := at + Vector2(0, (-44.0 if x.has("actor") else -26.0) + sin(t * 2.0))
 		var off := up - centre
 		if absf(off.x) < half.x - 6 and absf(off.y) < half.y - 6: _mark(up, 3.0 if x == _near else 2.0, INK if x == _near else Color(INK, 0.6))
 		elif _idle > LOST_AFTER:
 			var k := minf((half.x - 12) / maxf(1.0, absf(off.x)), (half.y - 12) / maxf(1.0, absf(off.y)))
 			_mark(centre + off * k, 3.0, Color(RUST, 0.6 + 0.3 * sin(t * 3.0)))
-	for m in watch.men:
-		if m.notice > 0.02 or m.lost > 0.0:
+	for m in danger.men:
+		if m.mode != "down" and not danger.sweep() and (m.notice > 0.02 or m.lost > 0.0):
 			var at: Vector2 = m.p.position + Vector2(-8, -42)
 			_marks.draw_rect(Rect2(at, Vector2(16, 2)), Color(0, 0, 0, 0.6))
 			_marks.draw_rect(Rect2(at, Vector2(16.0 * (1.0 if m.lost > 0.0 else m.notice), 2)), RUST)
+	for s in danger.shots: _marks.draw_line(s[0].lerp(s[1], 0.7 - s[2] * 4.0), s[0].lerp(s[1], 1.0 - s[2] * 4.0), Color(0.9, 0.88, 0.8, 0.8), 1.0)
+	for p in world.followers() + [me]:      # only wounds are marked: one drop for each
+		for i in story.whole(p.id) - story.hp(p.id): _marks.draw_circle(p.position + Vector2(-3.0 + i * 5.0, -41.0 * p.scale.y), 1.6, Color("a83a2a"))
+	if _held > 0.0 and not _near.is_empty():
+		var at := me.position + Vector2(0, -46)
+		_marks.draw_arc(at, 6.0, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 3.0)
+		_marks.draw_arc(at, 6.0, -PI * 0.5, -PI * 0.5 + TAU * minf(1.0, _held / takes(_near)), 24, INK, 2.0)
 
 
 func _mark(at: Vector2, r: float, col: Color) -> void:
@@ -639,6 +902,7 @@ func _mark(at: Vector2, r: float, col: Color) -> void:
 
 
 func _draw_sky() -> void:
+	if _flash > 0.0: _sky.draw_rect(Rect2(0, 0, 1600, 900), Color(0.8, 0.88, 1.0, 0.28 * _flash / 0.22 * (0.4 + 0.6 * absf(sin(_flash * 40.0)))))
 	var falls: String = world.sky.get("falls", "")
 	if falls == "": return
 	var t := Time.get_ticks_msec() / 1000.0

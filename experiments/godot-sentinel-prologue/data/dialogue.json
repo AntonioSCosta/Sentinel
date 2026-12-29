@@ -1,46 +1,13 @@
 {
- "apano_first": {
-  "lines": [
-   ["apano"],
-   ["viriato"],
-   ["apano"],
-   ["viriato"]
-  ]
- },
- "ewe": {
-  "lines": [
-   [""]
-  ]
- },
- "ewe_home": {
-  "lines": [
-   ["apano"],
-   ["viriato"],
-   ["apano"],
-   [""]
-  ]
- },
  "sunua_grain": {
   "lines": [
    ["sunua"],
    [""],
-   ["viriato"],
-   ["sunua"],
-   ["sunua"],
-   ["sunua"]
-  ]
- },
- "sunua_again": {
-  "lines": [
    ["sunua"]
   ]
  },
  "cumelius_first": {
   "lines": [
-   ["cumelius"],
-   ["viriato"],
-   ["cumelius"],
-   ["cumelius"],
    ["viriato"],
    ["cumelius"]
   ]
@@ -49,125 +16,96 @@
   "lines": [
    ["cumelius"],
    ["viriato"],
-   [""],
-   ["cumelius"]
+   [""]
   ]
  },
  "camira_first": {
   "lines": [
    ["camira"],
-   [""],
-   ["viriato"],
-   ["camira"],
-   [""],
-   ["camira"]
+   [""]
   ]
  },
  "camira_grain": {
   "lines": [
    ["camira"],
-   [""],
-   ["camira"]
-  ]
- },
- "burnt_house": {
-  "lines": [
    [""]
   ]
  },
- "tied_door": {
+ "tongius_first": {
   "lines": [
-   [""]
+   ["tongius"],
+   [""],
+   ["tongius"]
   ]
  },
- "horn_home": {
+ "tritia_first": {
   "lines": [
-   [""],
-   ["apano"]
+   ["tritia"],
+   ["cilea"]
+  ]
+ },
+ "doquirus_first": {
+  "lines": [
+   ["doquirus"]
   ]
  },
  "council": {
   "lines": [
    ["arantonius"],
-   ["sunua"],
-   ["arantonius"],
    ["arantonius"],
    ["cumelius"],
-   ["arantonius"],
-   ["cumelius"],
-   ["camira"],
-   ["arantonius"],
-   ["camira"],
    ["sunua"],
    [""]
   ],
   "choices": [
    {
-    "id": "hunger",
-    "do": ["voice=hunger", "council_done"],
-    "then": ["council_hunger", "council_end"]
-   },
-   {
     "id": "caution",
     "do": ["voice=caution", "council_done"],
-    "then": ["council_caution", "council_end"]
+    "then": ["council_caution"]
    },
    {
     "id": "together",
     "do": ["voice=together", "council_done"],
-    "then": ["council_together", "council_end"]
+    "then": ["council_together"]
+   },
+   {
+    "id": "hunger",
+    "do": ["voice=hunger", "council_done"],
+    "then": ["council_hunger"]
    }
-  ]
- },
- "council_hunger": {
-  "lines": [
-   ["sunua"],
-   ["cumelius"],
-   ["arantonius"]
   ]
  },
  "council_caution": {
   "lines": [
-   ["cumelius"],
-   ["sunua"],
-   ["arantonius"]
+   ["sunua"]
   ]
  },
  "council_together": {
   "lines": [
-   ["camira"],
-   ["cumelius"],
-   ["arantonius"]
+   ["tritia"]
   ]
  },
- "council_end": {
+ "council_hunger": {
   "lines": [
-   [""],
-   ["viriato"]
+   ["sunua"]
   ]
  },
  "cumelius_eve": {
   "lines": [
    ["cumelius"],
    ["viriato"],
-   ["cumelius"],
-   ["viriato"],
-   ["cumelius"]
+   [""]
   ]
  },
  "camira_eve": {
   "lines": [
    ["camira"],
    ["viriato"],
-   ["camira"],
-   [""]
+   ["camira"]
   ]
  },
  "sunua_eve": {
   "lines": [
-   ["sunua"],
-   ["viriato"],
-   ["sunua"],
    ["sunua"]
   ]
  },
@@ -175,55 +113,7 @@
   "lines": [
    ["arantonius"],
    ["viriato"],
-   ["arantonius"],
    ["arantonius"]
-  ]
- },
- "pack_bread": {
-  "lines": [
-   [""]
-  ]
- },
- "pack_blankets": {
-  "lines": [
-   [""]
-  ]
- },
- "pack_herbs": {
-  "lines": [
-   [""]
-  ]
- },
- "pack_rope": {
-  "lines": [
-   [""]
-  ]
- },
- "unpack": {
-  "lines": [
-   [""]
-  ]
- },
- "sleep": {
-  "lines": [
-   [""]
-  ]
- },
- "embers": {
-  "lines": [
-   [""]
-  ]
- },
- "door": {
-  "lines": [
-   [""]
-  ]
- },
- "gate": {
-  "lines": [
-   ["apano"],
-   ["viriato"],
-   [""]
   ]
  },
  "arantonius_go": {
@@ -231,153 +121,89 @@
    ["arantonius"],
    ["viriato"],
    ["arantonius"],
-   [""],
-   ["arantonius"]
-  ]
- },
- "sunua_thirst": {
-  "lines": [
-   ["sunua"],
-   ["viriato"]
-  ]
- },
- "fill": {
-  "lines": [
    [""]
-  ]
- },
- "sunua_water": {
-  "lines": [
-   ["sunua"],
-   ["sunua"]
-  ]
- },
- "apano_plain": {
-  "lines": [
-   ["apano"],
-   ["viriato"],
-   ["apano"]
   ]
  },
  "cumelius_plain": {
   "lines": [
-   ["cumelius"],
-   ["viriato"],
    ["cumelius"]
+  ]
+ },
+ "bread_plain": {
+  "lines": [
+   [""]
   ]
  },
  "disarm": {
   "lines": [
-   [""],
    ["interpreter"],
    ["cumelius"],
-   [""],
    ["interpreter"]
   ]
  },
  "knife": {
   "lines": [
-   [""],
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "give",
+    "do": ["knife_down"],
+    "then": ["knife_give"]
+   },
+   {
+    "id": "hide",
+    "do": ["knife_down", "knife"],
+    "then": ["knife_hide"]
+   }
+  ]
+ },
+ "knife_give": {
+  "lines": [
+   [""]
+  ]
+ },
+ "knife_hide": {
+  "lines": [
    [""]
   ]
  },
  "ditch": {
   "lines": [
    ["camira"],
-   ["viriato"],
    ["camira"],
    ["viriato"],
-   ["camira"],
-   ["viriato"],
-   ["camira"],
-   ["viriato"]
+   ["camira"]
   ]
  },
  "signal": {
   "lines": [
    [""],
-   [""],
-   [""]
-  ]
- },
- "apano_found": {
-  "lines": [
-   ["apano"],
-   ["viriato"]
-  ]
- },
- "sunua_last": {
-  "lines": [
-   ["sunua"],
-   ["viriato"],
-   ["sunua"],
-   [""],
-   ["sunua"]
-  ]
- },
- "cumelius_down": {
-  "lines": [
-   ["cumelius"],
-   [
-    "viriato",
-    ["grain=cumelius"]
-   ],
-   [
-    "viriato",
-    ["!grain=cumelius"]
-   ],
-   [""]
-  ]
- },
- "woman_lost": {
-  "lines": [
-   ["woman"],
-   ["viriato"]
-  ]
- },
- "elder_lost": {
-  "lines": [
-   ["elder"],
-   ["viriato"]
-  ]
- },
- "reeds": {
-  "lines": [
-   [""]
-  ]
- },
- "rope": {
-  "lines": [
-   [""]
-  ]
- },
- "no_rope": {
-  "lines": [
    [""]
   ]
  },
  "voice": {
   "lines": [
-   ["man"],
+   [""],
    [""]
   ],
   "choices": [
    {
     "id": "answer",
-    "do": ["with_man", "man_met"],
+    "do": ["talabus=with", "hp.talabus=1", "heard_voice", "met.talabus"],
     "then": ["voice_answer"]
    },
    {
     "id": "still",
-    "do": ["man_silent"],
+    "do": ["talabus=taken", "camp.talabus", "hp.talabus=2", "heard_voice"],
     "then": ["voice_still"]
    }
   ]
  },
  "voice_answer": {
   "lines": [
-   ["man"],
-   ["viriato"]
+   ["talabus"],
+   [""]
   ]
  },
  "voice_still": {
@@ -385,323 +211,141 @@
    [""]
   ]
  },
- "rocks": {
-  "lines": [
-   [""]
-  ]
- },
- "wood": {
-  "lines": [
-   [""]
-  ]
- },
- "water": {
-  "lines": [
-   [""]
-  ]
- },
  "hearth": {
   "lines": [
-   ["camira"],
    [""]
   ],
   "choices": [
    {
     "id": "small",
-    "do": ["fire=small"],
-    "then": ["hearth_small"]
+    "do": ["fire=small"]
    },
    {
     "id": "none",
-    "do": ["fire=none"],
-    "then": ["hearth_none"]
+    "do": ["fire=none"]
    }
-  ]
- },
- "hearth_small": {
-  "lines": [
-   [""]
-  ]
- },
- "hearth_none": {
-  "lines": [
-   [""]
-  ]
- },
- "cumelius_leg": {
-  "lines": [
-   ["camira"],
-   [
-    "",
-    ["herbs"]
-   ],
-   [
-    "camira",
-    ["herbs"]
-   ],
-   [
-    "",
-    ["!herbs"]
-   ],
-   [
-    "camira",
-    ["!herbs"]
-   ]
-  ]
- },
- "cumelius_late": {
-  "lines": [
-   [""],
-   ["cumelius"],
-   ["viriato"],
-   ["cumelius"],
-   [""]
   ]
  },
  "bread": {
   "lines": [
-   [
-    "",
-    ["bread>=2"]
-   ],
-   [
-    "",
-    ["sunua_bye", "bread<2"]
-   ],
-   [
-    "",
-    ["bread<1"]
-   ],
-   ["camira"]
+   [""]
   ],
   "choices": [
    {
-    "id": "weak",
-    "do": ["share=weak"],
-    "then": ["bread_weak"]
+    "id": "equal",
+    "do": ["share=equal"]
    },
    {
-    "id": "equal",
-    "do": ["share=equal"],
-    "then": ["bread_equal"]
+    "id": "weak",
+    "do": ["share=weak"]
    },
    {
     "id": "self",
-    "do": ["share=self"],
-    "then": ["bread_self"]
+    "do": ["share=self"]
    }
   ]
  },
- "bread_weak": {
+ "late": {
   "lines": [
-   [""]
-  ]
- },
- "bread_equal": {
-  "lines": [
-   [""]
-  ]
- },
- "bread_self": {
-  "lines": [
-   [""]
-  ]
- },
- "blankets": {
-  "lines": [
-   [""]
-  ]
- },
- "man_news": {
-  "lines": [
-   [
-    "man",
-    ["!man_met"]
-   ],
-   [
-    "viriato",
-    ["man_silent"]
-   ],
-   [
-    "",
-    ["!man_met"]
-   ],
-   ["man"],
-   ["viriato"],
-   ["man"],
    [""],
-   ["man"]
-  ]
- },
- "stone_sunua": {
-  "lines": [
-   [""]
-  ]
- },
- "stone_arantonius": {
-  "lines": [
    ["cumelius"],
-   [""],
+   ["viriato"],
    ["cumelius"]
-  ]
- },
- "stone_others": {
-  "lines": [
-   [""]
   ]
  },
  "lead": {
   "lines": [
-   ["cumelius"],
-   ["camira"],
-   ["camira"],
-   ["apano"],
+   [
+    "cumelius",
+    ["cumelius=with"]
+   ],
+   [
+    "tongius",
+    ["tongius=with", "!cumelius=with"]
+   ],
+   [
+    "apano",
+    ["apano=with"]
+   ],
+   [
+    "camira",
+    ["!apano=with", "camira=with"]
+   ],
+   [
+    "",
+    ["!apano=with", "!camira=with"]
+   ],
    [""]
   ],
   "choices": [
    {
     "id": "find",
-    "do": ["vow=find", "led"],
-    "then": ["lead_find", "lead_end"]
+    "do": ["vow=find", "led"]
    },
    {
     "id": "live",
-    "do": ["vow=live", "led"],
-    "then": ["lead_live", "lead_end"]
+    "do": ["vow=live", "led"]
    },
    {
     "id": "remember",
-    "do": ["vow=remember", "led"],
-    "then": ["lead_remember", "lead_end"]
+    "do": ["vow=remember", "led"]
    }
-  ]
- },
- "lead_find": {
-  "lines": [
-   ["camira"]
-  ]
- },
- "lead_live": {
-  "lines": [
-   [""]
-  ]
- },
- "lead_remember": {
-  "lines": [
-   ["cumelius"]
-  ]
- },
- "lead_end": {
-  "lines": [
-   ["cumelius"],
-   ["viriato"],
-   ["cumelius"]
   ]
  },
  "rome_news": {
   "lines": [
    ["traveller"],
-   ["viriato"],
    ["traveller"],
-   ["traveller"]
+   ["traveller"],
+   [
+    "tritia",
+    ["tritia=with", "cilea=taken"]
+   ],
+   [
+    "cilea",
+    ["cilea=with", "tritia=taken"]
+   ],
+   [
+    "sunua",
+    ["sunua=with", "apano=taken"]
+   ],
+   [
+    "traveller",
+    ["apano=taken"]
+   ]
   ]
  },
- "tell": {
+ "ships": {
   "lines": [
-   [""]
-  ],
-  "choices": [
-   {
-    "id": "told",
-    "do": ["truth=told"],
-    "then": ["tell_told"]
-   },
-   {
-    "id": "kept",
-    "do": ["truth=kept"],
-    "then": ["tell_kept"]
-   }
-  ]
- },
- "tell_told": {
-  "lines": [
-   ["cumelius"],
-   [""]
-  ]
- },
- "tell_kept": {
-  "lines": [
-   [""]
-  ]
- },
- "newcomer": {
-  "lines": [
-   ["newcomer"],
+   [
+    "cumelius",
+    ["cumelius=with"]
+   ],
+   [
+    "traveller",
+    ["!cumelius=with"]
+   ],
    ["viriato"],
-   ["newcomer"],
-   ["viriato"]
-  ],
-  "choices": [
-   {
-    "id": "open",
-    "do": ["door=open"],
-    "then": ["newcomer_open"]
-   },
-   {
-    "id": "watch",
-    "do": ["door=watch"],
-    "then": ["newcomer_watch"]
-   }
-  ]
- },
- "newcomer_open": {
-  "lines": [
-   [""]
-  ]
- },
- "newcomer_watch": {
-  "lines": [
-   [""]
-  ]
- },
- "jars": {
-  "lines": [
-   [""],
-   [""]
-  ]
- },
- "cumelius_ships": {
-  "lines": [
-   ["cumelius"],
-   ["camira"],
-   [""],
-   [
-    "apano",
-    ["vow=remember"]
-   ],
-   [
-    "apano",
-    ["vow=find"]
-   ],
-   [
-    "apano",
-    ["vow=live"]
-   ],
    [""]
   ]
  },
  "falcata": {
   "lines": [
-   [""],
    [""]
   ]
  },
  "overlook": {
   "lines": [
    [""],
-   ["camira"],
-   ["viriato"],
-   [""]
+   [
+    "apano",
+    ["apano=with"]
+   ],
+   [
+    "",
+    ["!apano=with"]
+   ],
+   ["viriato"]
   ]
  }
 }

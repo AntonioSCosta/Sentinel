@@ -1,38 +1,15 @@
 {
- "start": "meet",
+ "start": "morning",
  "beats": {
-  "meet": {
+  "morning": {
    "chapter": 1,
    "map": "village",
    "sky": "dawn",
-   "goal": ["met_boy"],
-   "objective": "obj.meet",
-   "card": "1",
-   "at": [790, 560],
-   "next": "ewe"
-  },
-  "ewe": {
-   "chapter": 1,
-   "map": "village",
-   "sky": "dawn",
-   "goal": ["with_ewe"],
-   "objective": "obj.ewe",
-   "next": "pen"
-  },
-  "pen": {
-   "chapter": 1,
-   "map": "village",
-   "sky": "dawn",
-   "goal": ["ewe_home"],
-   "objective": "obj.pen",
-   "next": "neighbours"
-  },
-  "neighbours": {
-   "chapter": 1,
-   "map": "village",
-   "sky": "day",
    "goal": ["met>=3"],
-   "objective": "obj.neighbours",
+   "objective": "obj.morning",
+   "card": "1",
+   "at": [790, 520],
+   "enter": ["food=1", "hp.cumelius=2"],
    "next": "fire"
   },
   "fire": {
@@ -41,9 +18,7 @@
    "sky": "day",
    "goal": ["at_fire"],
    "objective": "obj.fire",
-   "say": "horn_home",
    "sound": "horn",
-   "enter": ["arantonius_home"],
    "next": "council"
   },
   "council": {
@@ -53,7 +28,7 @@
    "goal": ["council_done"],
    "objective": "obj.council",
    "card": "2",
-   "at": [500, 420],
+   "at": [500, 424],
    "next": "evening"
   },
   "evening": {
@@ -67,29 +42,20 @@
   "pack": {
    "chapter": 2,
    "map": "village",
-   "sky": "evening",
-   "goal": ["ready"],
-   "objective": "obj.pack",
-   "next": "leave"
-  },
-  "leave": {
-   "chapter": 2,
-   "map": "village",
    "sky": "dawn",
    "goal": ["left"],
-   "objective": "obj.leave",
-   "at": [326, 326],
-   "card": "leave",
+   "objective": "obj.pack",
+   "at": [326, 366],
    "next": "wait"
   },
   "wait": {
    "chapter": 3,
    "map": "plain",
    "sky": "overcast",
-   "goal": ["arantonius_gone", "watered"],
+   "goal": ["arantonius_gone"],
    "objective": "obj.wait",
    "card": "3",
-   "at": [640, 470],
+   "at": [640, 500],
    "next": "disarm"
   },
   "disarm": {
@@ -122,8 +88,10 @@
    "sky": "rain",
    "goal": ["escaped"],
    "objective": "obj.flight",
+   "at": [668, 474],
    "say": "signal",
    "sound": "alarm",
+   "danger": "sweep",
    "next": "wood"
   },
   "wood": {
@@ -143,31 +111,36 @@
    "goal": ["fire"],
    "objective": "obj.shelter",
    "card": "4",
-   "at": [450, 330],
+   "at": [450, 340],
+   "next": "torches"
+  },
+  "torches": {
+   "chapter": 4,
+   "map": "shelter",
+   "sky": "night",
+   "goal": ["torches_gone"],
+   "objective": "obj.torches",
+   "only": ["fire=small"],
+   "by": "danger",
    "next": "care"
   },
   "care": {
    "chapter": 4,
    "map": "shelter",
    "sky": "night",
-   "goal": ["leg_seen", "share"],
+   "goal": ["slept"],
    "objective": "obj.care",
-   "next": "news"
-  },
-  "news": {
-   "chapter": 4,
-   "map": "shelter",
-   "sky": "night",
-   "goal": ["news"],
-   "objective": "obj.news",
+   "enter": ["@care"],
    "next": "stones"
   },
   "stones": {
    "chapter": 4,
    "map": "shelter",
    "sky": "dawn",
-   "goal": ["stones>=3"],
+   "goal": ["stones_done"],
    "objective": "obj.stones",
+   "at": [450, 340],
+   "enter": ["@night"],
    "next": "lead"
   },
   "lead": {
@@ -185,27 +158,8 @@
    "goal": ["rome_news"],
    "objective": "obj.w1",
    "card": "5",
-   "at": [450, 330],
-   "enter": ["year=1", "company=5", "!with_apano", "!with_cumelius", "!with_woman", "!with_elder", "!with_man"],
-   "next": "tell"
-  },
-  "tell": {
-   "chapter": 5,
-   "map": "shelter",
-   "sky": "snownight",
-   "goal": ["truth"],
-   "objective": "obj.tell",
-   "next": "w2"
-  },
-  "w2": {
-   "chapter": 5,
-   "map": "shelter",
-   "sky": "snow",
-   "goal": ["door", "jars"],
-   "objective": "obj.w2",
-   "card": "w2",
-   "at": [450, 330],
-   "enter": ["year=2", "company=8"],
+   "at": [450, 340],
+   "enter": ["@years", "year=1"],
    "next": "w3"
   },
   "w3": {
@@ -215,8 +169,8 @@
    "goal": ["ships"],
    "objective": "obj.w3",
    "card": "w3",
-   "at": [450, 330],
-   "enter": ["year=3", "company=12"],
+   "at": [450, 340],
+   "enter": ["year=3"],
    "next": "arm"
   },
   "arm": {
@@ -237,98 +191,76 @@
  },
  "things": [
   {
-   "id": "t_apano",
-   "map": "village",
-   "when": ["b=meet"],
-   "actor": "apano",
-   "say": "apano_first",
-   "do": ["met_boy"]
-  },
-  {
-   "id": "t_ewe",
-   "map": "village",
-   "when": ["b=ewe"],
-   "actor": "ewe",
-   "say": "ewe",
-   "do": ["with_ewe"]
-  },
-  {
-   "id": "t_pen",
-   "map": "village",
-   "when": ["b=pen"],
-   "at": [842, 372],
-   "say": "ewe_home",
-   "do": ["ewe_home", "!with_ewe"],
-   "r": 46
-  },
-  {
    "id": "t_sunua",
    "map": "village",
-   "when": ["b=neighbours", "!met_sunua"],
+   "when": ["b=morning", "!met.sunua"],
    "actor": "sunua",
    "say": "sunua_grain",
-   "do": ["met_sunua", "met+1", "grain=hand"]
-  },
-  {
-   "id": "t_sunua2",
-   "map": "village",
-   "when": ["b=neighbours", "met_sunua"],
-   "actor": "sunua",
-   "say": "sunua_again"
+   "do": ["met.sunua", "met+1", "grain=hand", "grain_hand"]
   },
   {
    "id": "t_cumelius",
    "map": "village",
-   "when": ["b=neighbours", "!met_cumelius"],
+   "when": ["b=morning", "!met.cumelius"],
    "actor": "cumelius",
    "say": "cumelius_first",
-   "do": ["met_cumelius", "met+1"]
-  },
-  {
-   "id": "g_cumelius",
-   "map": "village",
-   "when": ["b=neighbours", "met_cumelius", "grain=hand"],
-   "actor": "cumelius",
-   "say": "cumelius_grain",
-   "do": ["grain=cumelius"]
+   "do": ["met.cumelius", "met+1"]
   },
   {
    "id": "t_camira",
    "map": "village",
-   "when": ["b=neighbours", "!met_camira"],
+   "when": ["b=morning", "!met.camira"],
    "actor": "camira",
    "say": "camira_first",
-   "do": ["met_camira", "met+1"]
+   "do": ["met.camira", "met+1"]
+  },
+  {
+   "id": "t_tongius",
+   "map": "village",
+   "when": ["b=morning", "!met.tongius"],
+   "actor": "tongius",
+   "say": "tongius_first",
+   "do": ["met.tongius", "helped.tongius", "met+1"]
+  },
+  {
+   "id": "t_tritia",
+   "map": "village",
+   "when": ["b=morning", "!met.tritia"],
+   "actor": "tritia",
+   "say": "tritia_first",
+   "do": ["met.tritia", "met.cilea", "met+1"]
+  },
+  {
+   "id": "t_doquirus",
+   "map": "village",
+   "when": ["b=morning", "!met.doquirus"],
+   "actor": "doquirus",
+   "say": "doquirus_first",
+   "do": ["met.doquirus", "met+1"]
+  },
+  {
+   "id": "g_cumelius",
+   "map": "village",
+   "when": ["c=1", "met.cumelius", "grain=hand"],
+   "actor": "cumelius",
+   "say": "cumelius_grain",
+   "do": ["grain=cumelius", "hp.cumelius=3"]
   },
   {
    "id": "g_camira",
    "map": "village",
-   "when": ["b=neighbours", "met_camira", "grain=hand"],
+   "when": ["c=1", "met.camira", "grain=hand"],
    "actor": "camira",
    "say": "camira_grain",
    "do": ["grain=camira"]
-  },
-  {
-   "id": "look_burnt",
-   "map": "village",
-   "when": ["c=1"],
-   "at": [262, 506],
-   "say": "burnt_house"
-  },
-  {
-   "id": "look_door",
-   "map": "village",
-   "when": ["c=1", "!arantonius_home"],
-   "at": [520, 250],
-   "say": "tied_door"
   },
   {
    "id": "t_fire",
    "map": "village",
    "when": ["b=fire"],
    "at": [500, 392],
-   "do": ["at_fire"],
-   "r": 60
+   "r": 60,
+   "do": ["at_fire"]
   },
   {
    "id": "t_council",
@@ -341,164 +273,107 @@
   {
    "id": "e_cumelius",
    "map": "village",
-   "when": ["b=evening", "!eve_cumelius"],
+   "when": ["b=evening", "!eve.cumelius"],
    "actor": "cumelius",
    "say": "cumelius_eve",
-   "do": ["eve_cumelius", "eve+1"]
+   "do": ["eve.cumelius", "eve+1", "sling_kept"]
   },
   {
    "id": "e_camira",
    "map": "village",
-   "when": ["b=evening", "!eve_camira"],
+   "when": ["b=evening", "!eve.camira"],
    "actor": "camira",
    "say": "camira_eve",
-   "do": ["eve_camira", "eve+1"]
+   "do": ["eve.camira", "eve+1", "gap_known"]
   },
   {
    "id": "e_sunua",
    "map": "village",
-   "when": ["b=evening", "!eve_sunua"],
+   "when": ["b=evening", "!eve.sunua"],
    "actor": "sunua",
    "say": "sunua_eve",
-   "do": ["eve_sunua", "eve+1"]
+   "do": ["eve.sunua", "eve+1", "boy_told"]
   },
   {
    "id": "e_arantonius",
    "map": "village",
-   "when": ["b=evening", "!eve_arantonius"],
+   "when": ["b=evening", "!eve.arantonius"],
    "actor": "arantonius",
    "say": "arantonius_eve",
-   "do": ["eve_arantonius", "eve+1"]
+   "do": ["eve.arantonius", "eve+1", "guide_sent"]
   },
   {
    "id": "p_bread",
    "map": "village",
    "when": ["b=pack", "!bread", "packed<2"],
    "at": [284, 318],
-   "say": "pack_bread",
-   "do": ["bread", "packed+1", "bread+1"],
-   "r": 20
+   "r": 20,
+   "bark": "pack_bread",
+   "by": "viriato",
+   "do": ["bread", "packed+1", "food+2"]
   },
   {
    "id": "p_blankets",
    "map": "village",
    "when": ["b=pack", "!blankets", "packed<2"],
    "at": [312, 330],
-   "say": "pack_blankets",
-   "do": ["blankets", "packed+1"],
-   "r": 20
+   "r": 20,
+   "bark": "pack_blankets",
+   "by": "viriato",
+   "do": ["blankets", "packed+1"]
   },
   {
    "id": "p_herbs",
    "map": "village",
    "when": ["b=pack", "!herbs", "packed<2"],
    "at": [342, 330],
-   "say": "pack_herbs",
-   "do": ["herbs", "packed+1"],
-   "r": 20
+   "r": 20,
+   "bark": "pack_herbs",
+   "by": "viriato",
+   "do": ["herbs", "packed+1"]
   },
   {
    "id": "p_rope",
    "map": "village",
    "when": ["b=pack", "!rope", "packed<2"],
    "at": [368, 318],
-   "say": "pack_rope",
-   "do": ["rope", "packed+1"],
-   "r": 20
+   "r": 20,
+   "bark": "pack_rope",
+   "by": "viriato",
+   "do": ["rope", "packed+1"]
   },
   {
-   "id": "p_undo",
+   "id": "p_go",
    "map": "village",
    "when": ["b=pack", "packed>=2"],
-   "at": [326, 344],
-   "say": "unpack",
-   "do": ["!bread", "!blankets", "!herbs", "!rope", "!packed"],
-   "r": 26
-  },
-  {
-   "id": "p_ready",
-   "map": "village",
-   "when": ["b=pack", "packed>=2"],
-   "at": [326, 300],
-   "say": "sleep",
-   "do": ["ready"],
-   "r": 26
-  },
-  {
-   "id": "l_embers",
-   "map": "village",
-   "when": ["b=leave", "!embers"],
-   "at": [500, 392],
-   "say": "embers",
-   "do": ["embers"],
-   "r": 40
-  },
-  {
-   "id": "l_door",
-   "map": "village",
-   "when": ["b=leave", "!door_tied"],
-   "at": [326, 300],
-   "say": "door",
-   "do": ["door_tied"],
-   "r": 30
-  },
-  {
-   "id": "l_gate",
-   "map": "village",
-   "when": ["b=leave"],
-   "at": [66, 398],
-   "say": "gate",
-   "do": ["left"],
-   "r": 56
+   "at": [326, 390],
+   "r": 40,
+   "do": ["left"]
   },
   {
    "id": "w_arantonius",
    "map": "plain",
-   "when": ["b=wait", "!arantonius_gone"],
+   "when": ["b=wait"],
    "actor": "arantonius",
    "say": "arantonius_go",
    "do": ["arantonius_gone"]
   },
   {
-   "id": "w_sunua",
-   "map": "plain",
-   "when": ["b=wait", "!jar"],
-   "actor": "sunua",
-   "say": "sunua_thirst",
-   "do": ["jar"]
-  },
-  {
-   "id": "w_fill",
-   "map": "plain",
-   "when": ["b=wait", "jar", "!jar_full"],
-   "at": [1128, 430],
-   "say": "fill",
-   "do": ["jar_full"],
-   "r": 40
-  },
-  {
-   "id": "w_give",
-   "map": "plain",
-   "when": ["b=wait", "jar_full", "!watered"],
-   "actor": "sunua",
-   "say": "sunua_water",
-   "do": ["watered"]
-  },
-  {
-   "id": "w_apano",
-   "map": "plain",
-   "when": ["b=wait", "!talked_apano"],
-   "actor": "apano",
-   "say": "apano_plain",
-   "do": ["talked_apano"]
-  },
-  {
    "id": "w_cumelius",
    "map": "plain",
-   "when": ["b=wait", "!talked_cumelius"],
+   "when": ["b=wait", "!talked"],
    "actor": "cumelius",
    "say": "cumelius_plain",
-   "do": ["talked_cumelius"]
+   "do": ["talked"]
+  },
+  {
+   "id": "w_bread",
+   "map": "plain",
+   "when": ["!b=flight", "voice=hunger", "!loaf"],
+   "at": [560, 214],
+   "say": "bread_plain",
+   "r": 34,
+   "do": ["loaf", "food+1"]
   },
   {
    "id": "d_officer",
@@ -511,10 +386,9 @@
   {
    "id": "d_knife",
    "map": "plain",
-   "when": ["b=knife"],
+   "when": ["b=knife", "!knife_down"],
    "at": [640, 262],
    "say": "knife",
-   "do": ["knife_down"],
    "r": 40
   },
   {
@@ -528,191 +402,372 @@
   {
    "id": "f_apano",
    "map": "plain",
-   "when": ["b=flight", "!with_apano"],
+   "when": ["b=flight", "!apano"],
    "actor": "apano",
-   "say": "apano_found",
-   "do": ["with_apano"]
+   "hold": 0.5,
+   "bark": "apano_found",
+   "do": ["apano=with", "from_plain.apano"]
   },
   {
-   "id": "f_sunua",
+   "id": "f_sunua0",
    "map": "plain",
-   "when": ["b=flight", "!sunua_bye"],
+   "when": ["b=flight", "!sunua", "boy_told", "!apano=with"],
    "actor": "sunua",
-   "say": "sunua_last",
-   "do": ["sunua_bye", "bread+1"]
+   "hold": 1.6,
+   "bark": "sunua_boy",
+   "do": ["sunua=with", "from_plain.sunua"]
+  },
+  {
+   "id": "f_sunua1",
+   "map": "plain",
+   "when": ["b=flight", "!sunua", "!boy_told"],
+   "actor": "sunua",
+   "hold": 1.6,
+   "bark": "sunua_up",
+   "do": ["sunua=with", "from_plain.sunua"]
+  },
+  {
+   "id": "f_sunua2",
+   "map": "plain",
+   "when": ["b=flight", "!sunua", "boy_told", "apano=with"],
+   "actor": "sunua",
+   "hold": 1.6,
+   "bark": "sunua_up",
+   "do": ["sunua=with", "from_plain.sunua"]
   },
   {
    "id": "f_cumelius",
    "map": "plain",
-   "when": ["b=flight", "!with_cumelius"],
+   "when": ["b=flight", "!cumelius", "!grain=cumelius"],
    "actor": "cumelius",
-   "say": "cumelius_down",
-   "do": ["with_cumelius", "saved_cumelius", "helped+1"]
+   "hold": 1.8,
+   "bark": "cumelius_up",
+   "do": ["cumelius=with", "from_plain.cumelius"]
   },
   {
-   "id": "f_woman",
+   "id": "f_tongius",
    "map": "plain",
-   "when": ["b=flight", "!with_woman"],
-   "actor": "woman",
-   "say": "woman_lost",
-   "do": ["with_woman", "helped+1"]
+   "when": ["b=flight", "!tongius"],
+   "actor": "tongius",
+   "hold": 0.6,
+   "bark": "tongius_up",
+   "do": ["tongius=with", "from_plain.tongius"]
   },
   {
-   "id": "f_elder",
+   "id": "f_tritia0",
    "map": "plain",
-   "when": ["b=flight", "!with_elder"],
-   "actor": "elder",
-   "say": "elder_lost",
-   "do": ["with_elder", "helped+1"]
+   "when": ["b=flight", "!tritia", "met.tritia"],
+   "actor": "tritia",
+   "hold": 0.6,
+   "bark": "tritia_go",
+   "do": ["tritia=with", "from_plain.tritia"]
+  },
+  {
+   "id": "f_tritia1",
+   "map": "plain",
+   "when": ["b=flight", "!tritia", "!met.tritia"],
+   "actor": "tritia",
+   "hold": 2.2,
+   "bark": "tritia_who",
+   "do": ["tritia=with", "from_plain.tritia"]
+  },
+  {
+   "id": "f_cilea",
+   "map": "plain",
+   "when": ["b=flight", "!cilea"],
+   "actor": "cilea",
+   "hold": 0.6,
+   "bark": "cilea_go",
+   "do": ["cilea=with", "from_plain.cilea"]
+  },
+  {
+   "id": "f_doquirus",
+   "map": "plain",
+   "when": ["b=flight", "!doquirus"],
+   "actor": "doquirus",
+   "hold": 0.6,
+   "bark": "doquirus_go",
+   "do": ["doquirus=with", "from_plain.doquirus"]
   },
   {
    "id": "f_reeds",
    "map": "plain",
-   "when": ["b=flight", "with_apano"],
-   "at": [1050, 610],
-   "say": "reeds",
-   "do": ["escaped"],
-   "r": 44
+   "when": ["b=flight"],
+   "at": [1066, 612],
+   "r": 46,
+   "hold": 0.9,
+   "do": ["@plain", "escaped"]
   },
   {
    "id": "n_rope",
    "map": "wood",
    "when": ["b=wood", "rope", "!roped"],
    "at": [420, 470],
-   "say": "rope",
-   "do": ["roped"],
-   "r": 46
+   "r": 46,
+   "hold": 1.2,
+   "bark": "roped",
+   "by": "viriato",
+   "do": ["roped"]
   },
   {
-   "id": "n_norope",
+   "id": "n_guide",
    "map": "wood",
-   "when": ["b=wood", "!rope", "!tried"],
-   "at": [420, 470],
-   "say": "no_rope",
-   "do": ["tried"],
-   "r": 46
+   "when": ["b=wood", "doquirus=with", "!shown"],
+   "at": [380, 430],
+   "r": 90,
+   "auto": true,
+   "bark": "shown",
+   "by": "doquirus",
+   "do": ["shown"]
+  },
+  {
+   "id": "n_mule",
+   "map": "wood",
+   "when": ["b=wood", "!mule"],
+   "at": [330, 190],
+   "r": 30,
+   "hold": 1.6,
+   "knife": 1,
+   "bark": "mule",
+   "by": "viriato",
+   "do": ["mule", "food+1"]
   },
   {
    "id": "n_voice",
    "map": "wood",
-   "when": ["b=wood", "!man_met", "!man_silent"],
-   "at": [720, 560],
+   "when": ["b=wood", "!heard_voice"],
+   "at": [700, 400],
    "say": "voice",
-   "r": 90
+   "r": 70,
+   "auto": true
+  },
+  {
+   "id": "n_camp",
+   "map": "wood",
+   "when": ["b=wood", "!camp_seen"],
+   "at": [930, 570],
+   "r": 230,
+   "auto": true,
+   "bark": "camp",
+   "by": "viriato",
+   "do": ["camp_seen"]
+  },
+  {
+   "id": "n_free",
+   "map": "wood",
+   "when": ["b=wood", "camp.*", "*=taken"],
+   "actor": "*",
+   "each": ["apano", "sunua", "cumelius", "camira", "tongius", "tritia", "cilea", "doquirus", "talabus"],
+   "r": 26,
+   "hold": 2.0,
+   "knife": 1,
+   "bark": "freed",
+   "by": "*",
+   "do": ["*=with", "freed.*", "camp_seen"]
+  },
+  {
+   "id": "n_strangers",
+   "map": "wood",
+   "when": ["b=wood", "!strangers_free"],
+   "at": [1078, 622],
+   "r": 26,
+   "hold": 2.4,
+   "knife": 1,
+   "bark": "strangers",
+   "by": "rope0",
+   "do": ["strangers_free", "camp_seen"]
+  },
+  {
+   "id": "n_lure0",
+   "map": "wood",
+   "when": ["b=wood", "camp_seen", "!lured", "cumelius=with", "hp.cumelius>=3"],
+   "at": [830, 480],
+   "r": 44,
+   "bark": "lure",
+   "by": "cumelius",
+   "do": ["lured"]
+  },
+  {
+   "id": "n_lure1",
+   "map": "wood",
+   "when": ["b=wood", "camp_seen", "!lured", "cumelius=with", "hp.cumelius=2"],
+   "at": [830, 480],
+   "r": 44,
+   "bark": "lure_lame",
+   "by": "cumelius",
+   "do": ["lured", "hp.cumelius=1"]
   },
   {
    "id": "n_rocks",
    "map": "wood",
    "when": ["b=wood"],
    "at": [1120, 120],
-   "say": "rocks",
-   "do": ["at_rocks"],
-   "r": 56
-  },
-  {
-   "id": "s_wood1",
-   "map": "shelter",
-   "when": ["b=shelter", "!wood1"],
-   "at": [170, 392],
-   "say": "wood",
-   "do": ["wood1", "wood+1"]
-  },
-  {
-   "id": "s_wood2",
-   "map": "shelter",
-   "when": ["b=shelter", "!wood2"],
-   "at": [742, 400],
-   "say": "wood",
-   "do": ["wood2", "wood+1"]
-  },
-  {
-   "id": "s_water",
-   "map": "shelter",
-   "when": ["b=shelter", "!water"],
-   "at": [430, 474],
-   "say": "water",
-   "do": ["water"],
-   "r": 40
+   "r": 56,
+   "hold": 0.6,
+   "do": ["at_rocks"]
   },
   {
    "id": "s_fire",
    "map": "shelter",
-   "when": ["b=shelter", "wood>=2", "water"],
+   "when": ["b=shelter"],
    "at": [450, 292],
    "say": "hearth",
-   "r": 50
+   "r": 60
   },
   {
-   "id": "c_leg",
+   "id": "t_smother",
    "map": "shelter",
-   "when": ["b=care", "with_cumelius", "!leg_seen"],
-   "actor": "cumelius",
-   "say": "cumelius_leg",
-   "do": ["leg_seen"]
+   "when": ["b=torches", "!smothered"],
+   "at": [450, 292],
+   "r": 50,
+   "hold": 1.3,
+   "bark": "smother",
+   "by": "viriato",
+   "do": ["smothered"]
   },
   {
    "id": "c_late",
    "map": "shelter",
-   "when": ["b=care", "!with_cumelius", "!leg_seen"],
+   "when": ["b=care", "cumelius=late"],
    "actor": "cumelius",
-   "say": "cumelius_late",
-   "do": ["leg_seen", "late"]
+   "say": "late",
+   "do": ["cumelius=with", "hp.cumelius=1", "came_late"]
+  },
+  {
+   "id": "c_tend",
+   "map": "shelter",
+   "when": ["b=care", "*=with", "hp.*<4", "!tended.*", "care>=1"],
+   "actor": "*",
+   "each": ["tongius"],
+   "hold": 1.2,
+   "bark": "tended",
+   "by": "*",
+   "do": ["@treat.*"]
+  },
+  {
+   "id": "c_tend",
+   "map": "shelter",
+   "when": ["b=care", "*=with", "hp.*<3", "!tended.*", "care>=1"],
+   "actor": "*",
+   "each": ["cumelius", "talabus"],
+   "hold": 1.2,
+   "bark": "tended",
+   "by": "*",
+   "do": ["@treat.*"]
+  },
+  {
+   "id": "c_tend",
+   "map": "shelter",
+   "when": ["b=care", "*=with", "hp.*<2", "!tended.*", "care>=1"],
+   "actor": "*",
+   "each": ["apano", "sunua", "camira", "tritia", "cilea", "doquirus"],
+   "hold": 1.2,
+   "bark": "tended",
+   "by": "*",
+   "do": ["@treat.*"]
+  },
+  {
+   "id": "c_tend_v",
+   "map": "shelter",
+   "when": ["b=care", "hp.viriato<3", "!tended.viriato", "care>=1"],
+   "at": [426, 336],
+   "r": 20,
+   "hold": 1.2,
+   "bark": "tended_v",
+   "by": "viriato",
+   "do": ["@treat.viriato"]
   },
   {
    "id": "c_bread",
    "map": "shelter",
-   "when": ["b=care", "!share"],
-   "actor": "camira",
-   "say": "bread"
-  },
-  {
-   "id": "c_blankets",
-   "map": "shelter",
-   "when": ["b=care", "blankets", "!warm"],
-   "at": [380, 262],
-   "say": "blankets",
-   "do": ["warm"],
-   "r": 30
-  },
-  {
-   "id": "s_man",
-   "map": "shelter",
-   "when": ["b=news"],
-   "actor": "man",
-   "say": "man_news",
-   "do": ["news"]
-  },
-  {
-   "id": "o_sunua",
-   "map": "shelter",
-   "when": ["b=stones", "!st1"],
-   "at": [618, 236],
-   "say": "stone_sunua",
-   "do": ["st1", "stones+1"],
+   "when": ["b=care", "short", "!share"],
+   "at": [500, 300],
+   "say": "bread",
    "r": 26
+  },
+  {
+   "id": "c_sleep0",
+   "map": "shelter",
+   "when": ["b=care", "!short", "!cumelius=late"],
+   "at": [450, 292],
+   "r": 26,
+   "hold": 0.8,
+   "do": ["slept"]
+  },
+  {
+   "id": "c_sleep1",
+   "map": "shelter",
+   "when": ["b=care", "short", "share", "!cumelius=late"],
+   "at": [450, 292],
+   "r": 26,
+   "hold": 0.8,
+   "do": ["slept"]
+  },
+  {
+   "id": "o_stone",
+   "map": "shelter",
+   "when": ["b=stones", "!*=with", "!*=fled", "!st.*"],
+   "each": ["apano", "sunua", "cumelius", "camira", "tongius", "tritia", "cilea", "doquirus"],
+   "spots": [
+    [560, 234],
+    [596, 240],
+    [632, 234],
+    [668, 240],
+    [704, 234],
+    [560, 266],
+    [596, 260],
+    [632, 266]
+   ],
+   "r": 19,
+   "bark": "stone.*",
+   "by": "viriato",
+   "do": ["st.*", "stones+1"]
+  },
+  {
+   "id": "o_stone",
+   "map": "shelter",
+   "when": ["b=stones", "heard_voice", "!*=with", "!st.*"],
+   "each": ["talabus"],
+   "spots": [
+    [668, 260]
+   ],
+   "r": 19,
+   "bark": "stone.*",
+   "by": "viriato",
+   "do": ["st.*", "stones+1"]
   },
   {
    "id": "o_arantonius",
    "map": "shelter",
-   "when": ["b=stones", "!st2"],
-   "at": [650, 250],
-   "say": "stone_arantonius",
-   "do": ["st2", "stones+1"],
-   "r": 26
+   "when": ["b=stones", "!st.arantonius"],
+   "at": [704, 266],
+   "r": 19,
+   "bark": "stone.arantonius",
+   "by": "viriato",
+   "do": ["st.arantonius", "stones+1"]
   },
   {
    "id": "o_others",
    "map": "shelter",
-   "when": ["b=stones", "!st3"],
-   "at": [682, 236],
-   "say": "stone_others",
-   "do": ["st3", "stones+1"],
-   "r": 26
+   "when": ["b=stones", "!st.others"],
+   "at": [740, 250],
+   "r": 19,
+   "bark": "stone.others",
+   "by": "viriato",
+   "do": ["st.others", "stones+1"]
+  },
+  {
+   "id": "o_done",
+   "map": "shelter",
+   "when": ["b=stones", "stones>=1"],
+   "at": [450, 300],
+   "r": 44,
+   "do": ["stones_done"]
   },
   {
    "id": "s_lead",
    "map": "shelter",
-   "when": ["b=lead", "!vow"],
+   "when": ["b=lead"],
    "at": [450, 292],
    "say": "lead",
    "r": 60
@@ -726,35 +781,12 @@
    "do": ["rome_news"]
   },
   {
-   "id": "y_tell",
-   "map": "shelter",
-   "when": ["b=tell"],
-   "at": [450, 292],
-   "say": "tell",
-   "r": 60
-  },
-  {
-   "id": "y_new",
-   "map": "shelter",
-   "when": ["b=w2", "!door"],
-   "actor": "newcomer",
-   "say": "newcomer"
-  },
-  {
-   "id": "y_jars",
-   "map": "shelter",
-   "when": ["b=w2", "!jars"],
-   "at": [330, 262],
-   "say": "jars",
-   "do": ["jars"],
-   "r": 30
-  },
-  {
    "id": "y_ships",
    "map": "shelter",
    "when": ["b=w3"],
-   "actor": "cumelius",
-   "say": "cumelius_ships",
+   "at": [450, 292],
+   "say": "ships",
+   "r": 60,
    "do": ["ships"]
   },
   {
@@ -763,8 +795,8 @@
    "when": ["b=arm"],
    "at": [566, 270],
    "say": "falcata",
-   "do": ["armed"],
-   "r": 34
+   "r": 34,
+   "do": ["armed"]
   },
   {
    "id": "y_view",
@@ -772,350 +804,954 @@
    "when": ["b=overlook"],
    "at": [836, 330],
    "say": "overlook",
-   "do": ["done"],
-   "r": 46
+   "r": 46,
+   "do": ["done"]
   }
  ],
  "actors": {
   "village": [
    {
     "id": "apano",
-    "at": [820, 548],
-    "when": ["b=meet"]
-   },
-   {
-    "id": "apano",
-    "at": [806, 392],
-    "when": ["b=ewe"]
-   },
-   {
-    "id": "apano",
-    "at": [806, 392],
-    "when": ["b=pen"]
-   },
-   {
-    "id": "apano",
-    "at": [470, 350],
-    "when": ["c=1"]
-   },
-   {
-    "id": "apano",
-    "at": [470, 350],
-    "when": ["c=2", "!b=leave"]
-   },
-   {
-    "id": "apano",
-    "at": [104, 384],
-    "when": ["b=leave"]
-   },
-   {
-    "id": "ewe",
-    "at": [930, 650],
-    "when": ["b=meet"]
-   },
-   {
-    "id": "ewe",
-    "at": [930, 650],
-    "when": ["b=ewe"]
-   },
-   {
-    "id": "ewe",
     "at": [0, 0],
-    "when": ["with_ewe"],
+    "when": ["c=1"],
     "follow": true
    },
    {
-    "id": "ewe",
-    "at": [880, 342],
-    "when": ["!left"]
+    "id": "sunua",
+    "at": [452, 566],
+    "when": ["b=morning"],
+    "do": [
+     [452, 566, "work", 11],
+     [500, 560, "stand", 3, "portadora"],
+     [452, 566, "work", 9]
+    ]
+   },
+   {
+    "id": "cumelius",
+    "at": [222, 540],
+    "when": ["b=morning"],
+    "do": [
+     [222, 540, "sit", 13],
+     [252, 412, "talk", 6]
+    ],
+    "lame": true
+   },
+   {
+    "id": "camira",
+    "at": [604, 322],
+    "when": ["b=morning"],
+    "do": [
+     [604, 322, "work", 9],
+     [548, 404, "stand", 3, "portadora"],
+     [604, 322, "work", 7]
+    ]
+   },
+   {
+    "id": "tongius",
+    "at": [212, 512],
+    "when": ["b=morning"],
+    "do": [
+     [212, 512, "work", 9],
+     [300, 520, "stand", 2, "carregador"],
+     [322, 494, "work", 5, "", "l"]
+    ]
+   },
+   {
+    "id": "tritia",
+    "at": [640, 514],
+    "when": ["b=morning"],
+    "do": [
+     [640, 514, "work", 12, "moleira"],
+     [600, 440, "talk", 5]
+    ]
+   },
+   {
+    "id": "cilea",
+    "at": [694, 520],
+    "when": ["b=morning"],
+    "do": [
+     [694, 520, "talk", 8, "", "l"],
+     [482, 572, "stand", 3, "portadora"],
+     [694, 520, "work", 8, "moleira", "l"]
+    ]
+   },
+   {
+    "id": "doquirus",
+    "at": [812, 410],
+    "when": ["b=morning"],
+    "do": [
+     [812, 410, "stand", 7],
+     [900, 420, "talk", 5],
+     [812, 410, "stand", 3]
+    ]
+   },
+   {
+    "id": "folk0",
+    "at": [760, 300],
+    "when": ["b=morning"],
+    "do": [
+     [760, 300, "talk", 5],
+     [500, 408, "stand", 3, "portadora"],
+     [744, 292, "work", 6]
+    ],
+    "role": "mulher",
+    "look": 0,
+    "hail": "hail_a"
+   },
+   {
+    "id": "folk1",
+    "at": [398, 290],
+    "when": ["b=morning"],
+    "do": [
+     [398, 290, "stand", 3, "carregador"],
+     [470, 344, "stand", 2, "carregador"],
+     [398, 290, "work", 5, "lenhador"]
+    ],
+    "role": "homem",
+    "look": 2,
+    "hail": "hail_b"
+   },
+   {
+    "id": "folk2",
+    "at": [880, 340],
+    "when": ["b=morning"],
+    "do": [
+     [880, 340, "work", 4, "portadora"],
+     [560, 470, "stand", 3, "portadora"],
+     [352, 400, "talk", 5]
+    ],
+    "role": "mulher",
+    "look": 1,
+    "hail": "hail_c"
+   },
+   {
+    "id": "folk3",
+    "at": [556, 398],
+    "when": ["b=morning"],
+    "do": [
+     [556, 398, "sit", 20],
+     [530, 270, "stand", 6]
+    ],
+    "role": "anciao",
+    "look": 1,
+    "hail": "hail_d"
+   },
+   {
+    "id": "folk4",
+    "at": [120, 440],
+    "when": ["b=morning"],
+    "do": [
+     [120, 440, "work", 9],
+     [150, 470, "work", 8],
+     [180, 440, "work", 6]
+    ],
+    "role": "lavrador",
+    "look": 0,
+    "hail": "hail_e"
+   },
+   {
+    "id": "folk5",
+    "at": [376, 418],
+    "when": ["b=morning"],
+    "do": [
+     [376, 418, "work", 10],
+     [404, 432, "stand", 3]
+    ],
+    "role": "ferreiro",
+    "look": 2,
+    "hail": "hail_f"
+   },
+   {
+    "id": "child0",
+    "at": [600, 430],
+    "when": ["b=morning"],
+    "do": [
+     [600, 430, "stand", 1],
+     [566, 520, "stand", 0.6],
+     [620, 560, "stand", 0.8],
+     [690, 430, "stand", 1.2]
+    ],
+    "role": "homem",
+    "look": 1,
+    "scale": 0.6,
+    "run": true
+   },
+   {
+    "id": "child1",
+    "at": [620, 416],
+    "when": ["b=morning"],
+    "do": [
+     [620, 416, "stand", 1.4],
+     [580, 506, "stand", 0.5],
+     [600, 570, "stand", 0.6],
+     [706, 440, "stand", 1.4]
+    ],
+    "role": "homem",
+    "look": 2,
+    "scale": 0.62,
+    "run": true
    },
    {
     "id": "sheep0",
     "at": [870, 356],
     "when": [],
+    "do": [
+     [870, 356, "work", 7],
+     [882, 351, "stand", 3]
+    ],
     "role": "ovelha",
-    "look": 0,
-    "solo": true
+    "look": 0
    },
    {
     "id": "sheep1",
-    "at": [905, 338],
+    "at": [905, 340],
     "when": [],
+    "do": [
+     [905, 340, "work", 9],
+     [891, 346, "stand", 4]
+    ],
     "role": "ovelha",
-    "look": 1,
-    "solo": true
+    "look": 1
    },
    {
     "id": "sheep2",
     "at": [890, 372],
     "when": [],
+    "do": [
+     [890, 372, "work", 11],
+     [902, 367, "stand", 5]
+    ],
     "role": "ovelha",
-    "look": 2,
-    "solo": true
+    "look": 2
    },
    {
     "id": "sheep3",
-    "at": [918, 360],
+    "at": [918, 362],
     "when": [],
+    "do": [
+     [918, 362, "work", 13],
+     [904, 368, "stand", 6]
+    ],
     "role": "ovelha",
-    "look": 3,
-    "solo": true
+    "look": 3
    },
    {
-    "id": "sunua",
-    "at": [450, 556],
-    "when": ["c=1"]
-   },
-   {
-    "id": "sunua",
-    "at": [462, 392],
-    "when": ["c=2", "!b=leave"]
-   },
-   {
-    "id": "sunua",
-    "at": [120, 408],
-    "when": ["b=leave"]
-   },
-   {
-    "id": "cumelius",
-    "at": [222, 470],
-    "when": ["c=1"]
-   },
-   {
-    "id": "cumelius",
-    "at": [544, 356],
-    "when": ["c=2", "!b=leave"]
-   },
-   {
-    "id": "cumelius",
-    "at": [150, 384],
-    "when": ["b=leave"]
-   },
-   {
-    "id": "camira",
-    "at": [612, 322],
-    "when": ["c=1"]
-   },
-   {
-    "id": "camira",
-    "at": [548, 396],
-    "when": ["c=2", "!b=leave"]
-   },
-   {
-    "id": "camira",
-    "at": [170, 412],
-    "when": ["b=leave"]
+    "id": "sheep4",
+    "at": [856, 340],
+    "when": [],
+    "do": [
+     [856, 340, "work", 15],
+     [868, 335, "stand", 7]
+    ],
+    "role": "ovelha",
+    "look": 0
    },
    {
     "id": "arantonius",
     "at": [500, 346],
     "when": ["b=fire"],
-    "from": [90, 398]
+    "from": [60, 398]
    },
    {
     "id": "arantonius",
     "at": [500, 346],
-    "when": ["c=2", "!b=leave"]
+    "when": ["b=council"],
+    "pose": "talk"
    },
    {
     "id": "arantonius",
-    "at": [84, 410],
-    "when": ["b=leave"]
+    "at": [520, 262],
+    "when": ["b=evening"]
+   },
+   {
+    "id": "apano",
+    "at": [470, 352],
+    "when": ["b=council"]
+   },
+   {
+    "id": "apano",
+    "at": [470, 352],
+    "when": ["b=evening"]
+   },
+   {
+    "id": "sunua",
+    "at": [462, 394],
+    "when": ["b=fire"],
+    "sit": true
+   },
+   {
+    "id": "sunua",
+    "at": [462, 394],
+    "when": ["b=council"],
+    "sit": true
+   },
+   {
+    "id": "sunua",
+    "at": [452, 540],
+    "when": ["b=evening"],
+    "sit": true
+   },
+   {
+    "id": "cumelius",
+    "at": [544, 358],
+    "when": ["b=fire"],
+    "sit": true
+   },
+   {
+    "id": "cumelius",
+    "at": [544, 358],
+    "when": ["b=council"],
+    "sit": true
+   },
+   {
+    "id": "cumelius",
+    "at": [600, 404],
+    "when": ["b=evening"],
+    "sit": true
+   },
+   {
+    "id": "camira",
+    "at": [548, 400],
+    "when": ["b=fire"]
+   },
+   {
+    "id": "camira",
+    "at": [548, 400],
+    "when": ["b=council"]
+   },
+   {
+    "id": "camira",
+    "at": [588, 330],
+    "when": ["b=evening"]
+   },
+   {
+    "id": "tongius",
+    "at": [590, 360],
+    "when": ["b=fire"]
+   },
+   {
+    "id": "tongius",
+    "at": [590, 360],
+    "when": ["b=council"]
+   },
+   {
+    "id": "tongius",
+    "at": [590, 360],
+    "when": ["b=evening"]
+   },
+   {
+    "id": "tritia",
+    "at": [424, 408],
+    "when": ["b=fire"],
+    "sit": true
+   },
+   {
+    "id": "tritia",
+    "at": [424, 408],
+    "when": ["b=council"],
+    "sit": true
+   },
+   {
+    "id": "tritia",
+    "at": [424, 408],
+    "when": ["b=evening"],
+    "sit": true
+   },
+   {
+    "id": "cilea",
+    "at": [442, 424],
+    "when": ["b=fire"],
+    "sit": true
+   },
+   {
+    "id": "cilea",
+    "at": [442, 424],
+    "when": ["b=council"],
+    "sit": true
+   },
+   {
+    "id": "cilea",
+    "at": [442, 424],
+    "when": ["b=evening"],
+    "sit": true
+   },
+   {
+    "id": "doquirus",
+    "at": [408, 384],
+    "when": ["b=fire"]
+   },
+   {
+    "id": "doquirus",
+    "at": [408, 384],
+    "when": ["b=council"]
+   },
+   {
+    "id": "doquirus",
+    "at": [408, 384],
+    "when": ["b=evening"]
    },
    {
     "id": "folk0",
-    "at": [690, 520],
-    "when": ["c=1"],
+    "at": [440, 372],
+    "when": ["!b=pack"],
     "role": "mulher",
-    "look": 0
-   },
-   {
-    "id": "folk0",
-    "at": [440, 370],
-    "when": ["c=2", "!b=leave"],
-    "role": "mulher",
-    "look": 0
-   },
-   {
-    "id": "folk0",
-    "at": [200, 384],
-    "when": ["b=leave"],
-    "role": "portadora",
-    "look": 0
+    "look": 0,
+    "sit": true
    },
    {
     "id": "folk1",
-    "at": [760, 240],
-    "when": ["c=1"],
+    "at": [580, 384],
+    "when": ["!b=pack"],
     "role": "homem",
-    "look": 2
-   },
-   {
-    "id": "folk1",
-    "at": [580, 378],
-    "when": ["c=2", "!b=leave"],
-    "role": "homem",
-    "look": 2
-   },
-   {
-    "id": "folk1",
-    "at": [226, 410],
-    "when": ["b=leave"],
-    "role": "carregador",
-    "look": 2
+    "look": 2,
+    "sit": true
    },
    {
     "id": "folk2",
-    "at": [560, 480],
-    "when": ["c=1"],
-    "role": "moleira",
-    "look": 1
-   },
-   {
-    "id": "folk2",
-    "at": [470, 424],
-    "when": ["c=2", "!b=leave"],
+    "at": [470, 432],
+    "when": ["!b=pack"],
     "role": "mulher",
-    "look": 1
-   },
-   {
-    "id": "folk2",
-    "at": [252, 384],
-    "when": ["b=leave"],
-    "role": "portadora",
-    "look": 1
+    "look": 1,
+    "sit": true
    },
    {
     "id": "folk3",
-    "at": [350, 420],
-    "when": ["c=1"],
+    "at": [532, 434],
+    "when": ["!b=pack"],
+    "role": "anciao",
+    "look": 1
+   },
+   {
+    "id": "folk4",
+    "at": [424, 344],
+    "when": ["!b=pack"],
     "role": "lavrador",
     "look": 0
    },
    {
+    "id": "folk5",
+    "at": [614, 396],
+    "when": ["!b=pack"],
+    "role": "ferreiro",
+    "look": 2,
+    "sit": true
+   },
+   {
+    "id": "child0",
+    "at": [500, 436],
+    "when": ["!b=pack"],
+    "role": "homem",
+    "look": 1,
+    "scale": 0.6
+   },
+   {
+    "id": "child1",
+    "at": [484, 440],
+    "when": ["!b=pack"],
+    "role": "homem",
+    "look": 2,
+    "scale": 0.62
+   },
+   {
+    "id": "sunua",
+    "at": [452, 566],
+    "when": ["b=pack"],
+    "do": [
+     [452, 566, "work", 5],
+     [150, 414, "stand", 30, "portadora"]
+    ]
+   },
+   {
+    "id": "cumelius",
+    "at": [252, 412],
+    "when": ["b=pack"],
+    "do": [
+     [252, 412, "talk", 9],
+     [176, 384, "stand", 20]
+    ],
+    "lame": true
+   },
+   {
+    "id": "camira",
+    "at": [604, 322],
+    "when": ["b=pack"],
+    "do": [
+     [604, 322, "work", 6],
+     [204, 412, "stand", 25, "portadora"]
+    ]
+   },
+   {
+    "id": "tongius",
+    "at": [322, 494],
+    "when": ["b=pack"],
+    "do": [
+     [322, 494, "work", 4],
+     [130, 386, "stand", 6, "carregador"],
+     [300, 520, "stand", 2]
+    ]
+   },
+   {
+    "id": "tritia",
+    "at": [600, 440],
+    "when": ["b=pack"],
+    "do": [
+     [600, 440, "stand", 2, "portadora"],
+     [230, 386, "talk", 20]
+    ]
+   },
+   {
+    "id": "cilea",
+    "at": [482, 572],
+    "when": ["b=pack"],
+    "do": [
+     [482, 572, "work", 3, "portadora"],
+     [256, 410, "talk", 20]
+    ]
+   },
+   {
+    "id": "doquirus",
+    "at": [812, 410],
+    "when": ["b=pack"],
+    "do": [
+     [812, 410, "stand", 2],
+     [96, 410, "stand", 25]
+    ]
+   },
+   {
+    "id": "apano",
+    "at": [104, 384],
+    "when": ["b=pack"]
+   },
+   {
+    "id": "arantonius",
+    "at": [84, 398],
+    "when": ["b=pack"]
+   },
+   {
+    "id": "folk0",
+    "at": [760, 300],
+    "when": ["b=pack"],
+    "do": [
+     [760, 300, "work", 2],
+     [280, 384, "stand", 12, "portadora"],
+     [500, 408, "stand", 2]
+    ],
+    "role": "mulher",
+    "look": 0
+   },
+   {
+    "id": "folk1",
+    "at": [398, 290],
+    "when": ["b=pack"],
+    "do": [
+     [398, 290, "work", 3],
+     [306, 412, "stand", 12, "carregador"],
+     [470, 344, "stand", 2]
+    ],
+    "role": "homem",
+    "look": 2
+   },
+   {
+    "id": "folk2",
+    "at": [880, 340],
+    "when": ["b=pack"],
+    "do": [
+     [880, 340, "work", 4],
+     [332, 384, "stand", 12, "portadora"],
+     [560, 470, "stand", 2]
+    ],
+    "role": "mulher",
+    "look": 1
+   },
+   {
     "id": "folk3",
-    "at": [530, 428],
-    "when": ["c=2", "!b=leave"],
+    "at": [556, 398],
+    "when": ["b=pack"],
+    "do": [
+     [556, 398, "work", 5],
+     [358, 412, "stand", 12, ""],
+     [530, 270, "stand", 2]
+    ],
+    "role": "anciao",
+    "look": 1
+   },
+   {
+    "id": "folk4",
+    "at": [120, 440],
+    "when": ["b=pack"],
+    "do": [
+     [120, 440, "work", 6],
+     [384, 384, "stand", 12, "carregador"],
+     [150, 470, "stand", 2]
+    ],
     "role": "lavrador",
     "look": 0
    },
    {
-    "id": "folk3",
-    "at": [278, 410],
-    "when": ["b=leave"],
-    "role": "portadora",
-    "look": 0
-   },
-   {
-    "id": "folk4",
-    "at": [640, 560],
-    "when": ["c=1"],
-    "role": "mulher",
+    "id": "folk5",
+    "at": [376, 418],
+    "when": ["b=pack"],
+    "do": [
+     [376, 418, "work", 7],
+     [410, 412, "stand", 12, "carregador"],
+     [404, 432, "stand", 2]
+    ],
+    "role": "ferreiro",
     "look": 2
    },
    {
-    "id": "folk4",
-    "at": [424, 400],
-    "when": ["c=2", "!b=leave"],
-    "role": "mulher",
-    "look": 2
+    "id": "child0",
+    "at": [150, 440],
+    "when": ["b=pack"],
+    "do": [
+     [150, 440, "stand", 1],
+     [250, 440, "stand", 1]
+    ],
+    "role": "homem",
+    "look": 1,
+    "scale": 0.6,
+    "run": true
    },
    {
-    "id": "folk4",
-    "at": [304, 384],
-    "when": ["b=leave"],
-    "role": "portadora",
-    "look": 2
+    "id": "child1",
+    "at": [166, 446],
+    "when": ["b=pack"],
+    "do": [
+     [166, 446, "stand", 1.4],
+     [266, 446, "stand", 0.6]
+    ],
+    "role": "homem",
+    "look": 2,
+    "scale": 0.62,
+    "run": true
    }
   ],
   "plain": [
    {
     "id": "arantonius",
-    "at": [560, 372],
-    "when": ["!arantonius_gone"]
+    "at": [640, 430],
+    "when": ["b=wait"]
    },
    {
     "id": "arantonius",
-    "at": [400, 170],
-    "when": ["b=wait"],
+    "at": [400, 150],
+    "when": ["b=disarm"],
     "vanish": true
    },
    {
     "id": "sunua",
-    "at": [566, 452],
-    "when": []
+    "at": [868, 556],
+    "when": ["!b=flight", "voice=caution"],
+    "sit": true
    },
    {
     "id": "apano",
-    "at": [610, 478],
+    "at": [846, 540],
+    "when": ["!b=flight", "voice=caution"]
+   },
+   {
+    "id": "apano",
+    "at": [846, 540],
+    "when": ["b=flight", "!apano", "boy_told", "voice=caution"],
+    "place": true,
+    "nature": "hide",
+    "hides": [846, 540],
+    "hold_out": 95
+   },
+   {
+    "id": "apano",
+    "at": [770, 590],
+    "when": ["b=flight", "!apano", "voice=caution"],
+    "place": true,
+    "nature": "search",
+    "hold_out": 62
+   },
+   {
+    "id": "sunua",
+    "at": [868, 556],
+    "when": ["b=flight", "!sunua", "voice=caution"],
+    "place": true,
+    "sit": true,
+    "nature": "freeze",
+    "hold_out": 66
+   },
+   {
+    "id": "sunua",
+    "at": [566, 548],
+    "when": ["!b=flight", "voice=together"],
+    "sit": true
+   },
+   {
+    "id": "apano",
+    "at": [590, 530],
+    "when": ["!b=flight", "voice=together"]
+   },
+   {
+    "id": "apano",
+    "at": [590, 530],
+    "when": ["b=flight", "!apano", "boy_told", "voice=together"],
+    "place": true,
+    "nature": "hide",
+    "hides": [590, 530],
+    "hold_out": 95
+   },
+   {
+    "id": "apano",
+    "at": [440, 560],
+    "when": ["b=flight", "!apano", "voice=together"],
+    "place": true,
+    "nature": "search",
+    "hold_out": 62
+   },
+   {
+    "id": "sunua",
+    "at": [566, 548],
+    "when": ["b=flight", "!sunua", "voice=together"],
+    "place": true,
+    "sit": true,
+    "nature": "freeze",
+    "hold_out": 66
+   },
+   {
+    "id": "sunua",
+    "at": [446, 250],
+    "when": ["!b=flight", "voice=hunger"],
+    "sit": true
+   },
+   {
+    "id": "apano",
+    "at": [470, 232],
+    "when": ["!b=flight", "voice=hunger"]
+   },
+   {
+    "id": "apano",
+    "at": [470, 232],
+    "when": ["b=flight", "!apano", "boy_told", "voice=hunger"],
+    "place": true,
+    "nature": "hide",
+    "hides": [470, 232],
+    "hold_out": 95
+   },
+   {
+    "id": "apano",
+    "at": [330, 330],
+    "when": ["b=flight", "!apano", "voice=hunger"],
+    "place": true,
+    "nature": "search",
+    "hold_out": 62
+   },
+   {
+    "id": "sunua",
+    "at": [446, 250],
+    "when": ["b=flight", "!sunua", "voice=hunger"],
+    "place": true,
+    "sit": true,
+    "nature": "freeze",
+    "hold_out": 66
+   },
+   {
+    "id": "cumelius",
+    "at": [706, 440],
+    "when": ["!b=flight"],
+    "lame": true
+   },
+   {
+    "id": "cumelius",
+    "at": [640, 300],
+    "when": ["b=flight", "!cumelius", "grain=cumelius"],
+    "place": true,
+    "nature": "come",
+    "hold_out": 70
+   },
+   {
+    "id": "cumelius",
+    "at": [640, 300],
+    "when": ["b=flight", "!cumelius"],
+    "place": true,
+    "sit": true,
+    "nature": "freeze",
+    "hold_out": 58
+   },
+   {
+    "id": "camira",
+    "at": [1010, 420],
+    "when": ["!ditch_seen", "!b=wait", "!b=disarm", "!b=flight"]
+   },
+   {
+    "id": "camira",
+    "at": [736, 470],
     "when": ["!b=flight"]
    },
    {
-    "id": "apano",
-    "at": [424, 566],
-    "when": ["!with_apano"],
-    "place": true
+    "id": "camira",
+    "at": [1034, 594],
+    "when": ["b=flight", "!camira"],
+    "place": true,
+    "nature": "freeze",
+    "hold_out": 105
+   },
+   {
+    "id": "tongius",
+    "at": [540, 330],
+    "when": ["!b=flight"]
+   },
+   {
+    "id": "tongius",
+    "at": [500, 250],
+    "when": ["b=flight", "!tongius", "helped.tongius"],
+    "place": true,
+    "nature": "resist",
+    "hold_out": 62
+   },
+   {
+    "id": "tongius",
+    "at": [500, 250],
+    "when": ["b=flight", "!tongius"],
+    "place": true,
+    "nature": "resist",
+    "hold_out": 40
+   },
+   {
+    "id": "tritia",
+    "at": [610, 556],
+    "when": ["!b=flight", "voice=together"]
+   },
+   {
+    "id": "tritia",
+    "at": [420, 430],
+    "when": ["!b=flight"]
+   },
+   {
+    "id": "tritia",
+    "at": [610, 556],
+    "when": ["b=flight", "!tritia", "voice=together"],
+    "place": true,
+    "nature": "search",
+    "hold_out": 54
+   },
+   {
+    "id": "tritia",
+    "at": [420, 430],
+    "when": ["b=flight", "!tritia"],
+    "place": true,
+    "nature": "search",
+    "hold_out": 54
+   },
+   {
+    "id": "cilea",
+    "at": [404, 398],
+    "when": ["!b=flight"],
+    "do": [
+     [404, 398, "talk", 7],
+     [430, 330, "stand", 3, "portadora"]
+    ]
+   },
+   {
+    "id": "cilea",
+    "at": [330, 250],
+    "when": ["b=flight", "!cilea"],
+    "place": true,
+    "nature": "freeze",
+    "hold_out": 7
+   },
+   {
+    "id": "doquirus",
+    "at": [800, 500],
+    "when": ["!b=flight", "guide_sent"]
+   },
+   {
+    "id": "doquirus",
+    "at": [350, 540],
+    "when": ["!b=flight"],
+    "sit": false
+   },
+   {
+    "id": "doquirus",
+    "at": [800, 500],
+    "when": ["b=flight", "!doquirus", "guide_sent"],
+    "place": true,
+    "nature": "freeze",
+    "hold_out": 74
+   },
+   {
+    "id": "doquirus",
+    "at": [350, 540],
+    "when": ["b=flight", "!doquirus"],
+    "place": true,
+    "nature": "freeze",
+    "hold_out": 46
    },
    {
     "id": "apano",
     "at": [0, 0],
-    "when": ["with_apano"],
+    "when": ["b=flight", "apano=with"],
     "follow": true
    },
    {
-    "id": "cumelius",
-    "at": [706, 430],
-    "when": ["!b=flight"]
-   },
-   {
-    "id": "cumelius",
-    "at": [760, 338],
-    "when": ["!with_cumelius"],
-    "place": true
+    "id": "sunua",
+    "at": [0, 0],
+    "when": ["b=flight", "sunua=with"],
+    "follow": true
    },
    {
     "id": "cumelius",
     "at": [0, 0],
-    "when": ["with_cumelius"],
+    "when": ["b=flight", "cumelius=with"],
     "follow": true
    },
    {
     "id": "camira",
-    "at": [700, 476],
-    "when": ["b=wait"]
+    "at": [0, 0],
+    "when": ["b=flight", "camira=with"],
+    "follow": true
    },
    {
-    "id": "camira",
-    "at": [690, 470],
-    "when": ["b=disarm"]
+    "id": "tongius",
+    "at": [0, 0],
+    "when": ["b=flight", "tongius=with"],
+    "follow": true
    },
    {
-    "id": "camira",
-    "at": [1010, 350],
-    "when": ["!b=flight"]
+    "id": "tritia",
+    "at": [0, 0],
+    "when": ["b=flight", "tritia=with"],
+    "follow": true
    },
    {
-    "id": "camira",
-    "at": [1066, 596],
-    "when": [],
-    "place": true
+    "id": "cilea",
+    "at": [0, 0],
+    "when": ["b=flight", "cilea=with"],
+    "follow": true
+   },
+   {
+    "id": "doquirus",
+    "at": [0, 0],
+    "when": ["b=flight", "doquirus=with"],
+    "follow": true
+   },
+   {
+    "id": "talabus",
+    "at": [0, 0],
+    "when": ["b=flight", "talabus=with"],
+    "follow": true
    },
    {
     "id": "interpreter",
-    "at": [650, 330],
+    "at": [660, 330],
     "when": ["b=disarm"],
     "from": [650, 215]
+   },
+   {
+    "id": "officer",
+    "at": [706, 312],
+    "when": ["b=disarm"],
+    "pose": "",
+    "from": [676, 205]
    },
    {
     "id": "interpreter",
     "at": [690, 226],
     "when": ["!b=flight"]
-   },
-   {
-    "id": "officer",
-    "at": [676, 322],
-    "when": ["b=disarm"],
-    "from": [676, 205]
    },
    {
     "id": "officer",
@@ -1127,327 +1763,665 @@
     "at": [500, 440],
     "when": ["!b=flight"],
     "role": "mulher",
-    "look": 0
+    "look": 0,
+    "pose": "talk"
    },
    {
     "id": "crowd0",
-    "at": [290, 380],
+    "at": [500, 440],
     "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
     "role": "mulher",
-    "look": 0,
-    "run": true,
-    "vanish": true
+    "look": 0
    },
    {
     "id": "crowd1",
     "at": [530, 480],
     "when": ["!b=flight"],
     "role": "homem",
+    "look": 3,
+    "sit": true
+   },
+   {
+    "id": "crowd1",
+    "at": [530, 480],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
+    "role": "homem",
     "look": 3
    },
    {
     "id": "crowd2",
-    "at": [480, 500],
+    "at": [480, 510],
     "when": ["!b=flight"],
+    "role": "anciao",
+    "look": 2,
+    "do": [
+     [480, 510, "talk", 8],
+     [446, 490, "talk", 6]
+    ]
+   },
+   {
+    "id": "crowd2",
+    "at": [480, 510],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "hide",
     "role": "anciao",
     "look": 2
    },
    {
-    "id": "crowd2",
-    "at": [540, 590],
-    "when": ["b=flight"],
-    "role": "homem",
-    "look": 2,
-    "run": true,
-    "vanish": true
-   },
-   {
     "id": "crowd3",
-    "at": [640, 430],
+    "at": [660, 420],
     "when": ["!b=flight"],
-    "role": "sentado",
-    "look": 1
+    "role": "homem",
+    "look": 2
    },
    {
     "id": "crowd3",
-    "at": [520, 520],
+    "at": [660, 420],
     "when": ["b=flight"],
+    "place": true,
+    "nature": "freeze",
     "role": "homem",
-    "look": 1,
-    "run": true,
-    "vanish": true
+    "look": 2
    },
    {
     "id": "crowd4",
     "at": [660, 500],
     "when": ["!b=flight"],
     "role": "lavrador",
+    "look": 0,
+    "pose": "talk"
+   },
+   {
+    "id": "crowd4",
+    "at": [660, 500],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "resist",
+    "role": "lavrador",
     "look": 0
    },
    {
     "id": "crowd5",
-    "at": [740, 470],
+    "at": [740, 520],
     "when": ["!b=flight"],
     "role": "portadora",
-    "look": 3
+    "look": 3,
+    "sit": true
    },
    {
     "id": "crowd5",
-    "at": [890, 590],
+    "at": [740, 520],
     "when": ["b=flight"],
-    "role": "mulher",
-    "look": 3,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "flee",
+    "role": "portadora",
+    "look": 3
    },
    {
     "id": "crowd6",
     "at": [780, 440],
     "when": ["!b=flight"],
     "role": "mulher",
-    "look": 2
+    "look": 2,
+    "do": [
+     [780, 440, "talk", 7],
+     [818, 420, "talk", 6]
+    ]
    },
    {
     "id": "crowd6",
-    "at": [840, 350],
+    "at": [780, 440],
     "when": ["b=flight"],
+    "place": true,
+    "nature": "search",
     "role": "mulher",
-    "look": 2,
-    "run": true,
-    "vanish": true
+    "look": 2
    },
    {
     "id": "crowd7",
-    "at": [800, 500],
+    "at": [800, 540],
     "when": ["!b=flight"],
     "role": "homem",
     "look": 1
    },
    {
+    "id": "crowd7",
+    "at": [800, 540],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "help",
+    "role": "homem",
+    "look": 1
+   },
+   {
     "id": "crowd8",
-    "at": [590, 520],
+    "at": [620, 600],
     "when": ["!b=flight"],
+    "role": "anciao",
+    "look": 0,
+    "pose": "talk"
+   },
+   {
+    "id": "crowd8",
+    "at": [620, 600],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
     "role": "anciao",
     "look": 0
    },
    {
-    "id": "crowd8",
-    "at": [380, 460],
-    "when": ["b=flight"],
-    "role": "homem",
-    "look": 0,
-    "run": true,
-    "vanish": true
-   },
-   {
     "id": "crowd9",
-    "at": [720, 530],
+    "at": [720, 560],
     "when": ["!b=flight"],
-    "role": "sentado",
-    "look": 3
+    "role": "mulher",
+    "look": 3,
+    "sit": true
    },
    {
     "id": "crowd9",
-    "at": [870, 470],
+    "at": [720, 560],
     "when": ["b=flight"],
-    "role": "homem",
-    "look": 3,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "freeze",
+    "role": "mulher",
+    "look": 3
    },
    {
     "id": "crowd10",
     "at": [520, 400],
     "when": ["!b=flight"],
     "role": "lavrador",
+    "look": 2,
+    "do": [
+     [520, 400, "talk", 6],
+     [486, 380, "talk", 6]
+    ]
+   },
+   {
+    "id": "crowd10",
+    "at": [520, 400],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
+    "role": "lavrador",
     "look": 2
    },
    {
     "id": "crowd11",
-    "at": [850, 460],
+    "at": [850, 450],
     "when": ["!b=flight"],
     "role": "portadora",
     "look": 1
    },
    {
     "id": "crowd11",
-    "at": [730, 550],
+    "at": [850, 450],
     "when": ["b=flight"],
-    "role": "mulher",
-    "look": 1,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "flee",
+    "role": "portadora",
+    "look": 1
    },
    {
     "id": "crowd12",
-    "at": [450, 420],
+    "at": [450, 380],
     "when": ["!b=flight"],
-    "role": "mulher",
-    "look": 0
+    "role": "lenhador",
+    "look": 0,
+    "pose": "talk"
    },
    {
     "id": "crowd12",
-    "at": [240, 540],
+    "at": [450, 380],
     "when": ["b=flight"],
-    "role": "mulher",
-    "look": 0,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "resist",
+    "role": "lenhador",
+    "look": 0
    },
    {
     "id": "crowd13",
-    "at": [560, 540],
+    "at": [560, 590],
     "when": ["!b=flight"],
+    "role": "homem",
+    "look": 3,
+    "sit": true
+   },
+   {
+    "id": "crowd13",
+    "at": [560, 590],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "hide",
     "role": "homem",
     "look": 3
    },
    {
     "id": "crowd14",
-    "at": [770, 400],
+    "at": [770, 390],
     "when": ["!b=flight"],
     "role": "anciao",
-    "look": 2
+    "look": 3,
+    "do": [
+     [770, 390, "talk", 10],
+     [736, 370, "talk", 6]
+    ]
    },
    {
     "id": "crowd14",
-    "at": [830, 310],
+    "at": [770, 390],
     "when": ["b=flight"],
-    "role": "homem",
-    "look": 2,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "flee",
+    "role": "anciao",
+    "look": 3
    },
    {
     "id": "crowd15",
-    "at": [690, 390],
+    "at": [690, 380],
     "when": ["!b=flight"],
-    "role": "sentado",
+    "role": "mulher",
     "look": 1
    },
    {
     "id": "crowd15",
-    "at": [570, 300],
+    "at": [690, 380],
     "when": ["b=flight"],
-    "role": "homem",
-    "look": 1,
-    "run": true,
-    "vanish": true
+    "place": true,
+    "nature": "help",
+    "role": "mulher",
+    "look": 1
    },
    {
     "id": "crowd16",
-    "at": [620, 400],
+    "at": [600, 390],
     "when": ["!b=flight"],
     "role": "lavrador",
-    "look": 0
+    "look": 3,
+    "pose": "talk"
    },
    {
-    "id": "crowd17",
-    "at": [830, 410],
-    "when": ["!b=flight"],
-    "role": "portadora",
+    "id": "crowd16",
+    "at": [600, 390],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
+    "role": "lavrador",
     "look": 3
    },
    {
     "id": "crowd17",
-    "at": [980, 350],
+    "at": [830, 400],
+    "when": ["!b=flight"],
+    "role": "portadora",
+    "look": 2,
+    "sit": true
+   },
+   {
+    "id": "crowd17",
+    "at": [830, 400],
     "when": ["b=flight"],
+    "place": true,
+    "nature": "search",
+    "role": "portadora",
+    "look": 2
+   },
+   {
+    "id": "crowd18",
+    "at": [380, 470],
+    "when": ["!b=flight"],
+    "role": "homem",
+    "look": 0,
+    "do": [
+     [380, 470, "talk", 9],
+     [418, 450, "talk", 6]
+    ]
+   },
+   {
+    "id": "crowd18",
+    "at": [380, 470],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
+    "role": "homem",
+    "look": 0
+   },
+   {
+    "id": "crowd19",
+    "at": [700, 610],
+    "when": ["!b=flight"],
     "role": "mulher",
-    "look": 3,
-    "run": true,
-    "vanish": true
+    "look": 2
    },
    {
-    "id": "woman",
-    "at": [392, 330],
-    "when": ["b=flight", "!with_woman"],
-    "place": true
-   },
-   {
-    "id": "woman",
-    "at": [0, 0],
-    "when": ["with_woman"],
-    "follow": true
-   },
-   {
-    "id": "elder",
-    "at": [884, 262],
-    "when": ["b=flight", "!with_elder"],
-    "place": true
-   },
-   {
-    "id": "elder",
-    "at": [0, 0],
-    "when": ["with_elder"],
-    "follow": true
+    "id": "crowd19",
+    "at": [700, 610],
+    "when": ["b=flight"],
+    "place": true,
+    "nature": "flee",
+    "role": "mulher",
+    "look": 2
    },
    {
     "id": "legion0",
-    "at": [360, 150],
-    "when": ["!b=flight"],
+    "at": [360, 170],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion0",
+    "at": [374, 184],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion0",
+    "at": [388, 197],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion0",
+    "at": [402, 210],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 0
    },
    {
     "id": "legion1",
-    "at": [470, 128],
-    "when": ["!b=flight"],
+    "at": [470, 146],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion1",
+    "at": [478, 161],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion1",
+    "at": [487, 175],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion1",
+    "at": [496, 190],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 1
    },
    {
     "id": "legion2",
-    "at": [600, 112],
-    "when": ["!b=flight"],
+    "at": [800, 140],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 2
+   },
+   {
+    "id": "legion2",
+    "at": [792, 155],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 2
+   },
+   {
+    "id": "legion2",
+    "at": [784, 170],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 2
+   },
+   {
+    "id": "legion2",
+    "at": [776, 185],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 2
    },
    {
     "id": "legion3",
-    "at": [820, 104],
-    "when": ["!b=flight"],
+    "at": [940, 160],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 3
+   },
+   {
+    "id": "legion3",
+    "at": [925, 174],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 3
+   },
+   {
+    "id": "legion3",
+    "at": [910, 188],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 3
+   },
+   {
+    "id": "legion3",
+    "at": [895, 202],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 3
    },
    {
     "id": "legion4",
-    "at": [940, 120],
-    "when": ["!b=flight"],
+    "at": [1010, 240],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion4",
+    "at": [992, 250],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion4",
+    "at": [973, 260],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion4",
+    "at": [954, 270],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 0
    },
    {
     "id": "legion5",
-    "at": [1030, 200],
-    "when": ["!b=flight"],
+    "at": [262, 330],
+    "when": ["b=wait"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion5",
+    "at": [281, 336],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion5",
+    "at": [300, 341],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion5",
+    "at": [319, 346],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 1
    },
    {
     "id": "legion6",
-    "at": [236, 300],
-    "when": ["!b=flight"],
+    "at": [288, 497],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 2,
+    "from": [270, 500]
+   },
+   {
+    "id": "legion6",
+    "at": [307, 494],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 2
+   },
+   {
+    "id": "legion6",
+    "at": [326, 491],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 2
    },
    {
     "id": "legion7",
-    "at": [240, 480],
-    "when": ["!b=flight"],
+    "at": [402, 602],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 3,
+    "from": [390, 610]
+   },
+   {
+    "id": "legion7",
+    "at": [415, 593],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 3
+   },
+   {
+    "id": "legion7",
+    "at": [428, 584],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 3
    },
    {
     "id": "legion8",
-    "at": [330, 640],
-    "when": ["!b=flight"],
+    "at": [602, 630],
+    "when": ["b=disarm"],
+    "role": "legionario",
+    "look": 0,
+    "from": [600, 640]
+   },
+   {
+    "id": "legion8",
+    "at": [604, 620],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 0
+   },
+   {
+    "id": "legion8",
+    "at": [606, 610],
+    "when": ["b=ditch"],
     "role": "legionario",
     "look": 0
    },
    {
     "id": "legion9",
-    "at": [600, 690],
-    "when": ["!b=flight"],
+    "at": [773, 630],
+    "when": ["b=disarm"],
     "role": "legionario",
+    "look": 1,
+    "from": [780, 640]
+   },
+   {
+    "id": "legion9",
+    "at": [766, 620],
+    "when": ["b=knife"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "legion9",
+    "at": [759, 610],
+    "when": ["b=ditch"],
+    "role": "legionario",
+    "look": 1
+   },
+   {
+    "id": "behind0",
+    "at": [630, 506],
+    "when": ["b=ditch", "knife"],
+    "role": "legionario",
+    "look": 0,
+    "from": [640, 240]
+   },
+   {
+    "id": "behind1",
+    "at": [688, 516],
+    "when": ["b=ditch", "knife"],
+    "role": "legionario",
+    "look": 1,
+    "from": [640, 240]
+   },
+   {
+    "id": "digger0",
+    "at": [1050, 476],
+    "when": ["!b=flight"],
+    "do": [
+     [1050, 476, "work", 9, "", "r"],
+     [1042, 484, "stand", 2, "", "r"]
+    ],
+    "role": "lenhador",
+    "look": 1
+   },
+   {
+    "id": "digger1",
+    "at": [1098, 500],
+    "when": ["!b=flight"],
+    "do": [
+     [1098, 500, "work", 11, "", "l"],
+     [1108, 508, "stand", 2, "", "l"]
+    ],
+    "role": "lenhador",
+    "look": 1
+   },
+   {
+    "id": "digger2",
+    "at": [874, 664],
+    "when": ["!b=flight"],
+    "do": [
+     [874, 664, "work", 13, "", "l"],
+     [884, 672, "stand", 2, "", "l"]
+    ],
+    "role": "lenhador",
+    "look": 1
+   },
+   {
+    "id": "digger3",
+    "at": [852, 632],
+    "when": ["!b=flight"],
+    "do": [
+     [852, 632, "work", 15, "", "r"],
+     [844, 640, "stand", 2, "", "r"]
+    ],
+    "role": "lenhador",
     "look": 1
    }
   ],
@@ -1455,149 +2429,493 @@
    {
     "id": "apano",
     "at": [0, 0],
-    "when": ["with_apano"],
+    "when": ["apano=with"],
     "follow": true
+   },
+   {
+    "id": "apano",
+    "at": [966, 600],
+    "when": ["apano=taken", "camp.apano"],
+    "sit": true
+   },
+   {
+    "id": "sunua",
+    "at": [0, 0],
+    "when": ["sunua=with"],
+    "follow": true
+   },
+   {
+    "id": "sunua",
+    "at": [990, 612],
+    "when": ["sunua=taken", "camp.sunua"],
+    "sit": true
    },
    {
     "id": "cumelius",
     "at": [0, 0],
-    "when": ["with_cumelius"],
+    "when": ["cumelius=with"],
     "follow": true
    },
    {
-    "id": "woman",
-    "at": [0, 0],
-    "when": ["with_woman"],
-    "follow": true
-   },
-   {
-    "id": "elder",
-    "at": [0, 0],
-    "when": ["with_elder"],
-    "follow": true
-   },
-   {
-    "id": "man",
-    "at": [0, 0],
-    "when": ["with_man"],
-    "follow": true
+    "id": "cumelius",
+    "at": [1014, 602],
+    "when": ["cumelius=taken", "camp.cumelius"],
+    "sit": true
    },
    {
     "id": "camira",
     "at": [0, 0],
-    "when": [],
+    "when": ["camira=with"],
     "follow": true
    },
    {
-    "id": "man",
-    "at": [780, 590],
-    "when": ["!man_silent"]
+    "id": "camira",
+    "at": [1038, 614],
+    "when": ["camira=taken", "camp.camira"],
+    "sit": true
+   },
+   {
+    "id": "tongius",
+    "at": [0, 0],
+    "when": ["tongius=with"],
+    "follow": true
+   },
+   {
+    "id": "tongius",
+    "at": [978, 634],
+    "when": ["tongius=taken", "camp.tongius"],
+    "sit": true
+   },
+   {
+    "id": "tritia",
+    "at": [0, 0],
+    "when": ["tritia=with"],
+    "follow": true
+   },
+   {
+    "id": "tritia",
+    "at": [1002, 640],
+    "when": ["tritia=taken", "camp.tritia"],
+    "sit": true
+   },
+   {
+    "id": "cilea",
+    "at": [0, 0],
+    "when": ["cilea=with"],
+    "follow": true
+   },
+   {
+    "id": "cilea",
+    "at": [1026, 636],
+    "when": ["cilea=taken", "camp.cilea"],
+    "sit": true
+   },
+   {
+    "id": "doquirus",
+    "at": [0, 0],
+    "when": ["doquirus=with"],
+    "follow": true
+   },
+   {
+    "id": "doquirus",
+    "at": [1050, 642],
+    "when": ["doquirus=taken", "camp.doquirus"],
+    "sit": true
+   },
+   {
+    "id": "talabus",
+    "at": [0, 0],
+    "when": ["talabus=with"],
+    "follow": true
+   },
+   {
+    "id": "talabus",
+    "at": [958, 622],
+    "when": ["talabus=taken", "camp.talabus"],
+    "sit": true
+   },
+   {
+    "id": "rope0",
+    "at": [1072, 606],
+    "when": ["!strangers_free"],
+    "role": "mulher",
+    "look": 0,
+    "sit": true
+   },
+   {
+    "id": "rope0",
+    "at": [1160, 470],
+    "when": ["strangers_free"],
+    "role": "mulher",
+    "look": 0,
+    "run": true,
+    "vanish": true
+   },
+   {
+    "id": "rope1",
+    "at": [1090, 618],
+    "when": ["!strangers_free"],
+    "role": "homem",
+    "look": 3,
+    "sit": true
+   },
+   {
+    "id": "rope1",
+    "at": [1160, 490],
+    "when": ["strangers_free"],
+    "role": "homem",
+    "look": 3,
+    "run": true,
+    "vanish": true
    }
   ],
   "shelter": [
    {
     "id": "apano",
-    "at": [424, 300],
-    "when": ["c=4"]
+    "at": [424, 304],
+    "when": ["b=stones", "night.apano"],
+    "lie": true
    },
    {
     "id": "apano",
-    "at": [500, 330],
-    "when": ["b=w3"],
+    "at": [800, 322],
+    "when": ["apano=with", "b=overlook"],
     "role": "homem",
     "look": 3,
     "scale": 0.9
    },
    {
     "id": "apano",
-    "at": [780, 330],
-    "when": ["year=3"],
+    "at": [500, 334],
+    "when": ["apano=with", "year=3"],
     "role": "homem",
     "look": 3,
     "scale": 0.9
    },
    {
     "id": "apano",
-    "at": [424, 300],
-    "when": ["c=5"],
+    "at": [424, 304],
+    "when": ["apano=with", "!year"]
+   },
+   {
+    "id": "apano",
+    "at": [424, 304],
+    "when": ["apano=with"],
     "scale": 0.82
    },
    {
-    "id": "camira",
-    "at": [478, 268],
-    "when": ["c=4"]
+    "id": "sunua",
+    "at": [500, 322],
+    "when": ["b=stones", "night.sunua"],
+    "lie": true
    },
    {
-    "id": "camira",
-    "at": [520, 300],
-    "when": ["b=w3"]
+    "id": "sunua",
+    "at": [700, 344],
+    "when": ["sunua=with", "b=overlook"]
    },
    {
-    "id": "camira",
-    "at": [806, 352],
-    "when": ["year=3"]
+    "id": "sunua",
+    "at": [404, 300],
+    "when": ["sunua=with", "year=3"]
    },
    {
-    "id": "camira",
-    "at": [478, 268],
-    "when": ["c=5"]
+    "id": "sunua",
+    "at": [500, 322],
+    "when": ["sunua=with", "c=4", "hp.sunua<2", "!tended.sunua", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "sunua",
+    "at": [500, 322],
+    "when": ["sunua=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "sunua",
+    "at": [500, 322],
+    "when": ["sunua=with"]
    },
    {
     "id": "cumelius",
-    "at": [396, 284],
-    "when": ["with_cumelius"]
+    "at": [520, 430],
+    "when": ["b=care", "cumelius=late"],
+    "lie": true
    },
    {
     "id": "cumelius",
-    "at": [520, 420],
-    "when": ["b=care", "!late"]
+    "at": [396, 290],
+    "when": ["b=stones", "night.cumelius"],
+    "lie": true
    },
    {
     "id": "cumelius",
-    "at": [396, 284],
-    "when": ["late"]
+    "at": [770, 336],
+    "when": ["cumelius=with", "b=overlook"]
    },
    {
     "id": "cumelius",
-    "at": [480, 330],
-    "when": ["b=w3"],
+    "at": [486, 356],
+    "when": ["cumelius=with", "year=3"]
+   },
+   {
+    "id": "cumelius",
+    "at": [396, 290],
+    "when": ["cumelius=with", "c=4", "hp.cumelius<2", "!tended.cumelius", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "cumelius",
+    "at": [396, 290],
+    "when": ["cumelius=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "cumelius",
+    "at": [396, 290],
+    "when": ["cumelius=with"]
+   },
+   {
+    "id": "camira",
+    "at": [486, 270],
+    "when": ["b=stones", "night.camira"],
+    "lie": true
+   },
+   {
+    "id": "camira",
+    "at": [792, 352],
+    "when": ["camira=with", "b=overlook"]
+   },
+   {
+    "id": "camira",
+    "at": [520, 304],
+    "when": ["camira=with", "year=3"]
+   },
+   {
+    "id": "camira",
+    "at": [486, 270],
+    "when": ["camira=with", "c=4", "hp.camira<2", "!tended.camira", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "camira",
+    "at": [486, 270],
+    "when": ["camira=with", "!year"]
+   },
+   {
+    "id": "camira",
+    "at": [486, 270],
+    "when": ["camira=with"]
+   },
+   {
+    "id": "tongius",
+    "at": [540, 292],
+    "when": ["b=stones", "night.tongius"],
+    "lie": true
+   },
+   {
+    "id": "tongius",
+    "at": [748, 356],
+    "when": ["tongius=with", "b=overlook"]
+   },
+   {
+    "id": "tongius",
+    "at": [560, 330],
+    "when": ["tongius=with", "year=3"]
+   },
+   {
+    "id": "tongius",
+    "at": [540, 292],
+    "when": ["tongius=with", "c=4", "hp.tongius<2", "!tended.tongius", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "tongius",
+    "at": [540, 292],
+    "when": ["tongius=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "tongius",
+    "at": [540, 292],
+    "when": ["tongius=with"]
+   },
+   {
+    "id": "tritia",
+    "at": [404, 328],
+    "when": ["b=stones", "night.tritia"],
+    "lie": true
+   },
+   {
+    "id": "tritia",
+    "at": [722, 330],
+    "when": ["tritia=with", "b=overlook"]
+   },
+   {
+    "id": "tritia",
+    "at": [380, 320],
+    "when": ["tritia=with", "year=3"]
+   },
+   {
+    "id": "tritia",
+    "at": [404, 328],
+    "when": ["tritia=with", "c=4", "hp.tritia<2", "!tended.tritia", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "tritia",
+    "at": [404, 328],
+    "when": ["tritia=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "tritia",
+    "at": [404, 328],
+    "when": ["tritia=with"]
+   },
+   {
+    "id": "cilea",
+    "at": [380, 316],
+    "when": ["b=stones", "night.cilea"],
+    "lie": true
+   },
+   {
+    "id": "cilea",
+    "at": [704, 322],
+    "when": ["cilea=with", "b=overlook"]
+   },
+   {
+    "id": "cilea",
+    "at": [362, 336],
+    "when": ["cilea=with", "year=3"]
+   },
+   {
+    "id": "cilea",
+    "at": [380, 316],
+    "when": ["cilea=with", "c=4", "hp.cilea<2", "!tended.cilea", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "cilea",
+    "at": [380, 316],
+    "when": ["cilea=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "cilea",
+    "at": [380, 316],
+    "when": ["cilea=with"]
+   },
+   {
+    "id": "doquirus",
+    "at": [352, 300],
+    "when": ["b=stones", "night.doquirus"],
+    "lie": true
+   },
+   {
+    "id": "doquirus",
+    "at": [760, 312],
+    "when": ["doquirus=with", "b=overlook"]
+   },
+   {
+    "id": "doquirus",
+    "at": [590, 350],
+    "when": ["doquirus=with", "year=3"]
+   },
+   {
+    "id": "doquirus",
+    "at": [352, 300],
+    "when": ["doquirus=with", "c=4", "hp.doquirus<2", "!tended.doquirus", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "doquirus",
+    "at": [352, 300],
+    "when": ["doquirus=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "doquirus",
+    "at": [352, 300],
+    "when": ["doquirus=with"]
+   },
+   {
+    "id": "talabus",
+    "at": [526, 264],
+    "when": ["b=stones", "night.talabus"],
+    "lie": true
+   },
+   {
+    "id": "talabus",
+    "at": [738, 322],
+    "when": ["talabus=with", "b=overlook"]
+   },
+   {
+    "id": "talabus",
+    "at": [430, 340],
+    "when": ["talabus=with", "year=3"]
+   },
+   {
+    "id": "talabus",
+    "at": [526, 264],
+    "when": ["talabus=with", "c=4", "hp.talabus<2", "!tended.talabus", "!b=stones", "!b=lead"],
+    "lie": true
+   },
+   {
+    "id": "talabus",
+    "at": [526, 264],
+    "when": ["talabus=with", "!year"],
+    "sit": true
+   },
+   {
+    "id": "talabus",
+    "at": [526, 264],
+    "when": ["talabus=with"]
+   },
+   {
+    "id": "came0",
+    "at": [430, 392],
+    "when": ["b=lead"],
+    "role": "mulher",
+    "look": 0,
     "from": [470, 520]
    },
    {
-    "id": "cumelius",
-    "at": [400, 284],
-    "when": ["c=5"]
+    "id": "came0",
+    "at": [300, 350],
+    "when": ["c=5"],
+    "role": "mulher",
+    "look": 0
    },
    {
-    "id": "woman",
-    "at": [500, 300],
-    "when": ["with_woman"]
+    "id": "came1",
+    "at": [470, 398],
+    "when": ["b=lead", "others>=3"],
+    "role": "homem",
+    "look": 3,
+    "from": [470, 520]
    },
    {
-    "id": "elder",
-    "at": [420, 262],
-    "when": ["with_elder"]
+    "id": "came1",
+    "at": [340, 364],
+    "when": ["c=5", "others>=3"],
+    "role": "homem",
+    "look": 3
    },
    {
-    "id": "man",
-    "at": [520, 276],
-    "when": ["with_man"]
+    "id": "came2",
+    "at": [506, 390],
+    "when": ["b=lead", "others>=6"],
+    "role": "anciao",
+    "look": 2,
+    "from": [470, 520]
    },
    {
-    "id": "man",
-    "at": [560, 340],
-    "when": ["b=news"],
-    "from": [560, 500]
-   },
-   {
-    "id": "man",
-    "at": [536, 286],
-    "when": ["!man_met", "c=4", "news"]
-   },
-   {
-    "id": "man",
-    "at": [536, 286],
-    "when": ["c=5"]
+    "id": "came2",
+    "at": [380, 378],
+    "when": ["c=5", "others>=6"],
+    "role": "anciao",
+    "look": 2
    },
    {
     "id": "traveller",
@@ -1606,114 +2924,272 @@
     "from": [470, 520]
    },
    {
-    "id": "newcomer",
-    "at": [480, 430],
-    "when": ["b=w2"],
+    "id": "traveller",
+    "at": [470, 330],
+    "when": ["b=w3", "!cumelius=with"],
     "from": [470, 520]
    },
    {
-    "id": "camp0",
-    "at": [300, 330],
-    "when": ["year>=2"],
-    "role": "homem",
-    "look": 1
-   },
-   {
     "id": "camp1",
-    "at": [620, 320],
-    "when": ["year>=2"],
+    "at": [640, 330],
+    "when": ["year>=3"],
     "role": "lenhador",
-    "look": 2
+    "look": 3,
+    "do": [
+     [640, 330, "work", 8],
+     [250, 384, "work", 9]
+    ]
    },
    {
     "id": "camp2",
-    "at": [580, 380],
+    "at": [590, 390],
     "when": ["year>=3"],
     "role": "homem",
-    "look": 3
-   },
-   {
-    "id": "camp3",
-    "at": [340, 384],
-    "when": ["year>=3"],
-    "role": "lavrador",
     "look": 0
    },
    {
+    "id": "camp3",
+    "at": [330, 392],
+    "when": ["year>=3"],
+    "role": "lavrador",
+    "look": 0,
+    "do": [
+     [330, 392, "work", 7],
+     [360, 420, "stand", 4]
+    ]
+   },
+   {
     "id": "camp4",
-    "at": [664, 350],
+    "at": [664, 360],
     "when": ["year>=3"],
     "role": "espadeiro",
     "look": 1
+   },
+   {
+    "id": "camp5",
+    "at": [690, 340],
+    "when": ["year>=3", "vow=remember"],
+    "role": "lanceiro",
+    "look": 2
+   },
+   {
+    "id": "camp6",
+    "at": [300, 420],
+    "when": ["year>=3", "vow=find"],
+    "role": "mulher",
+    "look": 2,
+    "do": [
+     [300, 420, "work", 6, "moleira"]
+    ]
+   },
+   {
+    "id": "camp7",
+    "at": [270, 400],
+    "when": ["year>=3", "vow=find"],
+    "role": "sentado",
+    "look": 3
    }
   ]
  },
  "guards": [
   {
-   "id": "g1",
+   "id": "s0",
    "map": "plain",
    "when": ["b=flight"],
    "path": [
-    [300, 240],
-    [310, 520]
-   ],
-   "speed": 34,
-   "sight": 96
+    [402, 210],
+    [470, 330],
+    [640, 470],
+    [850, 540]
+   ]
   },
   {
-   "id": "g2",
+   "id": "s1",
    "map": "plain",
    "when": ["b=flight"],
    "path": [
-    [560, 290],
-    [880, 300]
-   ],
-   "speed": 36,
-   "sight": 96
+    [496, 190],
+    [560, 330],
+    [720, 450],
+    [900, 430]
+   ]
   },
   {
-   "id": "g3",
+   "id": "s2",
    "map": "plain",
    "when": ["b=flight"],
    "path": [
-    [520, 640],
-    [800, 620]
-   ],
-   "speed": 34,
-   "sight": 90
+    [776, 185],
+    [760, 330],
+    [640, 470],
+    [480, 520]
+   ]
   },
   {
-   "id": "g4",
+   "id": "s3",
    "map": "plain",
    "when": ["b=flight"],
    "path": [
-    [960, 230],
-    [980, 470]
-   ],
-   "speed": 34,
-   "sight": 90
+    [895, 202],
+    [880, 350],
+    [740, 480],
+    [600, 600]
+   ]
   },
   {
-   "id": "g5",
+   "id": "s4",
    "map": "plain",
    "when": ["b=flight"],
    "path": [
-    [600, 500],
-    [830, 470]
+    [954, 270],
+    [930, 400],
+    [820, 520],
+    [640, 560]
+   ]
+  },
+  {
+   "id": "s5",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [319, 346],
+    [400, 400],
+    [560, 460],
+    [760, 520]
+   ]
+  },
+  {
+   "id": "s6",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [326, 491],
+    [430, 500],
+    [620, 540],
+    [800, 580]
+   ]
+  },
+  {
+   "id": "s7",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [428, 584],
+    [540, 560],
+    [690, 480],
+    [860, 440]
+   ]
+  },
+  {
+   "id": "s8",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [606, 610],
+    [620, 520],
+    [560, 380],
+    [700, 330]
+   ]
+  },
+  {
+   "id": "s9",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [759, 610],
+    [780, 530],
+    [700, 420],
+    [560, 420]
+   ]
+  },
+  {
+   "id": "k0",
+   "map": "plain",
+   "when": ["b=flight", "knife"],
+   "path": [
+    [630, 520],
+    [600, 560],
+    [700, 460]
+   ]
+  },
+  {
+   "id": "k1",
+   "map": "plain",
+   "when": ["b=flight", "knife"],
+   "path": [
+    [670, 520],
+    [600, 560],
+    [700, 460]
+   ]
+  },
+  {
+   "id": "l0",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [640, 130],
+    [640, 330],
+    [560, 470],
+    [700, 560]
    ],
-   "speed": 32,
-   "sight": 84
+   "late": 16
+  },
+  {
+   "id": "l1",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [670, 130],
+    [740, 300],
+    [860, 470],
+    [760, 560]
+   ],
+   "late": 26
+  },
+  {
+   "id": "l2",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [620, 130],
+    [480, 300],
+    [420, 470],
+    [600, 560]
+   ],
+   "late": 40
+  },
+  {
+   "id": "l3",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [900, 640],
+    [960, 600],
+    [930, 500]
+   ],
+   "late": 82
+  },
+  {
+   "id": "l4",
+   "map": "plain",
+   "when": ["b=flight"],
+   "path": [
+    [1040, 440],
+    [1020, 540],
+    [960, 560]
+   ],
+   "late": 98
   },
   {
    "id": "n1",
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [250, 170],
-    [470, 130]
+    [250, 130],
+    [470, 110]
    ],
    "speed": 30,
-   "sight": 100,
+   "sight": 96,
    "torch": true
   },
   {
@@ -1721,11 +3197,11 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [660, 160],
-    [680, 460]
+    [640, 230],
+    [660, 470]
    ],
    "speed": 32,
-   "sight": 104,
+   "sight": 100,
    "torch": true
   },
   {
@@ -1733,42 +3209,164 @@
    "map": "wood",
    "when": ["b=wood"],
    "path": [
-    [900, 420],
+    [900, 330],
     [960, 170]
    ],
    "speed": 30,
-   "sight": 104,
+   "sight": 100,
    "torch": true
+  },
+  {
+   "id": "c1",
+   "map": "wood",
+   "when": ["b=wood"],
+   "path": [
+    [890, 560],
+    [846, 610]
+   ],
+   "speed": 24,
+   "sight": 92,
+   "camp": true
+  },
+  {
+   "id": "c2",
+   "map": "wood",
+   "when": ["b=wood"],
+   "path": [
+    [960, 556],
+    [1064, 560]
+   ],
+   "speed": 24,
+   "sight": 84,
+   "camp": true
+  },
+  {
+   "id": "t1",
+   "map": "shelter",
+   "when": ["b=torches"],
+   "path": [
+    [470, 540],
+    [466, 440],
+    [430, 372],
+    [550, 368],
+    [470, 440],
+    [470, 540]
+   ],
+   "speed": 38,
+   "sight": 84,
+   "torch": true,
+   "search": true,
+   "late": 5
+  },
+  {
+   "id": "t2",
+   "map": "shelter",
+   "when": ["b=torches"],
+   "path": [
+    [484, 540],
+    [478, 470],
+    [340, 390],
+    [470, 400],
+    [474, 470],
+    [484, 540]
+   ],
+   "speed": 38,
+   "sight": 84,
+   "torch": true,
+   "search": true,
+   "late": 6.5
   }
  ],
  "people": {
   "viriato": {
    "role": "pastor",
-   "look": 0
+   "look": 0,
+   "hp": 3
   },
   "apano": {
    "role": "homem",
    "look": 1,
-   "scale": 0.75
+   "scale": 0.75,
+   "hp": 2,
+   "child": true,
+   "skill": "none",
+   "left": "taken",
+   "later": "messenger"
   },
   "sunua": {
    "role": "moleira",
-   "look": 0
-  },
-  "arantonius": {
-   "role": "chefe",
-   "look": 0
+   "look": 0,
+   "hp": 2,
+   "skill": "stores",
+   "pace": 0.84,
+   "left": "dead",
+   "later": "community"
   },
   "cumelius": {
    "role": "homem",
-   "look": 3
+   "look": 3,
+   "hp": 3,
+   "skill": "sling",
+   "pace": 0.88,
+   "pace_if": ["hp.cumelius<3"],
+   "left": "taken",
+   "left_if": [
+    ["grain=cumelius"],
+    "late"
+   ],
+   "later": "warrior"
   },
   "camira": {
    "role": "mulher",
-   "look": 1
+   "look": 1,
+   "hp": 2,
+   "skill": "care",
+   "left": "with",
+   "later": "healer"
   },
-  "ewe": {
-   "role": "ovelha",
+  "tongius": {
+   "role": "lenhador",
+   "look": 2,
+   "hp": 4,
+   "skill": "axe",
+   "left": "dead",
+   "later": "warrior"
+  },
+  "tritia": {
+   "role": "mulher",
+   "look": 2,
+   "hp": 2,
+   "skill": "none",
+   "left": "taken",
+   "later": "community"
+  },
+  "cilea": {
+   "role": "mulher",
+   "look": 3,
+   "hp": 2,
+   "skill": "none",
+   "left": "taken",
+   "later": "community"
+  },
+  "doquirus": {
+   "role": "pastor",
+   "look": 2,
+   "hp": 2,
+   "skill": "paths",
+   "left": "fled",
+   "later": "contact"
+  },
+  "talabus": {
+   "role": "homem",
+   "look": 2,
+   "hp": 3,
+   "skill": "spear",
+   "pace": 0.88,
+   "pace_if": ["hp.talabus<3"],
+   "later": "warrior"
+  },
+  "arantonius": {
+   "role": "chefe",
    "look": 0
   },
   "interpreter": {
@@ -1779,24 +3377,12 @@
    "role": "centuriao",
    "look": 0
   },
-  "man": {
-   "role": "lavrador",
-   "look": 3
-  },
-  "woman": {
-   "role": "mulher",
-   "look": 3
-  },
-  "elder": {
-   "role": "anciao",
-   "look": 2
-  },
   "traveller": {
    "role": "pastor",
-   "look": 2
+   "look": 3
   },
-  "newcomer": {
-   "role": "homem",
+  "stranger": {
+   "role": "mulher",
    "look": 0
   }
  }

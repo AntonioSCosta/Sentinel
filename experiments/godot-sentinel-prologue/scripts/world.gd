@@ -1,5 +1,6 @@
 class_name World
 extends Node2D
+signal said(who: Person, key: String)     ## somebody speaks up on their own
 ## A map of the prologue: the ground, what stands on it, who is there, and where one can walk. It shows the story and moves
 ## people about; it decides nothing. Positions are world pixels, the camera shows them three times larger.
 
@@ -17,6 +18,8 @@ const SKIES := {   # grade 0 day 1 rain 2 night; old muted light; tint of the fi
 const LOW := ["heather", "reed", "basket", "jar", "ford", "logs", "scrub", "v_bench_a", "v_bench_b"]     ## one walks over or round them
 const TREES := ["oak", "holm", "pine", "poplar", "fir"]
 const BODY := 6.0
+const DITCH := 22.0           ## half its width: 2.2 m to a man's 1.7 m of 34 pixels, dug about half as deep (docs/history.md)
+const CLOSE := 38.0           ## who the player can speak to stops for him at this distance
 
 var story: Story
 var map := {}
@@ -34,6 +37,9 @@ var _glow: Array[Sprite2D] = []
 var _feet: Dictionary
 var _grid: AStarGrid2D
 var _tall: Array[Sprite2D] = []
+var _wanted := {}             ## who has something to say to the player now
+var _hailed := {}
+var player := Vector2.INF     ## where the player is, for those who look up as he passes
 var _loose := {}               ## index of a prop that comes and goes -> what it put on the map
 
 
@@ -42,7 +48,7 @@ func build(p_story: Story) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	people.clear(); walls.clear(); lines.clear(); fords.clear(); fires.clear(); _glow.clear(); trail.clear(); _grid = null; _tall.clear()
+	people.clear(); walls.clear(); lines.clear(); fords.clear(); fires.clear(); _glow.clear(); trail.clear(); _grid = null; _tall.clear(); _hailed.clear()
 	map = story.maps[story.beat().map]
 	size = Vector2(map.size[0], map.size[1])
 	sky = SKIES[story.beat().sky]
@@ -64,7 +70,9 @@ func build(p_story: Story) -> void:
 	for c in map.get("cover", []):
 		for i in 5: stand("scrub" if i % 2 == 0 else "heather", Vector2(c[0], c[1]) + Vector2.from_angle(i * 1.3 + c[0]) * c[2] * (0.35 + 0.12 * i))
 	for s in map.get("scatter", []): _scatter(s)
+	for s in map.get("smoke", []): _smoke(Vector2(s[0], s[1]))
 	refresh()
+	_make_grid()
 	cast(true)
 
 
@@ -110,20 +118,45 @@ func _ground() -> void:
 	m.set_shader_parameter("sky", sky.sky)
 	m.set_shader_parameter("ruin", sky.ruin)
 	m.set_shader_parameter("snow", sky.get("white", 0.0))
+	if map.has("ditch"):
+		m.set_shader_parameter("relief", _relief(map.ditch))
+		m.set_shader_parameter("dug", true)
+		m.set_shader_parameter("half_width", DITCH)
 	quad.material = m
 	add_child(quad)
-	for d in map.get("ditch", []):
-		_line(d, 9.0)
-		var pts := PackedVector2Array(d.map(func(q): return Vector2(q[0], q[1])))
-		for k in [[Color("6f5a3c"), 30.0, Vector2(0, -3)], [Color("8a724d"), 22.0, Vector2(0, -5)], [Color("2c241b"), 14.0, Vector2.ZERO], [Color("1a1613"), 8.0, Vector2(0, -2)]]:
-			var l := Line2D.new()
-			l.points = pts
-			l.position = k[2]
-			l.width = k[1]
-			l.default_color = k[0]
-			l.joint_mode = Line2D.LINE_JOINT_ROUND
-			l.material = grade
-			add_child(l)
+
+
+## How far each place is from the middle of the ditch, more than 0 on the inside, and how far the digging has got there: each
+## stretch runs out towards its ends. What stops people is cut from the same lines. As they are drawn, the inside is on the left.
+func _relief(stretches: Array) -> ImageTexture:
+	var img := Image.create(int(size.x / 4.0), int(size.y / 4.0), false, Image.FORMAT_RGF)
+	img.fill(Color(99, 0, 0))
+	var far := DITCH + 50.0
+	for line in stretches:
+		var pts := PackedVector2Array(line.map(func(q): return Vector2(q[0], q[1])))
+		var total := 0.0
+		for i in pts.size() - 1: total += pts[i].distance_to(pts[i + 1])
+		var run := 0.0
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var along := a.distance_to(b)
+			var inward := (b - a).normalized().orthogonal()
+			for y in range(maxi(0, int((minf(a.y, b.y) - far) / 4.0)), mini(img.get_height(), int((maxf(a.y, b.y) + far) / 4.0))):
+				for x in range(maxi(0, int((minf(a.x, b.x) - far) / 4.0)), mini(img.get_width(), int((maxf(a.x, b.x) + far) / 4.0))):
+					var at := Vector2(x * 4 + 2, y * 4 + 2)
+					var q := Geometry2D.get_closest_point_to_segment(at, a, b)
+					var d := q.distance_to(at)
+					if d > far or d >= absf(img.get_pixel(x, y).r): continue
+					img.set_pixel(x, y, Color(d if (at - q).dot(inward) >= 0.0 else -d, _dug(run + a.distance_to(q), total) * clampf((far - 8.0 - d) / 8.0, 0.0, 1.0), 0))     # fades to nothing before the edge
+			var parts := maxi(1, int(along / 45.0)) if i == 0 or i == pts.size() - 2 else 1
+			for k in parts: lines.append([a.lerp(b, float(k) / parts), a.lerp(b, float(k + 1) / parts), DITCH * (0.35 + 0.65 * _dug(run + along * (k + 0.5) / parts, total)) - 3.0])
+			run += along
+	return ImageTexture.create_from_image(img)
+
+
+static func _dug(at: float, total: float) -> float:
+	return smoothstep(-10.0, 120.0, minf(at, total - at))
 
 
 func _line(pts: Array, half: float) -> void:
@@ -180,6 +213,7 @@ func stand(id: String, at: Vector2) -> Array:
 		move_child(sp, depth.get_index())
 	else: depth.add_child(sp)
 	if tex.get_height() > 60: _tall.append(sp)
+	if id in TREES: sp.set_meta("tree", true)
 	made.append(sp)
 	if flat:
 		return made
@@ -190,6 +224,31 @@ func stand(id: String, at: Vector2) -> Array:
 	elif id in TREES: walls.append([at, Vector2(11, 6)])
 	elif not id in LOW: walls.append([at, Vector2(w * 0.46, maxf(5.0, foot * 0.85))])
 	return made
+
+
+## Smoke through a thatched roof.
+func _smoke(at: Vector2) -> void:
+	var s := CPUParticles2D.new()
+	s.position = at
+	s.texture = preload("res://assets/shadow.png")
+	s.amount = 12
+	s.lifetime = 5.0
+	s.preprocess = 5.0
+	s.direction = Vector2(0.3, -1)
+	s.spread = 12.0
+	s.gravity = Vector2(3, -3)
+	s.initial_velocity_min = 7.0; s.initial_velocity_max = 12.0
+	s.scale_amount_min = 0.10; s.scale_amount_max = 0.2
+	var grow := Curve.new()
+	grow.max_value = 3.0
+	grow.add_point(Vector2(0, 0.6)); grow.add_point(Vector2(1, 3.0))
+	s.scale_amount_curve = grow
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	g.colors = PackedColorArray([Color(9, 9, 9, 0), Color(9, 9, 9, 0.22), Color(9, 9, 9, 0)])    # the soft round is nearly black
+	s.color_ramp = g
+	s.z_index = 6
+	add_child(s)
 
 
 func light(at: Vector2, k: float, on: Node = null) -> Sprite2D:
@@ -249,7 +308,9 @@ func _clear(at: Vector2, r: float) -> bool:
 			if Geometry2D.get_closest_point_to_segment(at, Vector2(p[0][i][0], p[0][i][1]), Vector2(p[0][i + 1][0], p[0][i + 1][1])).distance_to(at) < p[1] + r * 0.5: return false
 	for y in map.yards: if at.distance_to(Vector2(y[0], y[1])) < y[2] + 6.0: return false
 	for x in story.things: if x.map == here and x.has("at") and at.distance_to(Vector2(x.at[0], x.at[1])) < r + 14.0: return false
-	for a in story.actors.get(here, []): if at.distance_to(Vector2(a.at[0], a.at[1])) < r: return false
+	for a in story.actors.get(here, []):
+		if at.distance_to(Vector2(a.at[0], a.at[1])) < r: return false
+		for q in a.get("do", []): if at.distance_to(Vector2(q[0], q[1])) < r * 0.8: return false
 	for b in story.beats.values(): if b.map == here and b.has("at") and at.distance_to(Vector2(b.at[0], b.at[1])) < r + 10.0: return false
 	for f in map.get("fords", []): if at.distance_to(Vector2(f.at[0], f.at[1])) < r + float(f.r): return false
 	return true
@@ -277,17 +338,59 @@ func open(p: Vector2) -> bool:
 	return settle(p).distance_to(p) < 0.5
 
 
-## A way on foot, for the tests and the scripted player. Empty when there is none.
+## Marks what cannot be walked on, thing by thing: far quicker than asking about every cell.
+func _make_grid() -> void:
+	_grid = AStarGrid2D.new()
+	_grid.region = Rect2i(0, 0, int(size.x / 8.0) + 1, int(size.y / 8.0) + 1)
+	_grid.cell_size = Vector2(8, 8)
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_grid.update()
+	var last := _grid.region.size - Vector2i.ONE
+	_grid.fill_solid_region(Rect2i(0, 0, _grid.region.size.x, 5))
+	_grid.fill_solid_region(Rect2i(0, last.y - 1, _grid.region.size.x, 2))
+	_grid.fill_solid_region(Rect2i(0, 0, 2, _grid.region.size.y))
+	_grid.fill_solid_region(Rect2i(last.x - 1, 0, 2, _grid.region.size.y))
+	for w in walls:
+		var r: Vector2 = w[1] + Vector2(BODY, BODY * 0.7)
+		_mark(Rect2(w[0] - r, r * 2.0), func(p): return ((p - w[0]) / r).length_squared() < 0.98)
+	for l in lines:
+		var gap: float = l[2] + BODY
+		_mark(Rect2(l[0], Vector2.ZERO).expand(l[1]).grow(gap), func(p): return Geometry2D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < gap - 0.4 and not fords.any(func(f): return p.distance_to(f[0]) < f[1]))
+
+
+func _mark(area: Rect2, inside: Callable) -> void:
+	for y in range(maxi(0, int(area.position.y / 8.0)), mini(_grid.region.size.y, int(area.end.y / 8.0) + 1)):
+		for x in range(maxi(0, int(area.position.x / 8.0)), mini(_grid.region.size.x, int(area.end.x / 8.0) + 1)):
+			if inside.call(Vector2(x, y) * 8.0): _grid.set_point_solid(Vector2i(x, y))
+
+
+func solid(p: Vector2) -> bool:
+	if _grid == null: _make_grid()
+	var c := Vector2i((p / 8.0).round())
+	return not _grid.region.has_point(c) or _grid.is_point_solid(c)
+
+
+## One step of somebody who is not the player: straight on, or along what is in the way.
+func glide(from: Vector2, to: Vector2) -> Vector2:
+	if not solid(to) or solid(from): return to
+	var by := to - from
+	var slow := maxf(absf(by.x), absf(by.y))
+	for q in [from + Vector2(signf(by.x) * slow, 0), from + Vector2(0, signf(by.y) * slow)] if absf(by.x) > absf(by.y) else [from + Vector2(0, signf(by.y) * slow), from + Vector2(signf(by.x) * slow, 0)]:
+		if not solid(q): return q
+	return from
+
+
+## Sends somebody walking, round whatever stands between.
+func send(p: Person, to: Vector2, run := false) -> void:
+	p.goal = to
+	p.running = run
+	p.route = way(p.position, to, 40.0)
+	if p.route.size() > 1: p.route[p.route.size() - 1] = to
+
+
+## A way on foot. Empty when there is none.
 func way(from: Vector2, to: Vector2, near := 20.0) -> PackedVector2Array:
-	if _grid == null:
-		_grid = AStarGrid2D.new()
-		_grid.region = Rect2i(0, 0, int(size.x / 8.0), int(size.y / 8.0))
-		_grid.cell_size = Vector2(8, 8)
-		_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-		_grid.update()
-		for y in _grid.region.size.y:
-			for x in _grid.region.size.x:
-				if not open(Vector2(x, y) * 8.0): _grid.set_point_solid(Vector2i(x, y))
+	if _grid == null: _make_grid()
 	var a := _cell(from, 40.0)
 	var b := _cell(to, near)
 	if a.x < 0 or b.x < 0: return PackedVector2Array()
@@ -321,54 +424,120 @@ func cast(fresh := false) -> void:
 			people.erase(id)
 	for id in now:
 		var a: Dictionary = now[id]
-		var at := Vector2(a.at[0], a.at[1])
+		var at := Vector2(a.at[0], a.at[1]) if a.has("at") else Vector2.ZERO
 		var follows: bool = a.get("follow", false)
 		if not people.has(id):
-			if a.get("vanish", false) and fresh and not a.get("run", false): continue
+			if a.get("vanish", false) and fresh: continue
 			var p := Person.new()
 			p.id = id
 			var looks: Dictionary = a if a.has("role") else story.people[id]
 			p.dress(looks.role, int(looks.look), float(a.get("scale", looks.get("scale", 1.0))))
 			p.modulate = sky.tint
 			p.position = Vector2(a["from"][0], a["from"][1]) if a.has("from") else at
-			p.running = a.get("run", false)
 			p.leaving = a.get("vanish", false)
-			if p.leaving: p.position = _first_row(id)
 			depth.add_child(p)
 			people[id] = p
-			if not follows and p.position != at: p.goal = at
+			if not follows and p.position != at: send(p, at, a.get("run", false))
 		var who: Person = people[id]
 		if who.row == a: continue
-		if not who.row.is_empty() and not follows:
-			if a.get("place", false): who.position = at     # he was swept there while nobody looked
-			else: who.goal = at
-			who.running = a.get("run", false)
+		if not who.row.is_empty():
+			who.up()
+			who.act = -1
+			if a.has("role"): who.dress(a.role, int(a.look), who.scale.x)
+			if follows: who.halt()
+			elif a.get("place", false):
+				who.halt()
+				who.position = at     # they were swept there while nobody looked
+			else: send(who, at, a.get("run", false))
 			who.leaving = a.get("vanish", false)
-		if follows: who.goal = Vector2.INF
 		who.row = a
+	_wanted.clear()
+	for x in story.open_things(): if x.has("actor"): _wanted[x.actor] = 1
 
 
-func _first_row(id: String) -> Vector2:
-	for a in story.actors[story.beat().map]: if a.id == id: return Vector2(a.at[0], a.at[1])
-	return Vector2.ZERO
-
-
-## Those who follow, in their order, along the player's own steps.
+## Those who follow, in their order, along the player's own steps, two abreast. `dt` 0 only sets them down.
 func follow(dt: float, at: Vector2) -> void:
 	if trail.is_empty() or trail[-1].distance_to(at) > 4.0: trail.append(at)
-	if trail.size() > 200: trail = trail.slice(50)
-	var n := 0
+	if trail.size() > 260: trail = trail.slice(60)
+	var line := followers()
+	for n in line.size():
+		var p := line[n]
+		var k := maxi(0, trail.size() - 5 - (n / 2) * 6)
+		var want: Vector2 = trail[k]
+		var ahead: Vector2 = trail[mini(k + 3, trail.size() - 1)] - want
+		var side := want + ahead.normalized().orthogonal() * (8.0 if n % 2 == 0 else -8.0)
+		if not solid(side): want = side
+		if p.position == Vector2.ZERO:
+			p.position = settle(at + Vector2.from_angle(n * 2.4) * (18.0 + 4.0 * n))
+			continue
+		if p.busy or p.goal != Vector2.INF or dt == 0.0: continue
+		var gap := p.position.distance_to(want)
+		if gap > 90.0 and solid(p.position.lerp(want, 0.5)): send(p, want, true)
+		elif gap > 5.0 and p.position.distance_to(at) > 15.0:
+			p.shift(glide(p.position, p.position.move_toward(want, minf(150.0, 40.0 + gap * 4.0) * dt)))
+	for i in line.size():     # nobody stands in anybody
+		for j in i:
+			var by := line[i].position - line[j].position
+			if by.length() < 11.0 and not line[i].busy: line[i].position = glide(line[i].position, line[i].position + (by.normalized() if by != Vector2.ZERO else Vector2.RIGHT) * 26.0 * dt)
+
+
+func followers() -> Array[Person]:
+	var out: Array[Person] = []
+	for id in people: if is_instance_valid(people[id]) and people[id].row.get("follow", false): out.append(people[id])
+	return out
+
+
+# ─────────────────────────── what they do all day ───────────────────────────
+
+## A row with "do" is somebody's round: stops of [x, y, what, seconds, carrying as, facing]. They walk from one to the next, and
+## stop for the player when he has come to speak to them.
+func _live(dt: float) -> void:
 	for id in people:
-		if not is_instance_valid(people[id]): continue     # gone from the field
+		if not is_instance_valid(people[id]): continue
 		var p: Person = people[id]
-		if not p.row.get("follow", false): continue
-		n += 1
-		var want: Vector2 = trail[maxi(0, trail.size() - 1 - n * 5)]
-		if p.position == Vector2.ZERO: p.position = want
-		if p.position.distance_to(want) > 3.0 and p.position.distance_to(at) > 13.0: p.shift(p.position.move_toward(want, 130.0 * dt))
+		var close := player != Vector2.INF and p.position.distance_to(player) < CLOSE
+		if close and p.row.has("hail") and not _hailed.has(id):
+			_hailed[id] = 1
+			said.emit(p, p.row.hail)
+		var stops: Array = p.row.get("do", [])
+		if stops.is_empty():
+			if p.goal == Vector2.INF and p.act == -1:
+				p.act = 0
+				if p.row.get("sit", false): p.sit()
+				elif p.row.get("lie", false): p.pose = "lie"
+				elif p.row.has("pose"): p.pose = p.row.pose
+				if p.row.has("face"): p.left = p.row.face == "l"
+			continue
+		if close and _wanted.has(id):
+			if p.pose != "": p.pose = ""
+			if p.goal != Vector2.INF and p.act_left < 0.0:
+				p.halt()
+				p.act = (p.act + stops.size() - 1) % stops.size()     # and takes the same way up again afterwards
+				p.act_left = 1.0
+			p.face(player)
+			continue
+		if p.goal != Vector2.INF: continue
+		if p.act == -1 or (p.act_left >= 0.0 and p.act_left - dt < 0.0):
+			p.act = (p.act + 1) % stops.size()
+			p.act_left = -1.0
+			p.pose = ""
+			p.carry(stops[p.act][4] if stops[p.act].size() > 4 else "")
+			send(p, Vector2(stops[p.act][0], stops[p.act][1]), p.row.get("run", false))
+		elif p.act_left < 0.0:     # there
+			var s: Array = stops[p.act]
+			p.act_left = float(s[3])
+			p.pose = s[2] if s[2] in ["work", "talk"] else ""
+			if s[2] == "sit": p.sit()
+			if s.size() > 5: p.left = s[5] == "l"
+		else:
+			p.act_left -= dt
+			if p.pose == "" and stops[p.act][2] in ["work", "talk"]: p.pose = stops[p.act][2]
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in _glow.size():
 		if is_instance_valid(_glow[i]): _glow[i].scale.x = _glow[i].scale.y * 1.25 * (1.0 + 0.05 * sin(t * 9.0 + i) + 0.03 * sin(t * 23.0 + i * 2.0))
+	var wind := 0.022 if sky.get("falls", "") == "rain" else 0.010
+	for sp in _tall: if sp.has_meta("tree"): sp.skew = wind * (sin(t * 0.8 + sp.position.x * 0.01) + 0.4 * sin(t * 2.1 + sp.position.x * 0.03))
+	if story: _live(minf(dt, 0.05))
