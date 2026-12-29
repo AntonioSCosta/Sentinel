@@ -494,7 +494,7 @@ func _screen() -> void:
 	var sim := main.sim
 	check(main._paused and hud._prep_panel.visible, "before the battle the panel is open")
 	key(main, KEY_P)
-	check(main._trap_selection == "stakes" and not hud._prep_turn.get_child(0).disabled, "P takes the palisade in hand and shows how to turn it")
+	check(main._trap_selection == "stakes" and not hud._prep_turn.get_child(2).disabled, "P takes the palisade in hand and shows how to turn it")
 	var spot := Vector2.INF
 	for road in main.map.road_waypoints:
 		var p := main.map.tile_to_world(main.map.world_to_tile(road).x, main.map.world_to_tile(road).y)
@@ -504,8 +504,8 @@ func _screen() -> void:
 	var turned0: float = sim.stake_axis(spot).angle()
 	key(main, KEY_E)
 	key(main, KEY_E)
-	hud._prep_turn.get_child(1).pressed.emit()
-	hud._prep_turn.get_child(0).pressed.emit()
+	hud._prep_turn.get_child(3).pressed.emit()
+	hud._prep_turn.get_child(2).pressed.emit()
 	check(is_equal_approx(angle_difference(turned0, main._trap_angle), PI / 6.0) and sim.prepared_trap() == null, "E, E and the two buttons turn it thirty degrees, and nothing is placed yet")
 	key(main, KEY_ESCAPE)
 	check(main._trap_selection == "" and sim.prepared_trap() == null, "Escape puts it away without loss")
@@ -575,7 +575,7 @@ func _words() -> void:
 	print("\nThe words, in both languages")
 	var texts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign/battle_pt.json"))
 	var said := {}
-	for t in HybridHud.ORDER_TIP.values() + HybridHud.FORM_NAMES + HybridSim.NO_WAY.values() + HybridMain.PREP_HAND.values() + HybridMain.PLACED.values() + [HybridMain.PREP_CHOOSE, HybridHud.HELP_PLAY]: said[t] = true
+	for t in HybridHud.ORDER_TIP.values() + HybridHud.FORM_NAMES + HybridSim.NO_WAY.values() + HybridMain.PREP_HAND.values() + HybridMain.PLACED.values() + [HybridMain.PREP_LIMITED, HybridHud.HELP_PLAY]: said[t] = true
 	for f in HybridHud.FORM_NAMES: said["Tab " + f] = true
 	for w in [["scripts/hybrid/hybrid_sim.gd", "(?:_refuse\\([^\"]*|order_refused\\.emit\\(|prep_problem = |No way[^\"]*|\\t\\treturn )\"((?:[^\"\\\\]|\\\\.){9,})\""], ["scripts/hybrid/hybrid_main.gd", "(?:_refresh_preparation\\(|tr\\(|else )\"((?:[^\"\\\\]|\\\\.)+)\""],
 			["scripts/hybrid/hybrid_hud.gd", "(?:return |tr\\()\"((?:[^\"\\\\]|\\\\.)+)\""]]:

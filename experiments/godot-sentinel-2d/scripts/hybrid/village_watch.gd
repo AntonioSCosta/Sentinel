@@ -298,6 +298,15 @@ func _work(sq: HybridSim.Squad, dt: float) -> void:
 	if at == Vector2.INF or sq.centroid().distance_to(at) > float(t.work_r) or sim.in_melee(sq) or sq.quiet_t < 1.5:
 		return
 	var hands := minf(4.0, sq.alive_count()) / 4.0
+	var fence := _fence_at(at)
+	if fence != null:     # R6A.1: what a palisade is for in a village: nobody works behind one that stands
+		fence.effect["torn"] = float(fence.effect.get("torn", 0.0)) + dt * hands / float(t.fence_s)
+		if fence.effect.torn >= 1.0:
+			fence.used = true
+			sim._lay_fence()
+			events.append("palisade_down")
+			sim.fx_requested.emit({"kind": "trap_trigger", "pos": fence.pos, "dir": Vector2.DOWN, "scale": 1.0})
+		return
 	match str(job.kind):
 		"stores":
 			if stores.by < 0:
@@ -316,6 +325,19 @@ func _work(sq: HybridSim.Squad, dt: float) -> void:
 					sim.sfx_requested.emit("trap_snap", h.pos)
 					for p in people:
 						if p.state == "home" and p.door == h.door: _run(p)
+
+
+## The palisade that covers a place of work, or null.
+func _fence_at(at: Vector2) -> HybridSim.WorldObject:
+	for o in sim.prepared_works("stakes"):
+		if not o.used and o.pos.distance_to(at) <= float(t.fence_px): return o
+	return null
+
+
+## Whether a palisade standing here covers a house or the granary they came for.
+func covers(o: HybridSim.WorldObject) -> bool:
+	var at: Array = houses.filter(func(h): return not h.burnt).map(func(h): return h.door) if kind == "punish" else [stores.pos]
+	return at.any(func(p): return _fence_at(p) == o)
 
 
 func _work_done() -> bool:

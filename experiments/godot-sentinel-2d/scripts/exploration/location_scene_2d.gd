@@ -48,6 +48,7 @@ var scripted_run := false
 
 var _near: Dictionary = {}
 var _prompt_text := ""
+var _asking := false            ## asked whether to go
 
 
 func _ready() -> void:
@@ -119,7 +120,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.show_title(location_title, location_subtitle, location_note)
 	if not campaign_entry.is_empty():   # Esc does not close a campaign visit: only an exit does
-		hud.hint.text = "WASD / arrows: move   Shift: run   Wheel: zoom   E: interact / leave"
+		hud.hint.text = "WASD / arrows: move   Shift: run   E: look closer   Tab: leave"
 	hud.set_discoveries(visit.total_found(), discoveries.size())
 	last_interaction = {}
 	_update_context()
@@ -160,7 +161,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				returned.emit()
 				get_viewport().set_input_as_handled()
 				return
-			if key == KEY_ESCAPE:   # in a campaign only an exit closes the visit
+			if key in [KEY_ESCAPE, KEY_TAB]:   # asked first, and a second time to go: the hours spent here are counted
+				ask_leave(key == KEY_ESCAPE)
+				get_viewport().set_input_as_handled()
 				return
 		if key == KEY_ESCAPE:
 			get_tree().quit()
@@ -170,10 +173,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## The way out from anywhere: the first press asks and says what the visit has cost, the second goes, `back` stays.
+func ask_leave(back := false) -> void:
+	if ended:
+		return
+	if _asking and not back:
+		var nearest: Dictionary = map.exits[0]
+		for e: Dictionary in map.exits:
+			if (e.rect as Rect2).get_center().distance_squared_to(avatar.position) < (nearest.rect as Rect2).get_center().distance_squared_to(avatar.position):
+				nearest = e
+		leave(str(nearest.id))
+		return
+	_asking = not _asking
+	_update_context()
+
+
 ## Reads the nearest discovery or leaves by the exit under the figure. Returns {kind, ...}.
 func try_interact() -> Dictionary:
 	if ended:
 		return {"kind": "ended"}
+	_asking = false
 	_update_context()
 	if not _near.is_empty():
 		var id := str(_near.get("id", ""))
@@ -280,7 +299,9 @@ func _update_context() -> void:
 		return
 	_near = nearest_discovery()
 	var text := ""
-	if not _near.is_empty():
+	if _asking:
+		text = tr("Leave now? The visit has taken %.1f h.   [Tab] Leave   [Esc] Stay") % minf(elapsed / 60.0, max_hours)
+	elif not _near.is_empty():
 		var suffix := tr(" · read before") if visit.is_discovered(str(_near.id)) else ""
 		text = "[E] %s%s" % [tr(str(_near.label)), suffix]
 	else:

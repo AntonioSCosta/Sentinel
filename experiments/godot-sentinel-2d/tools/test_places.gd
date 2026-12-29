@@ -28,6 +28,7 @@ func _initialize() -> void:
 		_village_ground()
 		_fort_ground()
 	if part in ["", "village"]: _village_fights()
+	if part in ["", "village", "fence"]: _village_fence()
 	if part in ["", "fort"]: _fort_fights()
 	if part in ["", "campaign"]:
 		_village_after()
@@ -50,6 +51,36 @@ func _walkable(sim: HybridSim, goals: Array) -> String:
 			var path := sim.nav.find_path(sq.members[0].pos, g)
 			if path.is_empty() or path[-1].distance_to(g) > 24.0: return "%s cannot reach %s" % [sq.name, g]
 	return ""
+
+
+## R6A.1: a palisade beside what they came for has to come down first.
+func _village_fence() -> void:
+	print("\nA palisade beside the granary")
+	var took := {}
+	for n in [0, 1]:
+		var sim := Play.battle(ctx, Play.village(Play.campaign(ctx, 147), ctx, "tribute"))
+		var v: VillageWatch = sim.place
+		sim.works = {"stakes": n}
+		for f in sim.fighters:     # nobody in their way: only the work is timed
+			if f.side == "lus": f.pos = v.refuge
+		if n == 1:
+			var put := false
+			for r in [30.0, 40.0, 50.0]:
+				for k in 8:
+					var way := Vector2.from_angle(TAU * k / 8.0)
+					if not put: put = sim.prepare_guerrilla("stakes", v.stores.pos + way * r, way.orthogonal().angle())
+			check(put and v.covers(sim.prepared_trap()), "it can be set down there, and it says that it covers the granary")
+		var began := -1.0
+		var down := -1.0
+		while began < 0.0 and sim.sim_time < 200.0 and not sim.ended:
+			sim.step()
+			if v.stores.share > 0.0: began = sim.sim_time
+			if down < 0.0 and v.events.has("palisade_down"): down = sim.sim_time
+		took[n] = began
+		if n == 1: check(down > 0.0 and began >= down and sim.prepared_trap().used and sim._fence.is_empty(), "they tear it down, and only then load the first sack")
+		sim.dispose()
+	var most := float(VillageWatch.rules().village.fence_s)
+	check(took[1] - took[0] >= most * 0.8, "it bought the village %.0f s" % (took[1] - took[0]))
 
 
 func _village_ground() -> void:

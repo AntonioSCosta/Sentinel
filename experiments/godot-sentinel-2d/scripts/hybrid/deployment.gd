@@ -12,18 +12,23 @@ extends RefCounted
 ##   none     it did not, or it came late: the fight is already on
 ##
 ## The ground: every tile the bands could have walked to from where they are, so far and no farther, never through a wall, past
-## the enemy or up to him. Numbers: data/campaign/fields.json `deploy`.
+## the enemy or up to him. R6A.1: men who lay in wait had hours to cross the road before anybody came down it, so an ambush has
+## ground on both sides of it, and the road itself stays open. Numbers: data/campaign/fields.json `deploy`.
 
 const T := EaglesRoadMap.TILE
 const MEN := 1      ## a man may stand here
 const WORKS := 2    ## not a band, but a palisade or a ball of straw may be put here
+const ROOM := 16.0  ## between two men, at the least
+const ROADS := [EaglesRoadMap.TileKind.ROAD, EaglesRoadMap.TileKind.ROAD_COBBLE]
 
 var sim: HybridSim
 var mode := "full"
 var why := "planned"
 var ground := PackedByteArray()   ## per tile: 0, MEN or WORKS
 var _r: Dictionary                ## the numbers of this kind of encounter
-var _foes: Array = []             ## [middle, how far its farthest man is from it] of each enemy band that can be seen
+var across := ""                  ## an ambush: "" when the far side of the road may be used, or why not (tr() key)
+var _foes := PackedVector2Array() ## every enemy who can be seen
+var _enemy := Vector2.ZERO        ## the middle of them
 var _walls := Rect2()             ## a camp's palisade: nobody forms up inside it
 var _home := {}                   ## squad id -> {at, form, files, order, hold, men: [[pos, heading, aim, left]]}
 
@@ -42,6 +47,11 @@ func _init(p_sim: HybridSim, terms: Dictionary) -> void:
 		_home[sq.id] = {"at": sq.anchor, "form": sq.formation, "files": sq.files, "heading": sq.heading, "order": sq.order, "hold": sq.ambush_hold,
 			"men": sq.members.map(func(m): return [m.pos, m.heading, m.aim_dir, m.facing_left])}
 	_survey()
+	var stand := bands().map(func(q): return move(q))
+	if problem(stand) != "": stand = arranged()     # posted closer together than so many men can stand
+	_put(stand)
+	for sq in bands():
+		for i in sq.members.size(): _home[sq.id].men[i][0] = sq.members[i].pos
 
 
 ## Viriato and every band of our side.
@@ -54,34 +64,93 @@ func _survey() -> void:
 	for p in map.props:
 		if p.kind == "camp_wall":
 			_walls = Rect2(p.pos, Vector2.ZERO) if _walls == Rect2() else _walls.expand(p.pos)
+	var near := INF
 	for sq in sim.rom_squads:
-		var c := sq.centroid()
-		if not sq.members.any(func(m): return m.lus_seen): continue
-		_foes.append([c, sq.members.reduce(func(far, m): return maxf(far, m.pos.distance_to(c)), 0.0)])
+		for m in sq.members:
+			if m.lus_seen: _foes.append(m.pos)
+	for p in _foes: _enemy += p / _foes.size()
 	var own := bands().filter(func(q): return q.ally == "")
 	var men: int = own.reduce(func(n, q): return n + q.members.size(), 0)
 	var reach := float(_r.reach) + float(rules().per_man) * men
 	var middle: Vector2 = own.reduce(func(sum, q): return sum + q.centroid(), Vector2.ZERO) / own.size()
-	var toward := Vector2.ZERO
-	var near := INF
-	for f in _foes:
-		toward += f[0]
-		near = minf(near, middle.distance_to(f[0]))
-	toward = (toward / maxf(_foes.size(), 1) - middle).normalized()
+	for p in _foes: near = minf(near, middle.distance_to(p))
+	var toward := (_enemy - middle).normalized() if not _foes.is_empty() else Vector2.ZERO
 	ground.resize(sim.map.width_tiles * sim.map.height_tiles)
-	_flood(own, reach, float(_r.foe), middle, toward, near * float(_r.ahead), MEN)
+	var from: Array = own.map(func(q): return sim.nav.project_passable(q.centroid(), q.members[0].pos))
+	var ambush: bool = why == "ambush" and map.road_waypoints.size() > 1 and not _foes.is_empty()
+	if ambush:
+		var beyond := []
+		for q in own:
+			for along: float in [0.0, -160.0, 160.0]:
+				var p := _over_the_road(q.centroid() + (_road_near(q.centroid())[1] as Vector2).normalized() * along)
+				if p != Vector2.INF: beyond.append(p)
+		from.append_array(beyond)
+		if beyond.is_empty(): across = "Nobody can wait on the far side of the road here: the ground is closed."
+	_flood(from, reach, float(_r.foe), middle, toward, near * float(_r.ahead), MEN, ambush)
+	if ambush and across == "" and far_side() < men_room(): across = "There is little room on the far side of the road here."
 	if float(_r.works) > 0.0:     # a palisade is carried closer to them than a band dares to stand
-		_flood(own, reach * float(_r.works), minf(float(_r.foe), float(rules().works_foe)), middle, toward, near * (float(_r.ahead) + 0.25), WORKS)
-	for q in own:       # where they were posted they may always stay
+		_flood(from, reach * float(_r.works), minf(float(_r.foe), float(rules().works_foe)), middle, toward, near * (float(_r.ahead) + 0.25), WORKS)
+	for q in own:       # where they were posted they may stay, unless that is under the enemy's nose
 		for f in q.members:
+			if Array(_foes).any(func(p): return p.distance_to(f.pos) < float(rules().wall)): continue
 			var t := map.world_to_tile(f.pos)
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					if map.passable_tile(t.x + dx, t.y + dy): ground[map.idx(t.x + dx, t.y + dy)] = MEN
 
 
-## Outwards from every band, a tile at a time, by fours and by eights in turn (so far is as good as round).
-func _flood(from: Array, reach: float, foe: float, middle: Vector2, toward: Vector2, ahead: float, mark: int) -> void:
+## The tiles the smallest band needs to stand in.
+func men_room() -> int:
+	return bands().filter(func(q): return q != sim.hero_squad and q.ally == "").reduce(func(n, q): return mini(n, q.members.size()), 99) * 3
+
+
+## The nearest point of the road, and which way it runs there.
+func _road_near(p: Vector2) -> Array:
+	var way := sim.map.road_waypoints
+	var best := [way[0], way[1] - way[0]]
+	for i in way.size() - 1:
+		var c := Geometry2D.get_closest_point_to_segment(p, way[i], way[i + 1])
+		if c.distance_squared_to(p) < p.distance_squared_to(best[0]) or i == 0: best = [c, way[i + 1] - way[i]]
+	return best
+
+
+## 1.0 or -1.0: which side of the road.
+func side_of(p: Vector2) -> float:
+	var at_road := _road_near(p)
+	return signf((at_road[1] as Vector2).cross(p - at_road[0]))
+
+
+## Tiles a man may stand on, on the other side of the road from where most of the company was posted.
+func far_side() -> int:
+	var home := _home_side()
+	var n := 0
+	for i in ground.size():
+		if ground[i] == MEN and side_of(Vector2((i % sim.map.width_tiles + 0.5) * T, (i / sim.map.width_tiles + 0.5) * T)) == -home: n += 1
+	return n
+
+
+func _home_side() -> float:
+	return 1.0 if bands().reduce(func(sum, q): return sum + side_of(_home[q.id].at) * q.members.size(), 0.0) >= 0.0 else -1.0
+
+
+## The open ground nearest to the place facing this one across the road, or INF.
+func _over_the_road(p: Vector2) -> Vector2:
+	var map := sim.map
+	var c: Vector2 = _road_near(p)[0]
+	var want := c + (c - p).limit_length(200.0)
+	var from := side_of(p)
+	var best := Vector2.INF
+	var t := map.world_to_tile(want)
+	for y in range(maxi(1, t.y - 8), mini(map.height_tiles - 1, t.y + 9)):
+		for x in range(maxi(1, t.x - 8), mini(map.width_tiles - 1, t.x + 9)):
+			var q := map.tile_to_world(x, y)
+			if q.distance_squared_to(want) < best.distance_squared_to(want) and map.passable_tile(x, y) and map.reach[map.idx(x, y)] == 1 \
+					and map.kind[map.idx(x, y)] not in ROADS and not _barred(q) and side_of(q) != from: best = q
+	return best
+
+
+## Outwards from every place in `from`, a tile at a time, by fours and by eights in turn (so far is as good as round).
+func _flood(from: Array, reach: float, foe: float, middle: Vector2, toward: Vector2, ahead: float, mark: int, off_road := false) -> void:
 	var map := sim.map
 	var w := map.width_tiles
 	var h := map.height_tiles
@@ -89,15 +158,17 @@ func _flood(from: Array, reach: float, foe: float, middle: Vector2, toward: Vect
 	var seen := PackedByteArray()
 	seen.resize(w * h)
 	for f in _foes:     # everything too near the enemy counts as been to already
-		var r: float = f[1] + foe
-		var t0 := map.world_to_tile(f[0] - Vector2(r, r))
-		var t1 := map.world_to_tile(f[0] + Vector2(r, r))
+		var t0 := map.world_to_tile(f - Vector2(foe, foe))
+		var t1 := map.world_to_tile(f + Vector2(foe, foe))
 		for y in range(t0.y, t1.y + 1):
 			for x in range(t0.x, t1.x + 1):
-				if f[0].distance_squared_to(Vector2((x + 0.5) * T, (y + 0.5) * T)) < r * r: seen[y * w + x] = 1
+				if f.distance_squared_to(Vector2((x + 0.5) * T, (y + 0.5) * T)) < foe * foe: seen[y * w + x] = 1
+	if off_road:
+		for n in map.kind.size():
+			if map.kind[n] in ROADS: seen[n] = 1
 	var edge := PackedInt32Array()
-	for q in from:
-		var t := map.world_to_tile(sim.nav.project_passable(q.centroid(), q.members[0].pos))
+	for p: Vector2 in from:
+		var t := map.world_to_tile(p)
 		seen[map.idx(t.x, t.y)] = 1
 		edge.append(map.idx(t.x, t.y))
 	for ring in ceili(reach / T) + 1:
@@ -125,7 +196,10 @@ const EIGHT: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1),
 
 ## Too near the enemy.
 func _barred(p: Vector2) -> bool:
-	return _foes.any(func(f): return p.distance_to(f[0]) < f[1] + float(_r.foe))
+	var r := float(_r.foe)
+	for f in _foes:
+		if p.distance_squared_to(f) < r * r: return true
+	return false
 
 
 func at(p: Vector2) -> int:
@@ -192,29 +266,118 @@ func widened(squads: Array, by: int) -> Array:
 	return squads.map(func(q): return move(q, {"files": clampi(sim.files_of(q.alive_count(), q.formation, q.files) + by, 1, mini(q.alive_count(), 14))}))
 
 
-## Why these moves will not do, taken together; "" when they will (tr() key).
-func problem(moves: Array) -> String:
+## Why these moves will not do, taken together; "" when they will (tr() key). A few men of a band whose own place is a rock, or
+## another man's, step into the nearest free one (`slots` changes); when too many would have to, the band does not fit.
+## `lifted`: bands that count as not being on the field.
+func problem(moves: Array, lifted := []) -> String:
 	var mine := {}
 	for m in moves: mine[m.squad] = true
+	for sq in lifted: mine[sq] = true
 	var others := PackedVector2Array()
 	for f in sim.fighters:
 		if f.side == "lus" and f.alive and not mine.has(f.group): others.append(f.pos)
 	for m in moves:
 		var sq: HybridSim.Squad = m.squad
-		for s: Vector2 in m.slots:
-			if not sim.map.passable(s) or not sim.map.reachable(s): return "Nobody can stand there."
-			if _barred(s) and at(s) != MEN: return "Too close to the bandits." if sim.wild else "Too close to the Romans."
-			if sq.ally == "" and at(s) != MEN: return "That is outside the ground you have time to reach."
-			for o in others:
-				if o.distance_squared_to(s) < 14.0 * 14.0: return "Your men already stand there."
-			others.append(s)
+		var pushed := 0
+		for i in m.slots.size():
+			var no := _no(m.slots[i], sq, others)
+			if no != "":
+				pushed += 1
+				var p := _beside(m.slots[i], m.at, sq, others) if pushed <= int(m.slots.size() * 0.4) else Vector2.INF
+				if p == Vector2.INF: return no
+				m.slots[i] = p
+			others.append(m.slots[i])
 		if sq.ally != "" and m.at.distance_to(_home[sq.id].at) > float(rules().ally): return "They will shift a little if you ask, no more."
 	return ""
+
+
+## Why a man of this band cannot stand there.
+func _no(s: Vector2, sq: HybridSim.Squad, others: PackedVector2Array) -> String:
+	if not sim.map.passable(s) or not sim.map.reachable(s): return "Nobody can stand there."
+	if at(s) != MEN:
+		if _barred(s): return "Too close to the bandits." if sim.wild else "Too close to the Romans."
+		if sq.ally == "": return "That is outside the ground you have time to reach."
+	for o in others:
+		if o.distance_squared_to(s) < ROOM * ROOM: return "Your men already stand there."
+	return ""
+
+
+## The nearest free place to `s` for him, in sight of the middle of his band.
+func _beside(s: Vector2, middle: Vector2, sq: HybridSim.Squad, others: PackedVector2Array) -> Vector2:
+	for r: float in [17.0, 26.0, 36.0, 48.0]:
+		for k in 12:
+			var p := s + Vector2.from_angle(k * TAU / 12.0) * r
+			if _no(p, sq, others) == "" and sim.nav.clear_line(middle, p): return p
+	return Vector2.INF
+
+
+# ─────────────────────────── drawn up by itself ───────────────────────────
+
+## R6A.1: the company drawn up as an old hand would do it, or [] when nothing better can be found. In an ambush the bands that
+## fight hand to hand wait on either side of the road and those who throw stand behind, on high ground if there is any; anywhere
+## else it is a line facing the enemy with the throwers behind it. Viriato stands with the first band.
+func arranged() -> Array:
+	var own: Array = bands().filter(func(q): return q.ally == "" and q.alive_count() > 0)
+	var hand: Array = own.filter(func(q): return q != sim.hero_squad and not sim.is_ranged(q))
+	var far: Array = own.filter(func(q): return q != sim.hero_squad and sim.is_ranged(q))
+	var middle: Vector2 = own.reduce(func(sum, q): return sum + _home[q.id].at, Vector2.ZERO) / own.size()
+	var foe := _enemy if not _foes.is_empty() else middle + Vector2.from_angle(own[-1].heading) * 200.0
+	var wants := []     # [band, where, heading or NAN to face the enemy, what it likes]
+	if why == "ambush" and not _foes.is_empty() and sim.map.road_waypoints.size() > 1:
+		var road := _road_near(foe)
+		var out: Vector2 = (road[1] as Vector2).normalized().orthogonal()
+		if signf((road[1] as Vector2).cross(out)) != _home_side(): out = -out
+		var deep := float(_r.foe) + 45.0
+		for i in hand.size():
+			var here := i % 2 == 0 or across != ""
+			wants.append([hand[i], foe + out * deep * (1.0 if here else -1.0) + (road[1] as Vector2).normalized() * 90.0 * (i / 2 if across == "" else i), "cover"])
+		for i in far.size(): wants.append([far[i], foe + out * (deep + 75.0) + (road[1] as Vector2).normalized() * 70.0 * (i + 1), "height"])
+	else:
+		var ahead := (foe - middle).normalized()
+		var row := abreast(hand, middle + ahead * 20.0, ahead.angle(), {"files": 0, "form": 0}) if not hand.is_empty() else []
+		for m in row: wants.append([m.squad, m.at, ""])
+		for i in far.size(): wants.append([far[i], middle - ahead * 70.0 + ahead.orthogonal() * 130.0 * (i - (far.size() - 1) * 0.5), "height"])
+	if sim.hero_squad != null and sim.hero_squad.alive_count() > 0:
+		var first: Vector2 = wants[0][1] if not wants.is_empty() else middle
+		wants.append([sim.hero_squad, first + (foe - first).normalized() * 44.0, ""])
+	var moves := []
+	for w in wants:
+		var m := _seat(w[0], w[1], foe, w[2], moves, own)
+		if m.is_empty(): return []
+		moves.append(m)
+	return moves
+
+
+## The best place near `want` for one band, facing the enemy, with the others already seated.
+func _seat(sq: HybridSim.Squad, want: Vector2, foe: Vector2, likes: String, seated: Array, lifted: Array) -> Dictionary:
+	var map := sim.map
+	var c := map.world_to_tile(want)
+	var spots := []
+	for y in range(maxi(1, c.y - 14), mini(map.height_tiles - 1, c.y + 15)):
+		for x in range(maxi(1, c.x - 14), mini(map.width_tiles - 1, c.x + 15)):
+			var n := map.idx(x, y)
+			if ground[n] != MEN: continue
+			var p := map.tile_to_world(x, y)
+			var score := p.distance_to(want)
+			if likes == "cover" and map.cover[n] >= 0.45: score -= 50.0
+			if likes == "height" and map.elev[n] == 2: score -= 70.0
+			spots.append([score, p])
+	spots.sort_custom(func(a, b): return a[0] < b[0])
+	for i in range(0, mini(spots.size(), 420), 3):     # shortcut: one spot in three; look at all of them if bands start missing obvious places
+		var at_: Vector2 = spots[i][1]
+		var m := move(sq, {"at": at_, "heading": (foe - at_).angle(), "form": 0 if sq != sim.hero_squad else sq.formation, "files": 0})
+		if problem(seated + [m], lifted) == "": return m
+	return {}
 
 
 ## Puts the bands there, men and all. Nothing happens, and `false`, when they do not fit.
 func place(moves: Array) -> bool:
 	if sim.deployment != self or moves.is_empty() or problem(moves) != "": return false
+	_put(moves)
+	return true
+
+
+func _put(moves: Array) -> void:
 	for m in moves:
 		var sq: HybridSim.Squad = m.squad
 		var men := sq.alive_members()
@@ -224,7 +387,6 @@ func place(moves: Array) -> bool:
 		sq.heading = m.heading
 		sim._settle(sq, m.at, m.heading)
 	sim._update_terrain_flags()
-	return true
 
 
 func _stand(f: HybridSim.Fighter, p: Vector2, heading: float) -> void:

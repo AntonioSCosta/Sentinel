@@ -87,6 +87,7 @@ func _ready() -> void:
 	use_real_battle = not args.has("test-adapter")
 	hud.real_battle = use_real_battle
 	hud.dev = args.has("dev")
+	hud.on_screen = func(km: Vector2) -> Vector2: return map.to_global(map.to_px(km))
 	var started := false
 	if args.has("continue"):
 		var r := SaveGame.read(autosave_path, ctx)
@@ -159,6 +160,7 @@ func _process(delta: float) -> void:
 			WorldSim.step(state, ctx, n)
 			if micro:
 				_living(hunted)
+				_waylaid(from_h)
 			if hud.advancing and _news(from_h):
 				hud.advancing = false
 				hud.paused = true
@@ -184,6 +186,7 @@ func _process(delta: float) -> void:
 			hud.selected = ""
 	hud.site_anchor = map.to_global(map.to_px(ctx.region.site_pos(selected))) if selected != "" else Vector2(-1, -1)
 	hud.refresh(delta)
+	map.quarry = {"road": hud.convoy.read.road, "spots": hud.convoy.spots, "at": hud.convoy.read.known.pos} if hud.convoy.visible else {}
 
 
 ## R6A: hunters who have just come in are heard, and travellers we were walking up to are met.
@@ -199,11 +202,23 @@ func _living(hunted: float) -> void:
 		hud.toggle_meet()
 
 
+## R6A.1: what became of an ambush laid for a column is said out loud, and time holds when it came to nothing.
+func _waylaid(since_h: float) -> void:
+	for e in Chronicle.since(state, since_h):
+		if str(e.code).begins_with("waylay_"):
+			hud.toast(strings.chronicle(ctx, e))
+			map.feedback.sound("trap_snap" if e.code == "waylay_ready" else "invalid", 0.95)
+			if e.code != "waylay_ready":
+				hud.paused = true
+				hud.advancing = false
+
+
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted",
-	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "bandits_stole", "travellers_told"]
+	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "bandits_stole", "travellers_told",
+	"waylay_passed", "waylay_nobody", "waylay_seen", "waylay_blocked"]
 
 
 func _news(since_h: float) -> bool:
@@ -368,17 +383,21 @@ func _on_map_clicked(km: Vector2, button: int) -> void:
 		return
 	if button != MOUSE_BUTTON_LEFT:
 		return
+	for i in hud.convoy.spots.size() if hud.convoy.visible else 0:
+		if km.distance_to(hud.convoy.spots[i].at) < 0.5:
+			_on_command("waylay", [hud.quarry, hud.convoy.spots[i].at])
+			return
+	hud.quarry = ""
 	for id in state.intel.known:
 		var k: Dictionary = state.intel.known[id]
 		var marker := Vector2(k.pos[0], k.pos[1])
 		if micro and float(state.hours) == float(k.h):
 			marker = map._between(id, map.to_px(marker)) / map.cell_px
-		if float(state.hours) - float(k.h) < 1.0 and km.distance_to(marker) < (0.44 if micro else 0.8):
-			var order := Commands.follow(state, ctx, id)
-			_report(order)
-			if micro and order.ok:
-				hud.paused = false
-				selected = ""
+		if float(state.hours) - float(k.h) < (24.0 if k.get("loaded", false) else 1.0) and km.distance_to(marker) < (0.44 if micro else 0.8):
+			if k.get("loaded", false):     # R6A.1: something to wait for, not only to run after
+				_on_command("quarry", [id])
+				return
+			_on_command("follow", [id])
 			return
 	selected = ""
 	for id in ctx.region.sites:
@@ -445,6 +464,26 @@ func _on_command(name: String, args: Array) -> void:
 				if ambush.ok:
 					hud.paused = false
 					selected = ""
+		"quarry":     # R6A.1: look at a column: time holds, and the map shows where it can be waited for
+			hud.quarry = args[0]
+			if args[0] != "":
+				hud.close_window()
+				selected = ""
+				hud.paused = true
+				hud.advancing = false
+				_look_at(Vector2(state.intel.known[args[0]].pos[0], state.intel.known[args[0]].pos[1]).lerp(Vision.company_pos(state), 0.5))
+		"follow":
+			var order := Commands.follow(state, ctx, args[0])
+			_report(order)
+			if micro and order.ok:
+				hud.paused = false
+				selected = ""
+		"waylay":
+			var order := Waylay.order(state, ctx, args[0], args[1])
+			_report(order, strings.t("ui.way.set", {"who": strings.name_of(ctx, args[0])}))
+			if order.ok:
+				hud.quarry = ""
+				hud.paused = false
 		"scout": _report(Commands.scout(state, ctx, args[0]))
 		"recruit":
 			var r := Commands.recruit(state, ctx, args[0], 3)

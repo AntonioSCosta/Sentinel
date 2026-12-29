@@ -39,6 +39,8 @@ func _process(delta: float) -> void:
 			if fade <= 0.0:
 				for l: Label in [title, subtitle, title_note]:
 					l.visible = false
+	elif hint != null and hint.visible:     # the keys are read once, then the place is left alone
+		hint.modulate.a = move_toward(hint.modulate.a, 0.0, delta / 1.6)
 	if note_panel != null and note_panel.visible:
 		_note_time -= delta
 		if _note_time <= 0.0:

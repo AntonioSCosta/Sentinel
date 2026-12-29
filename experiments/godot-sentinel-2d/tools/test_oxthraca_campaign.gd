@@ -75,6 +75,9 @@ func _run() -> void:
 	_check("Viriato reaches the cold hearth", _walk_to(scene, hearth.px, HEARTH), str(scene.avatar.position))
 	var got: Dictionary = scene.try_interact()
 	_check("E reads the cold hearth", bool(got.get("new", false)) and got.get("id") == HEARTH, str(got))
+	for code in [KEY_TAB, KEY_ESCAPE, KEY_TAB, KEY_E]:     # R6A.1: asked, stayed; asked again, and something else was done instead
+		_press(scene, code)
+	_check("Tab asks before leaving; Escape, or doing anything else, stays", not scene.ended and not scene._asking)
 	var exit := _exit(scene, "south-track")
 	_check("Viriato reaches the south track", _walk_to(scene, exit.center, "south-track"), str(scene.avatar.position))
 	scene.advance(DT)

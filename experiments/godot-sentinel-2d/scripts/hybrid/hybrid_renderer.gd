@@ -618,6 +618,8 @@ func _draw_under(c: Node2D) -> void:
 		check_squads.append(sq)
 
 	for sq in check_squads:
+		if sim.deployment != null and sq != sim.hero_squad and not sq.selected and sq.alive_count() > 0:     # R6A.1: which way every band faces
+			_draw_front(c, sq.anchor + Vector2.from_angle(sq.heading) * 26.0, sq.heading, Color(0.96, 0.86, 0.60, 0.8))
 		if not sq.selected or sq.alive_count() == 0: continue
 		for m in sq.alive_members():
 			var a := maxf(0.62, clampf(m.order_ack_t / 0.48, 0.0, 1.0))

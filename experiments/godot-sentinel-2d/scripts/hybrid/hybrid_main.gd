@@ -30,6 +30,8 @@ const SFX_FILES := {
 signal encounter_finished(result: Dictionary)
 signal encounter_failed(reasons: Array)
 signal returned()
+const AFTERMATH_S := 60.0  ## R6A.1: s a won field stays live, unless the player ends the battle before
+const OUTCOME_S := 2.8     ## s the word of how it ended stands over the field before the report
 var campaign_request: Dictionary = {}
 var dev := true   ## false in the campaign without --dev: no modes A/B, no light study
 var campaign_approach := ""   ## V0.9b: "raid" when the player chose the night raid on the campaign card
@@ -70,6 +72,8 @@ var _trap_angle := NAN     ## how the palisade in hand is turned; NAN = across t
 var _show_trap_markers := false
 var _cursor := Vector2.INF
 var _leader_down := false
+var _outcome_t := 0.0      ## counts down to the report once the battle is over
+var _outcome_res := {}
 var _placing_move := false ## R5C: the Move button was pressed and the next click says where
 var _carrying := false     ## R5E: the chosen bands hang on the pointer until the button is let go
 
@@ -108,6 +112,7 @@ func _ready() -> void:
 	hud.quick_order_clicked.connect(_on_quick_order)
 	hud.replay_requested.connect(func(mode: int): _start_battle(mode, 147, true))
 	hud.scenario_switch_requested.connect(_open_scenario_picker)
+	hud.end_requested.connect(_end_battle)
 	hud.quit_requested.connect(func() -> void:
 		if campaign_request.is_empty():
 			get_tree().quit()
@@ -187,6 +192,7 @@ func load_scenario(scenario_id: String, p_mode := HybridSim.ControlMode.MODE_B_H
 	sim.order_issued.connect(_on_order_issued)
 	sim.order_refused.connect(_on_order_refused)
 	sim.battle_ended.connect(_on_battle_ended)
+	sim.field_won.connect(_on_field_won)
 
 	map_renderer = MapRenderer2D.new()
 	map_renderer.battle_lighting = true
@@ -254,6 +260,9 @@ func _start_campaign() -> void:
 	hud.set_terms(_terms())
 	hud.sync(sim)
 	hud.set_sky_name(MOOD_NAMES[_sky_idx])
+	if not dev and _terms().mode != "none":     # R6A.1: the card on the map has said all this; the forming up waits for the player by itself
+		_start_battle(HybridSim.ControlMode.MODE_B_HYBRID, _campaign_seed, true)
+		return
 	hud.show_start_picker()
 
 func _teardown_world() -> void:
@@ -336,6 +345,9 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 	sim.start_encounter(current_encounter, p_mode, p_seed)
 	var terms := _terms()
 	interactive = interactive or "--prepare-rockfall" in OS.get_cmdline_user_args()
+	sim.linger = AFTERMATH_S if interactive else 0.0
+	_outcome_t = 0.0
+	hud.hide_outcome()
 	if interactive and not sim.ended and sim.raid == null and terms.mode != "none":
 		sim.deployment = Deployment.new(sim, terms)
 	battle_renderer.rebuild_world_nodes()
@@ -357,7 +369,7 @@ func _start_battle(p_mode: int, p_seed := 147, interactive := false) -> void:
 		_paused = true
 		hud.set_paused_ui(true)
 		cam.frame(current_encounter.get("camera_focus", sim.hero.pos), 1.35)
-		_refresh_preparation(PREP_CHOOSE if terms.mode == "full" else PREP_LIMITED)
+		_refresh_preparation("" if terms.mode == "full" else PREP_LIMITED)
 	elif interactive and sim.raid == null:
 		_notice(tr("NO TIME TO FORM UP") + "\n" + tr(HybridHud.TERMS[terms.why]))
 	if sim.deployment == null and current_encounter.has("shock"):
@@ -447,11 +459,10 @@ func _toggle_pause() -> void:
 func _can_prepare() -> bool:
 	return _started and sim != null and sim.deployment != null and not sim.ended
 
-const PREP_CHOOSE := "Drag a band, or Viriato, to where he should stand. Drag with the right button to say which way they face. Nothing moves until you begin."
-const PREP_LIMITED := "They are nearly here. The bands can turn, change formation and shift a few steps. There is no time for more."
+const PREP_LIMITED := "They are nearly here: a few steps, no more."
 const PREP_HAND := {
-	"stakes": "Move the palisade over the ground. Q and E turn it. Left click sets it down, right click puts it away.",
-	"fire_roll": "Point at the ground the Romans will cross. Left click sets the ball, right click puts it away.",
+	"stakes": "Left click sets it down. Q and E turn it.",
+	"fire_roll": "Point at the ground they will cross.",
 }
 
 func _refresh_preparation(status: String) -> void:
@@ -473,7 +484,7 @@ func _select_trap(kind: String) -> void:
 	_rmb_down = false
 	battle_renderer.set_box(false, Rect2())
 	battle_renderer.set_preview([])
-	_refresh_preparation(PREP_HAND.get(kind, PREP_CHOOSE))
+	_refresh_preparation(PREP_HAND.get(kind, ""))
 
 func _remove_trap(o: HybridSim.WorldObject = null) -> void:
 	if not _can_prepare(): return
@@ -481,7 +492,7 @@ func _remove_trap(o: HybridSim.WorldObject = null) -> void:
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", cam.position)
 		_select_trap("")
-		_refresh_preparation("Taken back. It is with the company again.")
+		_refresh_preparation("")
 
 ## Fifteen degrees at a time: the palisade in hand, the chosen bands (R5E), or the palisade last set down.
 func _turn_trap(way: int) -> void:
@@ -500,7 +511,7 @@ func _turn_trap(way: int) -> void:
 		if sim.prepare_guerrilla("stakes", standing.pos, axis.angle() + way * PI / 12.0, standing):
 			battle_renderer.rebuild_world_nodes()
 			_on_sfx("order", standing.pos)
-			_refresh_preparation(PLACED.stakes)
+			_refresh_preparation(_placed())
 		else:
 			_on_sfx("invalid", standing.pos)
 			_refresh_preparation(sim.prep_problem)
@@ -526,10 +537,8 @@ func _show_trap_preview(target: Vector2, in_map: bool) -> void:
 	battle_renderer.trap_preview = {"kind": _trap_selection, "target": target, "trigger": trigger, "angle": _trap_angle, "problem": problem}
 	if problem != "":
 		_refresh_preparation(problem)
-	elif _trap_selection == "stakes":
-		_refresh_preparation("It fits here. Q and E turn it, left click sets it down.")
 	else:
-		_refresh_preparation("It fits here. During the battle go to the E mark and press E: the ball rolls along the dashed line and burns whoever is in the circle, yours too.")
+		_refresh_preparation(PREP_HAND[_trap_selection])
 
 func _confirm_trap(screen_point: Vector2) -> void:
 	_update_trap_preview(screen_point)
@@ -542,11 +551,18 @@ func _confirm_trap(screen_point: Vector2) -> void:
 		battle_renderer.rebuild_world_nodes()
 		_on_sfx("order", point)
 		_select_trap("")
-		_refresh_preparation(PLACED[sim.prepared_trap().kind])
+		_refresh_preparation(_placed())
+
+## What the work last set down will do there.
+func _placed() -> String:
+	var o := sim.prepared_trap()
+	if o.kind == "stakes" and sim.place is VillageWatch and (sim.place as VillageWatch).covers(o):
+		return "It covers what they came for: they must tear it down first."
+	return PLACED[o.kind]
 
 const PLACED := {
-	"stakes": "The palisade stands. Nobody walks or strikes through it, missiles fly over it. Q and E still turn it; right click on it takes it back.",
-	"fire_roll": "The ball is ready. During the battle go to the E mark and press E. Right click on it takes it back.",
+	"stakes": "Nobody passes or strikes through it. Missiles fly over. Right click takes it back.",
+	"fire_roll": "In battle, go to the E mark and press E. It burns your men too.",
 }
 
 # --- R5E: forming up ------------------------------------------------------------------------------------------------
@@ -566,7 +582,7 @@ func _place(moves: Array) -> void:
 	if sim.deployment.place(moves):
 		_on_sfx("order", moves[0].at)
 		_pulse_selected()
-		_refresh_preparation("They stand there. Q and E turn them. Drag again to change it, or begin.")
+		_refresh_preparation("")
 	else:
 		_on_sfx("invalid", moves[0].at)
 		_refresh_preparation(why)
@@ -596,12 +612,19 @@ func _on_deploy_action(kind: String) -> void:
 		"field":
 			cam.goal_zoom = cam._clamp_zoom(1.1)
 			cam.goal_pos = cam._clamp_pos(current_encounter.get("camera_focus", sim.hero.pos), cam.goal_zoom)
+		"auto":
+			var moves := dep.arranged()
+			if moves.is_empty():
+				_on_sfx("invalid", cam.position)
+				_refresh_preparation("There is no better way to draw them up here.")
+			else:
+				_place(moves)
 		"reset":
 			dep.reset()
 			battle_renderer.rebuild_world_nodes()
 			_on_sfx("order", sim.hero.pos)
 			_select_trap("")
-			_refresh_preparation("Everybody is back where they stood, and what was set down is with the company again.")
+			_refresh_preparation("")
 	hud.sync(sim)
 
 func _band_at(p: Vector2) -> HybridSim.Squad:
@@ -699,6 +722,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			return
 		if not _started or hud.is_overlay_open():
 			return
+		if kc in [KEY_ENTER, KEY_KP_ENTER] and (not sim.aftermath.is_empty() or _outcome_t > 0.0):
+			_end_battle()
+			return
 		if kc == KEY_SPACE:
 			_toggle_pause()
 			return
@@ -722,10 +748,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if kc == KEY_H:
 			_use_war_horn()
 			return
-		if _can_prepare() and kc in [KEY_0, KEY_F, KEY_TAB, KEY_MINUS, KEY_EQUAL, KEY_X, KEY_R]:
+		if _can_prepare() and kc in [KEY_0, KEY_F, KEY_T, KEY_TAB, KEY_MINUS, KEY_EQUAL, KEY_X, KEY_R]:
 			match kc:
 				KEY_0: _on_deploy_action("hero")
 				KEY_F: _on_deploy_action("band")
+				KEY_T: _on_deploy_action("auto")
 				KEY_TAB: _on_quick_order("form")
 				KEY_MINUS: _on_deploy_action("narrower")
 				KEY_EQUAL: _on_deploy_action("wider")
@@ -1014,6 +1041,9 @@ func _process(dt: float) -> void:
 	if _started and not _leader_down and sim.hero != null and not sim.hero.alive and not sim.ended:
 		_leader_down = true
 		hud.say(tr("%s is down. Win the field or he dies." if sim.campaign and sim.hero.role == "viriato" else "%s is down.") % sim.hero_squad.name, true)
+	if _outcome_t > 0.0:
+		_outcome_t -= clamped_dt
+		if _outcome_t <= 0.0: _report()
 	if _started and not _paused and not sim.ended:
 		_acc = minf(_acc + clamped_dt, HybridSim.FIXED_DT * 4.0)
 		while _acc >= HybridSim.FIXED_DT:
@@ -1057,10 +1087,35 @@ func _on_fx(ev: Dictionary) -> void:
 func _on_order_issued(ev: Dictionary) -> void:
 	battle_renderer.add_order_event(ev)
 
+## R6A.1: won. The field stays as it is: he can go after them, look at it, or call it a day.
+func _on_field_won(res: Dictionary) -> void:
+	_on_sfx("rally", cam.position)
+	hud.show_outcome(res, true)
+
+## The player has seen enough.
+func _end_battle() -> void:
+	if sim == null: return
+	if not sim.ended:
+		_paused = false
+		hud.set_paused_ui(false)
+		sim.conclude()
+	elif _outcome_t > 0.0:
+		_outcome_t = 0.0
+		_report()
+
 func _on_battle_ended(res: Dictionary) -> void:
 	if not campaign_request.is_empty():
 		encounter_finished.emit(HybridCampaignAdapter.to_result(sim, campaign_request, campaign_rules))
-	hud.show_end_screen(res, sim.control_mode)
+	_outcome_res = res
+	if sim.linger <= 0.0 or not sim.aftermath.is_empty():
+		_report()
+		return
+	hud.show_outcome(res, false)     # lost, or left: the field stands still under a word of why
+	_outcome_t = OUTCOME_S
+
+func _report() -> void:
+	hud.hide_outcome()
+	hud.show_end_screen(_outcome_res, sim.control_mode)
 
 func _on_sfx(kind: String, _pos: Vector2) -> void:
 	if not _sfx_streams.has(kind) or _sfx_players.is_empty(): return

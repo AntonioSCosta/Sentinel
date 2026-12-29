@@ -26,6 +26,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		Atmosphere.tick(state, ctx, dt)
 		_fort_watch(state, ctx)
 		Vision.update_intel(state, ctx)
+		Waylay.tick(state, ctx)
 		Exploration.tick(state, ctx)
 		Encounters.detect(state, ctx, before)
 		if Clock.day_of(state.hours) != day_before:

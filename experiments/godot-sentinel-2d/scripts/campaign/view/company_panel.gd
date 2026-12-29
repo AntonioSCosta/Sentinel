@@ -63,14 +63,15 @@ func step(by: int) -> void:
 
 func _men() -> void:
 	text(box, CompanyWords.condition(state, ctx, strings), INK, 16, LIST_W + MAN_W + 16.0)
+	var orders := row(box, 10)
 	for id in ["night_camp", "short_rations"]:
 		var said := CompanyWords.order(state, ctx, strings, id)
-		_order_line(said[0], said[1], func(): command.emit("order", [id, not state.company.get(id, false)]), true)
+		_everybody(orders, said[0], said[1], func(): command.emit("order", [id, not state.company.get(id, false)]), true)
 	var why := Commands.train_why(state, ctx)
 	var t: Dictionary = ctx.rules.training
 	var teacher := Company.teacher(state, ctx)
 	var xp := int(t.xp) + (int(t.teacher_xp) if not teacher.is_empty() else 0)
-	_order_line(strings.t("ui.co.drill"), strings.t("ui.co.drill.why", {"n": Company.pupils(state, ctx).size(), "xp": xp, "hours": t.hours, "food": t.food,
+	_everybody(orders, strings.t("ui.co.drill.cost", {"hours": t.hours, "food": t.food}), strings.t("ui.co.drill.why", {"n": Company.pupils(state, ctx).size(), "xp": xp, "hours": t.hours, "food": t.food,
 		"who": strings.t("ui.co.drill.by", {"name": teacher.name}) if not teacher.is_empty() else strings.t("ui.co.drill.alone")})
 		if why == "" else strings.t("err." + why), func(): command.emit("train", ["", ""]), why == "")
 	var bar := row(box)
@@ -112,11 +113,9 @@ func _men() -> void:
 		_sheet(sheet, Company.warrior(state, who))
 
 
-func _order_line(label: String, said: String, on_press: Callable, open: bool) -> void:
-	var line := row(box, 10)
-	var o := button(line, label, on_press, open)
-	o.custom_minimum_size.x = 210
-	text(line, said, DIM, 15)
+## One order to everybody; what it costs and brings, or why it cannot be given, is on the button itself.
+func _everybody(line: Control, label: String, said: String, on_press: Callable, open: bool) -> void:
+	button(line, label, on_press, open, said).custom_minimum_size.x = 210
 
 
 func _shown(w: Dictionary, f: String) -> bool:
@@ -504,7 +503,8 @@ func _date(day: int) -> String:
 ## R5D: who is not marching, where he is, how he was when the company last heard, and what brings him back.
 func _away() -> void:
 	var wide := LIST_W + MAN_W + 16.0
-	text(box, strings.t("ui.co.away.why" if not Company.mending(state).is_empty() else "ui.co.away.none"), DIM, 16, wide)
+	if Company.mending(state).is_empty():
+		text(box, strings.t("ui.co.away.none"), DIM, 16, wide)
 	var list := scroller(box, Vector2(wide, TALL + 110.0), 4)
 	for guard in [false, true]:
 		var men: Array = Company.mending(state).filter(func(w): return Garrison.is_guard(w) == guard)
@@ -546,10 +546,10 @@ func _stores() -> void:
 		button(line, strings.t("ui.spoils"), func(): command.emit("spoils", []))
 	elif c.has("report"):
 		button(line, strings.t("ui.sp.last"), func(): command.emit("spoils", []))
-	_works(wide)
+	_works()
+	hint(text(box, strings.t("ui.co.stores.head"), GOLD, 17), strings.t("ui.co.stores.why"))
 	var used := Company.equipped_ids(state)
 	var list := scroller(box, Vector2(wide, TALL), 6)
-	text(list, strings.t("ui.co.stores.why"), DIM, 15, wide - 20.0)
 	for kind in ctx.rules.items:
 		var all: Array = c.items.filter(func(it): return it.kind == kind)
 		if all.is_empty():
@@ -573,19 +573,21 @@ func _stores() -> void:
 
 
 ## R5E: what is built here to be set down before a battle, what it costs, and why it cannot be built now.
-func _works(wide: float) -> void:
-	text(box, strings.t("ui.works"), GOLD, 17)
-	text(box, strings.t("ui.works.why"), DIM, 15, wide - 20.0)
+func _works() -> void:
+	hint(text(box, strings.t("ui.works"), GOLD, 17), strings.t("ui.works.why"))
 	for kind in ["stakes", "fire_roll"]:
 		var it: Dictionary = ctx.rules.works[kind]
 		var why := Commands.make_why(state, ctx, kind)
 		var line := row(box, 14)
-		text(line, strings.t("ui.works." + kind), INK, 17).custom_minimum_size.x = 150
+		var its := text(line, strings.t("ui.works." + kind), INK, 17)
+		its.custom_minimum_size.x = 150
+		hint(its, strings.t("ui.works.%s.tip" % kind))
 		var making: bool = state.company.get("making", {}).get("kind", "") == kind
 		text(line, strings.t("ui.works.making" if making else "ui.works.have", {"n": int(state.company.get("works", {}).get(kind, 0))}), INK, 16).custom_minimum_size.x = 210
 		var cost := strings.t("ui.works.food", {"n": it.food}) if int(it.food) > 0 else strings.t("ui.works.silver", {"n": it.silver})
 		button(line, strings.t("ui.works.make", {"hours": it.hours, "cost": cost}), func(): command.emit("make", [kind]), why == "", strings.t("err." + why) if why != "" else "", 15).name = "Make_" + kind
-		text(line, strings.t("ui.works.%s.tip" % kind) if why == "" else strings.t("err." + why), DIM if why == "" else RED, 15)
+		if why != "":
+			text(line, strings.t("err." + why), RED, 15)
 
 
 ## Everybody, those who know the weapon and have the worst one first.

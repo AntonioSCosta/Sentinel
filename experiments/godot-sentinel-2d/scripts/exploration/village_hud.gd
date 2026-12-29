@@ -10,6 +10,8 @@ extends CanvasLayer
 signal chosen(index: int)
 ## The player closed the conversation without an answer.
 signal dismissed
+## The player wants to go: the button does what the key does.
+signal leaving
 
 const TITLE := preload("res://assets/fonts/cinzel-latin-700-normal.woff2")
 const BODY := preload("res://assets/fonts/eb-garamond-latin-400-normal.woff2")
@@ -22,6 +24,7 @@ const OUTLINE := Color(0.07, 0.06, 0.05, 0.92)
 const WIDTH := 640.0
 const BOTTOM := 44.0
 
+var way_out: Button
 var title: Label
 var hint: Label
 var prompt: Label
@@ -44,6 +47,12 @@ func _ready() -> void:
 	title.position = Vector2(30, 18)
 	hint = _label(root, BODY, 18, Color(0.84, 0.81, 0.72), true)
 	hint.position = Vector2(32, 62)
+	way_out = Pane.button(root, "", leaving.emit, true, "", 16)
+	way_out.name = "Leave"
+	way_out.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	way_out.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	way_out.offset_right = -24
+	way_out.offset_top = 20
 	prompt = _label(root, BOLD, 21, INK, true)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.offset_left = -420
@@ -137,6 +146,11 @@ func show_dialogue(who: String, what: String, text: String, opts: Array) -> void
 func move(by: int) -> void:
 	if options.get_child_count() > 0:
 		(options.get_child(clampi(_picked + by, 0, options.get_child_count() - 1)) as Button).grab_focus()
+
+
+## The answer that is lit.
+func picked() -> int:
+	return _picked
 
 
 func close_dialogue() -> void:

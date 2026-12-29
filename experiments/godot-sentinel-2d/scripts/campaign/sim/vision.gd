@@ -87,6 +87,11 @@ static func update_intel(state: Dictionary, ctx: SimContext) -> void:
 				"since": known.get("since", known.h) if watched else state.hours,     # R5E: how long it has been in our own sight
 				"goal": party.goal.kind, "manifest": party.get("manifest", ""), "loaded": _loaded(party),
 				"supply": Rome.supply_read(state, ctx, party) if not Outlaws.is_band(party) else {}}   # V0.9d: qualitative, never the stores themselves
+			var gone := pp - Vector2(known.pos[0], known.pos[1]) if watched else Vector2.ZERO
+			if gone.length() > 0.01:     # R6A.1: which way it is walking, once it has been watched
+				intel.known[party.id]["dir"] = [snappedf(gone.normalized().x, 0.01), snappedf(gone.normalized().y, 0.01)]
+			elif known.has("dir") and float(state.hours) - float(known.h) < 12.0:
+				intel.known[party.id]["dir"] = known.dir
 
 
 ## Whether a party is carrying goods worth taking (a loaded convoy or tribute collectors on their way back).

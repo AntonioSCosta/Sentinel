@@ -1045,6 +1045,7 @@ static func _close(state: Dictionary, ctx: SimContext, req: Dictionary, receipt:
 	elif p.get("active", false) and p.goal.kind in ["pursue", "investigate"]:
 		Rome.set_goal(p, {"kind": "return"})
 	state.company.target = null
+	state.company.erase("waylay")
 	if state.company.stance == "ambush":
 		state.company.stance = "march"
 	state.revision = int(state.revision) + 1
