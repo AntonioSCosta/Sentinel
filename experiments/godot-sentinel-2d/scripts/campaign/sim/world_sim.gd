@@ -96,6 +96,14 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 
 ## Hours of watching a fort reveal its garrison, its stores and its next convoy.
 static func _scouted(state: Dictionary, ctx: SimContext, f: Dictionary) -> void:
+	_note_fort(state, ctx, f)
+	state.company.stance = "march"
+	state.company.scout = null
+	Chronicle.add(state, ctx, "scouted", {"id": f.id})
+
+
+## What the company now knows of a fort: after watching it, or after fighting in it.
+static func _note_fort(state: Dictionary, ctx: SimContext, f: Dictionary) -> void:
 	var eat := Rome.fort_eat(ctx, f)
 	var convoy := {}
 	for p in state.romans:
@@ -105,9 +113,6 @@ static func _scouted(state: Dictionary, ctx: SimContext, f: Dictionary) -> void:
 		state.intel.forts = {}
 	state.intel.forts[f.id] = {"garrison": f.garrison, "food_days": snappedf(float(f.food) / maxf(0.1, eat), 0.1),
 		"convoy": convoy, "h": state.hours}
-	state.company.stance = "march"
-	state.company.scout = null
-	Chronicle.add(state, ctx, "scouted", {"id": f.id})
 
 
 ## Forts watch their surroundings like patrols do.

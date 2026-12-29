@@ -104,7 +104,7 @@ func _run(id: String, mood: String) -> void:
 			"granary": look_at(sp.granary + Vector2(0, -36), 3.0, sp.granary + Vector2(-60, 40))
 			"square": look_at(scene.plan.plaza + Vector2(0, -20), 2.4, scene.plan.plaza + Vector2(10, 60))
 			"field": look_at(Vector2(scene.plan.fields[0].get_center() * 16) + Vector2(40, 20), 2.6, scene.plan.plaza)
-			"yard": look_at(scene._yard.v_quern, 3.0, sp.chief)
+			"yard": look_at(scene.dress.yard.v_quern, 3.0, sp.chief)
 			"pen": look_at(Vector2(scene.plan.pen.position * 16) + Vector2(10, 40), 2.4, scene.plan.plaza)
 			"north", "south", "west", "east":      # what the player sees standing at the edge, through the game's own camera
 				scene.avatar.place_at(scene._open({"north": Vector2(560, 100), "south": Vector2(500, 760), "west": Vector2(110, 470), "east": Vector2(1070, 440)}[shot]))

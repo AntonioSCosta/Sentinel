@@ -42,6 +42,39 @@ road round the company), `initiative`, `encounter_type`, the head counts, whethe
 
 `heading` is the way the Romans were going; without it the road runs east. The older world keeps its fixed maps.
 
+### R5B: battles at a place (`village`, `roman_fort`)
+
+Two battles have rules of their own, and the request carries the place as it stood when it was frozen. Both blocks are
+optional and additive; `sentinel.encounter.request` stays at version 1. Without the block the encounter is fought as before.
+
+**A raided village.** A `defesa-aldeia` within `valley.village_km` of the houses gets `battlefield.id = "village"` and:
+
+```json
+"site": {"village": {"id": "vau", "name": "Vau", "raid": "punish", "families": 25, "look": {}, "elapsed": 0.0,
+  "warned": true, "militia": 6, "way_in": "east-trail", "ours": "south-road"}}
+```
+
+- `raid`: `punish` burns houses and takes people; `tribute` and `requisition` load the granary.
+- `elapsed`: how much of the raid was over when the company arrived, 0 to 1. `warned`: we were there first.
+- `militia`: the village's own men in the fight. They are nobody's warriors: never in `result.warriors`.
+- `look`: what `VillageLook` gives the village scene, so it is the same village as the one that is visited.
+
+**A Roman camp.** `Encounters.assault` freezes the new type `assalto-forte` (`sides[1].source.kind = "fort"`, the garrison as
+its men, objectives `storm-camp` and `burn-stores`) with `battlefield.id = "roman_fort"` and:
+
+```json
+"site": {"fort": {"id": "fort_alta", "name": "Castra Alta", "side": "south", "food": 30, "night": false}}
+```
+
+What happened comes back in `telemetry`, is checked by `Encounters._validate_place` against the request and applied once:
+
+| Block | Fields | Refused when |
+|---|---|---|
+| `telemetry.village` (`sentinel.village.result/1`) | `raid`, `abandoned`, `harm.{stores,houses,people}` as shares, `people`, `houses`, `militia` | another raid, a share outside 0 to 1, more militia dead than came |
+| `telemetry.fort` (`sentinel.fort.result/1`) | `fell`, `court`, `stores` (share of the work done), `food`, `taken`, `burnt`, `alarm_s` | `taken + burnt` above the stores in the request, `fell` without a victory |
+
+A provider that leaves the block out still gets a result applied: all or nothing, by `outcome`.
+
 ## What a provider must do to make a map `playable`
 
 1. **Read the map from the request.** Load `battlefield.scenario` (e.g. `HybridEncounterAdapter.load_imported_scenario`

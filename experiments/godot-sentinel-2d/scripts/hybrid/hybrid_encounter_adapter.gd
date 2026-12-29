@@ -376,7 +376,7 @@ static func validate_encounter(enc: Dictionary, map: EaglesRoadMap, nav: Nav2D) 
 		for r: Dictionary in romans:
 			for wp: Vector2 in r.get("route", []):
 				_check_point(errors, "route:%s" % str(r.get("name", "?")), wp, map)
-	if str(enc.get("mission_kind", "")) in ["hold_zone", "camp_assault", "camp_raid"]:
+	if str(enc.get("mission_kind", "")) in ["hold_zone", "camp_assault", "camp_raid", "fort_assault"]:
 		_check_point(errors, "mission_zone", enc.get("mission_zone", Vector2.INF), map)
 	if str(enc.get("mission_kind", "")) == "raid_extract" and (enc.get("cart", {}) as Dictionary).is_empty():
 		errors.append("Supply raid requires a cart")

@@ -176,30 +176,37 @@ static func _volunteers(state: Dictionary, ctx: SimContext, s: Dictionary, d: in
 
 ## A raid ends unopposed: Rome takes food (and, when punishing, families), fear rises; witnesses lose trust in Viriato.
 ## Tribute takes communities.js TRIBUTE.share of the food and costs the village's trust in a band that did not protect
-## it. Returns the food taken.
-static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: String) -> float:
+## it. Returns the food taken. `harm` (R5B): the raid was fought over, and this is the share of the stores, houses and people
+## Rome had before it ended (0 to 1), `saved` when we held the village.
+static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: String, harm := {}) -> float:
+	var grain := float(harm.get("stores", 1.0))
+	var folk := float(harm.get("people", 1.0))
+	var ruin := (float(harm.get("houses", 1.0)) + folk) * 0.5
 	var r: Dictionary = ctx.rules.rome
 	var punish: Dictionary = ctx.campaign.rome.punish
 	var before := float(s.food)
 	if kind == "tribute":
 		var t: Dictionary = ctx.campaign.rome.tribute
-		s.food = float(s.food) - spare_food(s) * float(t.share)
-		shift(state, ctx, s, float(t.trust), 0.0, "tribute")
+		s.food = float(s.food) - spare_food(s) * float(t.share) * grain
+		shift(state, ctx, s, float(t.trust) * grain, 0.0, "tribute")
 	elif kind == "punish":
-		s.food = float(s.food) * (1.0 - float(r.raid_food_loss))
+		s.food = float(s.food) * (1.0 - float(r.raid_food_loss) * grain)
 		var had := int(s.families)
-		s.families = maxi(1, int(round(float(s.families) * (1.0 - float(r.raid_family_loss)))))
+		s.families = maxi(1, int(round(float(s.families) * (1.0 - float(r.raid_family_loss) * folk))))
 		if ctx.rules.has("atmosphere"):
 			Atmosphere.flee(state, ctx, s, had - int(s.families))   # the families Rome drove out go somewhere
-		s.situation = "punished"
-		s.until = Clock.day_of(state.hours) + int(punish.days)
-		shift(state, ctx, s, 0.0, float(punish.fear), "punished")
-		Company.searched(state, ctx, s)
+		if ruin >= 0.5:      # a village half standing goes on with its life
+			s.situation = "punished"
+			s.until = Clock.day_of(state.hours) + int(punish.days)
+			Company.searched(state, ctx, s)
+		shift(state, ctx, s, 0.0, float(punish.fear) * ruin, "punished")
 	else:
-		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss))
-		shift(state, ctx, s, 0.0, float(r.requisition_fear), "requisitioned")
+		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss) * grain)
+		shift(state, ctx, s, 0.0, float(r.requisition_fear) * grain, "requisitioned")
 	s.away = mini(int(s.away), youth_cap(ctx, s))
-	var seen: bool = Vision.company_sees(state, ctx, ctx.region.site_pos(s.id))
+	if harm.get("saved", false):
+		return before - float(s.food)
+	var seen: bool = harm.is_empty() and Vision.company_sees(state, ctx, ctx.region.site_pos(s.id))
 	if seen:
 		shift(state, ctx, s, float(ctx.rules.villages.witnessed_raid_trust), 0.0, "you_watched")
 	Chronicle.add(state, ctx, "raid_done", {"id": s.id, "kind": kind, "witnessed": seen})

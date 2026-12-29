@@ -82,7 +82,7 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	# Presentation data only. Ordinary commands and repeated sightings must not destroy hovered buttons.
 	var parts := [id, strings.locale, _info, actions, _at(state, ctx, id)]
 	var s := Settlements.by_id(state, id)
-	if War.on(state):
+	if War.on(state) and id in War.IDS:     # a camp has no chief to speak for it
 		parts.append([War.status(state, id), War.options(state, ctx, id), state.war.levy, WarStrip.resolve_text(state, ctx, strings, id)])
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),

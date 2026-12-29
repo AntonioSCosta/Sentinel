@@ -4,7 +4,7 @@ extends SceneTree
 ## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
-const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless"]
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden"]
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
 	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
 const WALK := 0.4       ## h/s while marching (speed 3)
@@ -53,15 +53,24 @@ func play(plan: String, seed: int) -> Dictionary:
 	var first := -1.0
 	var acts := 0
 	var fights := 0
+	var places := {"raids": 0, "defended": 0, "held": 0, "assaults": 0, "stormed": 0}     # R5B
 	var seen: int = s.chronicle.size()
 	while s.over == null and t < 3 * 3600.0:
 		if s.encounter.pending != null:
 			var strong: bool = int(s.encounter.pending.sides[1].at_start) <= Company.fit_count(s, ctx) * (1.3 if s.encounter.pending.initiative == "prepared" else 0.9)
-			if plan == "reckless":
+			var place := str(s.encounter.pending.battlefield.id)
+			if plan == "reckless" or plan == "warden" and place in ["village", "roman_fort"]:
 				strong = true
-			if (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer"]) or not s.encounter.pending.conditions.withdrawal_allowed:
+			if (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden"]) or not s.encounter.pending.conditions.withdrawal_allowed:
 				if Commands.fight(s, ctx, fighter).ok:
 					fights += 1
+					var won: bool = s.encounter.receipts.values()[-1].outcome == "vitoria"
+					if place == "village":
+						places.defended += 1
+						places.held += int(won)
+					elif place == "roman_fort":
+						places.assaults += 1
+						places.stormed += int(won)
 					t += FIGHT
 			else:
 				Encounters.withdraw(s, ctx)
@@ -88,6 +97,7 @@ func play(plan: String, seed: int) -> Dictionary:
 		t += dt
 		quiet += dt
 		if s.chronicle.size() != seen:
+			places.raids += s.chronicle.slice(seen).filter(func(e): return e.code == "threat").size()
 			if s.chronicle.slice(maxi(0, s.chronicle.size() - 3)).any(func(e): return e.h == s.hours and e.code in NEWS):
 				longest = maxf(longest, quiet)
 				quiet = 0.0
@@ -96,7 +106,7 @@ func play(plan: String, seed: int) -> Dictionary:
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
@@ -114,6 +124,18 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		return false
 	if plan == "reckless":   # after every Roman in sight, wounded or not, and never a word with anybody
 		return c.path.is_empty() and c.stance != "ambush" and _hunt(s)
+	if plan == "warden":     # R5B: stands in front of whoever Rome comes for, and goes for the camp when it is thinly held
+		for v in s.settlements:
+			if v.raid != null and v.raid.get("kind") in ["punish", "tribute", "requisition"] and Company.fit_count(s, ctx) >= 8:
+				return at != v.id and (c.path.is_empty() or Vector2(c.path[-1][0], c.path[-1][1]).distance_to(ctx.region.site_pos(v.id)) > 0.6) and Commands.move_to(s, ctx, ctx.region.site_pos(v.id)).ok
+		if c.path.is_empty() and Company.fit_count(s, ctx) >= 10:
+			var camp: Dictionary = s.intel.get("forts", {}).get("fort_alta", {})
+			var by := ctx.region.site_pos("fort_alta") + Vector2(1.0, 0.0)
+			var fresh: bool = not camp.is_empty() and float(s.hours) - float(camp.h) < 24.0
+			if fresh and int(camp.garrison) > 0 and int(camp.garrison) <= Company.fit_count(s, ctx) + 6 or not fresh and int(s.ticks) % 480 < 96:
+				if Vision.company_pos(s).distance_to(by) > 0.2: return Commands.move_to(s, ctx, by).ok
+				if not fresh: return c.stance != "scout" and Commands.scout(s, ctx, "fort_alta").ok
+				return Encounters.assault_why(s, ctx, "fort_alta") == "" and Interactions.run(s, ctx, "fort_alta", "assault").ok
 	if plan == "carer" and at != "":   # men first: rest until all are fit, half rations when short, wounded left in good hands
 		var short: bool = float(c.food) < 6.0
 		if bool(c.get("short_rations", false)) != short:

@@ -106,6 +106,8 @@ static func closest_approach(a0: Vector2, a1: Vector2, b0: Vector2, b1: Vector2)
 
 
 static func _type(state: Dictionary, p: Dictionary, initiative: String) -> String:
+	if p.kind == "fort":
+		return "assalto-forte"
 	if p.kind == "praetor" and p.goal.kind == "camp":
 		return "assalto-acampamento"
 	if p.kind == "convoy" or Vision._loaded(p):   # tribute collectors carrying a village's food are a column too
@@ -183,6 +185,9 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 			objectives.append({"code": "capture-cargo", "target_ref": {"kind": "convoy", "id": p.id}})
 		"defesa-aldeia":
 			objectives.append({"code": "save-settlement", "target_ref": {"kind": "settlement", "id": settlement}})
+		"assalto-forte":
+			objectives.append({"code": "storm-camp", "target_ref": {"kind": "fort", "id": p.id}})
+			objectives.append({"code": "burn-stores", "target_ref": {"kind": "fort", "id": p.id}})
 		"emboscada":
 			objectives.append({"code": "destroy-party", "target_ref": {"kind": p.kind, "id": p.id}})
 		_:
@@ -231,6 +236,11 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 			request.sides[1]["supply"] = {"stores": Rome.camp_stores(ctx, p)}   # V0.9d, additive: what the stores really hold
 		if p.kind == "praetor":
 			request.sides[1]["arms"] = Rome.arms(ctx, p).duplicate()   # consolidation, additive: what the smithy really holds
+	if type == "assalto-forte":     # R5B, additive: the camp as it stands today
+		request.site["fort"] = _fort_block(state, ctx, p, cp)
+	elif type == "defesa-aldeia" and ctx.rules.has("valley") and cp.distance_to(ctx.region.site_pos(settlement)) <= float(ctx.rules.valley.village_km):
+		request.battlefield = {"id": "village", "scenario": "", "wanted": ""}     # R5B: near the houses, the fight is among them
+		request.site["village"] = _village_block(state, ctx, Settlements.by_id(state, settlement), p, cp)
 	if request.battlefield.id == "field":     # R5A, additive: which way they were going, so the road on the ground runs that way
 		var step: Vector2 = Vector2(p.path[0][0], p.path[0][1]) - Rome.pos_of(p) if not p.path.is_empty() else cp - Rome.pos_of(p)
 		if step.length() > 0.01:
@@ -240,6 +250,126 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	state.company.path = []
 	Chronicle.add(state, ctx, "contact", {"encounter": request.encounter_id, "with": p.id, "type": type, "initiative": initiative})
 	return request
+
+
+## R5B: what the battle needs to know about the village, frozen: how it looks, how long the raiders have been at it, whether we
+## were there before them, which of its own men stand with us, and the sides everybody comes from.
+static func _village_block(state: Dictionary, ctx: SimContext, s: Dictionary, p: Dictionary, cp: Vector2) -> Dictionary:
+	var at := ctx.region.site_pos(s.id)
+	var rp := Rome.pos_of(p)
+	var hours := float(ctx.rules.patrol.raid_hours)
+	var elapsed := 0.0 if p.goal.ends == null else clampf(1.0 - (float(p.goal.ends) - float(state.hours)) / hours, 0.0, 1.0)
+	var warned: bool = elapsed * hours < 1.0 and cp.distance_to(at) <= rp.distance_to(at) + 0.1
+	var militia := 0
+	if warned:
+		militia = int(s.volunteers) + (Settlements.youth(ctx, s) / 2 if s.posture in ["amiga", "comprometida"] else 0)
+	return {"id": s.id, "name": str(ctx.region.sites[s.id].get("name", s.id)), "raid": p.goal.raid, "families": int(s.families), "look": VillageLook.of(ctx, s),
+		"elapsed": snappedf(elapsed, 0.01), "warned": warned, "militia": mini(militia, int(VillageWatch.rules().village.militia_max)),
+		"way_in": _village_road((rp if rp.distance_to(at) > 0.3 else ctx.region.site_pos(p.home)) - at), "ours": _village_road(cp - at)}
+
+
+static func _village_road(from: Vector2) -> String:
+	return "east-trail" if from.x > absf(from.y) else "south-road"
+
+
+## R5B: the camp as the assault finds it. The company comes to the gate on the side it stands on.
+static func _fort_block(state: Dictionary, ctx: SimContext, p: Dictionary, cp: Vector2) -> Dictionary:
+	var from := cp - Rome.pos_of(p)
+	var side := "south"
+	if absf(from.x) > absf(from.y) * 0.8 and absf(from.x) > 0.05:
+		side = "east" if from.x > 0.0 else "west"
+	elif from.y < -0.05:
+		side = "north"
+	return {"id": p.id, "name": str(ctx.region.sites[p.id].get("name", p.id)), "side": side, "food": floori(float(Rome.fort(state, p.id).food)), "night": Clock.is_night(ctx, state.hours)}
+
+
+## R5B: the company goes for a camp. Freezes the request like any contact; the garrison is the one the fort really has.
+static func assault(state: Dictionary, ctx: SimContext, id: String) -> Dictionary:
+	var f := Rome.fort(state, id)
+	var at := ctx.region.site_pos(id)
+	return freeze(state, ctx, {"id": id, "kind": "fort", "men": int(f.garrison), "goal": {"kind": "hold"}, "path": [], "pos": [at.x, at.y],
+		"cargo": {"food": 0, "silver": 0, "items": []}}, "player")
+
+
+## Why a camp cannot be attacked now ("" when it can).
+static func assault_why(state: Dictionary, ctx: SimContext, id: String) -> String:
+	var f := Rome.fort(state, id)
+	if f.is_empty() or not ctx.rules.has("valley"):
+		return "unknown"
+	if int(f.garrison) <= 0:
+		return "empty_fort"
+	for p in state.romans:
+		if p.active and p.kind == "praetor" and Rome.pos_of(p).distance_to(ctx.region.site_pos(id)) <= 1.0:
+			return "column_inside"
+	if float(state.encounter.cooldowns.get(id, -1.0)) > float(state.hours):
+		return "alerted"
+	return "" if state.company.warriors.any(func(w): return Company.is_ready(ctx, w)) else "nobody_fit"
+
+
+## R5B result blocks (`telemetry.village`, `telemetry.fort`) checked against the request: "" when absent or valid.
+static func _validate_place(req: Dictionary, result: Dictionary) -> String:
+	var tel: Dictionary = result.get("telemetry", {})
+	if tel.get("village") is Dictionary and not tel.village.is_empty():
+		var v: Dictionary = tel.village
+		var asked: Variant = req.site.get("village")
+		if not asked is Dictionary or v.get("format") != "sentinel.village.result/1" or v.get("raid") != asked.raid:
+			return "village"
+		for k in ["stores", "houses", "people"]:
+			var share: Variant = v.get("harm", {}).get(k)
+			if not (share is float or share is int) or not is_finite(float(share)) or float(share) < 0.0 or float(share) > 1.0:
+				return "village_harm"
+		if not _whole(v.get("militia", {}).get("dead")) or int(v.militia.dead) < 0 or int(v.militia.dead) > int(asked.militia):
+			return "village_militia"
+	if tel.get("fort") is Dictionary and not tel.fort.is_empty():
+		var f: Dictionary = tel.fort
+		var asked: Variant = req.site.get("fort")
+		if not asked is Dictionary or f.get("format") != "sentinel.fort.result/1" or not f.get("fell") is bool:
+			return "fort"
+		if not _whole(f.get("taken")) or not _whole(f.get("burnt")) or int(f.taken) < 0 or int(f.burnt) < 0 or int(f.taken) + int(f.burnt) > int(asked.food):
+			return "fort_stores"
+		if bool(f.fell) != (result.outcome == "vitoria"):
+			return "fort_fell"
+	return ""
+
+
+## What the raiders had of the village, whoever fought it out: the battle's own count, or all or nothing without one.
+static func _village_harm(req: Dictionary, result: Dictionary) -> Dictionary:
+	var v: Dictionary = result.get("telemetry", {}).get("village", {})
+	var won: bool = result.outcome == "vitoria"
+	var out := {"saved": won}
+	for k in ["stores", "houses", "people"]:
+		out[k] = float(v.harm[k]) if not v.is_empty() else (0.0 if won else 1.0)
+	return out
+
+
+## R5B: what the assault did to the camp (inside `apply`, so once): the garrison left, the stores carried off or burnt, and how
+## Rome and the valley take it. Returns the fame earned.
+static func _apply_fort(state: Dictionary, ctx: SimContext, req: Dictionary, result: Dictionary, f: Dictionary, alive: int, cons: Array) -> float:
+	var r: Dictionary = ctx.rules.assault
+	var won: bool = result.outcome == "vitoria"
+	var tel: Dictionary = result.get("telemetry", {}).get("fort", {})
+	var food := int(req.site.fort.food)
+	var taken := int(tel.get("taken", 0))
+	var burnt := int(tel.get("burnt", 0))
+	if tel.is_empty() and won:      # a provider that does not play the camp: the men take what they can lift
+		taken = mini(food, result.warriors.filter(func(w): return w.status != "dead").size() * int(VillageWatch.rules().fort.carry_won))
+		burnt = food - taken
+	f.garrison = alive
+	f.food = maxf(0.0, float(f.food) - taken - burnt)
+	state.company.food = float(state.company.food) + taken
+	if ctx.rules.has("logistics"):
+		Rome._ledger(state, "lost", float(taken + burnt))
+	WorldSim._note_fort(state, ctx, f)
+	cons.append({"code": "fort_stores", "id": f.id, "taken": taken, "burnt": burnt, "garrison": alive, "fell": won})
+	if not won and taken + burnt <= 0:
+		return float(ctx.rules.encounter.fame.defeat)
+	# it counts for what was there: a camp already emptied of men and grain impresses nobody
+	var worth := minf(1.0, maxf(float(req.sides[1].at_start) / float(r.full_men), (taken + burnt) / float(r.full_stores)))
+	Rome.gain(state, ctx, "", float(r.attention_fell if won else r.attention_burnt) * worth)
+	for s in state.settlements:
+		if s.situation != "burnt":
+			Settlements.shift(state, ctx, s, float(r.trust_fell if won else r.trust_burnt) * worth, 0.0, "fort_struck")
+	return float(r.fame_fell if won else r.fame_burnt) * worth
 
 
 ## V0.9b: the men the praetor holds ({count, from[], by{id: n}}), read from Rome's persistent record (consolidation:
@@ -427,7 +557,8 @@ static func validate(state: Dictionary, result: Dictionary) -> String:
 		if int(g.dead) + int(g.fled) + int(g.alive_on_field) != men[g.id]:
 			return "conservation:" + str(g.id)
 		men.erase(g.id)
-	return _validate_raid(req, result)
+	var place := _validate_place(req, result)
+	return place if place != "" else _validate_raid(req, result)
 
 
 ## Applies a valid result once. Returns {ok, why, consequences}.
@@ -439,7 +570,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var cons := []
 	var won: bool = result.outcome == "vitoria"
 	var c: Dictionary = state.company
-	var site := Rome.pos_of(Rome.party(state, req.sides[1].source.id))
+	var fort := Rome.fort(state, req.sides[1].source.id) if req.sides[1].source.kind == "fort" else {}
+	var site := ctx.region.site_pos(fort.id) if not fort.is_empty() else Rome.pos_of(Rome.party(state, req.sides[1].source.id))
 	var mr: Dictionary = ctx.rules.morale
 	var d := Clock.day_of(state.hours)
 	var before := {"food": float(c.food), "silver": int(c.silver), "next_item": int(c.next_item)}
@@ -498,7 +630,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	if result.provider.get("id", "") == "hybrid_combat_v3":
 		cons.append_array(Company.award_group_service(state, req, result))
 	var raid: Dictionary = result.get("telemetry", {}).get("raid", {})
-	var raid_gain := str(raid.get("outcome", "")) in ["complete", "partial"]   # a raid that achieved something is no defeat
+	var stores: Dictionary = result.get("telemetry", {}).get("fort", {})
+	var raid_gain := str(raid.get("outcome", "")) in ["complete", "partial"] or float(stores.get("stores", 0.0)) >= 1.0   # a raid that achieved something is no defeat
 	for w in c.warriors:
 		var dm := float(mr.victory) if won or raid_gain else float(mr.defeat)
 		Company.set_morale(ctx, w, float(w.morale) + dm)
@@ -513,7 +646,8 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	for g in result.roman_groups:
 		alive += int(g.alive_on_field) + int(g.fled)
 		killed += int(g.dead)
-	p.men = alive
+	if fort.is_empty():
+		p.men = alive
 	cons.append({"code": "romans_killed", "n": killed})
 	var er: Dictionary = ctx.rules.encounter
 	var fame := 0.0
@@ -546,21 +680,44 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				cons.append({"code": "cargo_captured", "food": food, "silver": silver, "items": items, "share": share})
 		"defesa-aldeia":
 			var s := Settlements.by_id(state, req.site.settlement_id)
+			var harm := _village_harm(req, result)
+			var kept := 1.0 - maxf(harm.stores, (harm.houses + harm.people) * 0.5) if req.site.get("village") is Dictionary else 1.0
+			if req.site.get("village") is Dictionary and not s.is_empty() and s.raid != null:     # R5B: fought among the houses, so it ends here
+				var had := {"food": float(s.food), "families": int(s.families)}
+				var fallen := int(result.get("telemetry", {}).get("village", {}).get("militia", {}).get("dead", 0))
+				var from_volunteers := mini(fallen, int(s.volunteers))
+				s.volunteers = int(s.volunteers) - from_volunteers
+				s.away = int(s.away) + fallen - from_volunteers      # the village's own dead: young men it no longer has to give
+				if alive > 0:
+					Rome.raid_over(state, ctx, p, s, req.site.village.raid, harm)
+				elif not won or kept < 1.0:
+					Settlements.raid_done(state, ctx, s, req.site.village.raid, harm)
+				s.raid = null
+				report["village"] = {"id": s.id, "food": roundi(had.food - float(s.food)), "families": had.families - int(s.families), "fallen": fallen, "saved": won, "kept": snappedf(kept, 0.01)}
+				if not won:
+					for w in c.warriors + Company.mending(state):
+						if w.origin == s.id:
+							Company.shift_loyalty(w, float(lr.home_lost) * (1.0 - kept))
+					cons.append({"code": "settlement_lost", "id": s.id, "kept": snappedf(kept, 0.01)})
 			if won and not s.is_empty():
 				var v: Dictionary = ctx.rules.villages
 				s.raid = null
 				s.helped_day = d
-				Settlements.shift(state, ctx, s, float(v.defended_trust), float(v.defended_fear), "defended")
+				Settlements.shift(state, ctx, s, float(v.defended_trust) * kept, float(v.defended_fear) * kept, "defended")
 				s.volunteers = mini(int(s.volunteers) + int(v.volunteers_on_defence), Settlements.youth(ctx, s))
 				Rome.gain(state, ctx, ctx.rules.rome.village_defended)
 				fame += float(er.fame.defence)
 				cons.append({"code": "settlement_saved", "id": s.id})
 				for w in c.warriors + Company.mending(state):
 					if w.origin == s.id:
-						Company.shift_loyalty(w, float(lr.home_saved))
+						Company.shift_loyalty(w, float(lr.home_saved) * kept)
 	if not raid.is_empty():
 		fame += _apply_raid(state, ctx, req, raid, p, cons)
-	if won:
+	if not fort.is_empty():
+		fame += _apply_fort(state, ctx, req, result, fort, alive, cons)
+		if not won:
+			_fall_back(state, ctx)
+	elif won:
 		if req.encounter_type != "assalto-coluna":
 			Rome.gain(state, ctx, ctx.rules.rome.patrol_beaten)
 			fame += float(er.fame.victory)
@@ -573,7 +730,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		Company.add_item(state, l.kind)
 	if not result.loot.is_empty():
 		cons.append({"code": "loot", "items": result.loot.map(func(l): return l.kind)})
-	if alive <= 0:
+	if alive <= 0 and fort.is_empty():
 		p.active = false
 		if p.kind == "convoy":
 			Rome.set_goal(p, {"kind": "rebuild", "until_day": d + int(ctx.rules.convoy.rebuild_days)})
@@ -599,6 +756,12 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			"priority": raid.priority, "provisions_destroyed": int(raid.provisions_destroyed),
 			"prisoners": (raid.prisoners as Dictionary).duplicate(), "equipment_recovered": (raid.equipment_recovered as Array).duplicate(),
 			"losses": (raid.losses as Dictionary).duplicate(), "withdrawal": raid.withdrawal}
+	if not fort.is_empty():
+		var row: Dictionary = cons.filter(func(x): return x.code == "fort_stores")[0]
+		receipt["fort"] = {"id": fort.id, "taken": row.taken, "burnt": row.burnt, "garrison": row.garrison, "fell": row.fell}
+		report["fort"] = receipt.fort.duplicate()
+	if report.has("village"):
+		receipt["village"] = report.village.duplicate()
 	if str(mission.get("kind", "")) in ["raid_extract", "hold_zone", "camp_assault", "camp_raid"]:
 		receipt["mission"] = mission.duplicate(true)
 		receipt["mission"]["wounded"] = result.warriors.filter(func(w): return w.status == "wounded").size()
@@ -660,7 +823,7 @@ static func _aftermath(state: Dictionary, ctx: SimContext, req: Dictionary, resu
 	var receipt: Dictionary = state.encounter.receipts[req.encounter_id]
 	var c: Dictionary = state.company
 	var seized: bool = result.cargo.disposition == "captured"
-	if result.outcome != "vitoria":
+	if result.outcome != "vitoria" and receipt.get("fort", {}).get("burnt", 0) <= 0:     # driven off, not gone as planned
 		var cost := float(rules.defeat_food if result.outcome == "derrota" else rules.retreat_food)
 		receipt.lost_food = minf(float(c.food), cost)
 		c.food -= receipt.lost_food
@@ -703,6 +866,8 @@ static func withdraw(state: Dictionary, ctx: SimContext) -> Dictionary:
 		cons.append({"code": "withdraw_cost", "food": er.withdraw_food, "fame": er.withdraw_fame})
 		_fall_back(state, ctx)
 	_close(state, ctx, req, {"outcome": "withdrawn", "provider": null, "consequences": cons})
+	if req.sides[1].source.kind == "fort":
+		state.encounter.cooldowns.erase(req.sides[1].source.id)     # nobody was seen: the camp can still be attacked
 	return {"ok": true, "why": "", "consequences": cons}
 
 
