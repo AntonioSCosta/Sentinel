@@ -174,6 +174,28 @@ static func _volunteers(state: Dictionary, ctx: SimContext, s: Dictionary, d: in
 	Chronicle.add(state, ctx, "volunteer", {"id": s.id})
 
 
+## The village's own dead: young men it no longer has to give.
+static func lose_young(s: Dictionary, n: int) -> int:
+	var from_volunteers := mini(n, int(s.volunteers))
+	s.volunteers = int(s.volunteers) - from_volunteers
+	s.away = int(s.away) + n - from_volunteers
+	return n
+
+
+## A raid was beaten off here, by the company or by its garrison: what the village and the men born in it make of it.
+## `kept` is the share of the village that came through.
+static func saved(state: Dictionary, ctx: SimContext, s: Dictionary, kept: float) -> void:
+	var v: Dictionary = ctx.rules.villages
+	s.raid = null
+	s.helped_day = Clock.day_of(state.hours)
+	shift(state, ctx, s, float(v.defended_trust) * kept, float(v.defended_fear) * kept, "defended")
+	s.volunteers = mini(int(s.volunteers) + int(v.volunteers_on_defence), youth(ctx, s))
+	Rome.gain(state, ctx, ctx.rules.rome.village_defended)
+	for w in state.company.warriors + Company.mending(state):
+		if w.origin == s.id:
+			Company.shift_loyalty(w, float(ctx.rules.loyalty.home_saved) * kept)
+
+
 ## A raid ends unopposed: Rome takes food (and, when punishing, families), fear rises; witnesses lose trust in Viriato.
 ## Tribute takes communities.js TRIBUTE.share of the food and costs the village's trust in a band that did not protect
 ## it. Returns the food taken. `harm` (R5B): the raid was fought over, and this is the share of the stores, houses and people
@@ -198,7 +220,7 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 		if ruin >= 0.5:      # a village half standing goes on with its life
 			s.situation = "punished"
 			s.until = Clock.day_of(state.hours) + int(punish.days)
-			Company.searched(state, ctx, s)
+			Company.searched(state, ctx, s, harm.get("fought", []))
 		shift(state, ctx, s, 0.0, float(punish.fear) * ruin, "punished")
 	else:
 		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss) * grain)

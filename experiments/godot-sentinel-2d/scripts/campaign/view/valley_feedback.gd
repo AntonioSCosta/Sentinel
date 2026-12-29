@@ -46,13 +46,18 @@ func _process(delta: float) -> void:
 	var s := atlas.state
 	var c: Dictionary = s.company
 	var snapshot := {"Warriors": c.warriors.size(), "Silver": int(c.silver), "Food": int(c.food),
-		"Wounded": Interactions._wounded(s, atlas.ctx), "Fallen": c.fallen.size(), "Vigilance": int(s.rome.attention)}
+		"Wounded": Interactions._wounded(s, atlas.ctx), "Fallen": c.fallen.size(), "Vigilance": int(s.rome.attention), "Away": Company.mending(s).size()}
 	if not previous.is_empty():
 		var changes := PackedStringArray()
 		var costs := PackedStringArray()
+		var moved: int = snapshot.Away - int(previous.Away)     # men left in a village or taken back: neither lost nor healed
+		if moved * (int(snapshot.Warriors) - int(previous.Warriors)) >= 0:
+			moved = 0
+		if moved != 0:
+			changes.append(tr("%d stay in the village" if moved > 0 else "%d back in the company") % absi(moved))
 		for key in snapshot:
 			var diff := int(snapshot[key]) - int(previous[key])
-			if diff == 0 or (key == "Warriors" and diff < 0 and snapshot.Fallen > previous.Fallen):
+			if diff == 0 or key == "Away" or (moved != 0 and key in ["Warriors", "Wounded"]) or (key == "Warriors" and diff < 0 and snapshot.Fallen > previous.Fallen):
 				continue
 			if key == "Wounded" and diff < 0:
 				if snapshot.Fallen == previous.Fallen:
@@ -70,7 +75,7 @@ func _process(delta: float) -> void:
 			_note("   ·   ".join(costs), ALERT)
 		if snapshot.Silver > previous.Silver:
 			sound("loot", 1.1)
-		elif snapshot.Wounded < previous.Wounded:
+		elif snapshot.Wounded < previous.Wounded and moved == 0:
 			sound("order_done", 1.2)
 	previous = snapshot
 	queue_redraw()

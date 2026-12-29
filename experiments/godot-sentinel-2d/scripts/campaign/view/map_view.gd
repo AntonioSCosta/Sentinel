@@ -167,7 +167,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_M: atlas = not atlas
 			KEY_N: preview = (preview+1)%4
-			KEY_V: names_visible = not names_visible
+			KEY_B: names_visible = not names_visible
 			_: return
 		get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
@@ -334,6 +334,31 @@ func _draw_settlement(s: Dictionary,p: Vector2) -> void:
 	if int(s.volunteers)>0:
 		draw_circle(p+Vector2(22,-18),5.0,Color("403026"))
 		draw_circle(p+Vector2(22,-18),3.5,GOLD)
+	_draw_our_men(s, p + Vector2(-36, 8))
+
+
+## R5D: our men in the village: a shield and how many stand guard, a cross and how many are mending (green when, by the last
+## the company heard, somebody there can march again).
+func _draw_our_men(s: Dictionary, at: Vector2) -> void:
+	var men := Garrison.men_at(state, s.id)
+	if men.is_empty():
+		return
+	var on := men.filter(Garrison.is_guard).size()
+	var hurt := men.size() - on
+	var ready := men.any(func(w): return not Garrison.is_guard(w) and Company.is_fit(ctx, w.get("word", w)))
+	var wide := (34.0 if on > 0 else 0.0) + (34.0 if hurt > 0 else 0.0)
+	draw_rect(Rect2(at - Vector2(wide, 11), Vector2(wide, 21)), Color(0.06, 0.055, 0.044, 0.85))
+	var x := at.x - wide + 10.0
+	if on > 0:
+		var tint := ROMAN if s.raid != null else GOLD
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 5, at.y - 6), Vector2(x + 5, at.y - 6), Vector2(x + 5, at.y + 1), Vector2(x, at.y + 7), Vector2(x - 5, at.y + 1)]), tint)
+		draw_string(_font, Vector2(x + 9, at.y + 5), str(on), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
+		x += 34.0
+	if hurt > 0:
+		var tint := Color("a7cf86") if ready else Color("e8dcc0")
+		draw_rect(Rect2(x - 2, at.y - 6, 4, 12), tint)
+		draw_rect(Rect2(x - 6, at.y - 2, 12, 4), tint)
+		draw_string(_font, Vector2(x + 9, at.y + 5), str(hurt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 
 func _draw_fort(id: String, p: Vector2) -> void:

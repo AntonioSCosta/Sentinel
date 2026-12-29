@@ -18,7 +18,7 @@ const TALL := 520.0
 var state: Dictionary
 var ctx: SimContext
 var strings: Strings
-var tab := "men"        # men | stores | gone
+var tab := "men"        # men | away | stores | gone
 var filter := "all"
 var sort := "band"
 var who := ""           # the man on the right
@@ -38,12 +38,14 @@ func rebuild() -> void:
 	clear()
 	var c: Dictionary = state.company
 	var top := head(strings.t("ui.roster") + "  ·  " + strings.t("ui.men", {"fit": Company.fit_count(state, ctx), "all": c.warriors.size()}), strings.t("ui.close"))
-	for id in ["men", "stores", "gone"]:
-		var b := button(top, strings.t("ui.co.tab." + id), func(): tab = id; rebuild())
+	var count := {"men": c.warriors.size(), "away": Company.mending(state).size(), "stores": Company.spare_items(state, ctx).size(), "gone": c.fallen.size() + c.get("deserted", []).size()}
+	for id in ["men", "away", "stores", "gone"]:
+		var b := button(top, "%s %d" % [strings.t("ui.co.tab." + id), count[id]], func(): tab = id; rebuild())
 		b.toggle_mode = true
 		b.button_pressed = tab == id
 		top.move_child(b, top.get_child_count() - 2)
 	match tab:
+		"away": _away()
 		"stores": _stores()
 		"gone": _gone()
 		_: _men()
@@ -191,6 +193,7 @@ func _line(w: Dictionary) -> Control:
 	b.add_child(r)
 	var pic := TextureRect.new()
 	pic.texture = portrait(w, 24)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	pic.custom_minimum_size = Vector2(48, 38)
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.modulate = Color.WHITE if fit else Color(1, 0.6, 0.55)
@@ -201,16 +204,16 @@ func _line(w: Dictionary) -> Control:
 		l.clip_text = true
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cell.call(w.name, INK if fit else RED, 17, 118)
-	cell.call(_pips(Company.rank(ctx, w).id), GOLD, 15, 48)
+	cell.call(pips(ctx, w), GOLD, 15, 48)
 	cell.call(strings.t("path." + str(w.path)) if str(w.path) != "" else strings.t("arch." + str(w.archetype)), GOLD if str(w.path) != "" else DIM, 15, 92)
-	cell.call(_arms(w), INK, 14, 170)
+	cell.call(arms(state, strings, w), INK, 14, 170)
 	cell.call(_out_of_the_ordinary(w), RED if not fit else GOLD, 14, 110)
 	for ch in r.get_children():
 		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 
-func _arms(w: Dictionary) -> String:
+static func arms(state: Dictionary, strings: Strings, w: Dictionary) -> String:
 	var out := PackedStringArray()
 	for slot in ["weapon", "shield", "armor"]:
 		var it := Company.item(state, str(w.equipment[slot]))
@@ -222,6 +225,7 @@ func _arms(w: Dictionary) -> String:
 func _drag(w: Dictionary) -> Dictionary:
 	var pv := TextureRect.new()
 	pv.texture = portrait(w, 32)
+	pv.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_drag_preview(pv)
 	return {"wid": w.id}
 
@@ -249,12 +253,13 @@ func _sheet(at: Control, w: Dictionary) -> void:
 	var top := row(at, 12)
 	var pic := TextureRect.new()
 	pic.texture = portrait(w, 32)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	pic.custom_minimum_size = Vector2(72, 60)
 	top.add_child(pic)
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 1)
 	top.add_child(id)
-	text(id, "%s  %s %s" % [w.name, _pips(Company.rank(ctx, w).id), strings.t("rank." + str(Company.rank(ctx, w).id))], GOLD, 19)
+	text(id, "%s  %s %s" % [w.name, pips(ctx, w), strings.t("rank." + str(Company.rank(ctx, w).id))], GOLD, 19)
 	if w.archetype == "chefe":
 		text(id, strings.t("arch.chefe") + " · " + strings.t("trait." + str(w.trait)), INK, 16)
 	else:
@@ -494,6 +499,40 @@ func _date(day: int) -> String:
 	return strings.t("ui.co.date", {"day": d.day_of_month, "month": strings.t("month." + d.month)})
 
 
+# --- the men in the villages ------------------------------------------------------------------------------------------
+
+## R5D: who is not marching, where he is, how he was when the company last heard, and what brings him back.
+func _away() -> void:
+	var wide := LIST_W + MAN_W + 16.0
+	text(box, strings.t("ui.co.away.why" if not Company.mending(state).is_empty() else "ui.co.away.none"), DIM, 16, wide)
+	var list := scroller(box, Vector2(wide, TALL + 110.0), 4)
+	for guard in [false, true]:
+		var men: Array = Company.mending(state).filter(func(w): return Garrison.is_guard(w) == guard)
+		if men.is_empty():
+			continue
+		text(list, strings.t("ui.co.away.guards" if guard else "ui.co.away.mending", {"n": men.size()}), GOLD, 18)
+		men.sort_custom(func(a, b): return [a.at, a.id] < [b.at, b.id])
+		for w in men:
+			var word: Dictionary = w.get("word", w)
+			var fit := Company.is_fit(ctx, word)
+			var r := row(list, 12)
+			r.name = "Away_" + str(w.id)
+			var pic := TextureRect.new()
+			pic.texture = portrait(w, 24)
+			pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			pic.custom_minimum_size = Vector2(48, 38)
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			r.add_child(pic)
+			for x in [[w.name, INK, 120], [pips(ctx, w), GOLD, 50], [strings.t("arch." + str(w.archetype)), DIM, 100], [arms(state, strings, w), INK, 220],
+					[strings.name_of(ctx, w.at), GOLD, 100], [strings.t("ui.hp", {"n": roundi(float(word.health))}), INK if fit else RED, 70],
+					[NetworkPanel.away_state(state, ctx, strings, w), GREEN if fit else INK, 210], [NetworkPanel.heard(state, strings, w), DIM, 210]]:
+				var l := text(r, x[0], x[1], 16)
+				l.custom_minimum_size.x = x[2]
+				l.clip_text = true
+				l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			button(r, strings.t("ui.co.away.open", {"id": strings.name_of(ctx, w.at)}), func(): command.emit("villages", [w.at]), true, "", 15).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
 # --- the stores and the gone ------------------------------------------------------------------------------------------
 
 func _stores() -> void:
@@ -547,7 +586,7 @@ func _suited(kind: String) -> Array:
 func _suit_text(w: Dictionary, kind: String) -> String:
 	var it: Dictionary = ctx.rules.items[kind]
 	var held := Company.item(state, str(w.equipment[it.slot]))
-	var out := "%s %s · %s" % [w.name, _pips(Company.rank(ctx, w).id), strings.t("item." + str(held.kind)) if not held.is_empty() else strings.t("slot.empty")]
+	var out := "%s %s · %s" % [w.name, pips(ctx, w), strings.t("item." + str(held.kind)) if not held.is_empty() else strings.t("slot.empty")]
 	return out if not it.has("class") or it["class"] in ctx.rules.archetypes[w.archetype].trade else out + " · " + strings.t("ui.co.untrained")
 
 
@@ -593,7 +632,8 @@ func portrait(w: Dictionary, px: int) -> AtlasTexture:
 	return at
 
 
-func _pips(rank_id: String) -> String:
+## One mark to a rank, filled up to his.
+static func pips(ctx: SimContext, w: Dictionary) -> String:
 	var ranks: Array = ctx.rules.xp.ranks
-	var i := ranks.map(func(r): return r.id).find(rank_id)
+	var i := ranks.map(func(r): return r.id).find(Company.rank(ctx, w).id)
 	return "◆".repeat(i + 1) + "◇".repeat(ranks.size() - i - 1)

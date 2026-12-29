@@ -74,19 +74,25 @@ static func rest(state: Dictionary) -> Dictionary:
 
 ## Lies in wait beside a road or track, in cover. Romans passing close trigger an ambush with the initiative.
 static func ambush(state: Dictionary, ctx: SimContext) -> Dictionary:
-	if _free(state) != "":
-		return _no(_free(state))
-	var p := Vision.company_pos(state)
-	if not ctx.region.near_road(p, float(ctx.rules.company.ambush_road_km)):
-		return _no("no_road")
-	if float(ctx.region.terrain_at(p).cover) < 0.2:
-		return _no("no_cover")
-	if float(state.company.get("drill_until", 0.0)) > float(state.hours):   # R4: men at drill are not lying in wait
-		return _no("busy")
+	var why := ambush_why(state, ctx)
+	if why != "":
+		return _no(why)
 	state.company.path = []
 	state.company.target = null
 	state.company.stance = "ambush"
 	return _ok(state)
+
+
+## Why the company cannot lie in wait where it stands ("" when it can).
+static func ambush_why(state: Dictionary, ctx: SimContext) -> String:
+	if _free(state) != "":
+		return _free(state)
+	var p := Vision.company_pos(state)
+	if not ctx.region.near_road(p, float(ctx.rules.company.ambush_road_km)):
+		return "no_road"
+	if float(ctx.region.terrain_at(p).cover) < 0.2:
+		return "no_cover"
+	return "busy" if float(state.company.get("drill_until", 0.0)) > float(state.hours) else ""   # R4: men at drill are not lying in wait
 
 
 static func scout(state: Dictionary, ctx: SimContext, fort_id: String) -> Dictionary:
@@ -278,9 +284,9 @@ static func treat(state: Dictionary, ctx: SimContext, settlement_id: String) -> 
 	return _ok(state, {"treated": n})
 
 
-## Leaves every wounded warrior (never Viriato) with a village that takes the band in. The company marches at full pace
-## with fewer spears; they mend there and join it when it comes back.
-static func leave_wounded(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
+## Leaves the wounded (never Viriato) with a village that takes the band in: all of them, or the ones in `ids`. The company
+## marches at full pace with fewer spears; they mend there and join it when it comes back.
+static func leave_wounded(state: Dictionary, ctx: SimContext, settlement_id: String, ids := []) -> Dictionary:
 	if _free(state) != "":
 		return _no(_free(state))
 	var s := _here(state, ctx, settlement_id)
@@ -288,18 +294,79 @@ static func leave_wounded(state: Dictionary, ctx: SimContext, settlement_id: Str
 		return _no("not_here")
 	if s.raid != null or not Company._in_haven(state, ctx, ctx.region.site_pos(s.id)):
 		return _no("cannot_nurse")
-	var hurt: Array = state.company.warriors.filter(func(w): return w.archetype != "chefe" and not Company.is_fit(ctx, w))
+	var hurt: Array = state.company.warriors.filter(func(w): return w.archetype != "chefe" and not Company.is_fit(ctx, w) and (ids.is_empty() or ids.has(w.id)))
 	if hurt.is_empty():
 		return _no("no_wounded")
-	var kept: Array = Company.mending(state)
-	for w in hurt:
-		state.company.warriors.erase(w)
-		w["at"] = s.id
-		kept.append(w)
-	state.company.mending = kept
+	_stay(state, s, hurt)
 	s.helped_day = Clock.day_of(state.hours)
 	Chronicle.add(state, ctx, "left_wounded", {"id": s.id, "n": hurt.size()})
 	return _ok(state, {"left": hurt.size()})
+
+
+static func _stay(state: Dictionary, s: Dictionary, men: Array) -> void:
+	var away: Array = Company.mending(state)
+	for w in men:
+		state.company.warriors.erase(w)
+		w["at"] = s.id
+		Garrison.note(state, w)
+		if not away.has(w):
+			away.append(w)
+	state.company.mending = away
+
+
+## R5D: posts the warriors in `ids` to defend a village that wants them: men of the company who can stand, or men who have
+## mended there. All of them or none, so what the player confirmed is what happens.
+static func station(state: Dictionary, ctx: SimContext, settlement_id: String, ids: Array) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var why := Garrison.why_not(state, ctx, s)
+	if why != "":
+		return _no(why)
+	var men: Array = (state.company.warriors + Garrison.men_at(state, s.id)).filter(func(w): return ids.has(w.id) and not Garrison.is_guard(w))
+	if men.is_empty() or men.size() != ids.size():
+		return _no("invalid")
+	if men.any(func(w): return w.archetype == "chefe"):
+		return _no("chief_stays")
+	if men.any(func(w): return not Company.is_fit(ctx, w)):
+		return _no("unfit_guard")
+	if Garrison.guards(state, s.id).size() + men.size() > Garrison.limit(state, ctx, s):
+		return _no("garrison_full")
+	_stay(state, s, men)
+	for w in men:
+		w["duty"] = Garrison.GUARD
+		w["called"] = false
+		Company.remember(state, w, "posted", {"id": s.id})
+	s.helped_day = Clock.day_of(state.hours)   # Rome hears whose men they are
+	Chronicle.add(state, ctx, "posted", {"id": s.id, "n": men.size()})
+	return _ok(state, {"posted": men.size()})
+
+
+## R5D: the company takes back the men in `ids` from the village it stands at, guards or wounded, mended or not. A man who
+## has mended there comes back as always; one called back early keeps his wounds and marches with them.
+static func take_back(state: Dictionary, ctx: SimContext, settlement_id: String, ids: Array) -> Dictionary:
+	if _free(state) != "":
+		return _no(_free(state))
+	var s := _here(state, ctx, settlement_id)
+	if s.is_empty():
+		return _no("not_here")
+	var men: Array = Garrison.men_at(state, s.id).filter(func(w): return ids.has(w.id))
+	if men.is_empty() or men.size() != ids.size():
+		return _no("invalid")
+	var called := 0
+	for w in men:
+		if Company.is_fit(ctx, w) and not Garrison.is_guard(w):
+			Company._return(state, ctx, w)
+			continue
+		called += 1
+		if Garrison.is_guard(w):
+			Company.remember(state, w, "relieved", {"id": s.id})
+		Company.back(state, w)
+	if called > 0:
+		Chronicle.add(state, ctx, "called_back", {"id": s.id, "n": called})
+	return _ok(state, {"back": men.size()})
 
 
 ## A standing order of the company: "night_camp" (sleep on the march) or "short_rations". They hold until changed.

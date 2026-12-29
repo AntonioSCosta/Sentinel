@@ -2,6 +2,7 @@ extends SceneTree
 ## R2 measurement: plays the first campaign with scripted captains, one per strategy, on several seeds, and prints how
 ## each ends, when, and how the time went. Fights use the labelled test adapter, so results say what the campaign
 ## allows, never how a battle feels. Options after `--`: --seeds=N --plan=NAME
+## --guards=N (R5D): any plan, leaving N men (the greenest) in every village that will have them, while 8 can still march
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
 const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden"]
@@ -16,6 +17,7 @@ var ctx: SimContext
 var trace := false
 var words := Strings.new()
 var captain := ""
+var guards := 0
 
 
 func _initialize() -> void:
@@ -26,6 +28,7 @@ func _initialize() -> void:
 	ctx = SimContext.micro_valley()
 	trace = args.has("trace")
 	captain = str(args.get("captain", ""))
+	guards = int(args.get("guards", 0))
 	var seeds := int(args.get("seeds", 8))
 	for plan in PLANS:
 		if args.has("plan") and args.plan != plan:
@@ -78,7 +81,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if (captain != "" and _manage(s)) or _decide(plan, s):
+		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or _decide(plan, s):
 			acts += 1
 			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
 			t += THINK
@@ -106,7 +109,7 @@ func play(plan: String, seed: int) -> Dictionary:
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
@@ -207,6 +210,17 @@ func _manage(s: Dictionary) -> bool:
 			if Commands.train_why(s, ctx, w.id, p) == "":
 				return Commands.train(s, ctx, w.id, p).ok
 	return Company.pupils(s, ctx).size() >= 3 and Commands.train(s, ctx).ok
+
+
+## R5D: makes up the guard of the village the company stands in, with the men who have least to lose it.
+func _post(s: Dictionary) -> bool:
+	var here := Company.settlement_here(s, ctx, Vision.company_pos(s))
+	if here.is_empty() or Garrison.why_not(s, ctx, here) != "":
+		return false
+	var want := mini(mini(guards, Garrison.limit(s, ctx, here)) - Garrison.guards(s, here.id).size(), Company.fit_count(s, ctx) - 9)
+	var men: Array = s.company.warriors.filter(func(w): return w.archetype != "chefe" and Company.is_fit(ctx, w))
+	men.sort_custom(func(a, b): return a.id < b.id if int(a.xp) == int(b.xp) else int(a.xp) < int(b.xp))
+	return want > 0 and Commands.station(s, ctx, here.id, men.slice(0, want).map(func(w): return w.id)).ok
 
 
 func _hunt(s: Dictionary) -> bool:

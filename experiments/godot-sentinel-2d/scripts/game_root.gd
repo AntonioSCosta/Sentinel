@@ -186,7 +186,7 @@ func _process(delta: float) -> void:
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
 	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
-	"threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted"]
+	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted"]
 
 
 func _news(since_h: float) -> bool:
@@ -250,6 +250,14 @@ func _camera(delta: float) -> void:
 	_clamp_map()
 
 
+## Brings a point of the map into view, if it is not already comfortably in it.
+func _look_at(km: Vector2) -> void:
+	if not VIEW.grow(-180).has_point(map.to_global(map.to_px(km))):
+		map.position = VIEW.get_center() - map.to_px(km) * map.scale.x
+		_follow = false
+		_clamp_map()
+
+
 ## Zooming out stops where the whole world fits the window (never closer than ZOOM_MIN).
 func _zoom_min() -> float:
 	var world := Vector2(ctx.region.width, ctx.region.height) * map.cell_px
@@ -301,17 +309,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _away() or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
-		KEY_SPACE:
-			hud.paused = not hud.paused
-			hud.advancing = false
-		KEY_1, KEY_2, KEY_3, KEY_4:
-			hud.speed = event.keycode - KEY_0
-			hud.paused = false
+		KEY_SPACE: _on_command("pause", [])
+		KEY_1, KEY_2, KEY_3, KEY_4: _on_command("speed", [event.keycode - KEY_0])
 		KEY_R: _on_command("rest", [])
 		KEY_T: _on_command("advance", [])
 		KEY_L: _on_command("lang", [])
 		KEY_A: _on_command("ambush", [])
-		KEY_TAB: hud.toggle_roster()
+		KEY_H: _on_command("halt", [])
+		KEY_TAB: _on_command("roster", [])
+		KEY_I: _on_command("stores", [])
+		KEY_V: _on_command("villages", [])
+		KEY_J: _on_command("journal", [])
 		KEY_ESCAPE:
 			if not hud.close_top():
 				return
@@ -382,9 +390,28 @@ func _on_command(name: String, args: Array) -> void:
 		"lang":
 			strings.set_locale(Strings.LOCALES[(Strings.LOCALES.find(strings.locale) + 1) % Strings.LOCALES.size()])
 			Strings.save_locale(strings.locale)
+		"pause":
+			hud.paused = not hud.paused
+			hud.advancing = false
+		"speed":
+			hud.speed = args[0]
+			hud.paused = false
+			hud.advancing = false
 		"select":
 			selected = args[0]
 			_stood_at = ""
+			if selected != "":
+				_look_at(ctx.region.site_pos(selected))
+		"show":
+			hud.close_window()
+			_on_command("select", args)
+		"march_to":
+			var order := Commands.move_to(state, ctx, ctx.region.site_pos(args[0]))
+			_report(order)
+			if order.ok:
+				hud.close_window()
+				selected = args[0]
+				hud.paused = false
 		"new_campaign":
 			_start(WorldGen.new_campaign(int(Time.get_unix_time_from_system()) % 1000000, ctx))
 		"rest":
@@ -410,7 +437,18 @@ func _on_command(name: String, args: Array) -> void:
 		"sell":
 			var r := Commands.sell_food(state, ctx, args[0], 5)
 			_report(r, strings.t("ui.sold", {"gain": r.get("gain", 0)}))
-		"give": _report(Commands.give_food(state, ctx, args[0], 5))
+		"give":
+			var r := Commands.give_food(state, ctx, args[0], 5)
+			_report(r, strings.t("ui.gave", {"n": r.get("given", 0), "id": strings.name_of(ctx, args[0])}))
+		"station":
+			var r := Commands.station(state, ctx, args[0], args[1])
+			_report(r, strings.t("ui.posted", {"n": r.get("posted", 0), "id": strings.name_of(ctx, args[0])}))
+		"leave_men":
+			var r := Commands.leave_wounded(state, ctx, args[0], args[1])
+			_report(r, strings.t("ui.left", {"n": r.get("left", 0), "id": strings.name_of(ctx, args[0])}))
+		"take_back":
+			var r := Commands.take_back(state, ctx, args[0], args[1])
+			_report(r, strings.t("ui.back", {"n": r.get("back", 0), "id": strings.name_of(ctx, args[0])}))
 		"group": _report(Commands.set_group(state, ctx, args[0], args[1]))
 		"equip": _report(Commands.equip(state, ctx, args[0], args[1]))
 		"unequip": _report(Commands.unequip(state, args[0], args[1]))
@@ -431,7 +469,7 @@ func _on_command(name: String, args: Array) -> void:
 				+ (" " + strings.t("ui.divided.village", {"id": strings.name_of(ctx, args[0].to), "trust": Pane.signed(r.outcome.trust)}) if float(r.outcome.trust) > 0.0 else ""))
 		"order":
 			_report(Commands.standing_order(state, args[0], args[1]))
-		"roster": hud.toggle_roster()
+		"roster", "stores", "villages", "journal": hud.navigate(name, args)
 		# shortcut: local scenes are only a hook (no settlement names one yet); upgrade when Astra's maps exist —
 		# open args[1] as a sub-scene with the campaign paused, the way fight() opens the battle.
 		"enter": hud.toast(strings.t("ui.id.enter", {"id": strings.name_of(ctx, args[0])}) + " — " + str(args[1]))

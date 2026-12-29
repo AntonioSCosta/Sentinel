@@ -39,9 +39,10 @@ static func condition(state: Dictionary, ctx: SimContext, strings: Strings) -> S
 		out.append(strings.t("cond.wounded", {"n": roundi(100.0 * (1.0 - float(ctx.rules.company.wounded_speed_factor)))}))
 	var away := {}
 	for w in Company.mending(state):
-		away[w.at] = int(away.get(w.at, 0)) + 1
-	for id in away:
-		out.append(_count(strings, "cond.mending", away[id], {"id": strings.name_of(ctx, id)}))
+		var k := [w.at, "cond.guarding" if Garrison.is_guard(w) else "cond.mending"]
+		away[k] = int(away.get(k, 0)) + 1
+	for k in away:
+		out.append(_count(strings, k[1], away[k], {"id": strings.name_of(ctx, k[0])}))
 	var tired := float(c.get("fatigue", 0.0))
 	var step := "exhausted" if tired > float(ctx.rules.travel.fatigue_morale_above) else ("tired" if tired >= 30.0 else "rested")
 	out.append(strings.t("cond." + step, {"time": span(strings, ceili(tired / float(ctx.rules.travel.fatigue_rest_hour)))}))
@@ -74,4 +75,4 @@ static func span(strings: Strings, hours: int) -> String:
 
 static func _count(strings: Strings, key: String, n: int, args := {}) -> String:
 	args["n"] = n
-	return strings.t(key + (".none" if n == 0 and strings.has(key + ".none") else ".one" if n == 1 else ""), args)
+	return strings.t(key + (".none" if n == 0 and strings.has(key + ".none") else ".one" if n == 1 and strings.has(key + ".one") else ""), args)

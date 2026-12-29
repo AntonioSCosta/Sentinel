@@ -12,7 +12,12 @@ const INK := Color("ddd3b8")
 const DIM := Color("9a917a")
 const GOLD := Color("e3c167")
 const RED := Color("c8463a")
-const WIDTH := 340.0
+const WIDTH := 404.0
+const LABEL := 72.0      ## the name of a group of actions, at its left
+## R5D: what can be done here, by what it is about. Actions not listed go with the last.
+const GROUPS := [["people", ["recruit", "help", "council", "ask"]], ["stores", ["trade", "sell", "give", "provisions", "smith"]],
+	["care", ["rest", "shelter", "treat", "leave_wounded", "our_men"]], ["place", ["enter"]]]
+const QUIET := ["no_wounded", "scene_later"]   ## reasons that say nothing worth a dimmed button
 const GAP := 22.0        ## px between the site and the panel
 const OFFSCREEN := 120.0 ## px a site may be outside the view before its panel hides
 
@@ -87,7 +92,7 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),
 			s.raid.get("kind") if s.raid != null else null])
-		parts.append([Interactions._wounded(state, ctx), Company.mending(state).size(),
+		parts.append([Interactions._wounded(state, ctx), Garrison.men_at(state, id).map(func(w): return [w.id, Garrison.is_guard(w), w.get("word", {})]), float(state.company.food) >= 1.0,
 			CompanyWords.camp(state, ctx, strings, ctx.region.site_pos(id), true) if _matters(state, ctx) else ""])
 		if Settlements.profile(ctx, id).has("smith"):
 			parts.append([Interactions.smith_item(state, ctx, id), Interactions.smith_price(state, ctx, id)])
@@ -117,11 +122,13 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 	title.custom_minimum_size.x -= 34
 	top.add_child(Pane.cross(func(): command.emit("select", [""]), _strings.t("ui.close")))
 	if not history.is_empty() and (_info or ctx.scenario != "micro04"):
-		_text(_strings.t("history." + str(history.category)), DIM, 11)
+		_text(_strings.t("history." + str(history.category)), DIM, 12)
 	if War.on(state) and site in War.IDS:
 		_chief(state, ctx)
 		if _at(state, ctx, site):
-			_actions(state, ctx, actions.filter(func(a): return a.enabled or a.why in WORTH_SAYING))
+			_actions(state, ctx, actions)
+		elif not Garrison.men_at(state, site).is_empty():
+			_actions(state, ctx, [])
 	else:
 		_actions(state, ctx, actions)
 	if not Exploration.knows(state, site):
@@ -142,14 +149,11 @@ func _build(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 
 
 ## R2: in the campaign the chief speaks first and the answers to him come before everything else.
-const WORTH_SAYING := ["no_silver", "no_food", "no_meals", "no_spare", "need_allied"]
-
-
 func _chief(state: Dictionary, ctx: SimContext) -> void:
 	_text(Settlements.identity_of(ctx, site).chief.name + ": " + word(state, ctx, _strings, site), INK, 14)
 	var tip := WarStrip.resolve_text(state, ctx, _strings, site)
 	if tip != "":
-		var hold := _text(tip.split("\n")[0], GOLD, 12)
+		var hold := _text(tip.split("\n")[0], GOLD, 13)
 		hold.tooltip_text = tip
 		hold.mouse_filter = Control.MOUSE_FILTER_STOP
 	for o in War.options(state, ctx, site):
@@ -175,32 +179,74 @@ static func word(state: Dictionary, ctx: SimContext, strings: Strings, id: Strin
 	return strings.t(own if strings.has(own) else "war.word." + st, args)
 
 
-## The place's actions as a wrapping row of icon buttons, then "?" for its story.
+## The place's actions, a line or two to each group; what cannot be done now is dimmed and says why on hover. Then "?" for its
+## story. Leaving is the cross at the top.
 func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
-	# Lay out rows synchronously. A FlowContainer reports one row until its deferred sort.
-	var row := HBoxContainer.new()
-	_box.add_child(row)
-	var used := 0.0
-	for a in actions + [{"id": "?"}]:
-		if a.id == "enter" and ctx.scenario == "micro04" and not a.enabled and Locations.scene_of(ctx, site) == "":
-			continue
-		var b: Button
-		if a.id == "?":
-			b = _button(row, "?", "", [], true)
-			b.toggle_mode = true
-			b.button_pressed = _info
-			b.pressed.connect(_toggle_info)
-		else:
-			b = _button(row, _strings.t("act." + str(a.id)), "act", [site, str(a.id)], a.enabled)
-			b.icon = ActionIcons.texture(str(a.icon))
-			b.tooltip_text = _tip(a, state, ctx)
-		var width := b.get_combined_minimum_size().x
-		if used + width > WIDTH:
-			row = HBoxContainer.new()
-			_box.add_child(row)
-			b.reparent(row, false)
-			used = 0.0
-		used += width + row.get_theme_constant("separation")
+	var s := Settlements.by_id(state, site)
+	var here := _at(state, ctx, site)
+	var by := {}
+	for a in actions:
+		if a.id != "leave" and not a.why in QUIET:
+			by[a.id] = a
+	if not s.is_empty() and here:
+		var price := Settlements.food_price(ctx, s, state.company)
+		by["sell"] = {"id": "sell", "icon": "grain", "enabled": price >= 0.0 and float(state.company.food) >= 1.0, "why": "refuses" if price < 0.0 else "no_food"}
+		by["give"] = {"id": "give", "icon": "hand", "enabled": float(state.company.food) >= 1.0, "why": "no_food"}
+	if not s.is_empty() and (here or not Garrison.men_at(state, site).is_empty()):
+		by["our_men"] = {"id": "our_men", "icon": "spear", "enabled": true, "why": ""}
+	var placed := []
+	for g in GROUPS:
+		placed.append_array(g[1])
+	for g in GROUPS:
+		var ids: Array = g[1].duplicate()
+		if g[0] == "place":
+			ids.append_array(by.keys().filter(func(id): return not placed.has(id)))
+		var row: HBoxContainer = null
+		var used := 0.0
+		for id in ids + (["?"] if g[0] == "place" else []):   # lay out rows synchronously: a FlowContainer reports one row until its deferred sort
+			if id != "?" and not by.has(id):
+				continue
+			if row == null:
+				row = HBoxContainer.new()
+				_box.add_child(row)
+				_group_name(row, _strings.t("ui.group." + str(g[0])))
+			var b := _info_button(row) if id == "?" else _action_button(row, by[id], state, ctx)
+			var width := b.get_combined_minimum_size().x
+			if used > 0.0 and used + width > WIDTH - LABEL:
+				row = HBoxContainer.new()
+				_box.add_child(row)
+				_group_name(row, "")
+				b.reparent(row, false)
+				used = 0.0
+			used += width + row.get_theme_constant("separation")
+
+
+func _group_name(row: Control, what: String) -> void:
+	var l := Label.new()
+	l.text = what
+	l.custom_minimum_size.x = LABEL - 4.0
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", DIM)
+	row.add_child(l)
+
+
+func _info_button(row: Control) -> Button:
+	var b := _button(row, "?", "", [], true)
+	b.toggle_mode = true
+	b.button_pressed = _info
+	b.tooltip_text = _strings.t("ui.group.story")
+	b.pressed.connect(_toggle_info)
+	return b
+
+
+func _action_button(row: Control, a: Dictionary, state: Dictionary, ctx: SimContext) -> Button:
+	var own: bool = a.id in ["sell", "give", "our_men"]     # not rules of the place: the company's own stores and men
+	var n := Garrison.men_at(state, site).size()
+	var b := _button(row, _strings.t("ui." + str(a.id) if own else "act." + str(a.id), {"n": n}), {"sell": "sell", "give": "give", "our_men": "villages"}.get(a.id, "act"),
+		[site] if own else [site, str(a.id)], a.enabled)
+	b.icon = ActionIcons.texture(str(a.icon))
+	b.tooltip_text = _tip(a, state, ctx)
+	return b
 
 
 func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool) -> void:
@@ -208,28 +254,18 @@ func _settlement(state: Dictionary, ctx: SimContext, s: Dictionary, at_it: bool)
 		return
 	if _info or ctx.scenario != "micro04":
 		_identity(ctx, s)
-	_text("%s · %s" % [_strings.t("posture." + str(s.posture)), _strings.t("ui.situation." + str(s.situation))])
-	_text(_strings.t("ui.families", {"n": s.families, "food": int(s.food)}), DIM)
-	_text(_strings.t("ui.village.relation", {"trust": roundi(float(s.trust)), "fear": roundi(float(s.fear))}), DIM, 12)
+	_text("%s  ·  %s" % [NetworkPanel.standing(state, _strings, s), _strings.t("ui.families", {"n": s.families, "food": int(s.food)})])
+	_text(_strings.t("ui.village.relation", {"trust": roundi(float(s.trust)), "fear": roundi(float(s.fear))}), DIM, 13)
 	if int(s.volunteers) > 0:
 		_text(_strings.t("ui.volunteers", {"n": s.volunteers}), GOLD)
 	if s.raid != null:
 		_text(_strings.t("ui.raid", {"kind": _strings.t("raid." + str(s.raid.kind))}), RED)
-	var mend := PackedStringArray()
-	for w in Company.mending(state):
-		if w.at == s.id:
-			mend.append(w.name)
-	if not mend.is_empty():
-		_text(_strings.t("ui.mending", {"names": ", ".join(mend)}), INK, 12)
+	if not Garrison.men_at(state, s.id).is_empty():
+		_text(NetworkPanel.ours(state, ctx, _strings, s), Pane.GREEN, 13)
 	if at_it and _matters(state, ctx):
-		_text(CompanyWords.camp(state, ctx, _strings, ctx.region.site_pos(s.id), true), GOLD, 12)
+		_text(CompanyWords.camp(state, ctx, _strings, ctx.region.site_pos(s.id), true), GOLD, 13)
 	if not at_it:
 		_text(_strings.t("ui.far"), DIM)
-		return
-	var row := HBoxContainer.new()
-	_box.add_child(row)
-	_button(row, _strings.t("ui.sell"), "sell", [s.id], Settlements.food_price(ctx, s, state.company) >= 0.0)
-	_button(row, _strings.t("ui.give"), "give", [s.id], true)
 
 
 ## A bed is only worth a sentence to a company that is hurt, tired or short of food.
@@ -243,8 +279,8 @@ func _identity(ctx: SimContext, s: Dictionary) -> void:
 	var ident := Settlements.identity(ctx, s)
 	var prof := Settlements.profile(ctx, s.id)
 	_text("%s · %s" % [_strings.t("office." + str(ident.office)), _strings.t("ui.id.chief",
-		{"name": ident.chief.name, "trait": _strings.t("chief_trait." + str(ident.chief.trait))})], INK, 12)
-	_text(_strings.t("role." + str(s.id)), DIM, 12)
+		{"name": ident.chief.name, "trait": _strings.t("chief_trait." + str(ident.chief.trait))})], INK, 13)
+	_text(_strings.t("role." + str(s.id)), DIM, 13)
 	var recruits := PackedStringArray()
 	for a in prof.get("recruits", []):
 		if not recruits.has(_strings.t("arch." + str(a))):
@@ -258,7 +294,7 @@ func _identity(ctx: SimContext, s: Dictionary) -> void:
 		notes.append(_strings.t("ui.id.dear"))
 	if prof.get("haven", false):
 		notes.append(_strings.t("ui.id.haven"))
-	_text(" · ".join(notes), GOLD, 12)
+	_text(" · ".join(notes), GOLD, 13)
 
 
 func _fort(state: Dictionary, ctx: SimContext) -> void:
@@ -268,7 +304,7 @@ func _fort(state: Dictionary, ctx: SimContext) -> void:
 			"ago": int(float(state.hours) - float(known.h))}), DIM)
 	var weak := str(ctx.rules.get("fort_profiles", {}).get(site, {}).get("weak_point", ""))
 	if weak != "":
-		_text(_strings.t("ui.fort.weak." + weak), GOLD, 12)
+		_text(_strings.t("ui.fort.weak." + weak), GOLD, 13)
 
 
 ## Rumours heard here or about this place (the rest are in the chronicle as they arrive).
@@ -279,21 +315,21 @@ func _heard(state: Dictionary, ctx: SimContext) -> void:
 			here.append(r)
 	if here.is_empty():
 		return
-	_text(_strings.t("ui.rumours"), GOLD, 12)
+	_text(_strings.t("ui.rumours"), GOLD, 13)
 	for r in here.slice(maxi(0, here.size() - 3)):
-		_text("· " + _strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 11)
+		_text("· " + _strings.chronicle(ctx, {"code": "rumour_" + str(r.kind), "args": r.args}), DIM, 12)
 
 
 ## "?": the place's tale, its era and what the sources say, only on request.
 func _story(ctx: SimContext, history: Dictionary) -> void:
 	if _strings.has("place." + site) and _strings.t("place." + site) != "":
-		_text(_strings.t("place." + site), DIM, 11)
+		_text(_strings.t("place." + site), DIM, 12)
 	var era := str(Locations.spec(ctx, site).get("era", ""))
 	if era != "":
-		_text(_strings.t("era." + era), DIM, 11)
+		_text(_strings.t("era." + era), DIM, 12)
 	var basis := str(history.get("basis", ""))
 	if basis != "" and basis != _strings.t("history." + str(history.get("category", ""))):
-		_text(basis, DIM, 11)
+		_text(basis, DIM, 12)
 
 
 func _toggle_info() -> void:
@@ -318,7 +354,7 @@ func _button(parent: Control, text: String, cmd: String, args: Array, enabled: b
 	b.text = text
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 13)
 	if cmd != "":
 		b.pressed.connect(func(): command.emit(cmd, args))
 	for key in ["normal", "disabled", "hover", "pressed", "hover_pressed"]:
@@ -343,6 +379,8 @@ func _tip(a: Dictionary, state: Dictionary, ctx: SimContext) -> String:
 		"smith":
 			args = {"item": _strings.t("item." + Interactions.smith_item(state, ctx, site)),
 				"silver": Interactions.smith_price(state, ctx, site)}
+	if a.id in ["sell", "give", "our_men"]:
+		return _strings.t("ui.%s.tip" % a.id) if a.enabled else "%s — %s" % [_strings.t("ui.%s.tip" % a.id), _strings.t("why." + str(a.why))]
 	var tip := _strings.t("act.tip." + str(a.id), args)
 	if ctx.rules.has("valley") and a.id == "treat":
 		tip = _strings.t("ui.treat_now", {"silver": args.silver, "food": Interactions._wounded(state, ctx)})

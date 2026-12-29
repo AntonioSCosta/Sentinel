@@ -15,39 +15,46 @@ func info() -> Dictionary:
 	return {"id": "test-adapter", "version": 1, "is_test_adapter": true}
 
 
-func resolve(request: Dictionary) -> Dictionary:
-	var ta: Dictionary = _rules.test_adapter
-	var rng := SimRng.holder(int(request.seed))
-	var lus: Dictionary = request.sides[0]
-	var rom: Dictionary = request.sides[1]
+## Our strength over theirs, before luck: 1 is an even fight. `sides[0].ground` (R5D) is what the place is worth to its defenders.
+static func ratio(request: Dictionary, rules: Dictionary) -> float:
+	var ta: Dictionary = rules.test_adapter
 	var prepared: bool = request.initiative == "prepared"
 	var L := 0.0
-	for w in lus.warriors:
-		var p := _power(w)
+	for w in request.sides[0].warriors:
+		var p := _power(w, rules)
 		if prepared:
-			p *= float(_rules.archetypes[w.archetype].get("ambush_mult", 1.0)) * float(Company.fighting(w, _rules).ambush)
+			p *= float(rules.archetypes[w.archetype].get("ambush_mult", 1.0)) * float(Company.fighting(w, rules).ambush)
 		L += p
 	if prepared:
 		L *= float(ta.ambush_mult)
 	if request.encounter_type == "defesa-aldeia":
 		L *= 1.1
-	for a in lus.get("allies", []):
+	for a in request.sides[0].get("allies", []):
 		L += int(a.men) * float(ta.ally_power)
+	L *= float(request.sides[0].get("ground", 1.0))
 	var R := 0.0
-	for g in rom.groups:
+	for g in request.sides[1].groups:
 		R += float(g.men) * float(ta.roman_power[g.role])
 	if request.initiative == "roman":
 		R *= float(ta.roman_initiative_mult)
-	var ratio := L / maxf(0.1, R) * (1.0 + float(ta.noise) * (2.0 * SimRng.next(rng) - 1.0))
+	return L / maxf(0.1, R)
+
+
+func resolve(request: Dictionary) -> Dictionary:
+	var ta: Dictionary = _rules.test_adapter
+	var rng := SimRng.holder(int(request.seed))
+	var lus: Dictionary = request.sides[0]
+	var rom: Dictionary = request.sides[1]
+	var odds := ratio(request, _rules) * (1.0 + float(ta.noise) * (2.0 * SimRng.next(rng) - 1.0))
 	var convoy: bool = request.encounter_type == "assalto-coluna"
 	var outcome := "retirada"
-	if ratio >= float(ta.win_ratio):
+	if odds >= float(ta.win_ratio):
 		outcome = "vitoria"
-	elif ratio <= float(ta.lose_ratio):
+	elif odds <= float(ta.lose_ratio):
 		outcome = "derrota"
 	elif convoy:
 		outcome = "escapou"
-	var risk := clampf(0.35 / maxf(0.1, ratio), 0.03, 0.6) * (0.6 if outcome == "vitoria" else 1.4 if outcome == "derrota" else 1.0)
+	var risk := clampf(0.35 / maxf(0.1, odds), 0.03, 0.6) * (0.6 if outcome == "vitoria" else 1.4 if outcome == "derrota" else 1.0)
 	var warriors := []
 	for w in lus.warriors:
 		var r := SimRng.next(rng)
@@ -97,9 +104,9 @@ func resolve(request: Dictionary) -> Dictionary:
 	}
 
 
-func _power(w: Dictionary) -> float:
+static func _power(w: Dictionary, rules: Dictionary) -> float:
 	var rank_power := 0.0
-	for r in _rules.xp.ranks:
+	for r in rules.xp.ranks:
 		if r.id == w.rank:
 			rank_power = float(r.power)
-	return Company.prowess(w, _rules, rank_power)
+	return Company.prowess(w, rules, rank_power)

@@ -155,17 +155,10 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	var cell := Region.cell_of(cp)
 	var warriors := []
 	var groups := {}
-	for w in state.company.warriors:
+	for w in state.company.warriors + Garrison.beside(state, ctx, cp):   # R5D: and the garrison of the village we fight at
 		if not Company.is_ready(ctx, w):
 			continue
-		var eq := {}
-		for slot in w.equipment:
-			var it := Company.item(state, w.equipment[slot])
-			eq[slot] = null if it.is_empty() else {"id": it.id, "kind": it.kind}
-		warriors.append({"id": w.id, "name": w.name, "archetype": w.archetype, "rank": Company.rank(ctx, w).id,
-			"xp": w.xp, "health": w.health, "morale": snappedf(float(w.morale), 0.1), "trait": w.trait, "group": w.group,
-			"origin": w.origin, "equipment": eq, "group_service": Company.group_service(w),
-			"path": w.get("path", ""), "loyalty": snappedf(float(w.get("loyalty", 50.0)), 0.1)})
+		warriors.append(frozen(state, ctx, w))
 		var gid := "g%d" % int(w.group)
 		if not groups.has(gid):
 			groups[gid] = []
@@ -175,10 +168,7 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 		if groups.has(gid):
 			lus_groups.append({"id": gid, "warrior_ids": groups[gid]})
 	var men := int(p.men)
-	var legio := ceili(men * 0.7)
-	var rom_groups := [{"id": "r1", "role": "legionario", "men": legio}]
-	if men - legio > 0:
-		rom_groups.append({"id": "r2", "role": "velite", "men": men - legio})
+	var rom_groups := roman_groups(men)
 	var settlement: Variant = p.goal.get("village") if p.goal.kind == "raid" else null
 	var objectives := []
 	match type:
@@ -258,6 +248,27 @@ static func freeze(state: Dictionary, ctx: SimContext, p: Dictionary, initiative
 	return request
 
 
+## One warrior as a request carries him: what he is and what he has in his hands, by kind.
+static func frozen(state: Dictionary, ctx: SimContext, w: Dictionary) -> Dictionary:
+	var eq := {}
+	for slot in w.equipment:
+		var it := Company.item(state, w.equipment[slot])
+		eq[slot] = null if it.is_empty() else {"id": it.id, "kind": it.kind}
+	return {"id": w.id, "name": w.name, "archetype": w.archetype, "rank": Company.rank(ctx, w).id,
+		"xp": w.xp, "health": w.health, "morale": snappedf(float(w.morale), 0.1), "trait": w.trait, "group": w.group,
+		"origin": w.origin, "equipment": eq, "group_service": Company.group_service(w),
+		"path": w.get("path", ""), "loyalty": snappedf(float(w.get("loyalty", 50.0)), 0.1)}
+
+
+## `men` Romans as a request divides them: seven in ten legionaries, the rest velites.
+static func roman_groups(men: int) -> Array:
+	var legio := ceili(men * 0.7)
+	var out := [{"id": "r1", "role": "legionario", "men": legio}]
+	if men - legio > 0:
+		out.append({"id": "r2", "role": "velite", "men": men - legio})
+	return out
+
+
 ## R5C: who fights beside the company and is not of it: Penedo's warband where it stands within reach, and the young men of a
 ## sworn community when Romans who outnumber us are at its door (a village under attack brings its own, `_village_block`).
 ## [{id, men}], the men each side really has: whoever falls is missing there afterwards.
@@ -320,12 +331,9 @@ static func _village_block(state: Dictionary, ctx: SimContext, s: Dictionary, p:
 	var hours := float(ctx.rules.patrol.raid_hours)
 	var elapsed := 0.0 if p.goal.ends == null else clampf(1.0 - (float(p.goal.ends) - float(state.hours)) / hours, 0.0, 1.0)
 	var warned: bool = elapsed * hours < 1.0 and cp.distance_to(at) <= rp.distance_to(at) + 0.1
-	var militia := 0
-	if warned:
-		# R5C: with time to arm, any village stands at its own doors; half its young men if it believes in us, a few if it does not
-		militia = int(s.volunteers) + Settlements.youth(ctx, s) / (2 if s.posture in ["amiga", "comprometida"] else 5)
+	var militia := Garrison.militia(ctx, s) if warned else 0     # R5C: with time to arm, any village stands at its own doors
 	return {"id": s.id, "name": str(ctx.region.sites[s.id].get("name", s.id)), "raid": p.goal.raid, "families": int(s.families), "look": VillageLook.of(ctx, s),
-		"elapsed": snappedf(elapsed, 0.01), "warned": warned, "militia": mini(militia, int(VillageWatch.rules().village.militia_max)),
+		"elapsed": snappedf(elapsed, 0.01), "warned": warned, "militia": militia,
 		"way_in": _village_road((rp if rp.distance_to(at) > 0.3 else ctx.region.site_pos(p.home)) - at), "ours": _village_road(cp - at)}
 
 
@@ -643,6 +651,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	var report := {"encounter": req.encounter_id, "type": req.encounter_type, "outcome": result.outcome, "day": d, "with": req.sides[1].source.id,
 		"dead": [], "hurt": [], "xp": [], "lost": []}
 	var lr: Dictionary = ctx.rules.loyalty
+	Garrison.fall_in(state, result.warriors.map(func(r): return r.id))   # R5D: guards who stood in our line
 	# Warriors: health, XP, the dead remembered by name and mourned by their village.
 	var dead := []
 	var fought := []
@@ -656,19 +665,12 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 		if w.get("called", false):
 			w.called = false
 			Company.shift_loyalty(w, float(lr.called_hurt))
-		w.health = float(r.health_after)
 		var rank_before: String = Company.rank(ctx, w).id
 		if bool(r.get("fought", int(r.xp_gained) > 0)):
 			fought.append(w.id)
-			w.service.battles = int(w.service.battles) + 1
-			w.service.won = int(w.service.won) + (1 if won else 0)
-			w.service.kills = int(w.service.kills) + int(r.get("kills", 0))
-			Company.remember(state, w, "battle", {"type": req.encounter_type, "outcome": result.outcome, "kills": int(r.get("kills", 0))})
+		Company.came_through(state, ctx, w, r, req.encounter_type, result.outcome)
 		if r.status == "wounded":
-			w.service.wounds = int(w.service.wounds) + 1
-			Company.remember(state, w, "wounded", {"health": roundi(float(w.health))})
 			report.hurt.append({"id": w.id, "name": w.name, "health": roundi(float(w.health))})
-		Company.gain_xp(state, ctx, w, int(r.xp_gained))
 		if int(r.xp_gained) > 0:
 			var rank_now: String = Company.rank(ctx, w).id
 			report.xp.append({"id": w.id, "name": w.name, "xp": int(r.xp_gained), "kills": int(r.get("kills", 0)),
@@ -683,10 +685,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			Company.set_morale(ctx, o, float(o.morale) + float(mr.kin_dies if o.origin == w.origin else mr.friend_dies))
 			if o.origin == w.origin:
 				Company.shift_loyalty(o, float(lr.kin_dies))
-		var home := Settlements.by_id(state, w.origin)
-		if not home.is_empty():
-			home.away = maxi(0, int(home.away) - 1)
-			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
+		Company.mourned(state, ctx, w)
 		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
 	_apply_allies(state, result, cons)
 	# Only the real Hybrid provider measures joint combat exposure; other providers
@@ -749,9 +748,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			if req.site.get("village") is Dictionary and not s.is_empty() and s.raid != null:     # R5B: fought among the houses, so it ends here
 				var had := {"food": float(s.food), "families": int(s.families)}
 				var fallen := int(result.get("telemetry", {}).get("village", {}).get("militia", {}).get("dead", 0))
-				var from_volunteers := mini(fallen, int(s.volunteers))
-				s.volunteers = int(s.volunteers) - from_volunteers
-				s.away = int(s.away) + fallen - from_volunteers      # the village's own dead: young men it no longer has to give
+				Settlements.lose_young(s, fallen)
 				if alive > 0:
 					Rome.raid_over(state, ctx, p, s, req.site.village.raid, harm)
 				elif not won or kept < 1.0:
@@ -764,17 +761,9 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 							Company.shift_loyalty(w, float(lr.home_lost) * (1.0 - kept))
 					cons.append({"code": "settlement_lost", "id": s.id, "kept": snappedf(kept, 0.01)})
 			if won and not s.is_empty():
-				var v: Dictionary = ctx.rules.villages
-				s.raid = null
-				s.helped_day = d
-				Settlements.shift(state, ctx, s, float(v.defended_trust) * kept, float(v.defended_fear) * kept, "defended")
-				s.volunteers = mini(int(s.volunteers) + int(v.volunteers_on_defence), Settlements.youth(ctx, s))
-				Rome.gain(state, ctx, ctx.rules.rome.village_defended)
+				Settlements.saved(state, ctx, s, kept)
 				fame += float(er.fame.defence)
 				cons.append({"code": "settlement_saved", "id": s.id})
-				for w in c.warriors + Company.mending(state):
-					if w.origin == s.id:
-						Company.shift_loyalty(w, float(lr.home_saved) * kept)
 	if not raid.is_empty():
 		fame += _apply_raid(state, ctx, req, raid, p, cons)
 	if not fort.is_empty():
@@ -837,6 +826,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 	War.fought(state, ctx, req, result, robbed_of)
 	if ctx.rules.has("valley"):
 		_aftermath(state, ctx, req, result, site)
+	Garrison.fall_out(state)
 	if dead.any(func(w): return w.archetype == "chefe"):
 		viriato_gone(state, ctx, "fell")
 	return {"ok": true, "why": "", "consequences": cons}

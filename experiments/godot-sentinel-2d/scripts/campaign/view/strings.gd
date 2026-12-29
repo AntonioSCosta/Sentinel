@@ -117,4 +117,8 @@ func chronicle(ctx: SimContext, e: Dictionary) -> String:
 				args[k] = v if v is float else str(v)   # t() writes 3.0 as 3
 	if e.code == "rome_band":
 		args["to"] = t("band." + str(e.args.to))
+	if int(e.args.get("dead", 0)) > 0 and has(key + ".dead"):
+		key += ".dead"
+	elif int(e.args.get("n", 0)) == 1 and has(key + ".one"):
+		key += ".one"
 	return t(key, args)

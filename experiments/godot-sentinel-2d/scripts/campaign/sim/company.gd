@@ -463,7 +463,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		Chronicle.add(state, ctx, "men_wavering", {"n": wavering})   # one more bad day and they go
 	for w in gone:
 		leave(state, ctx, w, "deserted")
-	_mend(state, ctx)
+	Garrison.day(state, ctx)
 	Spoils.day(state, ctx)
 
 
@@ -498,7 +498,8 @@ static func host_share(ctx: SimContext, s: Dictionary) -> float:
 	return float(ctx.rules.care.host_table.get(s.posture, 0.0))
 
 
-## Warriors left to mend in villages: [{...warrior, "at": settlement id}]. Absent in saves made before V0.10b.1.
+## The company's men in villages, mending or on guard: [{...warrior, "at": settlement id}] (see Garrison). Absent in saves
+## made before V0.10b.1.
 static func mending(state: Dictionary) -> Array:
 	return state.company.get("mending", [])
 
@@ -509,41 +510,39 @@ static func _shelters(ctx: SimContext, s: Dictionary) -> bool:
 	return s.situation != "burnt" and not s.posture in ctx.rules.services.no_service
 
 
-## Once a day each one eats left_food_day from what his hosts have above the winter reserve, the worst hurt first; only
-## those who ate mend. A hungry village, or one with less than a ration to spare, feeds nobody.
-static func _mend(state: Dictionary, ctx: SimContext) -> void:
-	var ration := float(ctx.rules.care.left_food_day)
-	var men := mending(state).duplicate()
-	men.sort_custom(func(a, b): return a.id < b.id if a.health == b.health else a.health < b.health)
-	for w in men:
-		var s := Settlements.by_id(state, w.at)
-		if not _shelters(ctx, s) or s.hungry or Settlements.spare_food(s) < ration:
-			continue
-		s.food = float(s.food) - ration
-		w.health = minf(100.0, float(w.health) + float(ctx.rules.health.heal_day.haven) * (0.5 if grave(ctx, w) else 1.0))
-
-
-## The company is at `s`: whoever can stand joins it again; from a village that no longer shelters them, all of them.
+## The company is at `s`: whoever can stand joins it again, except the men on guard; from a village that no longer shelters
+## them, all of them.
 static func rejoin(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 	for w in mending(state).duplicate():
-		if w.at == s.id and (is_fit(ctx, w) or not _shelters(ctx, s)):
+		if w.at != s.id:
+			continue
+		if not _shelters(ctx, s) or (is_fit(ctx, w) and not Garrison.is_guard(w)):
 			_return(state, ctx, w)
+		else:
+			Garrison.note(state, w)
 
 
 static func _return(state: Dictionary, ctx: SimContext, w: Dictionary) -> void:
 	Chronicle.add(state, ctx, "mended", {"warrior": w.id, "name": w.name, "id": w.at})
-	state.company.mending.erase(w)
 	remember(state, w, "mended", {"id": w.at})
 	shift_loyalty(w, float(ctx.rules.loyalty.mended))
-	w.erase("at")
-	state.company.warriors.append(w)
+	back(state, w)
 	state.revision = int(state.revision) + 1
 
 
-## Rome punished village `s`: the men it was hiding are hurt in the search, and the weakest do not live through it.
-static func searched(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
+## He marches with the company again, with nothing left on his record of having been away.
+static func back(state: Dictionary, w: Dictionary) -> void:
+	state.company.mending.erase(w)
+	for k in ["at", "duty", "word"]:
+		w.erase(k)
+	state.company.warriors.append(w)
+
+
+## Rome punished village `s`: the men it was hiding are hurt in the search, and the weakest do not live through it. Guards on
+## their feet are not found in a bed, and whoever `fought` has had his wounds already.
+static func searched(state: Dictionary, ctx: SimContext, s: Dictionary, fought := []) -> void:
 	for w in mending(state).duplicate():
-		if w.at != s.id:
+		if w.at != s.id or fought.has(w.id) or (Garrison.is_guard(w) and is_fit(ctx, w)):
 			continue
 		w.health = float(w.health) + float(ctx.rules.care.left_raid_health)
 		if float(w.health) > 0.0:
@@ -551,10 +550,7 @@ static func searched(state: Dictionary, ctx: SimContext, s: Dictionary) -> void:
 		state.company.mending.erase(w)
 		bury(state, w, "")
 		drop_kit(state, w)   # the Romans took what he had
-		var home := Settlements.by_id(state, w.origin)
-		if not home.is_empty():
-			home.away = maxi(0, int(home.away) - 1)
-			Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
+		mourned(state, ctx, w)
 		Chronicle.add(state, ctx, "found_and_killed", {"warrior": w.id, "name": w.name, "id": s.id})
 
 
@@ -590,6 +586,29 @@ static func bury(state: Dictionary, w: Dictionary, encounter_id: String) -> void
 		"battles": w.service.battles, "kills": w.service.kills})
 
 
+## His own village loses a son.
+static func mourned(state: Dictionary, ctx: SimContext, w: Dictionary) -> void:
+	var home := Settlements.by_id(state, w.origin)
+	if not home.is_empty():
+		home.away = maxi(0, int(home.away) - 1)
+		Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
+
+
+## What a fight left on a man who lived through it: his wounds, his record and what he learnt. `r` is his line of the result.
+static func came_through(state: Dictionary, ctx: SimContext, w: Dictionary, r: Dictionary, type: String, outcome: String) -> void:
+	complete(w)
+	w.health = float(r.health_after)
+	if bool(r.get("fought", int(r.xp_gained) > 0)):
+		w.service.battles = int(w.service.battles) + 1
+		w.service.won = int(w.service.won) + (1 if outcome == "vitoria" else 0)
+		w.service.kills = int(w.service.kills) + int(r.get("kills", 0))
+		remember(state, w, "battle", {"type": type, "outcome": outcome, "kills": int(r.get("kills", 0))})
+	if r.status == "wounded":
+		w.service.wounds = int(w.service.wounds) + 1
+		remember(state, w, "wounded", {"health": roundi(float(w.health))})
+	gain_xp(state, ctx, w, int(r.xp_gained))
+
+
 ## What he carried leaves the company with him. Returns the kinds.
 static func drop_kit(state: Dictionary, w: Dictionary) -> Array:
 	var kinds := []
@@ -605,6 +624,7 @@ static func drop_kit(state: Dictionary, w: Dictionary) -> Array:
 ## who no longer did walks off with it (R4).
 static func leave(state: Dictionary, ctx: SimContext, w: Dictionary, why: String) -> void:
 	state.company.warriors.erase(w)
+	mending(state).erase(w)
 	var took := drop_kit(state, w) if bond(ctx, w) == "wavering" else []
 	if not state.company.has("deserted"):
 		state.company["deserted"] = []

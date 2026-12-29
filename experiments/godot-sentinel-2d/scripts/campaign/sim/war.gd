@@ -290,6 +290,9 @@ static func resolve_of(state: Dictionary, ctx: SimContext, id: String) -> Dictio
 		parts.append(["band", int(r.band)])
 	if Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= 1.5 and Company.fit_count(state, ctx) >= int(r.company_men):
 		parts.append(["company", int(r.company)])
+	var guards := Garrison.fit_guards(state, ctx, id).size()
+	if guards > 0:
+		parts.append(["garrison", roundi(guards * float(ctx.rules.garrison.resolve))])
 	if s.hungry:
 		parts.append(["hunger", -int(r.hunger)])
 	var score := 0
@@ -496,13 +499,14 @@ static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	for p in state.romans:
 		if not p.active or int(p.men) <= 0 or _at(b).distance_to(Rome.pos_of(p)) > 1.3:
 			continue
-		if b.task == "road" and p.kind == "convoy" and p.goal.kind == "travel" and Vision._loaded(p):
+		if b.task == "road" and p.kind == "convoy" and p.goal.kind == "travel" and Vision._loaded(p) and not p.cargo.get("robbed", false):     # once each: what is left is not worth an ambush
 			if int(p.men) > int(b.men) * 2:
 				b.men = int(b.men) - 2
 				_say(state, ctx, "band_beaten", {"men": p.men})
 			else:
 				var food := floorf(float(p.cargo.food) * 0.7)
 				p.cargo.food = float(p.cargo.food) - food
+				p.cargo["robbed"] = true
 				p.men = maxi(1, int(p.men) - 2)
 				b.men = int(b.men) - SimRng.int_in(state, 0, 2)
 				var share := floorf(food * 0.3)

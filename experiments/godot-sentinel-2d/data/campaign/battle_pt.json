@@ -136,6 +136,8 @@
  "%s is found among the fallen, still breathing. He will not fight again for some time.": "%s está entre os caídos e ainda respira. Vai demorar a voltar a lutar.",
  "%s lies on a field his men could not hold. He is dead.": "%s ficou num campo que os seus homens não conseguiram segurar. Morreu.",
  "DOWN": "CAÍDO",
+ "%d stay in the village": "%d ficam na aldeia",
+ "%d back in the company": "%d de volta à companhia",
  "PAUSED": "PAUSA",
  "Cancel": "Cancelar",
  "Remove placed": "Retirar",
