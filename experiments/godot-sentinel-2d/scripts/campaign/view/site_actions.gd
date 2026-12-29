@@ -15,7 +15,7 @@ const RED := Color("c8463a")
 const WIDTH := 404.0
 const LABEL := 72.0      ## the name of a group of actions, at its left
 ## R5D: what can be done here, by what it is about. Actions not listed go with the last.
-const GROUPS := [["people", ["recruit", "help", "council", "ask"]], ["stores", ["trade", "sell", "give", "provisions", "smith"]],
+const GROUPS := [["people", ["recruit", "help", "council", "ask"]], ["stores", ["market", "trade", "sell", "give", "provisions", "smith"]],
 	["care", ["rest", "shelter", "treat", "leave_wounded", "our_men"]], ["place", ["enter"]]]
 const QUIET := ["no_wounded", "scene_later"]   ## reasons that say nothing worth a dimmed button
 const GAP := 22.0        ## px between the site and the panel
@@ -96,6 +96,8 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 			CompanyWords.camp(state, ctx, strings, ctx.region.site_pos(id), true) if _matters(state, ctx) else ""])
 		if Settlements.profile(ctx, id).has("smith"):
 			parts.append([Interactions.smith_item(state, ctx, id), Interactions.smith_price(state, ctx, id)])
+		if Trade.on(state, ctx):
+			parts.append(Trade.shut(state, ctx, id))
 	var f: Dictionary = state.intel.get("forts", {}).get(id, {})
 	if not f.is_empty():
 		parts.append([f.garrison, f.food_days, int(float(state.hours) - float(f.h))])
@@ -192,6 +194,11 @@ func _actions(state: Dictionary, ctx: SimContext, actions: Array) -> void:
 		var price := Settlements.food_price(ctx, s, state.company)
 		by["sell"] = {"id": "sell", "icon": "grain", "enabled": price >= 0.0 and float(state.company.food) >= 1.0, "why": "refuses" if price < 0.0 else "no_food"}
 		by["give"] = {"id": "give", "icon": "hand", "enabled": float(state.company.food) >= 1.0, "why": "no_food"}
+	if not s.is_empty() and Trade.on(state, ctx):     # R6B: one market instead of three buttons
+		for id in ["trade", "sell", "smith"]:
+			by.erase(id)
+		var shut := Trade.shut(state, ctx, site) if here else "too_far"
+		by["market"] = {"id": "market", "icon": "grain", "enabled": shut == "" and state.encounter.pending == null, "why": shut}
 	if not s.is_empty() and (here or not Garrison.men_at(state, site).is_empty()):
 		by["our_men"] = {"id": "our_men", "icon": "spear", "enabled": true, "why": ""}
 	var placed := []
@@ -240,9 +247,9 @@ func _info_button(row: Control) -> Button:
 
 
 func _action_button(row: Control, a: Dictionary, state: Dictionary, ctx: SimContext) -> Button:
-	var own: bool = a.id in ["sell", "give", "our_men"]     # not rules of the place: the company's own stores and men
+	var own: bool = a.id in ["market", "sell", "give", "our_men"]     # not rules of the place: the company's own stores and men
 	var n := Garrison.men_at(state, site).size()
-	var b := _button(row, _strings.t("ui." + str(a.id) if own else "act." + str(a.id), {"n": n}), {"sell": "sell", "give": "give", "our_men": "villages"}.get(a.id, "act"),
+	var b := _button(row, _strings.t("ui." + str(a.id) if own else "act." + str(a.id), {"n": n}), {"market": "market", "sell": "sell", "give": "give", "our_men": "villages"}.get(a.id, "act"),
 		[site] if own else [site, str(a.id)], a.enabled)
 	b.icon = ActionIcons.texture(str(a.icon))
 	b.tooltip_text = _tip(a, state, ctx)

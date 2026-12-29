@@ -435,6 +435,10 @@ func _draw_parties() -> void:
 			_actor(2,at+Vector2(-9*direction,0),0.56,a,moving,false,left,phase,worn)
 			_actor(1,at+Vector2(5*direction,7),0.57,a,moving,false,left,phase,worn)
 			_actor(3,at+Vector2(13*direction,-2),0.54,a,moving,false,left,phase,worn)
+		elif k.kind == "merchant":     # R6B: a man, a mule and what it carries
+			_actor(9,at+Vector2(-5*direction,0),0.60,a,moving,false,left,phase,Color(0.82,0.70,0.52,a))
+			draw_texture_rect(VauArt.tex("basket"),Rect2(at+Vector2(-5*direction-7,-15),Vector2(14,13)),false,Color(1,1,1,a))
+			_actor(1,at+Vector2(11*direction,6),0.55,a,moving,false,left,phase,Color(0.95,0.85,0.68,a))
 		elif k.kind == "travellers":
 			for i in 3:
 				var src := Rect2((2*(i%2)+((int(_time*4)+i)%2 if moving else 0))*14,0,14,22)
