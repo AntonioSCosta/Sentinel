@@ -1,0 +1,351 @@
+{
+ "sunua_grain": {
+  "lines": [
+   ["sunua"],
+   [""],
+   ["sunua"]
+  ]
+ },
+ "cumelius_first": {
+  "lines": [
+   ["viriato"],
+   ["cumelius"]
+  ]
+ },
+ "cumelius_grain": {
+  "lines": [
+   ["cumelius"],
+   ["viriato"],
+   [""]
+  ]
+ },
+ "camira_first": {
+  "lines": [
+   ["camira"],
+   [""]
+  ]
+ },
+ "camira_grain": {
+  "lines": [
+   ["camira"],
+   [""]
+  ]
+ },
+ "tongius_first": {
+  "lines": [
+   ["tongius"],
+   [""],
+   ["tongius"]
+  ]
+ },
+ "tritia_first": {
+  "lines": [
+   ["tritia"],
+   ["cilea"]
+  ]
+ },
+ "doquirus_first": {
+  "lines": [
+   ["doquirus"]
+  ]
+ },
+ "council": {
+  "lines": [
+   ["arantonius"],
+   ["arantonius"],
+   ["cumelius"],
+   ["sunua"],
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "caution",
+    "do": ["voice=caution", "council_done"],
+    "then": ["council_caution"]
+   },
+   {
+    "id": "together",
+    "do": ["voice=together", "council_done"],
+    "then": ["council_together"]
+   },
+   {
+    "id": "hunger",
+    "do": ["voice=hunger", "council_done"],
+    "then": ["council_hunger"]
+   }
+  ]
+ },
+ "council_caution": {
+  "lines": [
+   ["sunua"]
+  ]
+ },
+ "council_together": {
+  "lines": [
+   ["tritia"]
+  ]
+ },
+ "council_hunger": {
+  "lines": [
+   ["sunua"]
+  ]
+ },
+ "cumelius_eve": {
+  "lines": [
+   ["cumelius"],
+   ["viriato"],
+   [""]
+  ]
+ },
+ "camira_eve": {
+  "lines": [
+   ["camira"],
+   ["viriato"],
+   ["camira"]
+  ]
+ },
+ "sunua_eve": {
+  "lines": [
+   ["sunua"]
+  ]
+ },
+ "arantonius_eve": {
+  "lines": [
+   ["arantonius"],
+   ["viriato"],
+   ["arantonius"]
+  ]
+ },
+ "arantonius_go": {
+  "lines": [
+   ["arantonius"],
+   ["viriato"],
+   ["arantonius"],
+   [""]
+  ]
+ },
+ "cumelius_plain": {
+  "lines": [
+   ["cumelius"]
+  ]
+ },
+ "bread_plain": {
+  "lines": [
+   [""]
+  ]
+ },
+ "disarm": {
+  "lines": [
+   ["interpreter"],
+   ["cumelius"],
+   ["interpreter"]
+  ]
+ },
+ "knife": {
+  "lines": [
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "give",
+    "do": ["knife_down"],
+    "then": ["knife_give"]
+   },
+   {
+    "id": "hide",
+    "do": ["knife_down", "knife"],
+    "then": ["knife_hide"]
+   }
+  ]
+ },
+ "knife_give": {
+  "lines": [
+   [""]
+  ]
+ },
+ "knife_hide": {
+  "lines": [
+   [""]
+  ]
+ },
+ "ditch": {
+  "lines": [
+   ["camira"],
+   ["camira"],
+   ["viriato"],
+   ["camira"]
+  ]
+ },
+ "signal": {
+  "lines": [
+   [""],
+   [""]
+  ]
+ },
+ "voice": {
+  "lines": [
+   [""],
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "answer",
+    "do": ["talabus=with", "hp.talabus=1", "heard_voice", "met.talabus"],
+    "then": ["voice_answer"]
+   },
+   {
+    "id": "still",
+    "do": ["talabus=taken", "camp.talabus", "hp.talabus=2", "heard_voice"],
+    "then": ["voice_still"]
+   }
+  ]
+ },
+ "voice_answer": {
+  "lines": [
+   ["talabus"],
+   [""]
+  ]
+ },
+ "voice_still": {
+  "lines": [
+   [""]
+  ]
+ },
+ "hearth": {
+  "lines": [
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "small",
+    "do": ["fire=small"]
+   },
+   {
+    "id": "none",
+    "do": ["fire=none"]
+   }
+  ]
+ },
+ "bread": {
+  "lines": [
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "equal",
+    "do": ["share=equal"]
+   },
+   {
+    "id": "weak",
+    "do": ["share=weak"]
+   },
+   {
+    "id": "self",
+    "do": ["share=self"]
+   }
+  ]
+ },
+ "late": {
+  "lines": [
+   [""],
+   ["cumelius"],
+   ["viriato"],
+   ["cumelius"]
+  ]
+ },
+ "lead": {
+  "lines": [
+   [
+    "cumelius",
+    ["cumelius=with"]
+   ],
+   [
+    "tongius",
+    ["tongius=with", "!cumelius=with"]
+   ],
+   [
+    "apano",
+    ["apano=with"]
+   ],
+   [
+    "camira",
+    ["!apano=with", "camira=with"]
+   ],
+   [
+    "",
+    ["!apano=with", "!camira=with"]
+   ],
+   [""]
+  ],
+  "choices": [
+   {
+    "id": "find",
+    "do": ["vow=find", "led"]
+   },
+   {
+    "id": "live",
+    "do": ["vow=live", "led"]
+   },
+   {
+    "id": "remember",
+    "do": ["vow=remember", "led"]
+   }
+  ]
+ },
+ "rome_news": {
+  "lines": [
+   ["traveller"],
+   ["traveller"],
+   ["traveller"],
+   [
+    "tritia",
+    ["tritia=with", "cilea=taken"]
+   ],
+   [
+    "cilea",
+    ["cilea=with", "tritia=taken"]
+   ],
+   [
+    "sunua",
+    ["sunua=with", "apano=taken"]
+   ],
+   [
+    "traveller",
+    ["apano=taken"]
+   ]
+  ]
+ },
+ "ships": {
+  "lines": [
+   [
+    "cumelius",
+    ["cumelius=with"]
+   ],
+   [
+    "traveller",
+    ["!cumelius=with"]
+   ],
+   ["viriato"],
+   [""]
+  ]
+ },
+ "falcata": {
+  "lines": [
+   [""]
+  ]
+ },
+ "overlook": {
+  "lines": [
+   [""],
+   [
+    "apano",
+    ["apano=with"]
+   ],
+   [
+    "",
+    ["!apano=with"]
+   ],
+   ["viriato"]
+  ]
+ }
+}
