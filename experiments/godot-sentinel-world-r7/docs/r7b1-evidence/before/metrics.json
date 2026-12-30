@@ -1,0 +1,21 @@
+{
+  "bake_ms": 111.5,
+  "frame_fog": {
+    "avg_ms": 49.02,
+    "p50_ms": 49.18,
+    "p95_ms": 59.31
+  },
+  "frame_max_zoom": {
+    "avg_ms": 40.64,
+    "p50_ms": 41.65,
+    "p95_ms": 48.5
+  },
+  "frame_min_zoom": {
+    "avg_ms": 40.92,
+    "p50_ms": 39.75,
+    "p95_ms": 48.94
+  },
+  "init_total_ms": 790.0,
+  "mem_static_mb": 34.17,
+  "mode": "before"
+}
