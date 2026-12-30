@@ -88,7 +88,7 @@
     "bread_below": 0.8, "bread_least": 6, "bread_most": 14, "guard_men": 3, "guard_days": 3, "robbed_days": 4,
     "timber": 6, "timber_days": 6, "distance_fear": 45, "distance_days": 4, "distance_relief": -8,
     "kept_trust": 5, "done_trust": 3, "broken_trust": -10, "ignored_trust": -2,
-    "owed_most": 4, "favour_cost": {"news": 1, "food": 1, "men": 2, "band": 2}, "favour_days": 2, "favour_food": 6, "lean_trust": -5, "news_km": 6,
+    "owed_most": 4, "favour_cost": {"news": 1, "food": 1, "men": 2, "band": 2}, "favour_days": 2, "favour_food": 6, "lean_trust": -8, "news_km": 6,
     "help_days": 5, "talk_km": 14, "talk": {"neighbour_punished": [0, 4], "neighbour_saved": [2, -2]},
     "band_men": 12, "band_least": 5, "band_hours": 72, "band_fear": 4, "band_mend_days": 2, "band_join_days": 4, "band_lost_trust": -8,
     "band_sight_km": 2.5, "band_reach_km": 14

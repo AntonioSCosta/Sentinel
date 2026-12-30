@@ -353,7 +353,7 @@ func _draw_warbands() -> void:
 		var step := _march_sample(b.id, to_px(Warbands.at(b)), true)
 		for q in [[2, Vector2(-11, 4)], [1, Vector2(11, 5)], [2, Vector2(0, 11)]]:
 			_actor(q[0], step.pos + q[1], 0.6, 1.0, step.moving, false, step.left, step.phase)
-		_tag(step.pos + Vector2(22, -18), "%s %d" % [strings.name_of(ctx, b.home), Warbands.fit(b)], Color("d9e8b8"))
+		_tag(step.pos + Vector2(0, 34), "%s %d" % [strings.name_of(ctx, b.home), Warbands.fit(b)], Color("d9e8b8"))     # below them: a village has its name above
 
 
 func _draw_settlement(s: Dictionary,p: Vector2) -> void:

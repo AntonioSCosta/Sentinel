@@ -156,6 +156,8 @@ func _run() -> void:
 	var b := Warbands.of(s, "penedo")
 	check(b.task == "guard" and b.target == "vau", "and they go")
 	for i in 14: Warbands.tick(s, g.ctx, 0.25)
+	await click("Close")
+	g.selected = ""
 	g.hud.refresh(0.0)
 	await shot("r9_6_map")
 	await key(KEY_J)
