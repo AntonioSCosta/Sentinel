@@ -248,6 +248,13 @@ func _hills() -> void:
 	check(a.state == "promised", "another village, or another band, does not count")
 	Outlaws.fought(s, ctx, {"loot": []}, p, true, false, [])
 	check(s.resist.log[-1].state == "done" and Resistance.owed(s, "vau") == 2, "beating them keeps the promise")
+	var g := fresh()
+	_band_of(g, [])
+	g.intel.known["bandit_9"] = {"pos": [9.5, 9.5], "h": g.hours}
+	g.company.target = {"party": "bandit_9"}
+	g.bands = []
+	WorldSim.step(g, ctx, 1)
+	check(g.company.target == null, "whoever we follow may be gone for good: we stop")
 	var t := fresh()
 	var q := _band_of(t, ["vau"])
 	night(t)

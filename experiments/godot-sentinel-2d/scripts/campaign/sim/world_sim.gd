@@ -75,7 +75,7 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	if target != null and target.has("party"):
 		var known: Dictionary = state.intel.known.get(target.party, {})
 		var p := Rome.party(state, target.party)
-		if known.is_empty() or not p.active:
+		if known.is_empty() or p.is_empty() or not p.active:     # they may be gone for good: a band that broke up
 			c.target = null
 		elif c.path.is_empty() or int(state.ticks) % 4 == 0:
 			c.path = ctx.region.path(Vision.company_pos(state), Vector2(known.pos[0], known.pos[1]), "lus", state.intel.paths)
