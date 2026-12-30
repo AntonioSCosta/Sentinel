@@ -1,14 +1,18 @@
 class_name WorldCamera
 extends Camera2D
 ## Navigable strategic map camera: WASD/Arrow/right-or-middle-drag panning,
-## mouse-wheel and +/- zoom, and strict clamping to world boundaries.
+## smooth damped mouse-wheel and +/- zoom between regional and local views,
+## and strict clamping to world boundaries.
 
-@export var min_zoom := 0.55
+signal zoom_changed(new_zoom: float)
+
+@export var min_zoom := 0.48
 @export var max_zoom := 2.40
-@export var pan_speed := 620.0
+@export var pan_speed := 660.0
 @export var zoom_step := 0.14
+@export var zoom_smoothing := 14.0
 
-var world_bounds := Rect2(0, 0, 1536, 1024)
+var world_bounds := Rect2(0, 0, 2688, 1792)
 var _dragging := false
 var _drag_last := Vector2.ZERO
 var _target_zoom := 1.0
@@ -29,14 +33,18 @@ func focus_world_point(world_px: Vector2, new_zoom: float = -1.0) -> void:
 	if new_zoom > 0.0:
 		_target_zoom = clampf(new_zoom, min_zoom, max_zoom)
 		zoom = Vector2(_target_zoom, _target_zoom)
+		zoom_changed.emit(zoom.x)
 	global_position = world_px
 	_clamp_position()
 
 
-func adjust_zoom(delta_steps: float) -> void:
-	_target_zoom = clampf(_target_zoom + delta_steps * zoom_step, min_zoom, max_zoom)
-	zoom = Vector2(_target_zoom, _target_zoom)
-	_clamp_position()
+func adjust_zoom(delta_steps: float, immediate: bool = false) -> void:
+	var factor := pow(1.0 + zoom_step, delta_steps)
+	_target_zoom = clampf(_target_zoom * factor, min_zoom, max_zoom)
+	if immediate:
+		zoom = Vector2(_target_zoom, _target_zoom)
+		zoom_changed.emit(zoom.x)
+		_clamp_position()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -66,6 +74,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	var zoom_diff := absf(zoom.x - _target_zoom)
+	if zoom_diff > 0.001:
+		var t := 1.0 - exp(-zoom_smoothing * delta)
+		var next_z := lerpf(zoom.x, _target_zoom, t)
+		if absf(next_z - _target_zoom) < 0.002:
+			next_z = _target_zoom
+		zoom = Vector2(next_z, next_z)
+		_clamp_position()
+		zoom_changed.emit(zoom.x)
+
 	var move := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		move.y -= 1.0

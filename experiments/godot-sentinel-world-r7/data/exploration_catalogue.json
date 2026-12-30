@@ -1,0 +1,159 @@
+{
+  "schema_version": "sentinel.exploration.catalogue/1",
+  "locations": {
+    "hunt_bosque_javali": {
+      "id": "hunt_bosque_javali",
+      "name": {"en": "Boar Thicket", "pt-PT": "Bosque do Javali"},
+      "category": "hunting_area",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "River-bend oak thicket typical of wild boar habitat in central Iberia."},
+      "gameplay_purpose": "Rich wild boar & deer hunting ground (+35% local game stock modifier for Hunting.gd; high-yield meat source near the western river bend).",
+      "effects": {"hunting_bonus": {"boar": 1.35, "deer": 1.20}, "cover_bonus": 0.45},
+      "repeatable": true
+    },
+    "hunt_charneca_lebre": {
+      "id": "hunt_charneca_lebre",
+      "name": {"en": "Heath of Hares", "pt-PT": "Charneca das Lebres"},
+      "category": "hunting_area",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Upland scrub heath common on the eastern Beira slopes."},
+      "gameplay_purpose": "Fast low-risk hare hunting ground for slingers (2 h hunt with zero injury risk) far from western patrols.",
+      "effects": {"hunting_bonus": {"hare": 1.40, "deer": 1.10}, "cover_bonus": 0.15},
+      "repeatable": true
+    },
+    "refuge_mata_escura": {
+      "id": "refuge_mata_escura",
+      "name": {"en": "Dark Wood Refuge", "pt-PT": "Mata Escura"},
+      "category": "hidden_refuge",
+      "default_intel": "known",
+      "discover_radius_km": 3.0,
+      "historical": {"category": "fictional", "basis": "Traditional forested guerrilla hideout preserved from earlier builds."},
+      "gameplay_purpose": "High-cover woodland camp (0.75 cover) allowing wounded recovery, fatigue rest, and timber cutting concealed from Roman patrols.",
+      "effects": {"cover_bonus": 0.75, "rest_fatigue_mult": 1.4, "cut_material": "timber"},
+      "repeatable": true
+    },
+    "refuge_penha_alta": {
+      "id": "refuge_penha_alta",
+      "name": {"en": "High Crag Eyrie", "pt-PT": "Penha Alta"},
+      "category": "hidden_refuge",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Granite ridge hideout in the eastern Hermínio massif."},
+      "gameplay_purpose": "Eastern mountain sanctuary for resting, hiding after raids on Castra Ripae, and spotting movements along the Ponsul river.",
+      "effects": {"cover_bonus": 0.75, "sight_bonus_km": 2.0, "rest_fatigue_mult": 1.35},
+      "repeatable": true
+    },
+    "path_portela_cabras": {
+      "id": "path_portela_cabras",
+      "name": {"en": "Goatherds' Pass", "pt-PT": "Portela das Cabras"},
+      "category": "remote_path",
+      "default_intel": "unknown",
+      "discover_radius_km": 2.5,
+      "historical": {"category": "fictional", "basis": "Transhumant shepherds' mountain pass across the Hermínio ridge."},
+      "gameplay_purpose": "Unlocks hidden mountain passage 'pass_herminio', cutting Souto-to-Lancia travel by ~30% and inaccessible to heavy Roman columns.",
+      "effects": {"unlocks_hidden_path": "pass_herminio"},
+      "repeatable": false
+    },
+    "path_vau_pedras": {
+      "id": "path_vau_pedras",
+      "name": {"en": "Stone Shallows", "pt-PT": "Vau das Pedras"},
+      "category": "remote_path",
+      "default_intel": "unknown",
+      "discover_radius_km": 2.5,
+      "historical": {"category": "fictional", "basis": "Seasonal granite boulder crossing upstream of Vau."},
+      "gameplay_purpose": "Unlocks hidden river crossing 'shallows_north', allowing Lusitanian bands to cross Rio Zêzere without passing Vau Ford or Castra Alta Bridge.",
+      "effects": {"unlocks_hidden_path": "shallows_north"},
+      "repeatable": false
+    },
+    "trade_feira_barca": {
+      "id": "trade_feira_barca",
+      "name": {"en": "Drovers' Halt", "pt-PT": "Pouso dos Almocreves"},
+      "category": "trading_opportunity",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Seasonal wayside barter stop near river crossings."},
+      "gameplay_purpose": "Merchants pause here between Barca and Lancia; provides market rumours, price intelligence, and off-village barter access.",
+      "effects": {"merchant_waystation": true, "rumour_bonus": 1},
+      "repeatable": true
+    },
+    "oxthraca": {
+      "id": "oxthraca",
+      "name": {"en": "Ruins of Oxthraca", "pt-PT": "Ruínas de Oxthraca"},
+      "category": "abandoned_settlement",
+      "default_intel": "rumoured",
+      "discover_radius_km": 4.0,
+      "historical": {"category": "disputed", "basis": "Appian, Iberica 58: Oxthracae, the largest Lusitanian city, taken by Atilius (152 BC). Site unknown; speculative reconstruction."},
+      "gameplay_purpose": "Playable ruin exploration hook (connects to existing oxthraca-o3.json local scene): salvageable arms (falcata, caetra, lanca), silver, and historical lore.",
+      "effects": {"local_scene": "res://scenes/oxthraca_exploration.tscn", "finds": [{"kind": "items", "items": ["falcata", "caetra", "lanca"]}, {"kind": "silver", "n": 14}]},
+      "repeatable": false
+    },
+    "abandoned_vale_ermo": {
+      "id": "abandoned_vale_ermo",
+      "name": {"en": "Vale Ermo Hamlet", "pt-PT": "Vale Ermo"},
+      "category": "abandoned_settlement",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Abandoned hamlet destroyed in earlier Roman punitive sweeps."},
+      "gameplay_purpose": "Searchable burnt hamlet yielding displaced survivors (potential recruits) and fresh intelligence on Roman patrol timings.",
+      "effects": {"finds": [{"kind": "survivors", "n": 2, "archetypes": ["fundeiro", "lanceiro"]}, {"kind": "route_intel", "hours": 72}]},
+      "repeatable": false
+    },
+    "bandit_cova_loba": {
+      "id": "bandit_cova_loba",
+      "name": {"en": "Wolf's Hollow", "pt-PT": "Cova da Loba"},
+      "category": "bandit_activity",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.0,
+      "historical": {"category": "fictional", "basis": "Mountain cave outlaw lair above the northern passes."},
+      "gameplay_purpose": "Dynamic outlaw lair for Outlaws.gd: clearing or negotiating with the band protects northern merchants and recovers stolen goods/silver.",
+      "effects": {"outlaw_lair": true, "recover_loot": true, "trust_aura_km": 12.0},
+      "repeatable": true
+    },
+    "bandit_covil_sul": {
+      "id": "bandit_covil_sul",
+      "name": {"en": "Corkwood Ambush Den", "pt-PT": "Covil do Azinhal"},
+      "category": "bandit_activity",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.0,
+      "historical": {"category": "fictional", "basis": "Roadside robbers' camp preying on western Via Romana travellers."},
+      "gameplay_purpose": "Secondary bandit lair near the western merchant entry gate; threatens Boutius's trade circuit unless dispersed.",
+      "effects": {"outlaw_lair": true, "threatens_merchant_gate": true},
+      "repeatable": true
+    },
+    "watch_torre_granito": {
+      "id": "watch_torre_granito",
+      "name": {"en": "Granite Lookout", "pt-PT": "Mirante de Granito"},
+      "category": "strategic_observation",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Natural granite outcrop commanding long sightlines over the Roman bridge and road."},
+      "gameplay_purpose": "Grants +3.5 km sight bonus while stationed here, revealing Castra Alta convoys and patrols in advance for ambush preparation (Waylay/R6A.1).",
+      "effects": {"sight_bonus_km": 3.5, "cover_bonus": 0.35},
+      "repeatable": true
+    },
+    "resource_pinhal_serra": {
+      "id": "resource_pinhal_serra",
+      "name": {"en": "Old-Growth Pine Stand", "pt-PT": "Pinhal da Serra"},
+      "category": "resource_location",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Dense mountain pine and oak stand suited for palisade timber."},
+      "gameplay_purpose": "High-yield timber cutting site (+40% yield for Works.gd stakes/palisades or trade cargo) away from Roman road patrols.",
+      "effects": {"cut_material": "timber", "yield_mult": 1.40, "cover_bonus": 0.50},
+      "repeatable": true
+    },
+    "resource_seara_abandonada": {
+      "id": "resource_seara_abandonada",
+      "name": {"en": "Untended Grain Terraces", "pt-PT": "Seara Abandonada"},
+      "category": "resource_location",
+      "default_intel": "unknown",
+      "discover_radius_km": 3.5,
+      "historical": {"category": "fictional", "basis": "Fallow hillside grain plots left unharvested after frontier raids."},
+      "gameplay_purpose": "High-yield straw cutting site (+40% yield for Works.gd fire rolls) and emergency grain foraging between central settlements.",
+      "effects": {"cut_material": "straw", "yield_mult": 1.40, "forage_food": 4.0},
+      "repeatable": true
+    }
+  }
+}

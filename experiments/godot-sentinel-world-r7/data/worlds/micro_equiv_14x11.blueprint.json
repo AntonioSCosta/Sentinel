@@ -1,0 +1,89 @@
+{
+  "schema_version": "sentinel.world.blueprint/1",
+  "world_id": "micro_equiv_14x11",
+  "world_version": 1,
+  "display_name": {
+    "en": "Two Crossings (Current Valley Equivalent)",
+    "pt-PT": "Duas Passagens (Equivalente ao Vale Atual)"
+  },
+  "historical_scope": "14x11 km baseline equivalent to experiments/godot-sentinel-2d/data/campaign/micro.json for scaling and compatibility benchmarks.",
+  "width": 14,
+  "height": 11,
+  "km_per_cell": 1.0,
+  "default_seed": 147,
+  "coordinate_system": {
+    "origin": "top-left (0, 0)",
+    "x_axis": "east (+km)",
+    "y_axis": "south (+km)",
+    "cell_center_offset_km": [0.5, 0.5],
+    "unit": "kilometre"
+  },
+  "company_start_site": "vau",
+  "merchant_gate_km": [0.5, 7.5],
+  "subregions": [
+    {
+      "id": "vale_micro",
+      "name": {"en": "Two Crossings Valley", "pt-PT": "Vale das Duas Passagens"},
+      "biome": "river_valley",
+      "bounds_km": [0, 0, 14, 11],
+      "roman_control": "contested",
+      "summary": {"en": "Compact opening valley baseline.", "pt-PT": "Vale inicial compacto de referência."}
+    }
+  ],
+  "relief": {
+    "base_elevation": 0.20,
+    "mountain_threshold": 0.75,
+    "hills_threshold": 0.50,
+    "woodland_threshold": 0.52,
+    "south_open_bias": 0.15,
+    "ridges": [
+      {"nx": 0.18, "ny": 0.08, "rx": 0.22, "ry": 0.18, "amp": 0.65},
+      {"nx": 0.72, "ny": 0.08, "rx": 0.22, "ry": 0.18, "amp": 0.60},
+      {"nx": 0.25, "ny": 0.95, "rx": 0.24, "ry": 0.16, "amp": 0.55}
+    ],
+    "mountain_barriers": []
+  },
+  "rivers": [
+    {
+      "id": "rio_vale",
+      "name": {"en": "Valley River", "pt-PT": "Rio do Vale"},
+      "waypoints": [[7, 0], [7, 3], [8, 6], [8, 8], [7, 10]]
+    }
+  ],
+  "crossings": [
+    {"id": "ford_vau", "name": {"en": "Vau Ford", "pt-PT": "Vau"}, "kind": "ford", "cell": [7, 3], "river_id": "rio_vale", "controllable_by": "vau", "roman_usable": true, "hidden": false},
+    {"id": "bridge_alta", "name": {"en": "Roman Bridge", "pt-PT": "Ponte Romana"}, "kind": "bridge", "cell": [8, 7], "river_id": "rio_vale", "controllable_by": "fort_alta", "roman_usable": true, "hidden": false}
+  ],
+  "passages": [],
+  "roads": [
+    {"id": "via_romana", "name": {"en": "Roman Road", "pt-PT": "Via Romana"}, "kind": "road", "roman_usable": true, "waypoints": [[0, 7], [8, 7], [13, 7]]},
+    {"id": "trilho_norte", "name": {"en": "Ford Track", "pt-PT": "Trilho do Vau"}, "kind": "track", "roman_usable": true, "waypoints": [[2, 2], [3, 5], [7, 3], [10, 3], [10, 7]]}
+  ],
+  "settlement_placements": [
+    {"id": "penedo", "cell": [2, 2], "subregion": "vale_micro"},
+    {"id": "vau", "cell": [3, 5], "subregion": "vale_micro"},
+    {"id": "ribeira", "cell": [10, 3], "subregion": "vale_micro"}
+  ],
+  "roman_sites": [
+    {"id": "depot_west", "name": {"en": "Via Romana", "pt-PT": "Via Romana"}, "kind": "depot", "cell": [0, 7], "subregion": "vale_micro", "garrison_base": 0, "food_base": 0, "default_intel": "rumoured"},
+    {"id": "fort_alta", "name": {"en": "Castra Alta", "pt-PT": "Castra Alta"}, "kind": "fort", "cell": [12, 7], "subregion": "vale_micro", "garrison_base": 45, "food_base": 30, "default_intel": "rumoured"}
+  ],
+  "poi_placements": [
+    {"id": "oxthraca", "cell": [1, 4], "subregion": "vale_micro"}
+  ],
+  "patrol_routes": {
+    "ford_watch": [[10, 3], [6, 3], [8, 3], [10, 5]],
+    "road_south": [[9, 7], [5, 7], [2, 7], [6, 7]]
+  },
+  "patrols": [
+    {"id": "patrol_1", "home": "fort_alta", "route": "ford_watch", "men": 12},
+    {"id": "patrol_2", "home": "fort_alta", "route": "road_south", "men": 12}
+  ],
+  "convoys": [
+    {"id": "convoy_1", "from": "depot_west", "to": "fort_alta", "men": 12, "food": 40, "silver": 40, "items": ["gladius", "pilum", "scutum"]}
+  ],
+  "merchant_circuits": [
+    {"id": "boutius", "men": 4, "first_day": 2, "away_days": 5, "silver": 30, "food": 14, "goods": {"straw": 6, "pele": 3, "funda": 2, "azagaia": 2}, "stops": ["vau", "penedo", "ribeira"]},
+    {"id": "reburrus", "men": 5, "first_day": 6, "away_days": 7, "silver": 45, "food": 4, "goods": {"falcata": 2, "lanca": 2, "caetra": 2, "cota": 1}, "stops": ["vau", "penedo", "ribeira"]}
+  ]
+}

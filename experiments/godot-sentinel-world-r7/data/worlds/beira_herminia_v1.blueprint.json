@@ -1,0 +1,186 @@
+{
+  "schema_version": "sentinel.world.blueprint/1",
+  "world_id": "beira_herminia_v1",
+  "world_version": 1,
+  "display_name": {
+    "en": "Lands of the Herminius (Beira & Zêzere)",
+    "pt-PT": "Terras do Hermínio (Beira e Zêzere)"
+  },
+  "historical_scope": "Compressed regional abstraction of central-eastern Lusitania around the Herminius massif (~147 BC). Documented ancient places are explicitly distinguished from fictional communities.",
+  "width": 48,
+  "height": 32,
+  "km_per_cell": 1.0,
+  "default_seed": 147,
+  "coordinate_system": {
+    "origin": "top-left (0, 0)",
+    "x_axis": "east (+km)",
+    "y_axis": "south (+km)",
+    "cell_center_offset_km": [0.5, 0.5],
+    "unit": "kilometre"
+  },
+  "company_start_site": "vau",
+  "merchant_gate_km": [1.5, 20.5],
+  "subregions": [
+    {
+      "id": "vale_duas_passagens",
+      "name": {"en": "Valley of Two Crossings", "pt-PT": "Vale das Duas Passagens"},
+      "biome": "river_valley",
+      "bounds_km": [0, 8, 19, 22],
+      "roman_control": "contested",
+      "summary": {"en": "Fertile western river valley preserving the opening campaign's core communities.", "pt-PT": "Vale ocidental fértil que preserva o núcleo das comunidades iniciais."}
+    },
+    {
+      "id": "serra_herminios",
+      "name": {"en": "Herminius Highlands", "pt-PT": "Serra dos Hermínios"},
+      "biome": "mountain_woodland",
+      "bounds_km": [0, 0, 36, 11],
+      "roman_control": "free",
+      "summary": {"en": "Granite crests, chestnut woods, hidden passes, and highland castros.", "pt-PT": "Cristas de granito, soutos, portelas ocultas e castros serranos."}
+    },
+    {
+      "id": "corredor_via_montes",
+      "name": {"en": "Central Hills & Trade Road", "pt-PT": "Montes Centrais e Corredor da Via"},
+      "biome": "hills_crossroads",
+      "bounds_km": [19, 10, 48, 22],
+      "roman_control": "contested",
+      "summary": {"en": "Rolling hills, smithies, terraced farms, and eastern river crossings toward Igaedis.", "pt-PT": "Colinas, forjas, lameiros e passagens orientais rumo a Igaedis."}
+    },
+    {
+      "id": "raia_romana",
+      "name": {"en": "Roman Frontier Lowlands", "pt-PT": "Raia Romana"},
+      "biome": "open_frontier",
+      "bounds_km": [0, 20, 48, 32],
+      "roman_control": "roman_dominated",
+      "summary": {"en": "Open southern plain pierced by the paved Via Romana and guarded by three Roman camps.", "pt-PT": "Planície aberta atravessada pela Via Romana e vigiada por três acampamentos romanos."}
+    }
+  ],
+  "relief": {
+    "base_elevation": 0.18,
+    "mountain_threshold": 0.73,
+    "hills_threshold": 0.49,
+    "woodland_threshold": 0.55,
+    "south_open_bias": 0.24,
+    "ridges": [
+      {"nx": 0.43, "ny": 0.16, "rx": 0.24, "ry": 0.20, "amp": 0.78},
+      {"nx": 0.13, "ny": 0.13, "rx": 0.14, "ry": 0.15, "amp": 0.56},
+      {"nx": 0.78, "ny": 0.20, "rx": 0.17, "ry": 0.17, "amp": 0.52},
+      {"nx": 0.18, "ny": 0.78, "rx": 0.17, "ry": 0.15, "amp": 0.30}
+    ],
+    "mountain_barriers": [
+      {"x0": 22, "y0": 2, "x1": 25, "y1": 9, "min_elev": 0.83}
+    ]
+  },
+  "rivers": [
+    {
+      "id": "rio_zezere",
+      "name": {"en": "Zêzere River", "pt-PT": "Rio Zêzere"},
+      "waypoints": [[16, 0], [16, 6], [15, 10], [14, 13], [14, 17], [15, 20], [16, 24], [18, 28], [19, 31]]
+    },
+    {
+      "id": "ribeira_ponsul",
+      "name": {"en": "Ponsul Stream", "pt-PT": "Ribeira do Ponsul"},
+      "waypoints": [[39, 0], [37, 5], [35, 10], [33, 15], [32, 20], [30, 24], [25, 28], [19, 31]]
+    }
+  ],
+  "crossings": [
+    {"id": "ford_vau", "name": {"en": "Vau Ford", "pt-PT": "Vau da Aldeia"}, "kind": "ford", "cell": [14, 13], "river_id": "rio_zezere", "controllable_by": "vau", "roman_usable": true, "hidden": false},
+    {"id": "bridge_alta", "name": {"en": "Castra Alta Bridge", "pt-PT": "Ponte de Castra Alta"}, "kind": "bridge", "cell": [15, 20], "river_id": "rio_zezere", "controllable_by": "fort_alta", "roman_usable": true, "hidden": false},
+    {"id": "ford_barca", "name": {"en": "Barca Crossing", "pt-PT": "Passagem da Barca"}, "kind": "ford", "cell": [33, 15], "river_id": "ribeira_ponsul", "controllable_by": "barca", "roman_usable": true, "hidden": false},
+    {"id": "bridge_ripae", "name": {"en": "Ripae Stone Bridge", "pt-PT": "Ponte de Castra Ripae"}, "kind": "bridge", "cell": [30, 24], "river_id": "ribeira_ponsul", "controllable_by": "castra_ripae", "roman_usable": true, "hidden": false},
+    {"id": "shallows_north", "name": {"en": "Stone Shallows", "pt-PT": "Vau das Pedras"}, "kind": "shallows", "cell": [16, 6], "river_id": "rio_zezere", "controllable_by": "", "roman_usable": false, "hidden": true}
+  ],
+  "passages": [
+    {
+      "id": "pass_herminio",
+      "name": {"en": "Goatherds' Pass", "pt-PT": "Portela das Cabras"},
+      "kind": "pass",
+      "waypoints": [[15, 6], [17, 6], [20, 6], [28, 7]],
+      "skip_cells": [[16, 6]],
+      "roman_usable": false,
+      "hidden": true
+    },
+    {
+      "id": "track_cork_ridge",
+      "name": {"en": "Cork-Oak Smugglers' Track", "pt-PT": "Vereda do Azinhal"},
+      "kind": "track",
+      "waypoints": [[11, 25], [14, 24], [17, 24]],
+      "skip_cells": [[16, 24]],
+      "roman_usable": false,
+      "hidden": true
+    }
+  ],
+  "roads": [
+    {"id": "via_romana", "name": {"en": "Via Romana", "pt-PT": "Via Romana"}, "kind": "road", "roman_usable": true, "waypoints": [[0, 20], [6, 20], [12, 20], [15, 20], [21, 21], [26, 22], [30, 24], [36, 24], [43, 24], [47, 24]]},
+    {"id": "via_provincia", "name": {"en": "Provincial Supply Road", "pt-PT": "Via da Província"}, "kind": "road", "roman_usable": true, "waypoints": [[26, 22], [26, 27], [26, 31]]},
+    {"id": "trilho_vale", "name": {"en": "Valley Track", "pt-PT": "Trilho do Vale"}, "kind": "track", "roman_usable": true, "waypoints": [[5, 8], [6, 13], [11, 13], [14, 13], [18, 13], [22, 14], [27, 13], [33, 15], [39, 15], [42, 14]]},
+    {"id": "trilho_serra_oeste", "name": {"en": "Western Serra Track", "pt-PT": "Trilho da Serra Ocidental"}, "kind": "track", "roman_usable": true, "waypoints": [[5, 8], [10, 5], [14, 6]]},
+    {"id": "trilho_serra_leste", "name": {"en": "Highland Drovers' Track", "pt-PT": "Trilho dos Pastores"}, "kind": "track", "roman_usable": true, "waypoints": [[18, 13], [20, 6]]},
+    {"id": "trilho_lancia", "name": {"en": "Lancia Ridge Track", "pt-PT": "Caminho de Lancia"}, "kind": "track", "roman_usable": true, "waypoints": [[27, 13], [29, 7], [33, 15]]},
+    {"id": "trilho_fonte", "name": {"en": "Smiths' Road", "pt-PT": "Caminho da Fonte"}, "kind": "track", "roman_usable": true, "waypoints": [[18, 13], [22, 18], [21, 21]]},
+    {"id": "trilho_raia_leste", "name": {"en": "Eastern Frontier Track", "pt-PT": "Trilho da Raia Leste"}, "kind": "track", "roman_usable": true, "waypoints": [[42, 14], [41, 19], [42, 24]]},
+    {"id": "trilho_azinhal", "name": {"en": "Southern Corkwood Track", "pt-PT": "Caminho do Azinhal"}, "kind": "track", "roman_usable": true, "waypoints": [[6, 13], [6, 20], [11, 25], [15, 20]]}
+  ],
+  "settlement_placements": [
+    {"id": "vau", "cell": [6, 13], "subregion": "vale_duas_passagens"},
+    {"id": "ribeira", "cell": [18, 13], "subregion": "vale_duas_passagens"},
+    {"id": "penedo", "cell": [5, 8], "subregion": "vale_duas_passagens"},
+    {"id": "souto", "cell": [10, 5], "subregion": "serra_herminios"},
+    {"id": "covao", "cell": [20, 6], "subregion": "serra_herminios"},
+    {"id": "lancia", "cell": [29, 7], "subregion": "serra_herminios"},
+    {"id": "fonte", "cell": [22, 18], "subregion": "corredor_via_montes"},
+    {"id": "lameiro", "cell": [27, 13], "subregion": "corredor_via_montes"},
+    {"id": "barca", "cell": [35, 15], "subregion": "corredor_via_montes"},
+    {"id": "igaedis", "cell": [42, 14], "subregion": "corredor_via_montes"},
+    {"id": "azinhal", "cell": [11, 25], "subregion": "raia_romana"},
+    {"id": "erisana", "cell": [42, 24], "subregion": "raia_romana"}
+  ],
+  "roman_sites": [
+    {"id": "depot_west", "name": {"en": "Western Via Gate", "pt-PT": "Entrada da Via Romana"}, "kind": "depot", "cell": [1, 20], "subregion": "raia_romana", "garrison_base": 0, "food_base": 0, "default_intel": "rumoured"},
+    {"id": "depot_south", "name": {"en": "Provincial Supply Gate", "pt-PT": "Porta da Província"}, "kind": "depot", "cell": [26, 30], "subregion": "raia_romana", "garrison_base": 0, "food_base": 0, "default_intel": "unknown"},
+    {"id": "fort_alta", "name": {"en": "Castra Alta", "pt-PT": "Castra Alta"}, "kind": "fort", "cell": [19, 21], "subregion": "raia_romana", "garrison_base": 42, "food_base": 36, "default_intel": "rumoured"},
+    {"id": "castra_ripae", "name": {"en": "Castra Ripae", "pt-PT": "Castra Ripae"}, "kind": "fort", "cell": [32, 24], "subregion": "raia_romana", "garrison_base": 34, "food_base": 32, "default_intel": "unknown"},
+    {"id": "castra_hiberna", "name": {"en": "Castra Hiberna", "pt-PT": "Castra Hiberna"}, "kind": "fort", "cell": [26, 27], "subregion": "raia_romana", "garrison_base": 38, "food_base": 40, "default_intel": "unknown"}
+  ],
+  "poi_placements": [
+    {"id": "hunt_bosque_javali", "cell": [12, 16], "subregion": "vale_duas_passagens"},
+    {"id": "hunt_charneca_lebre", "cell": [36, 19], "subregion": "corredor_via_montes"},
+    {"id": "refuge_mata_escura", "cell": [8, 10], "subregion": "vale_duas_passagens"},
+    {"id": "refuge_penha_alta", "cell": [33, 5], "subregion": "serra_herminios"},
+    {"id": "path_portela_cabras", "cell": [23, 6], "subregion": "serra_herminios"},
+    {"id": "path_vau_pedras", "cell": [15, 6], "subregion": "serra_herminios"},
+    {"id": "trade_feira_barca", "cell": [34, 13], "subregion": "corredor_via_montes"},
+    {"id": "oxthraca", "cell": [3, 15], "subregion": "vale_duas_passagens"},
+    {"id": "abandoned_vale_ermo", "cell": [24, 16], "subregion": "corredor_via_montes"},
+    {"id": "bandit_cova_loba", "cell": [25, 3], "subregion": "serra_herminios"},
+    {"id": "bandit_covil_sul", "cell": [6, 26], "subregion": "raia_romana"},
+    {"id": "watch_torre_granito", "cell": [17, 18], "subregion": "vale_duas_passagens"},
+    {"id": "resource_pinhal_serra", "cell": [36, 9], "subregion": "serra_herminios"},
+    {"id": "resource_seara_abandonada", "cell": [29, 18], "subregion": "corredor_via_montes"}
+  ],
+  "patrol_routes": {
+    "road_west": [[19, 21], [15, 20], [6, 20], [12, 20]],
+    "ford_watch": [[19, 21], [18, 13], [14, 13], [22, 18]],
+    "road_east": [[32, 24], [30, 24], [26, 22], [38, 24]],
+    "barca_watch": [[32, 24], [33, 15], [35, 15], [32, 20]],
+    "south_road": [[26, 27], [26, 22], [19, 21], [26, 27]],
+    "frontier_sweep": [[32, 24], [42, 24], [41, 19], [36, 24]]
+  },
+  "patrols": [
+    {"id": "patrol_1", "home": "fort_alta", "route": "road_west", "men": 10},
+    {"id": "patrol_2", "home": "fort_alta", "route": "ford_watch", "men": 10},
+    {"id": "patrol_3", "home": "castra_ripae", "route": "road_east", "men": 10},
+    {"id": "patrol_4", "home": "castra_ripae", "route": "barca_watch", "men": 8},
+    {"id": "patrol_5", "home": "castra_hiberna", "route": "south_road", "men": 10},
+    {"id": "patrol_6", "home": "castra_ripae", "route": "frontier_sweep", "men": 8}
+  ],
+  "convoys": [
+    {"id": "convoy_1", "from": "depot_west", "to": "fort_alta", "men": 10, "food": 40, "silver": 35, "items": ["gladius", "pilum", "scutum"]},
+    {"id": "convoy_2", "from": "depot_south", "to": "castra_hiberna", "men": 10, "food": 38, "silver": 30, "items": ["pilum", "cota"]},
+    {"id": "convoy_3", "from": "depot_south", "to": "castra_ripae", "men": 10, "food": 36, "silver": 30, "items": ["gladius", "scutum"]}
+  ],
+  "merchant_circuits": [
+    {"id": "boutius", "men": 4, "first_day": 2, "away_days": 5, "silver": 36, "food": 16, "goods": {"straw": 8, "pele": 3, "funda": 2, "azagaia": 2}, "stops": ["vau", "ribeira", "penedo", "souto", "azinhal"]},
+    {"id": "reburrus", "men": 5, "first_day": 4, "away_days": 6, "silver": 52, "food": 8, "goods": {"falcata": 2, "lanca": 3, "caetra": 2, "cota": 1}, "stops": ["fonte", "lameiro", "barca", "igaedis", "erisana"]},
+    {"id": "tanginus", "men": 4, "first_day": 6, "away_days": 7, "silver": 40, "food": 14, "goods": {"timber": 6, "pele": 4, "lanca": 2, "funda": 3}, "stops": ["ribeira", "covao", "lancia", "barca", "lameiro"]}
+  ]
+}
