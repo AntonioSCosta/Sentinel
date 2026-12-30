@@ -173,8 +173,10 @@ func _promises() -> void:
 	night(c)
 	trust = v(c, "vau").trust
 	check(Resistance.act(c, ctx, "vau", "res_refuse").ok and v(c, "vau").trust == trust and Resistance.ask_of(c, "vau").is_empty(), "an honest no costs nothing")
-	night(c, 3)
-	check(Resistance.ask_of(c, "vau").is_empty(), "and they do not ask again the next day")
+	night(c, int(ctx.rules.resistance.last_days.bread) + int(ctx.rules.resistance.cool_days) - 1)
+	check(Resistance.ask_of(c, "vau").is_empty(), "and they ask again no sooner than if we had kept silent")
+	night(c)
+	check(not Resistance.ask_of(c, "vau").is_empty(), "but they do, if they are still hungry")
 	var d := fresh()
 	v(d, "vau").food = 5.0
 	v(d, "vau").hungry = true

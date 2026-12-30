@@ -254,7 +254,8 @@ static func _close(state: Dictionary, ctx: SimContext, a: Dictionary, how: Strin
 			Settlements.shift(state, ctx, s, float(r.broken_trust), 0.0, "broke_word")
 		"ignored":
 			Settlements.shift(state, ctx, s, float(r.ignored_trust), 0.0, "no_answer")
-		"refused":     # a plain no costs nothing, except from those who swore with us
+		"refused":     # a plain no costs nothing, except from those who swore with us; and nobody asks again sooner than if we had said nothing
+			state.resist.cool[a.from] = int(a.until)
 			if War.sworn(state, a.from):
 				Settlements.shift(state, ctx, s, float(r.ignored_trust), 0.0, "said_no")
 	if a.heard:
