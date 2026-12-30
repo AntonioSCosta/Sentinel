@@ -427,7 +427,7 @@ static func tire(state: Dictionary, ctx: SimContext, dt: float, marching: bool, 
 static func food_per_day(state: Dictionary, ctx: SimContext, terrain_kind: String) -> float:
 	var c: Dictionary = state.company
 	var per := float(ctx.campaign.men_per_food)
-	var f := float(maxi(1, ceili(c.warriors.size() / per))) + ceili(War.marching_with(state, ctx) / per)
+	var f := float(maxi(1, ceili(c.warriors.size() / per))) + ceili(Warbands.marching_with(state, ctx) / per)
 	for w in c.warriors:
 		if w.trait == "glutao":
 			f += float(ctx.rules.traits.glutao.extra_food_day)
@@ -617,11 +617,11 @@ static func bury(state: Dictionary, w: Dictionary, encounter_id: String) -> void
 		"battles": w.service.battles, "kills": w.service.kills})
 
 
-## His own village loses a son.
+## His own village loses a son, for good (R9-A): `away` keeps counting him, as it does the militia's dead, so that no village
+## has more young men to give than were ever born in it.
 static func mourned(state: Dictionary, ctx: SimContext, w: Dictionary) -> void:
 	var home := Settlements.by_id(state, w.origin)
 	if not home.is_empty():
-		home.away = maxi(0, int(home.away) - 1)
 		Settlements.shift(state, ctx, home, float(ctx.campaign.death_trust), 0.0, "son_lost")
 
 

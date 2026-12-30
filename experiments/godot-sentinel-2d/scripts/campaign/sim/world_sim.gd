@@ -20,6 +20,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		if ctx.rules.has("valley"):
 			Company.village_care(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
+		Warbands.tick(state, ctx, dt)
 		War.tick(state, ctx, dt)
 		Outlaws.tick(state, ctx, dt)
 		Hunting.tick(state, ctx)
@@ -28,6 +29,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		Vision.update_intel(state, ctx)
 		Waylay.tick(state, ctx)
 		Exploration.tick(state, ctx)
+		Resistance.tick(state, ctx)
 		Encounters.detect(state, ctx, before)
 		if Clock.day_of(state.hours) != day_before:
 			_new_day(state, ctx)
@@ -50,8 +52,10 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Company.day(state, ctx)
 	Rome.day(state, ctx)
 	War.day(state, ctx)
+	Warbands.day(state, ctx)
 	Outlaws.day(state, ctx)
 	Trade.day(state, ctx)
+	Resistance.day(state, ctx)
 	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
 		War.lost(state, ctx)

@@ -492,8 +492,8 @@ func options(who: String) -> Array:
 	match who:
 		"chief":
 			var a: Dictionary = acts.get("recruit", {"enabled": false, "why": "no_recruits"})
-			for o in War.options(state, ctx, settlement_id).slice(0, 3):
-				out.append({"id": o.id, "label": strings.t("act." + str(o.id), o.args), "enabled": o.enabled, "why": o.why})
+			for o in (Resistance.answers(state, ctx, settlement_id) + War.options(state, ctx, settlement_id)).slice(0, 3):
+				out.append({"id": o.id, "label": strings.option(ctx, o), "enabled": o.enabled, "why": o.why})
 			if acts.has("leave_wounded") and out.size() < 3:
 				out.append({"id": "leave_wounded", "label": strings.t("vil.opt.wounded"), "enabled": acts.leave_wounded.enabled, "why": acts.leave_wounded.why})
 			if out.size() < 3:

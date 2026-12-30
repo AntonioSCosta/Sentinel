@@ -198,6 +198,7 @@ func _draw() -> void:
 	_draw_sites()
 	if War.on(state):
 		_draw_war()
+	_draw_warbands()
 	if not quarry.is_empty():
 		_draw_quarry()
 	_draw_parties()
@@ -342,12 +343,17 @@ func _draw_war() -> void:
 		var v: Dictionary = state.intel.known.get("praetor", {})
 		if not v.is_empty() and float(state.hours) - float(v.h) < 24.0:
 			draw_dashed_line(to_px(Vector2(v.pos[0], v.pos[1])), _relief.site_center(w.target), Color(ROMAN, 0.75), 2.5, 9.0)
-	if w.band != null and (w.band.task != "" or not w.band.path.is_empty()):
-		var at := to_px(Vector2(w.band.pos[0], w.band.pos[1]))
-		var step := _march_sample("warband", at, true)
+
+
+## R9-A: allied warbands that are not at home: their men, how many can fight, and whose they are.
+func _draw_warbands() -> void:
+	for b in Warbands.all(state):
+		if b.task == "" and b.path.is_empty():
+			continue
+		var step := _march_sample(b.id, to_px(Warbands.at(b)), true)
 		for q in [[2, Vector2(-11, 4)], [1, Vector2(11, 5)], [2, Vector2(0, 11)]]:
 			_actor(q[0], step.pos + q[1], 0.6, 1.0, step.moving, false, step.left, step.phase)
-		_tag(step.pos + Vector2(22, -18), str(int(w.band.men)), Color("d9e8b8"))
+		_tag(step.pos + Vector2(22, -18), "%s %d" % [strings.name_of(ctx, b.home), Warbands.fit(b)], Color("d9e8b8"))
 
 
 func _draw_settlement(s: Dictionary,p: Vector2) -> void:

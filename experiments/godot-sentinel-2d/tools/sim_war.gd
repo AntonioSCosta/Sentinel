@@ -6,9 +6,12 @@ extends SceneTree
 ## --hunt (R6A): any plan, sending four men after the likeliest game whenever the food is short of four days
 ## --bands=fight|pay|leave (R6A): what is done about bandits: fought when the odds are fair, paid when they are not, or left alone
 ## --trade (R6B): any plan, dealing with whoever is beside the company: spare arms sold, bread bought for five days, timber for a palisade
+## --resist=keep|refuse|lean (R9-A): what is done about the communities' requests: promised and kept when the company can, refused, or
+##   kept and then called in (food when short, a warband from every sworn community); without it nobody answers them
+## --nohelp (R9-A): the talkers never lend a hand with the work
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
-const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy"]
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy", "helper"]     # helper (R9-A): lends its backs to one village after another and says nothing else to anybody
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
 	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
 const WALK := 0.4       ## h/s while marching (speed 3)
@@ -24,6 +27,8 @@ var guards := 0
 var hunting := false
 var bands := "leave"
 var trading := false
+var resist := ""
+var backs := true
 
 
 func _initialize() -> void:
@@ -38,6 +43,8 @@ func _initialize() -> void:
 	hunting = args.has("hunt")
 	bands = str(args.get("bands", "leave"))
 	trading = args.has("trade")
+	backs = not args.has("nohelp")
+	resist = str(args.get("resist", ""))
 	var seeds := int(args.get("seeds", 8))
 	for plan in PLANS:
 		if args.has("plan") and args.plan != plan:
@@ -106,9 +113,9 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (trading and _trade(s, hills)) or (bands == "fight" and _clear(s)) or _decide(plan, s):
+		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (trading and _trade(s, hills)) or (bands == "fight" and _clear(s)) or (resist != "" and _answer(s)) or _decide(plan, s):
 			acts += 1
-			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", s.war.band)
+			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", Warbands.all(s))
 			t += THINK
 			if first < 0.0:
 				first = t
@@ -136,7 +143,7 @@ func play(plan: String, seed: int) -> Dictionary:
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "hills": hills, "terms": terms, "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "hills": hills, "terms": terms, "asks": _asks(s), "lent": s.settlements.map(func(x): return int(x.away)), "bands": Warbands.all(s).map(func(b): return [b.home, b.men, b.fallen]), "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
 
@@ -152,6 +159,12 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		if c.path.is_empty() and int(s.ticks) % 60 == 0:
 			return Commands.move_to(s, ctx, ctx.region.site_pos(War.IDS[(int(s.ticks) / 60) % 3])).ok
 		return false
+	if plan == "helper":
+		if at != "" and Commands.help(s, ctx, at).ok:
+			return true
+		if float(c.food) < 6.0 and at != "" and Commands.buy_food(s, ctx, at, 5).ok:
+			return true
+		return c.path.is_empty() and Commands.move_to(s, ctx, ctx.region.site_pos(War.IDS[(War.IDS.find(at) + 1) % 3])).ok
 	if plan == "reckless":   # after every Roman in sight, wounded or not, and never a word with anybody
 		return c.path.is_empty() and c.stance != "ambush" and _hunt(s)
 	if plan == "warden":     # R5B: stands in front of whoever Rome comes for, and goes for the camp when it is thinly held
@@ -184,16 +197,15 @@ func _decide(plan: String, s: Dictionary) -> bool:
 		var here := Settlements.by_id(s, at)
 		if int(here.volunteers) > 0 and c.warriors.size() < 18 and Commands.recruit(s, ctx, at, 2).ok:
 			return true
-		if plan in ["diplomat", "refusal", "envoy"] and c.path.is_empty() and Commands.help(s, ctx, at).ok:
+		if backs and plan in ["diplomat", "refusal", "envoy"] and c.path.is_empty() and Commands.help(s, ctx, at).ok:
 			return true
-	if w.band != null and w.band.task == "":
+	for b in Warbands.all(s).filter(func(x): return x.task == ""):
 		var want := "war_band_road"
 		var danger: String = w.target if w.target != "" else (w.reprisal.id if w.reprisal != null else (w.levy.id if w.levy != null else ""))
 		if danger != "" and not plan in ["road", "envoy"]:
 			want = "war_band_" + danger
-		for o in War.options(s, ctx, "penedo"):
-			if o.id == want and o.enabled:
-				return War.act(s, ctx, "penedo", want).ok
+		if Warbands.order(s, ctx, b.home, want).ok:
+			return true
 	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger", "newcomer"] and Company.fit_count(s, ctx) >= 8:
 		return false
 	if Company.fit_count(s, ctx) < c.warriors.size() * 0.7:
@@ -310,6 +322,44 @@ func _clear(s: Dictionary) -> bool:
 		if b.active and b.kind == "bandit" and not b.robbed.is_empty() and float(b.truce) <= float(s.hours) and float(k.get("h", -9.0)) == float(s.hours) and int(b.men) <= Company.fit_count(s, ctx) \
 				and float(s.encounter.cooldowns.get(b.id, -1.0)) <= float(s.hours):
 			return Commands.follow(s, ctx, b.id).ok
+	return false
+
+
+## R9-A: how the requests ended, by outcome.
+func _asks(s: Dictionary) -> Dictionary:
+	var out := {}
+	for e in s.chronicle.filter(func(x): return str(x.code).begins_with("ask_") or str(x.code).begins_with("favour_")):
+		var k := str(e.code).trim_prefix("ask_") + (":" + str(e.args.ask) if e.code == "ask_heard" else "")
+		out[k] = int(out.get(k, 0)) + 1
+	return out
+
+
+## R9-A: one step towards what the communities asked, or what they owe us.
+func _answer(s: Dictionary) -> bool:
+	var c: Dictionary = s.company
+	if float(c.busy_until) > float(s.hours):
+		return false
+	var at: String = Company.settlement_here(s, ctx, Vision.company_pos(s)).get("id", "")
+	for a in Resistance.heard(s):
+		if resist == "refuse":
+			return Resistance.act(s, ctx, a.from, "res_refuse").ok
+		var can: bool = {"bread": float(c.food) >= int(a.n) - int(a.got) + 4, "guard": Company.fit_count(s, ctx) >= 12, "bandits": Company.fit_count(s, ctx) >= 11, "timber": int(c.get("materials", {}).get("timber", 0)) >= int(a.n)}.get(a.kind, false)
+		if a.state == "offered":
+			return Resistance.act(s, ctx, a.from, "res_promise" if can else "res_refuse").ok
+		if not can:
+			continue
+		if a.kind in ["bread", "timber", "guard"] and (a.kind != "guard" or Garrison.guards(s, a.from).size() < int(a.n)):
+			if at != a.from:
+				if c.path.is_empty() and s.war.levy == null and Commands.move_to(s, ctx, ctx.region.site_pos(a.from)).ok: return true
+			elif a.kind == "guard":
+				var men: Array = c.warriors.filter(func(w): return w.archetype != "chefe" and Company.is_fit(ctx, w)).slice(-int(a.n)).map(func(w): return w.id)
+				if Commands.station(s, ctx, at, men).ok: return true
+			elif Resistance.act(s, ctx, at, "res_give_" + str(a.kind)).ok: return true
+		elif a.kind == "bandits" and _clear(s): return true
+	if resist == "lean" and at != "":
+		for o in Resistance.favours(s, ctx, at):
+			if o.enabled and (o.id == "res_food" and float(c.food) < 8.0 or o.id == "res_band") and int(o.args.trust) >= -5:
+				return Resistance.act(s, ctx, at, o.id).ok
 	return false
 
 

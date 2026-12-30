@@ -96,29 +96,29 @@ func _allies() -> void:
 
 	# The warband, sent to march with the company, joins its battles and eats from its stores.
 	s.war.pacts["penedo"] = 1
-	s.war.band = {"men": 12, "pos": s.company.pos.duplicate(), "path": [], "task": "", "target": "", "until": 0.0}
+	s.warbands = [_band(s.company.pos)]
 	var ate := Company.food_per_day(s, ctx, "plain")
 	var at := ctx.region.site_pos("penedo")
 	var here: Array = s.company.pos
 	s.company.pos = [at.x, at.y]
 	var offers := War.options(s, ctx, "penedo").map(func(o): return o.id)
 	check("war_band_with" in offers, "Penedo can be asked to march with us (%s)" % str(offers))
-	check(War.act(s, ctx, "penedo", "war_band_with").ok and s.war.band.task == "with", "and does")
+	check(War.act(s, ctx, "penedo", "war_band_with").ok and s.warbands[0].task == "with", "and does")
 	s.company.pos = here
 	check(Company.food_per_day(s, ctx, "plain") > ate, "they eat from the company's stores (%.1f a day against %.1f)" % [Company.food_per_day(s, ctx, "plain"), ate])
 	s.company.pos = [here[0] + 1.5, here[1]]
-	var gap := Vector2(s.war.band.pos[0], s.war.band.pos[1]).distance_to(Vision.company_pos(s))
-	for i in 12: War._band(s, ctx, 0.25)
-	var after := Vector2(s.war.band.pos[0], s.war.band.pos[1]).distance_to(Vision.company_pos(s))
+	var gap := Vector2(s.warbands[0].pos[0], s.warbands[0].pos[1]).distance_to(Vision.company_pos(s))
+	for i in 12: Warbands.tick(s, ctx, 0.25)
+	var after := Vector2(s.warbands[0].pos[0], s.warbands[0].pos[1]).distance_to(Vision.company_pos(s))
 	check(after < gap and after < 1.0, "and follow it (%.1f km behind, then %.1f)" % [gap, after])
 	s.company.pos = here
-	s.war.band.pos = here.duplicate()
+	s.warbands[0].pos = here.duplicate()
 
 	var req := Encounters.freeze(s, ctx, m[1], "meeting")
 	var mine: int = req.sides[0].at_start
 	var theirs: Array = req.sides[0].allies
 	check(theirs.map(func(x): return x.id) == ["warband", "vau"], "both stand beside us (%s)" % str(theirs))
-	var before := {"band": int(s.war.band.men), "away": int(home.away)}
+	var before := {"band": int(s.warbands[0].men), "away": int(home.away)}
 	var sim := _battle(req)
 	var bands := sim.lus_squads.filter(func(q): return q.key in [4, 5])
 	var men := 0
@@ -150,7 +150,7 @@ func _allies() -> void:
 	told[1].dead = 1
 	var out := Encounters.apply(s, ctx, res)
 	check(out.ok, "the campaign takes it (%s)" % str(out.why))
-	check(int(s.war.band.men) == before.band - 2 and int(Settlements.by_id(s, "vau").away) >= before.away + 1, "the dead are missing from the warband and from the village")
+	check(int(s.warbands[0].men) == before.band - 2 and int(Settlements.by_id(s, "vau").away) >= before.away + 1, "the dead are missing from the warband and from the village")
 	_save(s)
 	sim.dispose()
 
@@ -174,7 +174,7 @@ func _sizes() -> void:
 	check(ours + raid >= 30 and ours + raid <= 60, "a village raided for tribute: a medium one (%d)" % (ours + raid))
 	var v := Places.campaign(ctx, 147)
 	v.war.pacts["vau"] = 1
-	v.war.band = {"men": 12, "pos": Array([ctx.region.site_pos("vau").x, ctx.region.site_pos("vau").y]), "path": [], "task": "with", "target": "", "until": 1e9}
+	v.warbands = [_band([ctx.region.site_pos("vau").x, ctx.region.site_pos("vau").y]).merged({"task": "with", "until": 1e9}, true)]
 	var req := Places.village(v, ctx, "punish", int(ctx.rules.valley.raid_men.punish), true, "vau")
 	var all: int = int(req.sides[0].at_start) + int(req.sides[1].at_start) + int(req.site.village.militia) + int(req.sides[0].allies[0].men)
 	check(all >= 60 and all <= 120, "a punitive column at a sworn village, with the warband beside us: a large one (%d)" % all)
@@ -325,3 +325,8 @@ func _ending() -> void:
 	for id in ["fell", "taken"]:
 		for key in ["war.end.%s.title" % id, "war.end.%s.body" % id, "chr.war_end_" + id]:
 			check(text.en.has(key) and text["pt-PT"].has(key), key + " is written in both languages")
+
+
+## Penedo's twelve, standing at `pos` with no orders.
+func _band(pos: Array) -> Dictionary:
+	return {"id": "band_penedo", "home": "penedo", "leader": "x", "men": 12, "hurt": 0, "fallen": 0, "food": 9.0, "since": 0, "pos": pos.duplicate(), "path": [], "task": "", "target": "", "until": 0.0}

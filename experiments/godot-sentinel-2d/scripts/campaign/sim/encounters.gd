@@ -298,7 +298,7 @@ static func roman_groups(men: int) -> Array:
 	return out
 
 
-## R5C: who fights beside the company and is not of it: Penedo's warband where it stands within reach, and the young men of a
+## R5C: who fights beside the company and is not of it: an allied warband where it stands within reach, and the young men of a
 ## sworn community when Romans who outnumber us are at its door (a village under attack brings its own, `_village_block`).
 ## [{id, men}], the men each side really has: whoever falls is missing there afterwards.
 static func allies(state: Dictionary, ctx: SimContext, p: Dictionary, cp: Vector2) -> Array:
@@ -306,9 +306,12 @@ static func allies(state: Dictionary, ctx: SimContext, p: Dictionary, cp: Vector
 	var out := []
 	if not r.has("ally_km") or not War.on(state):
 		return out
-	var band: Variant = state.war.band
-	if band != null and int(band.men) >= 3 and Vector2(band.pos[0], band.pos[1]).distance_to(cp) <= float(r.ally_km):
-		out.append({"id": "warband", "men": int(band.men)})
+	var by := {}     # shortcut: one warband to a battle, the nearest; more when the battle has room for another contingent
+	for b in Warbands.all(state):
+		if Warbands.fit(b) >= 3 and Warbands.at(b).distance_to(cp) <= minf(float(r.ally_km), Warbands.at(by).distance_to(cp) if not by.is_empty() else INF):
+			by = b
+	if not by.is_empty():
+		out.append({"id": "warband", "men": Warbands.fit(by), "band": by.id, "home": by.home})
 	if int(p.men) < Company.fit_count(state, ctx) or p.kind == "fort":
 		return out
 	var near := {}
@@ -362,16 +365,20 @@ static func _apply_works(state: Dictionary, result: Dictionary, held_field: bool
 
 
 ## The allied dead are missing where they came from: the warband, or the young men of their village.
-static func _apply_allies(state: Dictionary, result: Dictionary, cons: Array) -> void:
-	for a in result.get("telemetry", {}).get("allies", []):
+static func _apply_allies(state: Dictionary, ctx: SimContext, req: Dictionary, result: Dictionary, cons: Array) -> void:
+	var told: Array = result.get("telemetry", {}).get("allies", [])
+	for i in told.size():
+		var a: Dictionary = told[i]
 		var n := int(a.dead)
 		if n <= 0:
 			continue
 		if a.id == "warband":
-			state.war.band.men = maxi(0, int(state.war.band.men) - n)
-		else:
-			var s := Settlements.by_id(state, a.id)
-			s.away = int(s.away) + n
+			var b := Warbands.by_id(state, req.sides[0].allies[i].get("band", "band_penedo"))     # a request frozen before R9-A names no band
+			if not b.is_empty():
+				Warbands.fell(state, ctx, b, n)
+			cons.append({"code": "allies_fell", "id": a.id, "home": req.sides[0].allies[i].get("home", "penedo"), "n": n})
+			continue
+		Settlements.lose_young(ctx, Settlements.by_id(state, a.id), n)
 		cons.append({"code": "allies_fell", "id": a.id, "n": n})
 
 
@@ -748,7 +755,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 				Company.shift_loyalty(o, float(lr.kin_dies))
 		Company.mourned(state, ctx, w)
 		cons.append({"code": "warrior_fell", "id": w.id, "name": w.name})
-	_apply_allies(state, result, cons)
+	_apply_allies(state, ctx, req, result, cons)
 	_apply_works(state, result, held_field, cons)
 	for row in cons.filter(func(x): return x.code == "works_gone"):
 		report["works"] = report.get("works", []) + [{"kind": row.kind, "n": row.n}]
@@ -816,7 +823,7 @@ static func apply(state: Dictionary, ctx: SimContext, result: Dictionary) -> Dic
 			if req.site.get("village") is Dictionary and not s.is_empty() and s.raid != null:     # R5B: fought among the houses, so it ends here
 				var had := {"food": float(s.food), "families": int(s.families)}
 				var fallen := int(result.get("telemetry", {}).get("village", {}).get("militia", {}).get("dead", 0))
-				Settlements.lose_young(s, fallen)
+				Settlements.lose_young(ctx, s, fallen)
 				if alive > 0:
 					Rome.raid_over(state, ctx, p, s, req.site.village.raid, harm)
 				elif not won or kept < 1.0:
@@ -953,6 +960,7 @@ static func _apply_raid(state: Dictionary, ctx: SimContext, req: Dictionary, rai
 		s.volunteers = mini(int(s.volunteers) + int(share[id]), Settlements.youth(ctx, s))
 		Settlements.shift(state, ctx, s, float(rr.captive_trust), 0.0, "captives_returned")
 		cons.append({"code": "captives_returned", "id": s.id, "n": share[id]})
+		Resistance.freed(state, ctx, id)
 	match str(raid.outcome):
 		"complete": return float(rr.fame_complete)
 		"partial": return float(rr.fame_partial)

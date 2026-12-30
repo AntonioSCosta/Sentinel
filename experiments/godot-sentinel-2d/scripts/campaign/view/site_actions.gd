@@ -88,7 +88,7 @@ func _content_key(state: Dictionary, ctx: SimContext, strings: Strings, id: Stri
 	var parts := [id, strings.locale, _info, actions, _at(state, ctx, id)]
 	var s := Settlements.by_id(state, id)
 	if War.on(state) and id in War.IDS:     # a camp has no chief to speak for it
-		parts.append([War.status(state, id), War.options(state, ctx, id), state.war.levy, WarStrip.resolve_text(state, ctx, strings, id)])
+		parts.append([War.status(state, id), War.options(state, ctx, id), Resistance.answers(state, ctx, id), state.war.levy, WarStrip.resolve_text(state, ctx, strings, id)])
 	if not s.is_empty():
 		parts.append([s.posture, s.situation, int(s.food), s.volunteers, s.families, roundi(float(s.trust)), roundi(float(s.fear)),
 			s.raid.get("kind") if s.raid != null else null])
@@ -158,27 +158,38 @@ func _chief(state: Dictionary, ctx: SimContext) -> void:
 		var hold := _text(tip.split("\n")[0], GOLD, 13)
 		hold.tooltip_text = tip
 		hold.mouse_filter = Control.MOUSE_FILTER_STOP
-	for o in War.options(state, ctx, site):
-		var b := _button(_box, _strings.t("act." + o.id, o.args), "act", [site, o.id], o.enabled)
+	for o in Resistance.answers(state, ctx, site) + War.options(state, ctx, site):
+		var b := _button(_box, _strings.option(ctx, o), "act", [site, o.id], o.enabled)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.tooltip_text = option_tip(_strings, site, o)
+		b.tooltip_text = option_tip(_strings, ctx, site, o)
 
 
-static func option_tip(strings: Strings, id: String, o: Dictionary) -> String:
-	var key := "act.tip." + str(o.id)
-	var text := strings.t(key + "." + id if strings.has(key + "." + id) else key, o.args)
+static func option_tip(strings: Strings, ctx: SimContext, id: String, o: Dictionary) -> String:
+	var own := "act.tip.%s.%s" % [o.id, id]
+	var text := strings.t(own, o.args) if strings.has(own) else strings.option(ctx, o, "act.tip.")
+	if o.args.has("cost"):     # R9-A: a favour
+		text += "\n" + (strings.t("ui.res.lean", {"trust": -int(o.args.trust)}) if int(o.args.trust) < 0 else strings.t("ui.res.cost", o.args))
 	return text if o.enabled else text + "\n" + strings.t("why." + str(o.why))
 
 
 ## What the chief says about how things stand: his own words where he has them, else what anyone would say.
 static func word(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
 	var st := War.status(state, id)
+	var a := Resistance.ask_of(state, id)
+	if a.get("heard", false) and a.state == "offered" and st in ["ask", "ready", "pact"]:     # R9-A: what they need comes before the great matters
+		return asked(strings, a)
 	var args := {}
 	if st == "levy":
 		var n := maxi(1, int(state.war.levy.day) - Clock.day_of(state.hours))
 		args = {"days": strings.t("war.days.one" if n == 1 else "war.days", {"n": n}), "silver": state.war.levy.silver}
 	var own := "war.word.%s.%s" % [id, st]
 	return strings.t(own if strings.has(own) else "war.word." + st, args)
+
+
+## A request in the words of whoever makes it.
+static func asked(strings: Strings, a: Dictionary) -> String:
+	var key := "ask.word." + str(a.kind)
+	return strings.t(key + ".one" if int(a.n) == 1 and strings.has(key + ".one") else key, a)
 
 
 ## The place's actions, a line or two to each group; what cannot be done now is dimmed and says why on hover. Then "?" for its

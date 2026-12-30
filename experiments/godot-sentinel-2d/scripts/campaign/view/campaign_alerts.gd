@@ -70,6 +70,12 @@ static func now(state: Dictionary, ctx: SimContext) -> Array:
 		var ready := Garrison.men_at(state, s.id).filter(func(w): return not Garrison.is_guard(w) and Company.is_fit(ctx, w.get("word", w)))
 		if not ready.is_empty():
 			good.append(_a("ready.one" if ready.size() == 1 else "ready", {"id": s.id, "n": ready.size(), "name": ready[0].name}, "good", ["villages", [s.id]]))
+	for a in Resistance.heard(state):     # R9-A
+		var left := int(a.until) - Clock.day_of(h)
+		if a.state == "offered":
+			warn.append(_a("ask.new", {"id": a.from, "ask": a.kind}, "warn", ["villages", [a.from]]))
+		elif left <= 2 and a.kind != "distance":
+			warn.append(_a("ask.due.one" if left <= 1 else "ask.due", {"id": a.from, "ask": a.kind, "n": left}, "warn", ["villages", [a.from]]))
 	var out := []
 	for a in bad + warn + good:
 		if not out.any(func(o): return o.key == a.key and o.args == a.args):
@@ -91,6 +97,9 @@ static func say(a: Dictionary, strings: Strings, ctx: SimContext) -> String:
 	for k in a.args:
 		if k == "game":
 			args[k] = strings.t("game." + str(a.args[k]))
+			continue
+		if k == "ask":
+			args[k] = strings.t("ask.name." + str(a.args[k]))
 			continue
 		args[k] = strings.name_of(ctx, str(a.args[k])) if k in ["id", "with"] else (strings.t("raid." + str(a.args[k])) if k == "kind" else a.args[k])
 	return strings.t("alert." + str(a.key), args)

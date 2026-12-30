@@ -217,7 +217,7 @@ func _waylaid(since_h: float) -> void:
 
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
-	"war_unprotected", "war_levy_thin", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
+	"war_unprotected", "war_levy_thin", "ask_heard", "ask_failed", "war_band_lost", "war_band_hungry", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted",
 	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "cut_timber", "cut_straw", "merchant_robbed", "merchant_stripped", "bandits_stole", "travellers_told",
 	"waylay_passed", "waylay_nobody", "waylay_seen", "waylay_blocked"]
@@ -598,7 +598,8 @@ func _on_command(name: String, args: Array) -> void:
 				return
 			if micro and r.ok and (args[1] in ["rest", "help", "scout", "treat", "council"] or float(state.company.busy_until) > float(state.hours)):
 				hud.paused = false
-			if r.ok and args[1].begins_with("war_"):
+			var talk: bool = args[1].begins_with("war_") or args[1].begins_with("res_")
+			if r.ok and talk:
 				map.feedback.sound("rally" if args[1] in ["war_swear", "war_council"] else "order_done", 1.0)
 				_autosave()
 			if args[1] == "leave":
@@ -613,7 +614,9 @@ func _on_command(name: String, args: Array) -> void:
 					feedback = strings.t("ui.service." + str(args[1]))
 				elif r.ok and args[1] in ["rest", "shelter"]:
 					feedback = CompanyWords.camp(state, ctx, strings, Vision.company_pos(state))
-				elif r.ok and args[1].begins_with("war_"):
+				elif r.ok and args[1] == "res_promise":
+					feedback = strings.t("ui.res.done.promise", {"id": strings.name_of(ctx, args[0])})
+				elif r.ok and talk:
 					feedback = WarStrip.changes(felt, state, ctx, strings)
 				_report(r, feedback)
 		"fight": fight()

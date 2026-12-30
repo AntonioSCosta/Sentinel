@@ -14,7 +14,7 @@ static func init(state: Dictionary, ctx: SimContext) -> void:
 	var d := Clock.day_of(state.hours)
 	state.war = {"arrive": d + int(r.days_to_arrival), "end": d + int(r.days_to_rains), "came": false, "hurried": false,
 		"men0": 0, "failures": 0, "hungry": 0, "levy": null, "next_levy": d + int(r.levy_first), "levies": 0,
-		"reprisal": null, "pacts": {}, "deeds": {}, "harm": {}, "submitted": {}, "hidden": {}, "band": null,
+		"reprisal": null, "pacts": {}, "deeds": {}, "harm": {}, "submitted": {}, "hidden": {},
 		"council": false, "offer": null, "next_offer": 0, "reminded": {}, "carts": 0, "target": "", "visits": {}, "suspect": {}, "seen_h": -1.0, "losses": 0, "loss_day": d,
 		"crossings": {}, "places": [], "stage": 0, "told_h": -99.0, "march_h": 0.0, "ending": null}
 
@@ -25,6 +25,11 @@ static func on(state: Dictionary) -> bool:
 
 static func sworn(state: Dictionary, id: String) -> bool:
 	return on(state) and state.war.pacts.has(id)
+
+
+## Whether `id` opened its gates to Rome and has not taken it back.
+static func gave_in(state: Dictionary, id: String) -> bool:
+	return on(state) and state.war.submitted.has(id)
 
 
 ## A band resting under the roof of a sworn community is not found by looking for it.
@@ -48,7 +53,7 @@ static func _say(state: Dictionary, ctx: SimContext, code: String, args: Diction
 # --- the clock ------------------------------------------------------------------------------------------------------
 
 ## Every tick, after the Roman parties moved.
-static func tick(state: Dictionary, ctx: SimContext, dt: float) -> void:
+static func tick(state: Dictionary, ctx: SimContext, _dt: float) -> void:
 	if not on(state) or state.over != null:
 		return
 	var w: Dictionary = state.war
@@ -56,7 +61,6 @@ static func tick(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	for s in state.settlements:   # a siege ends with the order that began it, whatever interrupted that
 		if s.raid != null and s.raid.kind == "siege" and _order_of(p).get("kind", "") != "demand":
 			s.raid = null
-	_band(state, ctx, dt)
 	_learn(state, ctx)
 	_informers(state, ctx)
 	if w.came and (not p.active or int(p.men) <= int(ctx.rules.war.broken_men)):
@@ -90,8 +94,6 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 			w.hidden.ribeira.food = float(w.hidden.ribeira.food) - pit
 		rib.food = float(rib.food) - (give - pit)
 		state.company.food = float(state.company.food) + give
-	if w.band != null and d % 2 == 0 and int(w.band.men) < int(r.band_men):
-		w.band.men = int(w.band.men) + 1
 	if int(w.losses) > 0 and d - int(w.loss_day) >= int(r.forget_days):
 		w.losses = int(w.losses) - 1
 		w.loss_day = d
@@ -285,8 +287,7 @@ static func resolve_of(state: Dictionary, ctx: SimContext, id: String) -> Dictio
 		parts.append(["walls", int(r.walls)])
 	if w.hidden.has(id):
 		parts.append(["grain", int(r.grain)])
-	if w.band != null and w.band.task == "guard" and w.band.target == id and int(w.band.men) >= 3 \
-			and _at(w.band).distance_to(ctx.region.site_pos(id)) <= 1.0:
+	if not Warbands.guarding(state, ctx, id).is_empty():
 		parts.append(["band", int(r.band)])
 	if Vision.company_pos(state).distance_to(ctx.region.site_pos(id)) <= 1.5 and Company.fit_count(state, ctx) >= int(r.company_men):
 		parts.append(["company", int(r.company)])
@@ -347,8 +348,7 @@ static func _break(state: Dictionary, ctx: SimContext, id: String) -> void:
 		return
 	w.pacts.erase(id)
 	w.council = false
-	if id == "penedo":
-		w.band = null
+	Warbands.disband(state, ctx, id)
 	_say(state, ctx, "pact_broken", {"id": id})
 	_note_stage(state, ctx)
 
@@ -474,90 +474,16 @@ static func raided(state: Dictionary, ctx: SimContext, s: Dictionary, kind: Stri
 		_say(state, ctx, "unprotected", {"id": s.id})
 
 
-# --- Tanginus's warband ---------------------------------------------------------------------------------------------
-
-static func _at(b: Dictionary) -> Vector2:
-	return Vector2(b.pos[0], b.pos[1])
-
-
-## The men of Penedo, under orders: they walk the map, strike a weak convoy or turn a patrol away from a village.
-static func _band(state: Dictionary, ctx: SimContext, dt: float) -> void:
-	var b: Variant = state.war.band
-	if b == null:
-		return
-	var r: Dictionary = ctx.rules.war
-	if b.task == "with":      # R5C: they march behind the company, wherever it goes
-		var at := Vision.company_pos(state)
-		if b.path.is_empty() and _at(b).distance_to(at) > 0.4 or not b.path.is_empty() and Vector2(b.path[-1][0], b.path[-1][1]).distance_to(at) > 1.0:
-			b.path = ctx.region.path(_at(b), at, "lus", {})
-	Rome.walk(ctx, b, dt, (4.4 if b.task == "with" else 3.6) * float(ctx.region.terrain_at(_at(b)).speed) * float(ctx.rules.travel.pace))
-	if b.task == "":
-		return
-	if float(state.hours) >= float(b.until) or int(b.men) < 3:
-		_say(state, ctx, "band_home", {"men": b.men})
-		_send(state, ctx, "", "")
-		return
-	for p in state.romans:
-		if not p.active or int(p.men) <= 0 or _at(b).distance_to(Rome.pos_of(p)) > 1.3:
-			continue
-		if b.task == "road" and p.kind == "convoy" and p.goal.kind == "travel" and Vision._loaded(p) and not p.cargo.get("robbed", false):     # once each: what is left is not worth an ambush
-			if int(p.men) > int(b.men) * 2 or scouted(state, ctx, _at(b)):     # R5E: Rome searches that ground for them as it does for us
-				b.men = int(b.men) - 2
-				_say(state, ctx, "band_beaten", {"men": p.men})
-			else:
-				var food := floorf(float(p.cargo.food) * 0.7)
-				p.cargo.food = float(p.cargo.food) - food
-				p.cargo["robbed"] = true
-				p.men = maxi(1, int(p.men) - 2)
-				b.men = int(b.men) - SimRng.int_in(state, 0, 2)
-				_mark(state, _at(b))
-				var share := floorf(food * 0.3)
-				state.company.food = float(state.company.food) + share
-				state.rome.route_guard_until = Clock.day_of(state.hours) + int(ctx.rules.logistics.route_guard_days)
-				_convoy_hit(state, ctx, false)
-				Rome.gain(state, ctx, "patrulha")
-				_blame(state, ctx, _at(b))
-				_say(state, ctx, "band_struck", {"food": int(food), "share": int(share)})
-			_send(state, ctx, "", "")
-			return
-		if b.task == "guard" and p.kind == "patrol" and p.goal.kind == "raid" and p.goal.village == b.target:
-			var s := Settlements.by_id(state, b.target)
-			b.men = int(b.men) - SimRng.int_in(state, 1, 2)
-			p.men = maxi(1, int(p.men) - 3)
-			s.raid = null
-			Rome.set_goal(p, {"kind": "return"})
-			Rome.gain(state, ctx, "patrulha")
-			state.war.deeds[b.target] = true
-			Settlements.shift(state, ctx, s, 8.0, -6.0, "defended")
-			_say(state, ctx, "band_held", {"id": b.target})
-			return
-
-
 ## Rome was struck here, and will search the place for some days (scouted).
 static func _mark(state: Dictionary, at: Vector2) -> void:
 	state.war.places.append([at.x, at.y, Clock.day_of(state.hours)])
 
 
-static func _send(state: Dictionary, ctx: SimContext, task: String, target: String) -> void:
-	var b: Dictionary = state.war.band
-	var to := ctx.region.site_pos("penedo")
-	if task == "road":
-		to = Vector2(ctx.rules.war.road_post[0], ctx.rules.war.road_post[1])
-	elif task == "guard":
-		to = ctx.region.site_pos(target)
-	elif task == "with":
-		to = Vision.company_pos(state)
-	b.task = task
-	b.target = target
-	b.until = float(state.hours) + float(ctx.rules.war.band_hours)
-	b.path = ctx.region.path(_at(b), to, "lus", {})
-
-
-## R5C: Penedo's men on the march with the company, who eat from its stores.
-static func marching_with(state: Dictionary, ctx: SimContext) -> int:
-	if not on(state) or state.war.band == null or state.war.band.task != "with":
-		return 0
-	return int(state.war.band.men) if _at(state.war.band).distance_to(Vision.company_pos(state)) <= float(ctx.rules.encounter.ally_km) else 0
+## An allied warband robbed a convoy at `at` (Warbands): Rome loses the food, searches the place and makes somebody pay.
+static func struck(state: Dictionary, ctx: SimContext, at: Vector2) -> void:
+	_mark(state, at)
+	_convoy_hit(state, ctx, false)
+	_blame(state, ctx, at)
 
 
 # --- what the player can do -----------------------------------------------------------------------------------------
@@ -576,7 +502,7 @@ static func status(state: Dictionary, id: String) -> String:
 	return "ready" if w.deeds.has(id) else "ask"
 
 
-## The choices the chief puts to the band: [{id, enabled, why, args}]. `far` ones (the warband's orders) need no visit.
+## The choices the chief puts to the band: [{id, enabled, why, args}]. The orders of its warband need no visit.
 static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 	if not on(state) or not id in IDS or state.over != null:
 		return []
@@ -617,15 +543,7 @@ static func options(state: Dictionary, ctx: SimContext, id: String) -> Array:
 		if not here or busy:
 			o.enabled = false
 			o.why = "too_far" if not here else "busy"
-	if id == "penedo" and w.band != null:
-		for t in ["with", "road", "ribeira", "vau", "penedo"]:
-			if t == "with" and not ctx.rules.encounter.has("ally_km"):
-				continue
-			if w.submitted.has(t) or w.band.task != "" and (w.band.target == t or w.band.task == t):
-				continue
-			var searched: bool = t == "road" and scouted(state, ctx, Vector2(r.road_post[0], r.road_post[1]))
-			out.append(_o("war_band_" + t, "band_weak" if int(w.band.men) < 4 else ("road_searched" if searched else ""), {"men": w.band.men}))
-	return out
+	return out + Warbands.orders(state, ctx, id)
 
 
 static func _o(id: String, why: String, args: Dictionary) -> Dictionary:
@@ -633,6 +551,8 @@ static func _o(id: String, why: String, args: Dictionary) -> Dictionary:
 
 
 static func act(state: Dictionary, ctx: SimContext, id: String, action: String) -> Dictionary:
+	if action.begins_with("war_band_"):
+		return Warbands.order(state, ctx, id, action)
 	var o := {}
 	for x in options(state, ctx, id):
 		if x.id == action:
@@ -644,8 +564,7 @@ static func act(state: Dictionary, ctx: SimContext, id: String, action: String) 
 	var c: Dictionary = state.company
 	var s := Settlements.by_id(state, id)
 	var d := Clock.day_of(state.hours)
-	if not action.begins_with("war_band_"):
-		s.helped_day = d
+	s.helped_day = d
 	match action:
 		"war_pay":
 			c.silver = int(c.silver) - int(w.levy.silver)
@@ -703,8 +622,7 @@ static func act(state: Dictionary, ctx: SimContext, id: String, action: String) 
 			if rival != "":
 				Settlements.shift(state, ctx, Settlements.by_id(state, rival), -float(r.rivalry), 0.0, "sworn_with_rival")
 			if id == "penedo":
-				var at := ctx.region.site_pos("penedo")
-				w.band = {"men": int(r.band_men), "pos": [at.x, at.y], "path": [], "task": "", "target": "", "until": 0.0}
+				Warbands.raise(state, ctx, id)     # the only oath that comes with men in arms; the others are asked for them
 			_say(state, ctx, "sworn", {"id": id})
 			_note_stage(state, ctx)
 		"war_council":
@@ -724,10 +642,6 @@ static func act(state: Dictionary, ctx: SimContext, id: String, action: String) 
 			Rome.gain(state, ctx, "tributo")
 			_busy(state, 8.0)
 			_say(state, ctx, "rallied", {"id": id})
-		"war_band_road", "war_band_with":
-			_send(state, ctx, action.trim_prefix("war_band_"), "")
-		_:
-			_send(state, ctx, "guard", action.trim_prefix("war_band_"))
 	state.revision = int(state.revision) + 1
 	if not action in ["war_swear", "war_rally"]:
 		_say(state, ctx, action.trim_prefix("war_"), {"id": id})

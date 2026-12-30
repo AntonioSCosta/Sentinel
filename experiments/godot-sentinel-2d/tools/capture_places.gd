@@ -97,7 +97,7 @@ func _one(q: Array) -> void:
 		if q[0] in ["allies_won", "saved_won"]:
 			s.war.pacts["vau"] = 1
 			s.war.pacts["penedo"] = 1
-			s.war.band = {"men": int(ctx.rules.war.band_men), "pos": [at.x, at.y], "path": [], "task": "with", "target": "", "until": 1e9}
+			Warbands.raise(s, ctx, "penedo").merge({"pos": [at.x, at.y], "task": "with", "until": 1e9}, true)
 		Rome._send_raid(s, ctx, Rome.party(s, "patrol_1"), home, "punish")
 		var h0 := float(s.hours)
 		while s.encounter.pending == null and float(s.hours) < h0 + 72.0:

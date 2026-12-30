@@ -33,6 +33,7 @@ static func new_campaign(seed: int, ctx: SimContext) -> Dictionary:
 	Chronicle.add(state, ctx, "campaign_start", {"seed": seed})
 	if ctx.rules.has("war"):
 		War.init(state, ctx)
+		Resistance.init(state, ctx)
 		state.chronicle[-1].code = "war_start"
 	return state
 

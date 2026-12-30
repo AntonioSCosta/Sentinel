@@ -126,7 +126,7 @@ static func recruit(state: Dictionary, ctx: SimContext, settlement_id: String, n
 	var joined := []
 	var prof := Settlements.profile(ctx, s.id)
 	var kinds: Array = prof.get("recruits", ctx.rules.recruit_archetypes)
-	while n > 0 and int(s.volunteers) > 0:
+	while n > 0 and int(s.volunteers) > 0 and Settlements.youth(ctx, s) > 0:
 		var w := Company.make_warrior(state, ctx, SimRng.pick(state, kinds), s.id)
 		w.xp = int(w.xp) + int(prof.get("recruit_xp", 0))
 		s.volunteers = int(s.volunteers) - 1
@@ -240,6 +240,7 @@ static func give_food(state: Dictionary, ctx: SimContext, settlement_id: String,
 		s.hungry = false
 		Settlements.refresh_posture(state, ctx, s)
 	Chronicle.add(state, ctx, "gave_food", {"id": s.id, "n": n})
+	Resistance.fed(state, ctx, s, n)
 	return _ok(state, {"given": n})
 
 
@@ -420,6 +421,18 @@ static func ask(state: Dictionary, ctx: SimContext, settlement_id: String) -> Di
 	return _ok(state)
 
 
+## What a day's work here is worth today. R9-A: the same favour over and over is worth less each time, until it has been left
+## alone for a while; people in real trouble never tire of it. Measured: this one button, pressed every day, won the campaign.
+static func help_trust(state: Dictionary, ctx: SimContext, s: Dictionary) -> float:
+	return float(ctx.rules.services.help_trust) / (1.0 + _help_worn(state, ctx, s))
+
+
+static func _help_worn(state: Dictionary, ctx: SimContext, s: Dictionary) -> float:
+	if not Resistance.on(state) or s.hungry or s.situation == "punished":
+		return 0.0
+	return maxf(0.0, float(s.get("help_worn", 0.0)) - (Clock.day_of(state.hours) - int(s.get("help_day", -99))) / float(ctx.rules.resistance.help_days))
+
+
 ## The band works for the village for a few hours (fields, walls, a burnt roof): trust, once a day.
 static func help(state: Dictionary, ctx: SimContext, settlement_id: String) -> Dictionary:
 	if _free(state) != "":
@@ -430,9 +443,12 @@ static func help(state: Dictionary, ctx: SimContext, settlement_id: String) -> D
 	var d := Clock.day_of(state.hours)
 	if int(s.get("help_day", -9)) == d:
 		return _no("helped")
+	var trust := help_trust(state, ctx, s)
+	if Resistance.on(state):
+		s["help_worn"] = _help_worn(state, ctx, s) + 1.0
 	s.help_day = d
 	s.helped_day = d
-	Settlements.shift(state, ctx, s, float(ctx.rules.services.help_trust), 0.0, "worked_for_us")
+	Settlements.shift(state, ctx, s, trust, 0.0, "worked_for_us")
 	state.company.path = []
 	state.company.busy_until = float(state.hours) + float(ctx.rules.services.help_hours)
 	Chronicle.add(state, ctx, "helped", {"id": s.id})
