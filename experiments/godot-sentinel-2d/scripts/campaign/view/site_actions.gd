@@ -158,7 +158,7 @@ func _chief(state: Dictionary, ctx: SimContext) -> void:
 		var hold := _text(tip.split("\n")[0], GOLD, 13)
 		hold.tooltip_text = tip
 		hold.mouse_filter = Control.MOUSE_FILTER_STOP
-	for o in Resistance.answers(state, ctx, site) + War.options(state, ctx, site):
+	for o in choices(state, ctx, site):
 		var b := _button(_box, _strings.option(ctx, o), "act", [site, o.id], o.enabled)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.tooltip_text = option_tip(_strings, ctx, site, o)
@@ -175,15 +175,26 @@ static func option_tip(strings: Strings, ctx: SimContext, id: String, o: Diction
 ## What the chief says about how things stand: his own words where he has them, else what anyone would say.
 static func word(state: Dictionary, ctx: SimContext, strings: Strings, id: String) -> String:
 	var st := War.status(state, id)
-	var a := Resistance.ask_of(state, id)
-	if a.get("heard", false) and a.state == "offered" and st in ["ask", "ready", "pact"]:     # R9-A: what they need comes before the great matters
-		return asked(strings, a)
+	if _asks(state, id):
+		return asked(strings, Resistance.ask_of(state, id))
 	var args := {}
 	if st == "levy":
 		var n := maxi(1, int(state.war.levy.day) - Clock.day_of(state.hours))
 		args = {"days": strings.t("war.days.one" if n == 1 else "war.days", {"n": n}), "silver": state.war.levy.silver}
 	var own := "war.word.%s.%s" % [id, st]
 	return strings.t(own if strings.has(own) else "war.word." + st, args)
+
+
+## R9-A: the chief speaks of what the village needs, unless Rome is at the door.
+static func _asks(state: Dictionary, id: String) -> bool:
+	var a := Resistance.ask_of(state, id)
+	return a.get("heard", false) and a.state == "offered" and (not War.on(state) or War.status(state, id) in ["ask", "ready", "pact"])
+
+
+## Everything that can be answered or ordered here, beginning with what the chief is speaking of.
+static func choices(state: Dictionary, ctx: SimContext, id: String) -> Array:
+	var asks := Resistance.answers(state, ctx, id)
+	return asks + War.options(state, ctx, id) if _asks(state, id) else War.options(state, ctx, id) + asks
 
 
 ## A request in the words of whoever makes it.
