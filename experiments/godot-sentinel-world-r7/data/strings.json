@@ -1,6 +1,6 @@
 {
   "en": {
-    "title": "SENTINEL · Terras do Hermínio (R7-B Foundation)",
+    "title": "SENTINEL · Terras do Hermínio",
     "day_hour": "Day %d · %02d:00",
     "rations_fmt": "%.1f rations · Fatigue %d%%",
     "speed_pause": "Pause",
@@ -8,12 +8,18 @@
     "speed_2x": "2x",
     "speed_4x": "4x",
     "center": "Company",
-    "fog_toggle": "Fog",
-    "atlas_toggle": "Atlas",
+    "fog_toggle": "[Debug] Fog",
+    "atlas_toggle": "[Debug] Atlas",
+    "mood_auto": "Sky: Auto",
+    "mood_day": "Sky: Day",
+    "mood_dusk": "Sky: Dusk",
+    "mood_night": "Sky: Night",
+    "mood_rain": "Sky: Rain",
     "lang": "PT-PT",
     "route_preview": "Route: %.1f km · %.1f h · %.1f rations · +%.0f fatigue",
     "route_unreachable": "Unreachable terrain",
-    "discovered_count": "Discovered: %d / %d sites",
+    "route_idle_hint": "Click terrain to march · Click a site to inspect · Scroll to zoom",
+    "discovered_count": "Sites %d/%d",
     "crossing_note": "Crossings: %s",
     "road_risk_note": "Roman road (%d km)",
     "terrain_plain": "Open countryside",
@@ -45,10 +51,10 @@
     "card_purpose": "Purpose: %s",
     "card_battle": "Battlefield ground: %s (%s)",
     "legend_title": "Map Key",
-    "legend_body": "Green ring: Village · Double stone ring: Castro · Red rectangle: Roman camp · Gold diamond: Exploration site · Ochre pack: Merchant · Red pennant: Roman patrol/convoy"
+    "legend_body": "Villages, stone castros, Roman earthwork camps, and natural landmarks appear as you explore."
   },
   "pt-PT": {
-    "title": "SENTINEL · Terras do Hermínio (Base R7-B)",
+    "title": "SENTINEL · Terras do Hermínio",
     "day_hour": "Dia %d · %02d:00",
     "rations_fmt": "%.1f rações · Fadiga %d%%",
     "speed_pause": "Pausa",
@@ -56,12 +62,18 @@
     "speed_2x": "2x",
     "speed_4x": "4x",
     "center": "Companhia",
-    "fog_toggle": "Nevoeiro",
-    "atlas_toggle": "Atlas",
+    "fog_toggle": "[Debug] Nevoeiro",
+    "atlas_toggle": "[Debug] Atlas",
+    "mood_auto": "Céu: Auto",
+    "mood_day": "Céu: Dia",
+    "mood_dusk": "Céu: Ocaso",
+    "mood_night": "Céu: Noite",
+    "mood_rain": "Céu: Chuva",
     "lang": "EN",
     "route_preview": "Rota: %.1f km · %.1f h · %.1f rações · +%.0f fadiga",
     "route_unreachable": "Terreno intransponível",
-    "discovered_count": "Descobertos: %d / %d locais",
+    "route_idle_hint": "Clica no terreno para marchar · Clica num local para inspeccionar · Roda para zoom",
+    "discovered_count": "Locais %d/%d",
     "crossing_note": "Passagens: %s",
     "road_risk_note": "Via romana (%d km)",
     "terrain_plain": "Campo aberto",
@@ -93,6 +105,6 @@
     "card_purpose": "Utilidade: %s",
     "card_battle": "Terreno de batalha: %s (%s)",
     "legend_title": "Legenda",
-    "legend_body": "Anel verde: Aldeia · Anel duplo de pedra: Castro · Retângulo rubro: Acampamento romano · Losango dourado: Local de exploração · Ocre: Mercador · Pendão rubro: Patrulha/comboio romano"
+    "legend_body": "Aldeias, castros de pedra, acampamentos romanos e marcos naturais revelam-se durante a exploração."
   }
 }

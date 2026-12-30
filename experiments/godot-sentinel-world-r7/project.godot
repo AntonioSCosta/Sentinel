@@ -20,5 +20,5 @@ window/vsync/vsync_mode=1
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
-textures/canvas_textures/default_texture_filter=1
+textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.08, 0.085, 0.075, 1)

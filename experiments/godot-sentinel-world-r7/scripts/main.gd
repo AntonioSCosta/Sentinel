@@ -1,10 +1,11 @@
 extends Node2D
-## R7-B Expanded World Integration Foundation — Interactive Map Controller.
+## R7-B.1 Expanded World Integration Foundation — Interactive Map Controller.
 ## Consumes WorldDefinition, WorldBlueprintLoader, WorldNavigator, AmbientWorldSim,
 ## BattlefieldGeographyBridge, and R9AWorldContract cleanly separated from visual rendering.
 
 const SPEEDS := [0.0, 1.0, 2.5, 6.0]   ## world hours per real second (Pause, 1x, 2x, 4x)
 const TICK_HOURS := 0.25
+const MOODS := ["auto", "day", "dusk", "night", "rain"]
 
 @onready var camera: WorldCamera = $WorldCamera
 @onready var map_canvas: MapCanvas = $MapCanvas
@@ -19,8 +20,10 @@ var lang := "en"
 
 var hours := 8.0
 var speed_idx := 1
+var mood_idx := 0
 var _accum_hours := 0.0
 var company_pos := Vector2.ZERO
+var company_facing_left := false
 var company_path: Array[Vector2] = []
 var company_sight_km := 4.5
 var rations := 28.0
@@ -31,7 +34,7 @@ var explored := PackedByteArray()
 var selected_site := ""
 var log_lines: Array[String] = []
 
-# HUD controls
+# HUD controls (Iron & Earth historical aesthetic)
 var _lbl_title: Label
 var _lbl_clock: Label
 var _lbl_discovered: Label
@@ -39,6 +42,7 @@ var _lbl_route: Label
 var _lbl_log: Label
 var _speed_buttons: Array[Button] = []
 var _btn_center: Button
+var _btn_mood: Button
 var _btn_fog: Button
 var _btn_lang: Button
 var _site_panel: PanelContainer
@@ -53,6 +57,8 @@ var _btn_close: Button
 
 func _ready() -> void:
 	_load_strings()
+	if not camera.zoom_changed.is_connected(_on_camera_zoom_changed):
+		camera.zoom_changed.connect(_on_camera_zoom_changed)
 	init_world(WorldBlueprintLoader.DEFAULT_BLUEPRINT, 147)
 	_build_hud()
 	_refresh_hud()
@@ -76,10 +82,11 @@ func init_world(blueprint_path: String = WorldBlueprintLoader.DEFAULT_BLUEPRINT,
 	ambient = AmbientWorldSim.new(world, navigator, seed_value)
 	r9a_contract = R9AWorldContract.new(world, navigator)
 
-	hours = 8.0
+	hours = 8.5
 	rations = 28.0
 	fatigue = 0.0
 	company_pos = world.company_start_km
+	company_facing_left = false
 	company_path.clear()
 	open_paths.clear()
 	site_intel.clear()
@@ -91,15 +98,27 @@ func init_world(blueprint_path: String = WorldBlueprintLoader.DEFAULT_BLUEPRINT,
 	_update_discovery()
 
 	map_canvas.lang = lang
+	map_canvas.weather_mood = MOODS[mood_idx]
 	map_canvas.setup(world)
 	_sync_canvas()
 	camera.set_world_bounds(Rect2(Vector2.ZERO, map_canvas.world_size_px()))
-	camera.focus_world_point(map_canvas.km_to_px(company_pos), 1.05)
+	camera.focus_world_point(map_canvas.km_to_px(company_pos), 1.0)
+	map_canvas.camera_zoom = camera.zoom.x
+
+
+func _on_camera_zoom_changed(new_zoom: float) -> void:
+	if map_canvas != null:
+		map_canvas.camera_zoom = new_zoom
+		map_canvas.queue_redraw()
 
 
 func _sync_canvas() -> void:
 	map_canvas.lang = lang
+	map_canvas.hours = hours
+	map_canvas.weather_mood = MOODS[mood_idx]
 	map_canvas.company_pos = company_pos
+	map_canvas.company_moving = not company_path.is_empty()
+	map_canvas.company_facing_left = company_facing_left
 	map_canvas.company_sight_km = _current_sight_km()
 	map_canvas.active_path = company_path
 	map_canvas.site_intel = site_intel
@@ -107,6 +126,8 @@ func _sync_canvas() -> void:
 	map_canvas.explored = explored
 	map_canvas.ambient_entities = ambient.entities if ambient != null else []
 	map_canvas.selected_site_id = selected_site
+	if camera != null:
+		map_canvas.camera_zoom = camera.zoom.x
 	map_canvas.mark_fog_dirty()
 
 
@@ -138,6 +159,7 @@ func step_hours(dt: float) -> void:
 	if ambient != null:
 		ambient.step(dt)
 	if not company_path.is_empty():
+		var prev_x := company_pos.x
 		var c := world.km_to_cell(company_pos)
 		var k := world.kind_for(c, open_paths)
 		var rule: Dictionary = WorldDefinition.TERRAIN_RULES[k]
@@ -155,6 +177,8 @@ func step_hours(dt: float) -> void:
 			else:
 				company_pos += (nxt - company_pos) / d * budget
 				budget = 0.0
+		if absf(company_pos.x - prev_x) > 0.005:
+			company_facing_left = company_pos.x < prev_x
 		_update_discovery()
 	else:
 		fatigue = maxf(0.0, fatigue - 3.0 * dt)
@@ -205,8 +229,8 @@ func _update_discovery() -> void:
 			log_lines.append(tr_key("log_path_found") % str(hp.id))
 			changed = true
 
-	if log_lines.size() > 4:
-		log_lines = log_lines.slice(log_lines.size() - 4)
+	if log_lines.size() > 3:
+		log_lines = log_lines.slice(log_lines.size() - 3)
 	if changed:
 		map_canvas.mark_fog_dirty()
 
@@ -238,6 +262,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: set_speed(2)
 			KEY_3: set_speed(3)
 			KEY_C: camera.focus_world_point(map_canvas.km_to_px(company_pos))
+			KEY_M: cycle_mood()
 			KEY_F: toggle_fog()
 
 
@@ -305,6 +330,20 @@ func set_speed(idx: int) -> void:
 	_refresh_hud()
 
 
+func cycle_mood() -> void:
+	mood_idx = (mood_idx + 1) % MOODS.size()
+	_sync_canvas()
+	_refresh_hud()
+
+
+func set_weather_mood(mood: String) -> void:
+	var idx := MOODS.find(mood)
+	if idx >= 0:
+		mood_idx = idx
+		_sync_canvas()
+		_refresh_hud()
+
+
 func toggle_fog() -> void:
 	map_canvas.show_fog = not map_canvas.show_fog
 	_sync_canvas()
@@ -326,14 +365,14 @@ func _update_route_label(km: Vector2) -> void:
 	var t_name := tr_key("terrain_" + k)
 	var p: Dictionary = map_canvas.hover_preview
 	if p.get("reachable", false):
-		var txt := "%s · %s" % [t_name, tr_key("route_preview") % [float(p.distance_km), float(p.hours), float(p.rations), float(p.fatigue)]]
+		var txt := "%s  ·  %s" % [t_name, tr_key("route_preview") % [float(p.distance_km), float(p.hours), float(p.rations), float(p.fatigue)]]
 		if not (p.crossings as Array).is_empty():
-			txt += " · " + (tr_key("crossing_note") % ", ".join(p.crossings))
+			txt += "  ·  " + (tr_key("crossing_note") % ", ".join(p.crossings))
 		if int(p.roman_road_cells) > 0:
-			txt += " · " + (tr_key("road_risk_note") % int(p.roman_road_cells))
+			txt += "  ·  " + (tr_key("road_risk_note") % int(p.roman_road_cells))
 		_lbl_route.text = txt
 	else:
-		_lbl_route.text = "%s · %s" % [t_name, tr_key("route_unreachable")]
+		_lbl_route.text = "%s  ·  %s" % [t_name, tr_key("route_unreachable")]
 
 
 func _refresh_hud() -> void:
@@ -342,7 +381,7 @@ func _refresh_hud() -> void:
 	_lbl_title.text = tr_key("title")
 	var day := int(floor(hours / 24.0)) + 1
 	var hr := int(floor(fmod(hours, 24.0)))
-	_lbl_clock.text = (tr_key("day_hour") % [day, hr]) + "  |  " + (tr_key("rations_fmt") % [rations, roundi(fatigue)])
+	_lbl_clock.text = (tr_key("day_hour") % [day, hr]) + "   ·   " + (tr_key("rations_fmt") % [rations, roundi(fatigue)])
 	var known_n := 0
 	for id in site_intel:
 		if site_intel[id] == "known":
@@ -353,46 +392,128 @@ func _refresh_hud() -> void:
 		_speed_buttons[i].text = tr_key(keys[i])
 		_speed_buttons[i].button_pressed = (i == speed_idx)
 	_btn_center.text = tr_key("center")
+	_btn_mood.text = tr_key("mood_" + MOODS[mood_idx])
 	_btn_fog.text = tr_key("fog_toggle") if map_canvas.show_fog else tr_key("atlas_toggle")
 	_btn_lang.text = tr_key("lang")
 	_btn_march.text = tr_key("march_here")
 	_btn_close.text = tr_key("close")
-	_lbl_log.text = "  |  ".join(log_lines)
+	if _lbl_route.text == "":
+		_lbl_route.text = tr_key("route_idle_hint")
+	_lbl_log.text = "  ·  ".join(log_lines)
+
+
+func _make_panel_style(pad_x: int = 12, pad_y: int = 7) -> StyleBox:
+	var nine := WorldAssets.ui_panel_9patch()
+	if nine != null:
+		var st := StyleBoxTexture.new()
+		st.texture = nine
+		st.texture_margin_left = 10
+		st.texture_margin_right = 10
+		st.texture_margin_top = 10
+		st.texture_margin_bottom = 10
+		st.content_margin_left = pad_x
+		st.content_margin_right = pad_x
+		st.content_margin_top = pad_y
+		st.content_margin_bottom = pad_y
+		st.modulate_color = Color(0.92, 0.89, 0.82, 0.94)
+		return st
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = Color(0.075, 0.067, 0.054, 0.93)
+	fb.border_color = Color("736143")
+	fb.set_border_width_all(1)
+	fb.set_corner_radius_all(3)
+	fb.content_margin_left = pad_x
+	fb.content_margin_right = pad_x
+	fb.content_margin_top = pad_y
+	fb.content_margin_bottom = pad_y
+	return fb
+
+
+func _style_button(btn: Button, accent: bool = false) -> void:
+	var body_font := WorldAssets.font_body_bold()
+	if body_font != null:
+		btn.add_theme_font_override("font", body_font)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", Color("efe4c9") if not accent else Color("f6e3aa"))
+	btn.add_theme_color_override("font_hover_color", Color("fff4d4"))
+	btn.add_theme_color_override("font_pressed_color", Color("f7df99"))
+	btn.focus_mode = Control.FOCUS_NONE
+
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color(0.125, 0.108, 0.084, 0.92) if not accent else Color(0.24, 0.19, 0.11, 0.96)
+	n.border_color = Color("6b593c") if not accent else Color("a6884c")
+	n.set_border_width_all(1)
+	n.set_corner_radius_all(3)
+	n.content_margin_left = 10
+	n.content_margin_right = 10
+	n.content_margin_top = 3
+	n.content_margin_bottom = 3
+
+	var h := n.duplicate() as StyleBoxFlat
+	h.bg_color = Color(0.18, 0.15, 0.11, 0.96)
+	h.border_color = Color("9c8252")
+
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = Color(0.28, 0.22, 0.12, 0.98)
+	p.border_color = Color("d8b96a")
+
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+
+
+func _style_label(lbl: Label, font: Font, size: int, color: Color) -> void:
+	if font != null:
+		lbl.add_theme_font_override("font", font)
+	lbl.add_theme_font_size_override("font_size", size)
+	lbl.add_theme_color_override("font_color", color)
+
+
+func _make_divider() -> ColorRect:
+	var sep := ColorRect.new()
+	sep.color = Color(0.55, 0.46, 0.30, 0.55)
+	sep.custom_minimum_size = Vector2(1, 18)
+	return sep
 
 
 func _build_hud() -> void:
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.085, 0.08, 0.07, 0.91)
-	panel_style.border_color = Color("5e5440")
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(4)
-	panel_style.set_content_margin_all(8)
+	var title_font := WorldAssets.font_title()
+	var body_font := WorldAssets.font_body()
+	var body_bold := WorldAssets.font_body_bold()
 
-	# Top bar
+	var bar_style := _make_panel_style(14, 7)
+	var card_style := _make_panel_style(16, 12)
+
+	# Top Iron-and-Earth campaign bar
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", panel_style)
+	top.add_theme_stylebox_override("panel", bar_style)
 	top.anchor_left = 0.0
 	top.anchor_right = 1.0
-	top.offset_left = 12
-	top.offset_right = -12
+	top.offset_left = 14
+	top.offset_right = -14
 	top.offset_top = 10
 	top.offset_bottom = 52
 	hud_layer.add_child(top)
 
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 12)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(hbox)
 
 	_lbl_title = Label.new()
-	_lbl_title.add_theme_color_override("font_color", Color("e6dbbf"))
+	_style_label(_lbl_title, title_font, 15, Color("f0e2be"))
 	hbox.add_child(_lbl_title)
 
+	hbox.add_child(_make_divider())
+
 	_lbl_clock = Label.new()
-	_lbl_clock.add_theme_color_override("font_color", Color("d8b764"))
+	_style_label(_lbl_clock, body_bold, 15, Color("dfc06f"))
 	hbox.add_child(_lbl_clock)
 
+	hbox.add_child(_make_divider())
+
 	_lbl_discovered = Label.new()
-	_lbl_discovered.add_theme_color_override("font_color", Color("b5aa92"))
+	_style_label(_lbl_discovered, body_font, 14, Color("c4b79b"))
 	hbox.add_child(_lbl_discovered)
 
 	var spacer := Control.new()
@@ -403,97 +524,117 @@ func _build_hud() -> void:
 	for i in 4:
 		var b := Button.new()
 		b.toggle_mode = true
+		_style_button(b)
 		b.pressed.connect(set_speed.bind(i))
 		hbox.add_child(b)
 		_speed_buttons.append(b)
 
+	hbox.add_child(_make_divider())
+
 	_btn_center = Button.new()
-	_btn_center.text = tr_key("center")
+	_style_button(_btn_center)
 	_btn_center.pressed.connect(func(): camera.focus_world_point(map_canvas.km_to_px(company_pos)))
 	hbox.add_child(_btn_center)
 
+	_btn_mood = Button.new()
+	_style_button(_btn_mood)
+	_btn_mood.pressed.connect(cycle_mood)
+	hbox.add_child(_btn_mood)
+
 	_btn_fog = Button.new()
+	_style_button(_btn_fog)
 	_btn_fog.pressed.connect(toggle_fog)
 	hbox.add_child(_btn_fog)
 
 	_btn_lang = Button.new()
+	_style_button(_btn_lang)
 	_btn_lang.pressed.connect(toggle_language)
 	hbox.add_child(_btn_lang)
 
 	# Bottom route & chronicle strip
 	var bot := PanelContainer.new()
-	bot.add_theme_stylebox_override("panel", panel_style)
+	bot.add_theme_stylebox_override("panel", bar_style)
 	bot.anchor_left = 0.0
 	bot.anchor_right = 1.0
 	bot.anchor_top = 1.0
 	bot.anchor_bottom = 1.0
-	bot.offset_left = 12
-	bot.offset_right = -12
-	bot.offset_top = -52
+	bot.offset_left = 14
+	bot.offset_right = -14
+	bot.offset_top = -48
 	bot.offset_bottom = -10
 	hud_layer.add_child(bot)
 
 	var bhbox := HBoxContainer.new()
+	bhbox.add_theme_constant_override("separation", 14)
 	bot.add_child(bhbox)
 
 	_lbl_route = Label.new()
-	_lbl_route.add_theme_color_override("font_color", Color("dfd4b8"))
+	_style_label(_lbl_route, body_font, 14, Color("e6dac0"))
 	_lbl_route.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bhbox.add_child(_lbl_route)
 
 	_lbl_log = Label.new()
-	_lbl_log.add_theme_color_override("font_color", Color("c9ad68"))
+	_style_label(_lbl_log, body_bold, 14, Color("d4b56a"))
 	_lbl_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	bhbox.add_child(_lbl_log)
 
 	# Contextual site card
 	_site_panel = PanelContainer.new()
-	_site_panel.add_theme_stylebox_override("panel", panel_style)
+	_site_panel.add_theme_stylebox_override("panel", card_style)
 	_site_panel.anchor_left = 1.0
 	_site_panel.anchor_right = 1.0
-	_site_panel.offset_left = -430
+	_site_panel.offset_left = -435
 	_site_panel.offset_right = -14
 	_site_panel.offset_top = 62
-	_site_panel.offset_bottom = 285
+	_site_panel.offset_bottom = 305
 	_site_panel.visible = false
 	hud_layer.add_child(_site_panel)
 
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
+	sv.add_theme_constant_override("separation", 7)
 	_site_panel.add_child(sv)
 
 	_site_title = Label.new()
-	_site_title.add_theme_color_override("font_color", Color("e9d8a6"))
+	_style_label(_site_title, title_font, 17, Color("f2dfaa"))
 	sv.add_child(_site_title)
 
+	var hrule := ColorRect.new()
+	hrule.color = Color(0.62, 0.51, 0.31, 0.55)
+	hrule.custom_minimum_size = Vector2(0, 1)
+	sv.add_child(hrule)
+
 	_site_meta = Label.new()
-	_site_meta.add_theme_color_override("font_color", Color("b8ae96"))
+	_style_label(_site_meta, body_bold, 13, Color("bfb398"))
 	_site_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(_site_meta)
 
 	_site_details = Label.new()
-	_site_details.add_theme_color_override("font_color", Color("d7ceb8"))
+	_style_label(_site_details, body_font, 14, Color("e2d7be"))
 	_site_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(_site_details)
 
 	_site_battle = Label.new()
-	_site_battle.add_theme_color_override("font_color", Color("a9bc8d"))
+	_style_label(_site_battle, body_font, 13, Color("aebf8f"))
 	sv.add_child(_site_battle)
 
 	_site_route = Label.new()
-	_site_route.add_theme_color_override("font_color", Color("d8b764"))
+	_style_label(_site_route, body_bold, 14, Color("dfc06f"))
 	sv.add_child(_site_route)
 
 	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
 	sv.add_child(srow)
+
 	_btn_march = Button.new()
+	_style_button(_btn_march, true)
 	_btn_march.pressed.connect(func():
 		if selected_site != "":
 			command_march_to(world.site_pos_km(selected_site))
 	)
 	srow.add_child(_btn_march)
+
 	_btn_close = Button.new()
-	_btn_close.text = tr_key("close")
+	_style_button(_btn_close)
 	_btn_close.pressed.connect(func():
 		selected_site = ""
 		_site_panel.visible = false
