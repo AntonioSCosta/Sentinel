@@ -26,6 +26,8 @@ const PROVIDER_VERSION := 1
 const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field",
 	"village": "village", "roman_fort": "roman-fort"}   ## campaign battlefield id -> hybrid scenario id
 const ALLY_KEYS := {false: 4, true: 5}     ## the key of the men of a village, of an allied warband
+const ALLY_MORE := 8                        ## R10-B: and of every further band, from here on (6 and 7 choose by kind)
+const ALLY_BAND := 40                       ## the most men of one contingent in one band, until it would be more than five
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
@@ -181,10 +183,14 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	squads.append_array(base.squads.filter(func(q): return q.get("militia", false)))     # R5B: the village's men are nobody's warriors
 	# R5C: no warriors of ours, so no names; HybridSim finds them room beside the company. They wait outside a camp raided by stealth.
 	for a in side.get("allies", []) if approach != "raid" else []:
-		var band: bool = a.id == "warband"
-		squads.append({"id": ALLY_KEYS[band], "key": ALLY_KEYS[band], "name": "%s’s men" % str(a.get("home", "penedo")).capitalize() if band else "Village men", "ally": str(a.id), "militia": true,
-			"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band else 0,
-			"roles": range(int(a.men)).map(func(i): return (["espadeiro", "espadeiro", "lanceiro"] if band else ["lanceiro", "lanceiro", "fundeiro"])[i % 3])})
+		var band: bool = str(a.id).begins_with("warband")
+		var n := clampi(ceili(int(a.men) / float(ALLY_BAND)), 1, 5)
+		for part in n:
+			var key: int = ALLY_KEYS[band]
+			if squads.any(func(q): return q.key == key): key = squads.reduce(func(most, q): return maxi(most, q.key + 1), ALLY_MORE)
+			squads.append({"id": key, "key": key, "name": "%s’s men" % str(a.get("home", "penedo")).capitalize() if band else "Village men", "ally": str(a.id), "militia": true,
+				"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band else 0,
+				"roles": range(int(a.men) / n + (1 if part < int(a.men) % n else 0)).map(func(i): return (["espadeiro", "espadeiro", "lanceiro"] if band else ["lanceiro", "lanceiro", "fundeiro"])[i % 3])})
 	if assigned.size() != side.warriors.size() - 1:
 		errors.append("incomplete_group_membership")
 	enc.squads = squads
@@ -266,7 +272,7 @@ static func map_outcome(stats: Dictionary, type: String, cart_captured: bool) ->
 ## What became of the allies of the request, in its order.
 static func side_allies(sim: HybridSim, req: Dictionary) -> Array:
 	return req.sides[0].get("allies", []).map(func(a): return {"id": a.id, "men": int(a.men),
-		"dead": sim.fighters.filter(func(f): return f.side == "lus" and not f.alive and f.group.key == ALLY_KEYS[a.id == "warband"]).size()})
+		"dead": sim.fighters.filter(func(f): return f.side == "lus" and not f.alive and f.group.ally == str(a.id)).size()})
 
 
 ## A finished (or abandoned) HybridSim -> the canonical result. `rules` is world_rules.json (xp, health).

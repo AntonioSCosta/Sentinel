@@ -1,11 +1,14 @@
 {
-  "about": "R5A: the ground of a campaign battle (scripts/world/battlefield_generator.gd). sizes: tiles of 16 px, the first row that holds everybody on the field. families: forest is the share of the land under trees, crags the rock outcrops on a 64 x 40 field, scarps the cliffs with high ground above them, walls the farm plots with dry-stone walls, defile whether rock pinches the road. slow is the movement cost under the trees or on broken ground. gap_px: how far apart the two sides start (ambush: from the road). deploy (R5E): how the company may form up before the battle, by how it came to it. reach: pixels a band may be from where it was posted, per_man more for every man of ours; foe: how near the nearest Roman it may stand; ahead: how much of the way to them it may take; works: how much farther than the bands a palisade or a straw ball may go (0: nothing can be built); works_foe: how near him a work may; wall: from a camp's palisade; ally: how far men who are not the company's will shift.",
+  "about": "R5A: the ground of a campaign battle (scripts/world/battlefield_generator.gd). sizes: tiles of 16 px, the first row that holds everybody on the field; legion and velites: the men in one Roman band, where a large battle needs more than the usual. families: forest is the share of the land under trees, crags the rock outcrops on a 64 x 40 field, scarps the cliffs with high ground above them, walls the farm plots with dry-stone walls, defile whether rock pinches the road. slow is the movement cost under the trees or on broken ground. gap_px: how far apart the two sides start (ambush: from the road). deploy (R5E): how the company may form up before the battle, by how it came to it. reach: pixels a band may be from where it was posted, per_man more for every man of ours; foe: how near the nearest Roman it may stand; ahead: how much of the way to them it may take; works: how much farther than the bands a palisade or a straw ball may go (0: nothing can be built); works_foe: how near him a work may; wall: from a camp's palisade; ally: how far men who are not the company's will shift.",
   "tries": 6,
   "sizes": [
     { "men": 32, "w": 64, "h": 40 },
     { "men": 60, "w": 76, "h": 46 },
     { "men": 100, "w": 90, "h": 54 },
-    { "men": 9999, "w": 102, "h": 62 }
+    { "men": 150, "w": 102, "h": 62 },
+    { "men": 210, "w": 124, "h": 76, "legion": 24, "velites": 16 },
+    { "men": 330, "w": 144, "h": 92, "legion": 32, "velites": 20 },
+    { "men": 9999, "w": 164, "h": 112, "legion": 40, "velites": 25 }
   ],
   "families": {
     "woodland": { "forest": 0.5, "crags": 5, "scarps": 0, "walls": 0, "defile": false, "slow": 1.3, "gap_px": { "ambush": 125, "meeting": 330, "roman": 380 } },

@@ -7,12 +7,21 @@ extends Node2D
 ##   - Discreet selection foot-ticks shown ONLY in Mode A / Tactical Pause (or briefly on squad select in Mode B).
 ##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
 
+const HORSE_TINT := Color(0.80, 0.90, 0.74)     # R10-A, temporary: tells a Lusitanian horseman from the Roman whose sheet he borrows
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const WILD_TINT := Color(0.86, 0.70, 0.52)
 const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
 const LIGHT_TEX := preload("res://assets/vau/light.png")
 const DAMAGE_SHADER := preload("res://scripts/hybrid/damage_flash.gdshader")
 const FIGURE_SCALE := 0.85      ## R5C: men stand 23 px apart in a press and their figures were 30 wide: sixty of them were one heap
+
+var _calm := _own_material()      # shared by everybody who is not being struck
+
+static func _own_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = DAMAGE_SHADER
+	m.set_shader_parameter("flash_modifier", 0.0)
+	return m
 
 class _Layer extends Node2D:
 	var cb: Callable
@@ -42,8 +51,10 @@ var _box_rect := Rect2()
 var _box_active := false
 var show_interact_prompt := false
 var is_paused_view := false
+var between := 0.0               ## s: how far the clock on the wall is past the last step of the simulation
 var _font: Font = ThemeDB.fallback_font
 var _t := 0.0
+var _view := Rect2()
 var _particles: HybridCombatParticles
 var _dash: Texture2D
 var _capture_border: Line2D
@@ -175,14 +186,22 @@ func rebuild_world_nodes() -> void:
 		var sp := VauArt.make_person(visual_role, look, 32)
 		var base_sc := 1.08 if f.is_hero else (1.05 if f.is_officer else 1.0)
 		sp.scale = Vector2(base_sc, base_sc)
-		var material := ShaderMaterial.new()
-		material.shader = DAMAGE_SHADER
-		material.set_shader_parameter("flash_modifier", 0.0)
-		sp.material = material
 		root.add_child(sp)
 		_depth.add_child(root)
+		sp.material = _own_material() if f.is_hero else _calm     # everybody else shares one, and so they are drawn together
 		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
-			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false}
+			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false, "settled": Color.TRANSPARENT}
+
+## R10-A: his horse is gone, or he has fallen from it: from here on he is drawn as a man on foot.
+func _set_afoot(d: Dictionary, f: HybridSim.Fighter) -> void:
+	var kind := str(HybridSim.drill_of(f.role).horse.afoot)
+	var sp := VauArt.make_person(kind, d.look, 32)
+	sp.flip_h = d.sp.flip_h
+	d.root.add_child(sp)
+	d.sp.queue_free()
+	d.sp = sp
+	d.role = kind
+	d["afoot"] = true
 
 func _clear_depth_nodes() -> void:
 	for k in _nodes:
@@ -286,12 +305,17 @@ func add_fx(ev: Dictionary) -> void:
 		if _nodes.has(fid):
 			var d: Dictionary = _nodes[fid]
 			var sprite: Sprite2D = d.sp
-			var material := sprite.material as ShaderMaterial
+			if not _in_view(pos): return
+			# R10-A: a man has a material of his own while he is being struck (and Viriato always).
+			if not d.has("flash"): d["flash"] = sprite.material if sprite.material != _calm else _own_material()
+			var material: ShaderMaterial = d.flash
+			sprite.material = material
 			if d.has("flash_tween") and d.flash_tween.is_valid():
 				d.flash_tween.kill()
 			material.set_shader_parameter("flash_modifier", 1.0)
 			var tween := sprite.create_tween()
 			tween.tween_property(material, "shader_parameter/flash_modifier", 0.0, 0.10)
+			if fid != sim.hero.id: tween.tween_callback(func(): sprite.material = _calm)
 			d["flash_tween"] = tween
 		_particles.burst("impact", pos + Vector2(0,-12), dir)
 		return
@@ -308,6 +332,7 @@ func add_fx(ev: Dictionary) -> void:
 	# Ignore permanent ground blobs / giant radial rings — let animation, dust & sparks carry impacts!
 	if kind in ["shield_drop", "bleed_drop", "morale_break", "rally_wave", "order_complete"]:
 		return
+	if not _in_view(pos): return
 	var dur := 0.24
 	if kind in ["hero_slash", "hero_heavy", "hero_spear"]: dur = 0.22
 	elif kind == "parry": dur = 0.34
@@ -320,9 +345,22 @@ func add_fx(ev: Dictionary) -> void:
 	e["dur"] = dur
 	_fx.append(e)
 
+## The part of the field on the screen, with room for a figure round it: nobody outside it costs anything to draw.
+func _in_view(p: Vector2) -> bool:
+	return _view.size == Vector2.ZERO or _view.has_point(p)
+
+## Where a man is now, which is not where his last step left him: frames fall between steps, and in a crowd he waits for his turn.
+## He goes on as he was going. Viriato in the player's hand never waits for a turn, and is drawn between his last two places, so
+## that he neither runs past a stop nor swims into a rock.
+func drawn_at(f: HybridSim.Fighter) -> Vector2:
+	if not f.alive: return f.pos
+	if f.is_hero and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID: return sim.hero_from.lerp(f.pos, between / HybridSim.FIXED_DT)
+	return f.pos + f.vel * (posmod(sim.tick_count - f.idx, sim.turns) * HybridSim.FIXED_DT + between)
+
 func step_visuals(dt: float) -> void:
 	_t += dt
 	if sim == null: return
+	_view = (get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(70.0)
 	_sync_capture_lines()
 	var sky_tint: Color = VauArt.SKY_TINT[map_renderer.sky] if map_renderer != null else Color.WHITE
 
@@ -372,11 +410,14 @@ func step_visuals(dt: float) -> void:
 		var sp: Sprite2D = d["sp"]
 		var bsc: float = float(d["base_sc"])
 
-		if f.extracted or (f.side == "rom" and f.alive and not f.lus_seen):
-			root.visible = false   # a raid, or a camp nobody scouted: only Romans a Lusitanian can actually see are drawn
+		if f.extracted or (f.side == "rom" and f.alive and not f.lus_seen) or not _view.has_point(f.pos):
+			if root.visible: root.visible = false   # a raid, or a camp nobody scouted: only Romans a Lusitanian can actually see are drawn
 			continue
-		root.visible = true
-		root.position = f.pos.round()
+		if not root.visible: root.visible = true
+		if not f.alive:
+			if d.settled == sky_tint: continue     # he lies where he fell
+			if f.death_t <= 0.0: d.settled = sky_tint
+		root.position = drawn_at(f)
 		var action_offset := f.lunge_off + f.knock_off
 		# Free movement uses real travel direction. Aim remains independent for
 		# Viriato's attacks, throws, shields and dodges.
@@ -384,19 +425,23 @@ func step_visuals(dt: float) -> void:
 		if f.alive and absf(f.vel.x) > 4.0 and not f.blocking and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.dodge_t <= 0.0:
 			face_left = f.vel.x < 0.0
 		sp.flip_h = face_left
-		if f.role == "equites":
+		if f.role in HybridSim.HORSE and not d.has("afoot") and (not f.mounted or not f.alive): _set_afoot(d, f)
+		if d.has("afoot"): sp = d.sp
+		if f.role in HybridSim.HORSE and not d.has("afoot"):
 			# Authored joint poses, driven by distance travelled (not a sliding sprite).
 			var frame := VauArt.FRAME_IDLE
-			if not f.alive: frame = VauArt.FRAME_FALLEN
-			elif f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE
+			var throw: int = 3 if sp.hframes >= 14 else 0      # a sheet with two more frames has its own throw
+			if f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE + (throw if d.throwing else 0)
 			elif f.windup_t > 0.0: frame = VauArt.FRAME_WIND
+			elif f.throw_windup_t > 0.0: frame = VauArt.FRAME_WIND + throw
 			elif f.vel.length_squared() > 24.0: frame = int(f.anim_t) % 8
+			if f.throw_windup_t > 0.0: d.throwing = true
+			elif f.strike_anim_t <= 0.0: d.throwing = false
 			VauArt.set_frame(sp, frame)
 			sp.rotation = 0.0
 			sp.position = action_offset
 			sp.scale = Vector2.ONE
-			sp.modulate = sky_tint * (Color(0.78, 0.76, 0.72) if not f.alive else Color.WHITE)
-			root.z_index = -1 if not f.alive else 0
+			sp.modulate = sky_tint * (HORSE_TINT if VauArt.borrowed(f.role) else Color.WHITE)
 			continue
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint * WILD_TINT if sim.wild and f.side == "rom" else sky_tint)     # R6A: the same clothes as ours, older and browner
@@ -606,11 +651,18 @@ func _draw_under(c: Node2D) -> void:
 				var p := sim.map.tile_to_world(tile.x, tile.y)
 				var strength := minf(clampf((burn_age - ignition) / 0.3, 0.0, 1.0), clampf(o.active_t / 1.7, 0.0, 1.0))
 				_draw_singed_tile(c, p, burn_age, strength, i)
+	for h in sim.fallen_horses:
+		if not _view.has_point(h.pos): continue
+		c.draw_set_transform(h.pos, 0.0, Vector2(-1.0 if h.left else 1.0, 1.0))
+		var dull: Color = VauArt.SKY_TINT[map_renderer.sky] * Color(0.80, 0.77, 0.74)
+		if VauArt.borrowed("horse_fallen"): c.draw_texture_rect_region(VauArt.tex("equites"), Rect2(-20.0, -19.0, 56.0, 28.0), Rect2(11 * 72 + 16, 28, 56, 28), dull * (HORSE_TINT if h.side == "lus" else Color.WHITE))
+		else: c.draw_texture_rect_region(VauArt.tex("horse_fallen"), Rect2(Vector2(-36, -53) * FIGURE_SCALE, Vector2(72, 56) * FIGURE_SCALE), Rect2(0, 56 if h.side == "lus" else 0, 72, 56), dull)
+		c.draw_set_transform(Vector2.ZERO)
 	# R5C: a thin bar under every man for as long as his band is chosen; a dark red one under every Roman, so that in the press
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
 	if sim.raid == null or is_paused_view:
 		for f in sim.fighters:
-			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen: _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
+			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen and _view.has_point(f.pos): _foot_bar(c, drawn_at(f), Color(0.80, 0.22, 0.16, 0.50))
 	var check_squads: Array[HybridSim.Squad] = []
 	if (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or sim.deployment != null) and sim.hero_squad != null:
 		check_squads.append(sim.hero_squad)
@@ -623,7 +675,7 @@ func _draw_under(c: Node2D) -> void:
 		if not sq.selected or sq.alive_count() == 0: continue
 		for m in sq.alive_members():
 			var a := maxf(0.62, clampf(m.order_ack_t / 0.48, 0.0, 1.0))
-			_foot_bar(c, m.pos, Color(0.95, 0.86, 0.60, a) if m.is_hero else Color(0.80, 0.90, 0.66, a))
+			_foot_bar(c, drawn_at(m), Color(0.95, 0.86, 0.60, a) if m.is_hero else Color(0.80, 0.90, 0.66, a))
 		if sq != sim.hero_squad: _draw_standing_order(c, sq, 0.62)
 
 func _foot_bar(c: Node2D, at: Vector2, col: Color) -> void:
@@ -636,7 +688,7 @@ func _draw_standing_order(c: Node2D, sq: HybridSim.Squad, a: float) -> void:
 	var from := sq.centroid()
 	if sq.order == "attack" and sq.target_squad != null and sq.target_squad.alive_count() > 0:
 		var red := Color(0.95, 0.36, 0.28, a)
-		for m in sq.target_squad.alive_members(): _foot_bar(c, m.pos, red)
+		for m in sq.target_squad.alive_members(): _foot_bar(c, drawn_at(m), red)
 		var to := sq.target_squad.centroid()
 		if from.distance_to(to) > 60.0: c.draw_dashed_line(from, to, Color(red, a * 0.8), 1.2, 6.0)
 	elif sq.order in ["move", "defend"] and sq.path_i < sq.path.size():
@@ -675,6 +727,13 @@ func _draw_band_tags(c: Node2D) -> void:
 		c.draw_rect(box, Color(0.06, 0.07, 0.06, 0.80 if sq.selected else 0.55))
 		c.draw_rect(box, Color(0.80, 0.90, 0.66, 0.85 if sq.selected else 0.30), false, 1.0)
 		c.draw_string(_font, Vector2(-w * 0.5 + 5.0, 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff9d8a") if sq.wavering else Color(0.94, 0.95, 0.86, 1.0 if sq.selected else 0.75))
+	c.draw_set_transform(Vector2.ZERO)
+
+func _tag(c: Node2D, at: Vector2, text: String, col: Color) -> void:
+	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
+	c.draw_set_transform(at, 0.0, Vector2.ONE / maxf(0.5, get_viewport().get_canvas_transform().get_scale().x))
+	c.draw_rect(Rect2(-w * 0.5, -8.0, w, 16.0), Color(0.06, 0.07, 0.06, 0.85))
+	c.draw_string(_font, Vector2(-w * 0.5 + 5.0, 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 	c.draw_set_transform(Vector2.ZERO)
 
 ## Ground-hugging grass flames, never a campfire sprite or a second ball.
@@ -733,20 +792,31 @@ func _draw_over(c: Node2D) -> void:
 		var valid: bool = pr["valid"]
 		var col := Color(0.90, 0.84, 0.64, 0.82) if valid else Color(0.88, 0.28, 0.24, 0.82)
 		var slots: PackedVector2Array = pr["slots"]
+		var wide := maxf(1.0, 1.0 / maxf(0.1, get_viewport().get_canvas_transform().get_scale().x))     # R10-A: seen from as far as a whole army needs
 		for s in slots:
 			var p := s + Vector2(0, 2)
-			c.draw_line(p + Vector2(-4.5, 0), p + Vector2(4.5, 0), Color(0.04, 0.04, 0.05, 0.5), 2.4)
-			c.draw_line(p + Vector2(-4.0, 0), p + Vector2(4.0, 0), col, 1.4)
+			c.draw_circle(p, 5.0 * wide, Color(0.04, 0.04, 0.05, 0.75))
+			c.draw_circle(p, 3.6 * wide, Color(1.0, 0.95, 0.70) if valid else Color(1.0, 0.36, 0.28))
+		# R10-A.5: which band it is, how wide and how deep it would stand, and its front rank in one stroke.
+		var front := mini(int(pr.get("files", 0)), slots.size())
+		if front > 1:
+			c.draw_polyline(slots.slice(0, front), Color(0.04, 0.04, 0.05, 0.75), 5.0 * wide)
+			c.draw_polyline(slots.slice(0, front), col, 2.2 * wide)
+		if front > 0 and pr.squad != sim.hero_squad:
+			var back: Vector2 = pr["anchor"] - Vector2.from_angle(pr["heading"]) * (float(ceili(slots.size() / float(front))) * 15.0 + 20.0 * wide)
+			_tag(c, back, "%d   %s" % [pr.squad.key, tr("%d wide, %d deep") % [front, ceili(slots.size() / float(front))]], Color(0.94, 0.95, 0.86) if valid else Color("ff9d8a"))
 		if pr.get("problem", "") != "": _plate(c, pr["anchor"] + Vector2(12, -24), pr.problem, Color(1.0, 0.36, 0.28))
 		var anc: Vector2 = pr["anchor"]
 		var hd: float = float(pr["heading"])
 		var fwd := Vector2(cos(hd), sin(hd))
-		c.draw_line(anc, anc + fwd * 18.0, col, 1.6)
+		var tip := anc + fwd * (42.0 + 12.0 * wide)
+		var wing := fwd.orthogonal() * 9.0 * wide
+		c.draw_colored_polygon(PackedVector2Array([tip, tip - fwd * 15.0 * wide + wing, tip - fwd * 15.0 * wide - wing]), Color(col, 1.0))
 
 	# 3. Active combat cues ONLY (enemy windup steel glint, Viriato active Caetra block, thin micro-HP when hurt)
 	for f in sim.fighters:
-		if not f.alive or f.extracted: continue
-		var base := f.pos + f.lunge_off + f.knock_off
+		if not f.alive or f.extracted or not _view.has_point(f.pos): continue
+		var base := drawn_at(f) + f.lunge_off + f.knock_off
 
 		if not f.is_hero and f.windup_t > 0.0:
 			var prog := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
@@ -771,10 +841,14 @@ func _draw_over(c: Node2D) -> void:
 			var col := Color(0.54, 0.72, 0.46) if f.side == "lus" else Color(0.80, 0.24, 0.20)
 			if f.is_hero and frac < 0.38: col = Color(0.88, 0.24, 0.18)
 			c.draw_rect(Rect2(bp, Vector2(bw * frac, 1.5)), col)
+		if f.mounted and f.horse_hp < f.horse_max - 0.5:     # R10-A: and his horse, in its own colour, below
+			var hb := base + Vector2(-8.0, -27.0)
+			c.draw_rect(Rect2(hb - Vector2(1, 1), Vector2(18, 3.5)), Color(0.05, 0.05, 0.05, 0.68))
+			c.draw_rect(Rect2(hb, Vector2(16.0 * f.horse_hp / f.horse_max, 1.5)), Color(0.86, 0.66, 0.36))
 
 	# A raised spear and narrow ground chevron telegraph a mounted charge.
 	for rider in sim.fighters:
-		if rider.role != "equites" or not rider.alive or not rider.charge_windup or rider.extracted: continue
+		if not rider.mounted or not rider.alive or not rider.charge_windup or rider.extracted: continue
 		var forward := rider.windup_dir
 		var tip := rider.pos + forward * 29.0
 		var side := forward.orthogonal() * 6.0
@@ -911,7 +985,7 @@ func _draw_raid(c: Node2D) -> void:
 			c.draw_string(_font, cpos + Vector2(-4, -39), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 	for f in sim.fighters:
 		if f.side != "lus" or not f.alive or f.extracted or f.exposure <= 0.0: continue
-		var p := f.pos + Vector2(0, -36 * FIGURE_SCALE)
+		var p := drawn_at(f) + Vector2(0, -36 * FIGURE_SCALE)
 		var ec := Color(0.98, 0.80, 0.30, 0.9).lerp(Color(0.95, 0.25, 0.2, 0.95), clampf(f.exposure, 0.0, 1.0))
 		c.draw_arc(p, 5.0, 0, TAU, 12, Color(0, 0, 0, 0.5), 2.6)
 		c.draw_arc(p, 5.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(f.exposure, 0.15, 1.0), 12, ec, 1.8)
@@ -956,7 +1030,7 @@ func _draw_raid_goals(c: Node2D, r: RaidWatch) -> void:
 				c.draw_string(_font, p + Vector2(-6, 4), str(g.items.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 	for f in sim.fighters:
 		if f.side == "lus" and f.alive and not f.extracted and not f.raid_carry.is_empty():
-			c.draw_rect(Rect2(f.pos + Vector2(4, -30), Vector2(6, 4)), Color(0.75, 0.75, 0.8, 0.95))
+			c.draw_rect(Rect2(drawn_at(f) + Vector2(4, -30), Vector2(6, 4)), Color(0.75, 0.75, 0.8, 0.95))
 
 func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 	var u := clampf(float(o["t"]) / maxf(float(o["dur"]), 0.01), 0.0, 1.0)

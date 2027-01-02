@@ -592,7 +592,7 @@ func _show_moves(moves: Array) -> void:
 	var out: Array[Dictionary] = []
 	var why := sim.deployment.problem(moves)
 	for m in moves:
-		out.append({"valid": why == "", "slots": m.slots, "anchor": m.at, "heading": m.heading, "origin": m.squad.centroid(), "path": PackedVector2Array([m.at]),
+		out.append({"valid": why == "", "slots": m.slots, "anchor": m.at, "heading": m.heading, "origin": m.squad.centroid(), "path": PackedVector2Array([m.at]), "squad": m.squad, "files": sim.files_of(m.slots.size(), m.form, m.files),
 			"problem": why if m == moves[0] else ""})
 	battle_renderer.set_preview(out)
 
@@ -1027,16 +1027,10 @@ func _process(dt: float) -> void:
 		sim.input_move = wasd
 		sim.input_sprint = Input.is_key_pressed(KEY_SHIFT)
 		sim.input_block = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		var mouse_w := cam.screen_to_world(_pointer())
-		sim.input_aim_world = mouse_w
-		# R5C: the view leans to where the pointer is, far enough to see what the bands are doing there, and clear of the bar below.
-		var look_ahead := (mouse_w - sim.hero.pos).limit_length(190.0) * 0.4 + Vector2(0, 14)
-		cam.goal_pos = cam._clamp_pos(sim.hero.pos + look_ahead, cam.goal_zoom)
-		cam.step(clamped_dt, Vector2.ZERO, false)
+		sim.input_aim_world = cam.screen_to_world(_pointer())
 	else:
 		sim.input_move = Vector2.ZERO
 		sim.input_block = false
-		cam.step(clamped_dt, wasd if _started else Vector2.ZERO, Input.is_key_pressed(KEY_SHIFT))
 
 	if _started and not _leader_down and sim.hero != null and not sim.hero.alive and not sim.ended:
 		_leader_down = true
@@ -1049,6 +1043,14 @@ func _process(dt: float) -> void:
 		while _acc >= HybridSim.FIXED_DT:
 			sim.step(HybridSim.FIXED_DT)
 			_acc -= HybridSim.FIXED_DT
+	battle_renderer.between = _acc if _started and not sim.ended else 0.0
+	if _is_direct_active():     # after the step: the camera looks at where he is drawn in this frame, not at where he was in the last
+		var him := battle_renderer.drawn_at(sim.hero)
+		# R5C: the view leans to where the pointer is, far enough to see what the bands are doing there, and clear of the bar below.
+		var look_ahead := (sim.input_aim_world - him).limit_length(190.0) * 0.4 + Vector2(0, 14)
+		cam.goal_pos = cam._clamp_pos(him + look_ahead, cam.goal_zoom)
+		wasd = Vector2.ZERO
+	cam.step(clamped_dt, wasd if _started else Vector2.ZERO, Input.is_key_pressed(KEY_SHIFT) and not _is_direct_active())
 
 	var unit_pos: Array = []
 	for f in sim.fighters:

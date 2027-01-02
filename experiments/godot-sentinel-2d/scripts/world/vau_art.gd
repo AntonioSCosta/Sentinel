@@ -31,7 +31,35 @@ const SKY_TINT := [Color(1, 1, 1), Color(0.83, 0.894, 0.933), Color(0.694, 0.78,
 
 static var _cache := {}
 
+## R10-A: what stands about the field in hundreds, on one sheet, so that a wood is drawn in a few calls instead of thousands.
+const SCENERY := ["oak", "holm", "copper", "pine", "fir", "poplar", "hut", "bluff", "granite", "rock", "cliff", "shadow", "heather", "scrub", "reed", "logs", "v_wall_a", "v_wall_b", "v_wall_side"]
+
+static func _pack_scenery() -> void:
+	var sheet := Image.create(512, 1024, false, Image.FORMAT_RGBA8)
+	var at := Vector2i(2, 2)
+	var tall := 0
+	var places := {}
+	for id: String in SCENERY:
+		var image := (load("res://assets/vau/%s.png" % id) as Texture2D).get_image()
+		if image.is_compressed(): image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		if at.x + image.get_width() + 2 > 512:
+			at = Vector2i(2, at.y + tall + 2)
+			tall = 0
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), at)
+		places[id] = Rect2(at, image.get_size())
+		at.x += image.get_width() + 2
+		tall = maxi(tall, image.get_height())
+	assert(at.y + tall <= 1024)
+	var whole := ImageTexture.create_from_image(sheet)
+	for id in places:
+		var part := AtlasTexture.new()
+		part.atlas = whole
+		part.region = places[id]
+		_cache[id] = part
+
 static func tex(id: String) -> Texture2D:
+	if id in SCENERY and not _cache.has(id): _pack_scenery()
 	if not _cache.has(id):
 		_cache[id] = load("res://assets/vau/%s.png" % id)
 	return _cache[id]
@@ -46,12 +74,12 @@ static func cell(px: int) -> Vector2i:
 ## A person sprite whose frame is selected by `set_frame`. Origin = the feet.
 static func make_person(role: String, look: int, px: int) -> Sprite2D:
 	var sp := Sprite2D.new()
-	if role == "equites":
-		sp.texture = tex("equites")
-		sp.hframes = COLUMNS
-		sp.vframes = 1
+	if role in ["equites", "ginete"]:     # the size of the sheet says how many frames and looks it has (docs/cavalry-assets.md)
+		sp.texture = tex("equites" if borrowed(role) else role)
+		sp.hframes = sp.texture.get_width() / 72
+		sp.vframes = sp.texture.get_height() / 56
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sp.set_meta("row", 0)
+		sp.set_meta("row", look % sp.vframes)
 		sp.offset.y = -25.0
 		set_frame(sp, FRAME_IDLE)
 		return sp
@@ -78,7 +106,13 @@ static func apply_size(sp: Sprite2D, px: int) -> void:
 	sp.offset.y = 3.0 - float(px) * 0.875
 
 static func set_frame(sp: Sprite2D, col: int) -> void:
-	sp.frame = int(sp.get_meta("row")) * COLUMNS + col
+	sp.frame = int(sp.get_meta("row")) * sp.hframes + col
+
+## R10-A.5: the Lusitanian horseman borrows the Roman one until assets/vau/ginete.png is there.
+static var _borrowed := {}
+static func borrowed(role: String) -> bool:     # asked for every horseman in every frame, and the disk is slow to answer
+	if not _borrowed.has(role): _borrowed[role] = not ResourceLoader.exists("res://assets/vau/%s.png" % role)
+	return _borrowed[role]
 
 ## Which of the four looks a soldier wears (stable per soldier id).
 static func look_of(uid: int) -> int:
