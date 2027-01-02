@@ -118,10 +118,7 @@ func _process(dt: float) -> void:
 		sim.input_sprint = Input.is_key_pressed(KEY_SHIFT)
 		sim.input_block = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		sim.input_aim_world = aim
-		cam.goal_pos = cam._clamp_pos(sim.hero.pos + (aim - sim.hero.pos).limit_length(190.0) * 0.4, cam.goal_zoom)
 		go = Vector2.ZERO
-	cam.step(dt, go, Input.is_key_pressed(KEY_SHIFT))
-	_draw_order()
 	if step_us.size() > 2000: step_us.clear()
 	if draw_us.size() > 2000: draw_us.clear()
 	battle_renderer.is_paused_view = paused or sim.deployment != null
@@ -132,6 +129,12 @@ func _process(dt: float) -> void:
 			sim.step(HybridSim.FIXED_DT)
 			step_us.append(Time.get_ticks_usec() - t0)
 			_acc -= HybridSim.FIXED_DT
+	battle_renderer.between = _acc if not sim.ended else 0.0
+	if direct():     # after the step: the camera looks at where he is drawn in this frame, not at where he was in the last
+		var him := battle_renderer.drawn_at(sim.hero)
+		cam.goal_pos = cam._clamp_pos(him + (sim.input_aim_world - him).limit_length(190.0) * 0.4, cam.goal_zoom)
+	cam.step(dt, go, Input.is_key_pressed(KEY_SHIFT))
+	_draw_order()
 	var t1 := Time.get_ticks_usec()
 	var at: Array = []
 	for f in sim.fighters:

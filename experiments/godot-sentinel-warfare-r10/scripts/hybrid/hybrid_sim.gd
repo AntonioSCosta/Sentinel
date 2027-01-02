@@ -444,6 +444,9 @@ const CELL := 48.0
 # step of the clock (every fourth, the very largest), by as much time as has gone by. Viriato in the player's hand, the missiles and the clock itself never wait.
 const TURNS := [[130, 1], [260, 2], [400, 3], [100000, 4]]
 const STALE_PX := 24.0
+# R10-A.5: a man who came up to his place at full pace was pushed out of it by his neighbours and came again, several times a second.
+const ARRIVE := 4.0         # he slows down over the last steps: px/s for every px he still has to go
+const JOSTLE := 14.0        # px/s: standing, he does not shift his feet for less of a push than this
 var _cols := 1
 var _rows := 1
 var _head := {"lus": PackedInt32Array(), "rom": PackedInt32Array()}
@@ -451,6 +454,7 @@ var _next := PackedInt32Array()
 var _at := PackedVector2Array()     ## where each stood when the squares were made
 var _push := PackedVector2Array()
 var one_core := false     ## the crowd looks round one after another, as the test that compares the two asks
+var hero_from := Vector2.ZERO     ## where Viriato stood a step ago: whoever draws him goes from there to where he is
 var turns := 1            ## in how many turns everybody is stepped once
 var beat := 0             ## how often that has happened; the same as tick_count when nobody has to wait
 var _near: Array[PackedInt32Array] = []   # R5A: who stands near whom this step, so a crowd costs what it touches and not its square
@@ -1970,6 +1974,7 @@ func step(dt := FIXED_DT) -> void:
 			if o.kind == "fire_roll":
 				_step_fire_roll(o, before)
 
+	if hero != null: hero_from = hero.pos
 	if control_mode == ControlMode.MODE_B_HYBRID and hero != null and hero.alive and not hero.extracted:
 		_step_hero_direct(dt)
 
@@ -3944,9 +3949,11 @@ func _step_fighters(step_dt: float) -> void:
 				if f.in_ford and f.role == "legionario":
 					sp *= 0.68
 				if f.mounted: sp *= lerpf(cavalry_terrain_factor(f.pos), 1.0, f.horse_sure)
+				if f.target == null: sp = minf(sp, to.length() * ARRIVE)
 				seek = to.normalized() * sp
 
 		var desired := seek + sep
+		if seek == Vector2.ZERO and sep.length_squared() < JOSTLE * JOSTLE: desired = Vector2.ZERO
 		# Our men step round one another; a Roman keeps his place in the rank, except among walls (R5C).
 		var nimble := f.side == "lus" or walls or raid != null or f.mounted
 		if nimble and seek.length_squared() > 25.0:

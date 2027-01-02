@@ -43,6 +43,7 @@ var _box_rect := Rect2()
 var _box_active := false
 var show_interact_prompt := false
 var is_paused_view := false
+var between := 0.0               ## s: how far the clock on the wall is past the last step of the simulation
 var _font: Font = ThemeDB.fallback_font
 var _t := 0.0
 var _view := Rect2()
@@ -341,6 +342,14 @@ func add_fx(ev: Dictionary) -> void:
 func _in_view(p: Vector2) -> bool:
 	return _view.size == Vector2.ZERO or _view.has_point(p)
 
+## Where a man is now, which is not where his last step left him: frames fall between steps, and in a crowd he waits for his turn.
+## He goes on as he was going. Viriato in the player's hand never waits for a turn, and is drawn between his last two places, so
+## that he neither runs past a stop nor swims into a rock.
+func drawn_at(f: HybridSim.Fighter) -> Vector2:
+	if not f.alive: return f.pos
+	if f.is_hero and sim.control_mode == HybridSim.ControlMode.MODE_B_HYBRID: return sim.hero_from.lerp(f.pos, between / HybridSim.FIXED_DT)
+	return f.pos + f.vel * (posmod(sim.tick_count - f.idx, sim.turns) * HybridSim.FIXED_DT + between)
+
 func step_visuals(dt: float) -> void:
 	_t += dt
 	if sim == null: return
@@ -401,9 +410,7 @@ func step_visuals(dt: float) -> void:
 		if not f.alive:
 			if d.settled == sky_tint: continue     # he lies where he fell
 			if f.death_t <= 0.0: d.settled = sky_tint
-		# A man who waits his turn goes on as he was going.
-		var late := posmod(sim.tick_count - f.idx, sim.turns)
-		root.position = (f.pos + f.vel * (late * HybridSim.FIXED_DT)).round() if late > 0 and f.alive else f.pos.round()
+		root.position = drawn_at(f)
 		var action_offset := f.lunge_off + f.knock_off
 		# Free movement uses real travel direction. Aim remains independent for
 		# Viriato's attacks, throws, shields and dodges.
@@ -642,7 +649,7 @@ func _draw_under(c: Node2D) -> void:
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
 	if sim.raid == null or is_paused_view:
 		for f in sim.fighters:
-			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen and _view.has_point(f.pos): _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
+			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen and _view.has_point(f.pos): _foot_bar(c, drawn_at(f), Color(0.80, 0.22, 0.16, 0.50))
 	var check_squads: Array[HybridSim.Squad] = []
 	if (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or sim.deployment != null) and sim.hero_squad != null:
 		check_squads.append(sim.hero_squad)
@@ -655,7 +662,7 @@ func _draw_under(c: Node2D) -> void:
 		if not sq.selected or sq.alive_count() == 0: continue
 		for m in sq.alive_members():
 			var a := maxf(0.62, clampf(m.order_ack_t / 0.48, 0.0, 1.0))
-			_foot_bar(c, m.pos, Color(0.95, 0.86, 0.60, a) if m.is_hero else Color(0.80, 0.90, 0.66, a))
+			_foot_bar(c, drawn_at(m), Color(0.95, 0.86, 0.60, a) if m.is_hero else Color(0.80, 0.90, 0.66, a))
 		if sq != sim.hero_squad: _draw_standing_order(c, sq, 0.62)
 
 func _foot_bar(c: Node2D, at: Vector2, col: Color) -> void:
@@ -668,7 +675,7 @@ func _draw_standing_order(c: Node2D, sq: HybridSim.Squad, a: float) -> void:
 	var from := sq.centroid()
 	if sq.order == "attack" and sq.target_squad != null and sq.target_squad.alive_count() > 0:
 		var red := Color(0.95, 0.36, 0.28, a)
-		for m in sq.target_squad.alive_members(): _foot_bar(c, m.pos, red)
+		for m in sq.target_squad.alive_members(): _foot_bar(c, drawn_at(m), red)
 		var to := sq.target_squad.centroid()
 		if from.distance_to(to) > 60.0: c.draw_dashed_line(from, to, Color(red, a * 0.8), 1.2, 6.0)
 	elif sq.order in ["move", "defend"] and sq.path_i < sq.path.size():
@@ -781,7 +788,7 @@ func _draw_over(c: Node2D) -> void:
 	# 3. Active combat cues ONLY (enemy windup steel glint, Viriato active Caetra block, thin micro-HP when hurt)
 	for f in sim.fighters:
 		if not f.alive or f.extracted or not _view.has_point(f.pos): continue
-		var base := f.pos + f.lunge_off + f.knock_off
+		var base := drawn_at(f) + f.lunge_off + f.knock_off
 
 		if not f.is_hero and f.windup_t > 0.0:
 			var prog := 1.0 - clampf(f.windup_t / maxf(f.windup_max, 0.05), 0.0, 1.0)
@@ -950,7 +957,7 @@ func _draw_raid(c: Node2D) -> void:
 			c.draw_string(_font, cpos + Vector2(-4, -39), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 	for f in sim.fighters:
 		if f.side != "lus" or not f.alive or f.extracted or f.exposure <= 0.0: continue
-		var p := f.pos + Vector2(0, -36 * FIGURE_SCALE)
+		var p := drawn_at(f) + Vector2(0, -36 * FIGURE_SCALE)
 		var ec := Color(0.98, 0.80, 0.30, 0.9).lerp(Color(0.95, 0.25, 0.2, 0.95), clampf(f.exposure, 0.0, 1.0))
 		c.draw_arc(p, 5.0, 0, TAU, 12, Color(0, 0, 0, 0.5), 2.6)
 		c.draw_arc(p, 5.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(f.exposure, 0.15, 1.0), 12, ec, 1.8)
@@ -995,7 +1002,7 @@ func _draw_raid_goals(c: Node2D, r: RaidWatch) -> void:
 				c.draw_string(_font, p + Vector2(-6, 4), str(g.items.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 	for f in sim.fighters:
 		if f.side == "lus" and f.alive and not f.extracted and not f.raid_carry.is_empty():
-			c.draw_rect(Rect2(f.pos + Vector2(4, -30), Vector2(6, 4)), Color(0.75, 0.75, 0.8, 0.95))
+			c.draw_rect(Rect2(drawn_at(f) + Vector2(4, -30), Vector2(6, 4)), Color(0.75, 0.75, 0.8, 0.95))
 
 func _draw_order_confirmation(c: Node2D, o: Dictionary) -> void:
 	var u := clampf(float(o["t"]) / maxf(float(o["dur"]), 0.01), 0.0, 1.0)
