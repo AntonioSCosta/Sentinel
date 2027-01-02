@@ -31,7 +31,35 @@ const SKY_TINT := [Color(1, 1, 1), Color(0.83, 0.894, 0.933), Color(0.694, 0.78,
 
 static var _cache := {}
 
+## R10-A: what stands about the field in hundreds, on one sheet, so that a wood is drawn in a few calls instead of thousands.
+const SCENERY := ["oak", "holm", "copper", "pine", "fir", "poplar", "hut", "bluff", "granite", "rock", "cliff", "shadow", "heather", "scrub", "reed", "logs", "v_wall_a", "v_wall_b", "v_wall_side"]
+
+static func _pack_scenery() -> void:
+	var sheet := Image.create(512, 1024, false, Image.FORMAT_RGBA8)
+	var at := Vector2i(2, 2)
+	var tall := 0
+	var places := {}
+	for id: String in SCENERY:
+		var image := (load("res://assets/vau/%s.png" % id) as Texture2D).get_image()
+		if image.is_compressed(): image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		if at.x + image.get_width() + 2 > 512:
+			at = Vector2i(2, at.y + tall + 2)
+			tall = 0
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), at)
+		places[id] = Rect2(at, image.get_size())
+		at.x += image.get_width() + 2
+		tall = maxi(tall, image.get_height())
+	assert(at.y + tall <= 1024)
+	var whole := ImageTexture.create_from_image(sheet)
+	for id in places:
+		var part := AtlasTexture.new()
+		part.atlas = whole
+		part.region = places[id]
+		_cache[id] = part
+
 static func tex(id: String) -> Texture2D:
+	if id in SCENERY and not _cache.has(id): _pack_scenery()
 	if not _cache.has(id):
 		_cache[id] = load("res://assets/vau/%s.png" % id)
 	return _cache[id]

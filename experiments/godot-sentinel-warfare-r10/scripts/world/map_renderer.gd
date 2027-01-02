@@ -72,6 +72,9 @@ var _authored_ground: Texture2D
 var _o3_ruins := false
 var _roman_camp := false
 var battle_lighting := false
+var tree_grade := ShaderMaterial.new()
+var _shade_layers := {}
+var _gust := 0
 var _crowns := {}                    ## 32 px square -> the crowns over it, as [rect, number in _canopies]
 var _fade := PackedFloat32Array()    ## per crown, how solid it is to be, and how solid it is
 var _alpha := PackedFloat32Array()
@@ -100,6 +103,10 @@ func setup(p_map: EaglesRoadMap) -> void:
 	grade.shader = GRADE
 	grade.set_shader_parameter("sky", sky)
 	grade.set_shader_parameter("ruin_grade", _o3_ruins)
+	tree_grade.shader = GRADE
+	tree_grade.set_shader_parameter("sky", sky)
+	tree_grade.set_shader_parameter("ruin_grade", _o3_ruins)
+	tree_grade.set_shader_parameter("dapple", 0.14)
 
 	ground = _Painter.new()
 	ground.name = "Ground"
@@ -152,7 +159,7 @@ func setup(p_map: EaglesRoadMap) -> void:
 
 func set_sky(value: int) -> void:
 	sky = clampi(value, 0, 2)
-	grade.set_shader_parameter("sky", sky)
+	for g: ShaderMaterial in [grade, tree_grade]: g.set_shader_parameter("sky", sky)
 	if is_instance_valid(_ambient):
 		_ambient.color = BATTLE_AMBIENT[sky]
 	_update_battle_lights()
@@ -291,22 +298,31 @@ func _sprite(parent: Node, id: String, p: Vector2, k := 1.0) -> Sprite2D:
 	parent.add_child(sp)
 	return sp
 
+## R10-A: one layer of the ground for each colour of shadow. The engine draws neighbours in one call only while their colour stays
+## the same: soft shadows and crowns in turns cost a call each, thousands in a wood.
+func _shades(colour: Color) -> Node2D:
+	if not _shade_layers.has(colour):
+		_shade_layers[colour] = Node2D.new()
+		ground.add_child(_shade_layers[colour])
+	return _shade_layers[colour]
+
 ## A standing prop: sprite in the depth layer (origin = base), soft shadow on the ground.
 func _prop(id: String, p: Vector2, k: float, kind := "") -> Sprite2D:
 	var tex := VauArt.tex(id)
 	var w := float(tex.get_width()) * k
 	var h := float(tex.get_height()) * k
 	var tree := kind == "tree"
-	var shadow := _sprite(ground, "shadow", p + Vector2(w * 0.13, -h * 0.075))
+	var soft := 0.77 if tree else 0.6
+	var shadow := _sprite(_shades(Color(1, 1, 1, soft)), "shadow", p + Vector2(w * 0.13, -h * 0.075))
 	shadow.scale = Vector2(w * (1.64 if tree else 1.24) / 128.0, w * 0.51 / 64.0)
-	shadow.modulate.a = 0.77 if tree else 0.6
+	shadow.modulate.a = soft
 	var sp := _sprite(depth, id, p, k)
-	sp.material = grade
+	sp.material = tree_grade if tree or kind == "shrub" else grade
 	sp.offset.y = -float(tex.get_height()) * 0.5
 	if kind in ["tree", "shrub", "rock"]:
 		sp.flip_h = _rng.randf() < 0.5
 	if tree or kind == "shrub":
-		sp.modulate = Color.WHITE.darkened(_rng.randf_range(0.0, 0.14))
+		_rng.randf()      # R10-A: how dark each one is now comes from its place, in the shader (`dapple`)
 		# O3's surviving vegetation is muted; bright flowers and golden foliage
 		# should not compete with the blackened ruins and ancient stone.
 		if _o3_ruins:
@@ -314,7 +330,7 @@ func _prop(id: String, p: Vector2, k: float, kind := "") -> Sprite2D:
 		_wind.append([sp, _rng.randf() * 6.0, 0.015 if tree else 0.042])
 	if tree:
 		# A shadow of the actual crown ties the trunk to the forest floor.
-		var cast = _sprite(ground,id,p)
+		var cast = _sprite(_shades(Color(.07,.10,.16,.29)),id,p)
 		cast.flip_h = sp.flip_h
 		cast.offset.y = sp.offset.y
 		cast.transform = Transform2D(Vector2(k*.98,0),Vector2(-k*.66,k*.39),p)
@@ -805,9 +821,11 @@ func _paint_ruins(c: CanvasItem) -> void:
 ## Wind, hearth flicker and the fade of tree crowns above soldiers standing beneath them.
 func update_visuals(dt: float, unit_positions: Array) -> void:
 	_t += dt
-	grade.set_shader_parameter("time", _t)
+	for g: ShaderMaterial in [grade, tree_grade]: g.set_shader_parameter("time", _t)
 	_update_battle_lights()
-	for item in _wind:
+	_gust = (_gust + 1) % 3
+	for i in range(_gust, _wind.size(), 3):     # R10-A: a third of the trees a frame; they sway slowly
+		var item: Array = _wind[i]
 		var sp: Sprite2D = item[0]
 		sp.skew = sin(_t * 1.7 + float(item[1])) * float(item[2]) * (2.1 if sky == VauArt.SKY_RAIN else 1.0)
 	for g in _glows:

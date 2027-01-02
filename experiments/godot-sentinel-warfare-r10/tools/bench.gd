@@ -4,7 +4,7 @@ extends SceneTree
 ## Every frame belongs to the phase the battle is in:
 ##   apart    both armies stand out of reach          march   they walk at each other, nobody has struck
 ##   melee    blows are being struck                  retreat all our bands are ordered off the field at 40 s, at once
-##   after    one side is beaten, or the last of us has left
+##   after    one side is beaten, the last of us has left, or it is called off at 53 s; the roll is on the screen
 ## fps is frames over time. p95 and p99 are of single frames. behind: how much slower than real time the battle ran.
 
 var lab: LabMain
@@ -68,6 +68,7 @@ func _battle(id: String, n: int, shot: String) -> void:
 			lab.order_us = Time.get_ticks_usec()
 			sim.cmd_retreat(sim.lus_squads)
 			lab.order_us = Time.get_ticks_usec() - lab.order_us
+		if sim.sim_time >= 53.0 and not sim.ended: lab.act("leave")      # the field as it is then, and the roll of everybody
 		if struck: phase = "melee"
 		if withdrawn: phase = "retreat"
 		if sim.ended or not sim.aftermath.is_empty(): phase = "after"
