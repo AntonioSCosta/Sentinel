@@ -76,7 +76,7 @@ goes. How each ended, and the men left in the company:
 
 | Captain | Endings |
 |---|---|
-| calls the villages out (`host`) | held 16, partial 4, **broken 19**, starved 19, held 12 |
+| calls the villages out (`host`) | held 16, partial 4, **broken 20**, starved 19, held 12 |
 | fights with arms | partial 7, partial 4, starved 19, partial 4, starved 6 |
 | guerrilla | partial 14, partial 5, partial 5, submitted 3, starved 18 |
 | diplomat | held 18, held 4, starved 16, held 6, starved 21 |
@@ -100,6 +100,8 @@ spare. Hence the two rules about doors and about our own stores.
 - `tools/test_muster.gd`: sons, bread and Romans counted before and after; refusals; home again; the whole road from request to result;
   told twice changes nothing; saves; both languages.
 - `tools/capture_muster.gd`: the same from the Villages window to the report, in a real window, in both languages.
+- Full regression of 60 suites on the final code: 59 clean. The other is the raid of seed 151 in `test_campaign_missions`, inherited from
+  R10-B and explained there.
 - `tools/sim_war.gd --plan=host`: whole campaigns by a scripted captain who calls the villages out.
 
 ## Play it
