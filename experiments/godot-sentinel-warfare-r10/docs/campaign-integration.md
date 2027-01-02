@@ -33,7 +33,7 @@ Starting points to be tested, not results. Both sides counted.
 
 Two rules keep this honest. **Vetilius in the field is always stronger than an unprepared company**, and the player is told so before contact. **What the player did before shows in his army**: food cut, convoys lost and villages that refused him already take men from him in `war.gd`, and should go on doing so at the larger size.
 
-An ambush in thickets is what Appian describes, so the decisive battle should be won by choosing the ground. The lab agrees at forty a side: the Roman line wins in the open and loses in the woods. At a hundred a side the woods only make it even, which has to be balanced before this is built.
+An ambush in thickets is what Appian describes, so the decisive battle should be won by choosing the ground. The lab agrees since R10-A.5: at 40, 100 and 250 a side the Roman line comes out ahead in the open and loses in the woods.
 
 ## What the request and the result need
 

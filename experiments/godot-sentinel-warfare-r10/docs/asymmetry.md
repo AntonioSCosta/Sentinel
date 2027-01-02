@@ -15,24 +15,32 @@ No side has a bonus. The engine reads `data/doctrine.json`, which has one entry 
 
 ## Equal numbers on four fields
 
-`tools/test_doctrine.gd --on=…`; the same armies, we attack front to front, except "flank", where half of ours waits out on the wings and comes in from the side once the fight has begun. A side is beaten when two thirds of it are dead **or have fled**, so it can lose with fewer dead. Battles undecided after 80 seconds count for neither.
+`tools/test_doctrine.gd --on=…`; the same armies, we attack front to front, except "flank", where half of ours waits out on the wings and comes in from the side once the fight has begun. Nobody is a veteran, an officer or Viriato. Average of the men still standing and not running at the end: when one side had half of what the other had, or after 80 seconds.
 
-| Field | A side | Battles | Romans win | We win | Undecided | Roman dead | Our dead | Roman order in the fight |
-|---|---|---|---|---|---|---|---|---|
-| Open | 40 | 6 | 4 | 0 | 2 | 4 | 56 | 0.66 |
-| Woods | 40 | 6 | 0 | 5 | 1 | 9 | 24 | 0.34 |
-| Rocky | 40 | 6 | 0 | 4 | 2 | 25 | 42 | 0.48 |
-| Open, attacked from the sides | 40 | 6 | 0 | 1 | 5 | 59 | 40 | 0.74 |
-| Open | 100 | 3 | 2 | 0 | 1 | 9 | 67 | 0.74 |
-| Woods | 100 | 3 | 1 | 1 | 1 | 16 | 63 | 0.42 |
-| Rocky | 100 | 3 | 3 | 0 | 0 | 10 | 75 | 0.58 |
-| Open, attacked from the sides | 100 | 3 | 2 | 0 | 1 | 33 | 60 | 0.63 |
+| Field | 40 a side: Romans, ours | 100 a side | 250 a side |
+|---|---|---|---|
+| Open | **35**, 15 | **87**, 45 | **170**, 109 |
+| Rocky | 17, 18 | 31, **75** | 77, **200** |
+| Woods | 6, **29** | 23, **73** | 74, **215** |
+| Open, attacked from the sides | 17, **33** | 52, **64** | 150, 147 |
 
-**At forty a side it does what was wanted.** The legion wins in the open and loses almost nobody doing it; in the woods and among rocks it loses; attacked from the sides in the open it loses more men than we do.
+Three battles for each figure at 40 and 100 (two in the woods), two at 250. All rows, with dead, fled and order: [equal-battles-r10a5.txt](measured/equal-battles-r10a5.txt).
 
-**At a hundred a side the Romans are too strong.** The woods only make it even, rocky ground is theirs, and an attack from the sides costs them more but does not beat them. The likely reason, not tested, is that in a large band the men behind steady the rest, and broken ground does not yet take that away. This is the first thing to balance, after somebody has played it.
+**What it does now.** In the open the Romans come out ahead at every size. In the woods they lose at every size, among rocks from a hundred a side. Going round them takes that advantage away, and at forty or a hundred beats them.
 
-Few seeds were run: read these as a direction, not as percentages. All these battles are fought with one plain order to attack; nobody picks his ground or his moment.
+**What it does not do.** In the open, large battles are not over after 80 seconds: the Romans are well ahead, not victorious. At 250 a side an attack from the sides only makes it even. At forty a side rocky ground is even. Few battles were run: read these as a direction, not as percentages. Everybody fights with one plain order to attack; nobody picks his ground or his moment.
+
+## What was wrong before R10-A.5
+
+Roman bands of twenty used to win everywhere. Each cause was found by measuring, and none was mended with a bonus for a side.
+
+| Cause | What was done |
+|---|---|
+| The help of the men beside you counted in full among trees, and in a large band everybody has somebody beside him | It depends on the ground, as order does |
+| Whole bands ran with nearly all their men steady, when one counter ran out | A band breaks when a third of its men are shaken or gone |
+| Men walked through the enemy line to reach somebody less busy behind it; the lines turned into one heap | Each fights the man in front of him. At a hundred a side, 39 % of our men at blows now have enemies before and behind them, not 58 % |
+| Half a line was worth half a line, so the Romans kept most of their protection among rocks | A wall of shields protects from 35 % of it upwards, and fully at 85 % |
+| For each man who fell, everybody behind him moved one place sideways | The man behind steps up |
 
 ## What the sources say
 
