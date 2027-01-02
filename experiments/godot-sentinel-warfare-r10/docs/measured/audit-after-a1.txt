@@ -1,0 +1,24 @@
+1 identity   100 people: 100 numbers, 0 men share theirs with an enemy
+1 identity   198 people: 198 numbers, 0 men share theirs with an enemy
+1 identity   200 people: 200 numbers, 0 men share theirs with an enemy
+1 identity   300 people: 300 numbers, 0 men share theirs with an enemy
+1 identity   500 people: 500 numbers, 0 men share theirs with an enemy
+2 search     100 people out of reach: 5.33 ms a step; everybody looking for a foe once: 0.12 ms
+2 search     200 people out of reach: 4.14 ms a step; everybody looking for a foe once: 0.24 ms
+2 search     300 people out of reach: 4.64 ms a step; everybody looking for a foe once: 0.36 ms
+2 search     500 people out of reach: 6.24 ms a step; everybody looking for a foe once: 0.36 ms
+3 retreat    100 people, open: the order 0.3 ms, worst step after it 5.7 ms; all the Romans breaking at once, worst step 7.9 ms
+3 retreat    100 people, rocky: the order 1.1 ms, worst step after it 7.0 ms; all the Romans breaking at once, worst step 8.3 ms
+3 retreat    200 people, open: the order 1.0 ms, worst step after it 5.2 ms; all the Romans breaking at once, worst step 8.3 ms
+3 retreat    200 people, rocky: the order 1.2 ms, worst step after it 5.8 ms; all the Romans breaking at once, worst step 8.8 ms
+3 retreat    300 people, open: the order 1.2 ms, worst step after it 6.1 ms; all the Romans breaking at once, worst step 8.4 ms
+3 retreat    300 people, rocky: the order 1.1 ms, worst step after it 6.8 ms; all the Romans breaking at once, worst step 13.4 ms
+3 retreat    500 people, open: the order 2.5 ms, worst step after it 8.9 ms; all the Romans breaking at once, worst step 23.5 ms
+3 retreat    500 people, rocky: the order 2.2 ms, worst step after it 16.1 ms; all the Romans breaking at once, worst step 21.3 ms
+4 front      10 men: Line 5 abreast, Compact 3, Loose 4; asked for 30: 10
+4 front      20 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 20
+4 front      40 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 30
+4 front      80 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 30
+5 horse      19 Equites on 18 Blades, 45 s, four seeds together: 52 charges home, 0 thrown back, 18 of ours dead, 4 riders dead, 31 fled; a horse is never lost without its rider: the engine has one body for both
+5 horse      19 Equites on 18 Spears, 45 s, four seeds together: 53 charges home, 0 thrown back, 16 of ours dead, 13 riders dead, 52 fled; a horse is never lost without its rider: the engine has one body for both
+7 missiles   thrown by the Romans in 40 s, by kind of man: { "velite": 59 } (legionaries in the field: 25)

@@ -1,0 +1,80 @@
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 25 people on 84x50 tiles | load 255 ms | 68 MB | BROKEN OFF after 53 s, 3 Romans and 1 of ours down
+  the order to retreat alone took 1.4 ms
+  apart    353 fps | p50   2.7 p95   3.9 p99   4.9 max    7.8 ms | step  0.94 worst    1.9 ms | figures  0.52 ms |  107 calls | runs at 101 % of real time
+  march    275 fps | p50   3.3 p95   5.7 p99   7.4 max   10.9 ms | step  1.55 worst    3.8 ms | figures  0.64 ms |  121 calls | runs at 102 % of real time
+  melee    296 fps | p50   3.0 p95   5.2 p99   7.4 max   14.1 ms | step  1.72 worst    6.2 ms | figures  0.55 ms |  148 calls | runs at 100 % of real time
+  retreat   336 fps | p50   2.8 p95   4.2 p99   4.8 max   11.1 ms | step  1.24 worst    4.9 ms | figures  0.50 ms |  129 calls | runs at 100 % of real time
+  after    400 fps | p50   2.4 p95   3.0 p99   3.6 max   10.9 ms | step  0.00 worst    0.0 ms | figures  0.34 ms |  130 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 50 people on 84x50 tiles | load 275 ms | 69 MB | BROKEN OFF after 53 s, 3 Romans and 3 of ours down
+  the order to retreat alone took 2.7 ms
+  apart    285 fps | p50   3.2 p95   5.1 p99   5.6 max    8.0 ms | step  1.71 worst    3.1 ms | figures  0.80 ms |  148 calls | runs at 101 % of real time
+  march    242 fps | p50   3.7 p95   6.2 p99   7.0 max   13.4 ms | step  2.50 worst    4.9 ms | figures  0.93 ms |  158 calls | runs at 101 % of real time
+  melee    212 fps | p50   3.9 p95   8.0 p99   8.8 max   16.5 ms | step  3.58 worst    8.9 ms | figures  0.92 ms |  178 calls | runs at 100 % of real time
+  retreat   222 fps | p50   4.0 p95   7.1 p99   9.5 max   20.4 ms | step  2.57 worst    5.6 ms | figures  0.85 ms |  147 calls | runs at 101 % of real time
+  after    289 fps | p50   3.3 p95   4.1 p99   4.4 max   13.6 ms | step  0.00 worst    0.0 ms | figures  0.58 ms |  178 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 100 people on 96x58 tiles | load 314 ms | 71 MB | BROKEN OFF after 53 s, 6 Romans and 8 of ours down
+  the order to retreat alone took 1.8 ms
+  apart    164 fps | p50   5.1 p95   9.3 p99  16.1 max   17.2 ms | step  3.75 worst    8.6 ms | figures  1.62 ms |  177 calls | runs at 101 % of real time
+  march    135 fps | p50   5.8 p95  11.4 p99  19.6 max   21.3 ms | step  5.11 worst   11.8 ms | figures  1.72 ms |  207 calls | runs at 101 % of real time
+  melee     93 fps | p50  11.2 p95  19.0 p99  27.3 max   44.1 ms | step  8.22 worst   19.2 ms | figures  1.66 ms |  226 calls | runs at 100 % of real time
+  retreat   143 fps | p50   5.3 p95  12.0 p99  19.8 max   29.8 ms | step  5.42 worst   14.6 ms | figures  1.42 ms |  196 calls | runs at 100 % of real time
+  after    222 fps | p50   4.2 p95   6.9 p99   7.9 max   18.2 ms | step  0.00 worst    0.0 ms | figures  1.15 ms |  201 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 150 people on 112x68 tiles | load 391 ms | 74 MB | BROKEN OFF after 53 s, 8 Romans and 25 of ours down
+  the order to retreat alone took 2.7 ms
+  apart    128 fps | p50   7.2 p95  14.1 p99  15.4 max   23.4 ms | step  3.00 worst    5.7 ms | figures  2.59 ms |  211 calls | runs at 101 % of real time
+  march    112 fps | p50   8.6 p95  16.2 p99  18.2 max   19.0 ms | step  4.01 worst    7.1 ms | figures  2.65 ms |  292 calls | runs at 101 % of real time
+  melee    104 fps | p50  10.1 p95  13.7 p99  16.1 max   23.0 ms | step  5.17 worst    9.0 ms | figures  2.39 ms |  295 calls | runs at 100 % of real time
+  retreat   126 fps | p50   7.3 p95  12.0 p99  14.0 max   24.3 ms | step  3.96 worst    6.9 ms | figures  2.23 ms |  237 calls | runs at 100 % of real time
+  after    181 fps | p50   5.4 p95   6.8 p99   8.2 max   24.5 ms | step  0.00 worst    0.0 ms | figures  1.87 ms |  232 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 200 people on 136x88 tiles | load 492 ms | 76 MB | BROKEN OFF after 53 s, 13 Romans and 19 of ours down
+  the order to retreat alone took 2.1 ms
+  apart    110 fps | p50   9.2 p95  12.3 p99  15.1 max   17.7 ms | step  3.60 worst    6.2 ms | figures  3.06 ms |  260 calls | runs at 101 % of real time
+  march     88 fps | p50  11.8 p95  16.0 p99  18.3 max   29.1 ms | step  5.00 worst    8.1 ms | figures  3.33 ms |  343 calls | runs at 101 % of real time
+  melee     78 fps | p50  13.6 p95  16.7 p99  19.2 max   32.9 ms | step  6.47 worst   16.8 ms | figures  3.05 ms |  346 calls | runs at 100 % of real time
+  retreat    93 fps | p50  11.3 p95  14.4 p99  17.3 max   29.8 ms | step  5.01 worst    9.9 ms | figures  3.06 ms |  295 calls | runs at 100 % of real time
+  after    108 fps | p50   8.9 p95  11.3 p99  12.0 max   35.7 ms | step  0.00 worst    0.0 ms | figures  3.69 ms |  292 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 300 people on 136x88 tiles | load 521 ms | 80 MB | BROKEN OFF after 53 s, 18 Romans and 31 of ours down
+  the order to retreat alone took 1.4 ms
+  apart     92 fps | p50  11.4 p95  13.6 p99  14.4 max   23.1 ms | step  3.77 worst    5.3 ms | figures  4.19 ms |  266 calls | runs at 101 % of real time
+  march     72 fps | p50  14.3 p95  17.5 p99  21.3 max   29.9 ms | step  5.28 worst   10.5 ms | figures  4.50 ms |  432 calls | runs at 101 % of real time
+  melee     61 fps | p50  16.5 p95  19.2 p99  24.8 max   37.6 ms | step  7.11 worst   12.9 ms | figures  4.08 ms |  441 calls | runs at 100 % of real time
+  retreat    77 fps | p50  13.6 p95  16.2 p99  17.1 max   33.7 ms | step  5.52 worst    9.7 ms | figures  3.93 ms |  378 calls | runs at 100 % of real time
+  after    120 fps | p50   8.4 p95   9.2 p99  10.0 max   35.3 ms | step  0.00 worst    0.0 ms | figures  3.68 ms |  362 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+open_field, 500 people on 160x110 tiles | load 658 ms | 88 MB | BROKEN OFF after 53 s, 29 Romans and 53 of ours down
+  the order to retreat alone took 2.9 ms
+  apart     55 fps | p50  18.1 p95  23.6 p99  24.2 max   32.8 ms | step  5.16 worst    7.7 ms | figures  6.69 ms |  349 calls | runs at 101 % of real time
+  march     42 fps | p50  23.4 p95  30.1 p99  37.4 max   40.4 ms | step  6.73 worst   10.7 ms | figures  7.47 ms |  579 calls | runs at 100 % of real time
+  melee     34 fps | p50  30.4 p95  38.0 p99  46.7 max   53.9 ms | step  8.87 worst   14.5 ms | figures  6.62 ms |  623 calls | runs at 100 % of real time
+  retreat    45 fps | p50  21.0 p95  29.5 p99  32.2 max   37.8 ms | step  7.04 worst   12.2 ms | figures  6.35 ms |  521 calls | runs at 100 % of real time
+  after     78 fps | p50  12.9 p95  14.3 p99  14.7 max   49.4 ms | step  0.00 worst    0.0 ms | figures  6.51 ms |  446 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+woodland, 100 people on 96x58 tiles | load 368 ms | 79 MB | BROKEN OFF after 53 s, 3 Romans and 9 of ours down
+  the order to retreat alone took 2.2 ms
+  apart    133 fps | p50   6.7 p95  10.3 p99  11.0 max   21.5 ms | step  3.61 worst    5.4 ms | figures  2.06 ms |  288 calls | runs at 102 % of real time
+  march    107 fps | p50   9.5 p95  12.8 p99  15.1 max   25.1 ms | step  5.04 worst    8.2 ms | figures  2.21 ms |  392 calls | runs at 101 % of real time
+  melee     89 fps | p50  12.3 p95  15.7 p99  16.7 max   30.8 ms | step  7.53 worst   11.4 ms | figures  2.01 ms |  372 calls | runs at 100 % of real time
+  retreat   112 fps | p50   8.7 p95  13.6 p99  14.7 max   24.4 ms | step  6.04 worst    9.7 ms | figures  1.97 ms |  275 calls | runs at 100 % of real time
+  after    184 fps | p50   5.3 p95   6.3 p99   6.7 max   19.7 ms | step  0.00 worst    0.0 ms | figures  1.78 ms |  289 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+woodland, 200 people on 136x88 tiles | load 547 ms | 91 MB | BROKEN OFF after 53 s, 10 Romans and 11 of ours down
+  the order to retreat alone took 3.6 ms
+  apart     83 fps | p50  12.6 p95  14.4 p99  14.7 max   23.9 ms | step  3.48 worst    4.9 ms | figures  3.83 ms |  480 calls | runs at 101 % of real time
+  march     66 fps | p50  15.4 p95  17.8 p99  21.8 max   28.4 ms | step  4.96 worst   10.0 ms | figures  4.11 ms |  634 calls | runs at 101 % of real time
+  melee     61 fps | p50  16.5 p95  19.0 p99  23.4 max   29.6 ms | step  6.55 worst   11.3 ms | figures  3.86 ms |  607 calls | runs at 100 % of real time
+  retreat    78 fps | p50  13.4 p95  15.6 p99  18.0 max   30.7 ms | step  4.83 worst   11.1 ms | figures  3.76 ms |  433 calls | runs at 100 % of real time
+  after    105 fps | p50   9.5 p95  10.6 p99  13.1 max   30.5 ms | step  0.00 worst    0.0 ms | figures  3.94 ms |  464 calls | runs at   0 % of real time
+GPU NVIDIA GeForce GTX 1060 6GB | (1600, 900) | vsync 0
+cavalry, 120 people on 112x68 tiles | load 368 ms | 73 MB | BROKEN OFF after 53 s, 2 Romans and 3 of ours down
+  the order to retreat alone took 2.4 ms
+  apart    156 fps | p50   5.0 p95  10.4 p99  11.1 max   17.6 ms | step  4.63 worst    6.5 ms | figures  1.60 ms |  202 calls | runs at 101 % of real time
+  march    112 fps | p50   9.2 p95  14.2 p99  16.3 max   33.2 ms | step  6.68 worst   10.8 ms | figures  1.78 ms |  276 calls | runs at 101 % of real time
+  melee     91 fps | p50  12.1 p95  15.9 p99  17.0 max   33.2 ms | step  8.27 worst   13.3 ms | figures  1.66 ms |  320 calls | runs at 100 % of real time
+  retreat   125 fps | p50   6.1 p95  13.3 p99  15.0 max   32.7 ms | step  6.55 worst   13.0 ms | figures  1.56 ms |  224 calls | runs at 100 % of real time
+  after    220 fps | p50   4.5 p95   5.2 p99   6.1 max   21.1 ms | step  0.00 worst    0.0 ms | figures  1.36 ms |  235 calls | runs at   0 % of real time

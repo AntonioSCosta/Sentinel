@@ -1,0 +1,17 @@
+R10-A.5, tools/test_doctrine.gd, code of this commit. 'men' is a side; Roman bands of 20 (40 and 100 a side) or 50 (250 a side).
+left: standing and not running when one side had half of the other or 80 seconds had passed; a battle counts as won only in the first case.
+order: how much of their line the Romans at blows kept. mixed: of our men at blows, how many had steady enemies before and behind.
+
+field     men band  n  Rom/Lus/- | dead R L | fled R L | left R L | order | busy R L | s
+flank      40  20   3  0/1/2 |  10.0   3.7 |  12.7   3.0 |  17.3  33.3 | 0.77 | 0.83 0.83 | mixed 0.11 | 80
+flank     100  20   3  0/1/2 |  16.7  15.7 |  31.3  20.7 |  52.0  63.7 | 0.68 | 0.84 0.76 | mixed 0.34 | 75
+open       40  20   3  3/0/0 |   5.0   9.0 |   0.0  15.7 |  35.0  15.3 | 0.75 | 0.92 0.97 | mixed 0.33 | 80
+open      100  20   3  1/0/2 |   9.0  17.7 |   3.7  37.7 |  87.3  44.7 | 0.77 | 0.92 0.97 | mixed 0.39 | 80
+rocky      40  20   3  1/1/1 |   6.3   8.3 |  16.7  14.0 |  17.0  17.7 | 0.51 | 0.89 0.89 | mixed 0.28 | 67
+rocky     100  20   3  0/2/1 |  16.0  14.0 |  53.0  11.3 |  31.0  74.7 | 0.57 | 0.92 0.92 | mixed 0.31 | 68
+flank     250  50   2  0/0/2 |  39.0  41.0 |  61.5  62.0 | 149.5 147.0 | 0.70 | 0.84 0.87 | mixed 0.40 | 80
+open      250  50   2  0/0/2 |  32.0  55.5 |  48.0  85.5 | 170.0 109.0 | 0.77 | 0.85 0.94 | mixed 0.43 | 80
+rocky     250  50   2  0/2/0 |  43.5  36.0 | 129.5  14.0 |  77.0 200.0 | 0.54 | 0.88 0.89 | mixed 0.43 | 52
+woodland   40  20   2  0/2/0 |   6.0   4.0 |  28.5   7.0 |   5.5  29.0 | 0.29 | 0.94 0.81 | mixed 0.35 | 55
+woodland  100  20   2  0/2/0 |  15.5  12.5 |  62.0  15.0 |  22.5  72.5 | 0.40 | 0.92 0.88 | mixed 0.32 | 62
+woodland  250  50   2  0/2/0 |  35.5  28.0 | 141.0   7.0 |  73.5 215.0 | 0.40 | 0.90 0.88 | mixed 0.41 | 45

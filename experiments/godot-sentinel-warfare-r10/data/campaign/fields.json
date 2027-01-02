@@ -1,0 +1,27 @@
+{
+  "about": "R5A: the ground of a campaign battle (scripts/world/battlefield_generator.gd). sizes: tiles of 16 px, the first row that holds everybody on the field. families: forest is the share of the land under trees, crags the rock outcrops on a 64 x 40 field, scarps the cliffs with high ground above them, walls the farm plots with dry-stone walls, defile whether rock pinches the road. slow is the movement cost under the trees or on broken ground. gap_px: how far apart the two sides start (ambush: from the road). deploy (R5E): how the company may form up before the battle, by how it came to it. reach: pixels a band may be from where it was posted, per_man more for every man of ours; foe: how near the nearest Roman it may stand; ahead: how much of the way to them it may take; works: how much farther than the bands a palisade or a straw ball may go (0: nothing can be built); works_foe: how near him a work may; wall: from a camp's palisade; ally: how far men who are not the company's will shift.",
+  "tries": 6,
+  "sizes": [
+    { "men": 32, "w": 64, "h": 40 },
+    { "men": 60, "w": 76, "h": 46 },
+    { "men": 100, "w": 90, "h": 54 },
+    { "men": 9999, "w": 102, "h": 62 }
+  ],
+  "families": {
+    "woodland": { "forest": 0.5, "crags": 5, "scarps": 0, "walls": 0, "defile": false, "slow": 1.3, "gap_px": { "ambush": 125, "meeting": 330, "roman": 380 } },
+    "open": { "forest": 0.05, "crags": 2, "scarps": 0, "walls": 3, "defile": false, "slow": 1.15, "gap_px": { "ambush": 205, "meeting": 390, "roman": 440 } },
+    "rocky": { "forest": 0.13, "crags": 15, "scarps": 3, "walls": 0, "defile": true, "slow": 1.15, "gap_px": { "ambush": 150, "meeting": 360, "roman": 410 } }
+  },
+  "kinds": { "forest": "woodland", "refuge": "woodland", "hills": "rocky", "mountain": "rocky", "pass": "rocky", "plain": "open" },
+  "deploy": {
+    "ambush": { "reach": 300, "foe": 82, "ahead": 9.0, "works": 1.4 },
+    "planned": { "reach": 460, "foe": 170, "ahead": 0.45, "works": 1.2 },
+    "village": { "reach": 330, "foe": 150, "ahead": 9.0, "works": 1.2 },
+    "assault": { "reach": 240, "foe": 176, "ahead": 9.0, "works": 1.0 },
+    "limited": { "reach": 100, "foe": 150, "ahead": 0.2, "works": 0 },
+    "per_man": 3.0, "works_foe": 34, "wall": 60, "ally": 120
+  },
+  "lean": 0.22,
+  "legion": 8,
+  "velites": 6
+}
