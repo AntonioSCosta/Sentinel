@@ -39,9 +39,15 @@ const HERO_POISE_S := 1.2                     # after one stagger a man keeps hi
 const LEAD_RADIUS := 100.0                    # men who see him fight beside them strike harder and hold their guard
 const LEAD_DAMAGE := 1.10
 const LEAD_BLOCK := 0.06
-const CAVALRY_SPEED := 76.0
 const CAVALRY_CHARGE_RUN := 26.0
 const CAVALRY_CHARGE_CD := 5.0
+# R10-A: horse and rider are hit, tire and are lost apart.
+const HORSE := ["equites", "ginete"]
+const HORSE_HIT := 0.42           # of the blows struck at a mounted man by hand, how many the horse takes
+const HORSE_SHOT := 0.60          # and of the missiles
+const HORSE_BLOWN := 25.0         # below this much wind (of 100) a horse neither charges nor gallops
+const RIDE_IN_S := 2.6            # horsemen stay at blows this long and then ride clear
+const RIDE_OUT := 190.0           # this far
 const WAR_HORN_RADIUS := 150.0
 const WAR_HORN_COOLDOWN := 22.0
 const WAR_HORN_STAMINA := 12.0
@@ -239,6 +245,14 @@ class Fighter extends RefCounted:
 	var camp_repath := 0.0
 	var combat_angle := NAN
 	# R10-A, from data/doctrine.json by kind of man
+	var mounted := false
+	var horse_hp := 0.0
+	var horse_max := 0.0
+	var horse_wind := 100.0      # its own breath, apart from his
+	var horse_speed := 76.0
+	var horse_sure := 0.0
+	var horse_lost := ""         # "killed" under him | "loose": he fell and it ran
+	var horses_felled := 0
 	var broken := 0.0            # how bad the ground is for a line where he stands (EaglesRoadMap.broken_at)
 	var turned := false          # he fights somebody who is not in front of his band
 	var order_kept := 0.0        # 0..1: how much of a formed line he is part of right now (HybridSim._order_aim)
@@ -328,6 +342,9 @@ class Squad extends RefCounted:
 	var _slot_form := -1
 	var _slot_n := -1
 	var relief_t := 0.0
+	var ride := ""              # horsemen after a charge: "out" while they ride clear to form up again
+	var ride_t := 0.0
+	var ride_foe: Squad = null
 	var turned_share := 0.0      # of its men at blows, how many fight somebody who is not in front of it
 	var lost_share := 0.0        # of the men it came with, how many have been killed
 	var _slot_cols := 0          # R10-A: the front and the way it faced when its men last took their places
@@ -472,6 +489,7 @@ var encounter_id := ""
 var encounter_title := ""
 var last_validation := {"ok": true, "errors": []}
 var projectiles: Array[Projectile] = []
+var fallen_horses: Array[Dictionary] = []   ## R10-A: {pos, left, side}, for whoever draws the field
 
 var stats := {}
 var campaign := false   ## a campaign battle (encounter data "campaign"): the band may break away at any time
@@ -554,6 +572,7 @@ func dispose() -> void:
 	_side.lus.clear()
 	_side.rom.clear()
 	_leaders.clear()
+	fallen_horses.clear()
 	turns = 1
 	beat = 0
 	_near.clear()
@@ -950,7 +969,7 @@ func _make_fighter(uid: int, side: String, role: String, is_h: bool, is_off: boo
 			f.max_hp = 110.0; f.weapon = WeaponKind.FALCATA; f.experience = 1
 		"velite":
 			f.max_hp = 76.0; f.ammo = 4; f.weapon = WeaponKind.SPEAR; f.experience = 1
-		"equites":
+		"equites", "ginete":
 			f.max_hp = 108.0; f.weapon = WeaponKind.SPEAR; f.experience = 2
 	if is_off:
 		f.experience = 3
@@ -972,6 +991,22 @@ func _equip(f: Fighter, kind: String) -> void:
 		f.throw_reach = d.throws.reach
 		f.throw_damage = d.throws.damage
 		f.throw_pierce = d.throws.pierce
+	if d.has("horse"):
+		f.mounted = true
+		f.horse_max = d.horse.strength
+		f.horse_hp = f.horse_max
+		f.horse_speed = d.horse.speed
+		f.horse_sure = d.horse.sure
+
+## The kind of foot soldier a horseman fights and looks like once his horse is dead.
+static func afoot(f: Fighter) -> String:
+	return f.role if f.mounted or f.role not in HORSE else str(drill_of(f.role).horse.afoot)
+
+## A band of horse, for as long as most of it still rides.
+func is_horse(sq: Squad) -> bool:
+	if sq.role not in HORSE: return false
+	var up := sq.alive_members()
+	return up.filter(func(m: Fighter): return m.mounted).size() * 2 > up.size()
 
 # ─────────────────────────── Direct Hero Actions (Mode B) ───────────────────────────
 
@@ -1360,6 +1395,8 @@ func _reset_order_members(sq: Squad) -> void:
 	sq.stall_pos = Vector2.INF
 	sq.stall_t = 0.0
 	sq.stall_n = 0
+	sq.ride = ""
+	sq.ride_t = 0.0
 	for m in sq.alive_members():
 		m.shun = null
 		if m.panicking:
@@ -1828,7 +1865,7 @@ func line_up(squads: Array, a: Vector2, b: Vector2) -> Array:
 	var fwd := Vector2.from_angle(heading)
 	var up := squads.filter(func(q): return q.alive_count() > 0)
 	up.sort_custom(func(p, q): return p.centroid().dot(right) < q.centroid().dot(right))
-	var horse := up.filter(func(q): return q.role == "equites")
+	var horse := up.filter(func(q): return is_horse(q))
 	var thrown := up.filter(func(q): return q != hero_squad and q not in horse and is_ranged(q))
 	var hand := up.filter(func(q): return q != hero_squad and q not in horse and q not in thrown)
 	if hand.is_empty():
@@ -2572,7 +2609,7 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		"espadeiro": base = 0.40
 		"viriato": base = 0.45
 		"velite": base = 0.16
-		"equites": base = 0.24
+		"equites", "ginete": base = 0.24
 		_: base = 0.0
 	if base <= 0.0:
 		return 0.0
@@ -2863,7 +2900,8 @@ func _squad_tick() -> void:
 		if mission_kind == "hold_zone":
 			_mission_assault_orders(rsq)
 			continue
-		if rsq.role == "equites":
+		if is_horse(rsq):
+			if _ride(rsq): continue
 			_roman_cavalry_orders(rsq)
 			continue
 		if rsq.role == "legionario":
@@ -2902,6 +2940,7 @@ func _squad_tick() -> void:
 	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
 		commanded.append(hero_squad)
 	for sq in commanded:
+		if sq.role in HORSE and sq.alive_count() > 0 and (sq.ride != "" or is_horse(sq)) and _ride(sq): continue
 		if sq.order != "attack" or sq.target_squad == null or sq.alive_count() == 0:
 			continue
 		if sq.target_squad.alive_count() == 0 or sq.target_squad.routed and aftermath.is_empty():
@@ -3046,6 +3085,8 @@ func _roman_cavalry_orders(sq: Squad) -> void:
 				sq.path = route
 				sq.path_i = 0
 			sq.repath_cd = 1.2
+		elif hunt:
+			if sq.repath_cd <= 0.0: _hunt(sq, center)
 		elif cart == null or cart.captured or cart.escaped:
 			# Threats out of scouting range: preserve the last position, do not chase blindly.
 			sq.order = "defend"
@@ -3389,7 +3430,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 
 		# Moving to an ordered hold position takes priority over opportunistic duels.
 		if marching:
-			_aim_at(f, _in_the_way(f, assigned_slot) if f.role != "equites" else null)     # horsemen ride on past
+			_aim_at(f, _in_the_way(f, assigned_slot) if not f.mounted else null)     # horsemen ride on past
 			f.goal = assigned_slot
 			f.has_goal = f.target == null and f.pos.distance_to(f.goal) > 5.0
 			f.running = f.pos.distance_to(f.goal) > 42.0 and f.fatigue_tier < 2
@@ -3464,7 +3505,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 					f.has_goal = f.pos.distance_to(f.goal) > 5.0
 					f.running = false
 				elif d > ideal_d + 4.0:
-					f.goal = _approach(f, foe, _combat_slot(f, foe, ideal_d) if f.role != "equites" else foe.pos + dir_from_foe * ideal_d + lat)
+					f.goal = _approach(f, foe, _combat_slot(f, foe, ideal_d) if not f.mounted else foe.pos + dir_from_foe * ideal_d + lat)
 					f.has_goal = true
 					f.running = (d > 62.0 or sq.order == "attack") and not f.wavering and f.guard_pause_t <= 0.0 and f.fatigue_tier < 2
 				elif d < ideal_d - 4.0:
@@ -3842,7 +3883,7 @@ func _step_fighters(step_dt: float) -> void:
 		f.poise_t = maxf(0.0, f.poise_t - dt)
 		f.detour_cd = maxf(0.0, f.detour_cd - dt)
 		f.shun_t = maxf(0.0, f.shun_t - dt)
-		if f.role == "equites":
+		if f.mounted:
 			f.charge_cd = maxf(0.0, f.charge_cd - dt)
 			if f.charge_windup and f.windup_t <= 0.0:
 				f.charge_windup = false
@@ -3899,19 +3940,19 @@ func _step_fighters(step_dt: float) -> void:
 				var sp := pace * ground
 				if f.in_ford and f.role == "legionario":
 					sp *= 0.68
-				if f.role == "equites": sp *= cavalry_terrain_factor(f.pos)
+				if f.mounted: sp *= lerpf(cavalry_terrain_factor(f.pos), 1.0, f.horse_sure)
 				seek = to.normalized() * sp
 
 		var desired := seek + sep
 		# Our men step round one another; a Roman keeps his place in the rank, except among walls (R5C).
-		var nimble := f.side == "lus" or walls or raid != null or f.role == "equites"
+		var nimble := f.side == "lus" or walls or raid != null or f.mounted
 		if nimble and seek.length_squared() > 25.0:
 			desired += _avoidance(f, i, seek)
 		var max_sp := pace * 1.28
 		if desired.length() > max_sp:
 			desired = desired.normalized() * max_sp
 		var stake_factor := stake_speed_factor(f.pos)
-		if f.role == "equites" and stake_factor < 1.0:
+		if f.mounted and stake_factor < 1.0:
 			stake_factor *= 0.68
 			f.charge_run = 0.0
 			if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
@@ -3928,7 +3969,7 @@ func _step_fighters(step_dt: float) -> void:
 			if f.stuck_t > 0.5 and f.detour_t <= 0.0:
 				f.stuck_t = 0.0
 				_go_round(f)
-		if f.role == "equites":
+		if f.mounted:
 			if cavalry_terrain_factor(f.pos) < 0.85 or stake_speed_factor(f.pos) < 1.0:
 				f.charge_run = 0.0
 				if f.charge_windup: stats["cavalry_charge_disrupted"] += 1
@@ -3940,7 +3981,13 @@ func _step_fighters(step_dt: float) -> void:
 
 		# Individual AI stamina consumption & recovery
 		var open_col := (f.group != null and f.group.formation == Formation2D.FormationType.COLUMN)
-		if f.running and moved > 0.10:
+		if f.mounted:
+			var bad := 1.0 - cavalry_terrain_factor(f.pos)
+			var gallop := f.vel.length() > f.horse_speed * 0.9
+			f.horse_wind = clampf(f.horse_wind + (-(5.5 + bad * 8.0) if gallop else (7.0 if moved < 0.12 * turns else 3.5)) * dt, 0.0, 100.0)
+			if not f.in_combat: _recover_stamina(f, 11.0 * dt)
+			elif f.guard_pause_t > 0.0: _recover_stamina(f, 11.5 * dt)
+		elif f.running and moved > 0.10:
 			var run_drain := 8.5 * (0.70 if open_col else 1.0)
 			_consume_stamina(f, run_drain * dt)
 		elif f.in_ford and f.in_combat:
@@ -4070,6 +4117,7 @@ func _try_start_ai_attack(f: Fighter) -> void:
 			stats["cavalry_charge_started"] += 1
 			fx_requested.emit({"kind": "charge", "pos": f.pos, "dir": atk_dir, "scale": 1.0})
 			f.charge_cd = CAVALRY_CHARGE_CD
+			f.horse_wind = maxf(0.0, f.horse_wind - 14.0)
 			f.charge_run = 0.0
 			fx_requested.emit({"kind": "dust", "pos": f.pos, "dir": -atk_dir, "scale": 1.3})
 		f.windup_target = t
@@ -4120,7 +4168,7 @@ func _release_ai_throw(f: Fighter) -> void:
 func _resolve_ai_strike(f: Fighter) -> void:
 	var t := f.windup_target
 	f.windup_target = null
-	var charge := f.charge_windup and f.role == "equites" and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
+	var charge := f.charge_windup and f.mounted and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
 	f.charge_windup = false
 	f.strike_anim_t = 0.24
 	f.strike_dir = f.windup_dir
@@ -4158,11 +4206,15 @@ func _resolve_ai_strike(f: Fighter) -> void:
 	var dmg := rng.randf_range(9.8, 13.4)
 	if charge:
 		stats["cavalry_charges"] += 1
-		dmg *= 1.55
+		# R10-A: a horse does not run onto a line that stands shoulder to shoulder; it goes through men who do not.
+		if t.order_kept > 0.55 and _classify_arc(t, dir) == "front": dmg *= 0.8
+		else:
+			dmg *= 1.55
+			_shock_morale(t, 9.0)
 	if f.role == "espadeiro": dmg *= 1.08    # Falcata cleave bite
 	if f.role == "lanceiro": dmg *= 1.05     # Spear reach & thrust
 	if f.role == "legionario": dmg *= 1.02
-	if f.role == "equites": dmg *= 1.06
+	if f.mounted: dmg *= 1.06
 	if f.is_officer: dmg *= 1.16
 	if f.is_hero: dmg *= 1.32
 	dmg *= _exp_dmg_mult(f.experience)
@@ -4268,6 +4320,11 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 	if attacker != null:
 		dmg *= 0.72
 		if t.order_kept > 0.0 and _classify_arc(t, dir) == "front": dmg *= 1.0 - ORDER_TAKEN * t.order_kept
+	if t.mounted and attacker != null and rng.randf() < (HORSE_SHOT if attacker.pos.distance_squared_to(t.pos) > 46.0 * 46.0 else HORSE_HIT):
+		fx_requested.emit({"kind": "damage", "id": t.id, "pos": t.pos, "dir": dir, "scale": clampf(dmg / 22.0, 0.6, 1.4)})
+		t.horse_hp -= dmg
+		if t.horse_hp <= 0.0: _horse_falls(t, attacker, dir)
+		return
 	t.hp -= dmg
 	if attacker != null:
 		var how := "%s_%s" % [attacker.side, "missile" if attacker.pos.distance_squared_to(t.pos) > 46.0 * 46.0 else "hand"]
@@ -4290,6 +4347,7 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 		t.throw_windup_t = 0.0
 		t.throwing = false
 		t.blocking = false
+		if t.mounted: t.horse_lost = "loose"
 		t.knock_off = dir * 14.0
 		t.pos = _slide_passable(t.pos, t.pos + dir * 7.0)
 		if raid != null:
@@ -4315,6 +4373,84 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 			stats["rom_dead"] += 1
 		if t.is_officer or t.is_hero:
 			_leader_falls(t)
+
+## R10-A: the horse is killed under him. He is the same man, with the same number and in the same band, on his own feet.
+func _horse_falls(f: Fighter, by: Fighter, dir: Vector2) -> void:
+	f.mounted = false
+	f.horse_hp = 0.0
+	f.horse_lost = "killed"
+	f.charge_windup = false
+	f.charge_run = 0.0
+	f.windup_t = 0.0
+	f.throw_windup_t = 0.0
+	f.throwing = false
+	f.stagger_t = maxf(f.stagger_t, 1.1)
+	f.knock_off = dir * 9.0
+	fallen_horses.append({"pos": f.pos, "left": f.facing_left, "side": f.side})
+	stats["%s_horses_dead" % f.side] = int(stats.get("%s_horses_dead" % f.side, 0)) + 1
+	fx_requested.emit({"kind": "kill", "pos": f.pos, "dir": dir, "scale": 1.3})
+	sfx_requested.emit("kill_drop", f.pos)
+	_shock_morale(f, 12.0)
+	f.hp = maxf(1.0, f.hp - rng.randf_range(4.0, 14.0))     # the fall; it takes a blow to kill him
+	if by != null and by.side != f.side: by.horses_felled += 1
+
+## R10-A: horsemen do not stand and fence. After a few seconds at blows they ride clear, draw breath and come again at the same
+## enemies. True while that is what they are doing.
+func _ride(sq: Squad) -> bool:
+	if sq.ride == "":
+		if sq.order != "attack" or not in_melee(sq):
+			if sq.order != "attack": sq.ride_t = 0.0
+			return false
+		sq.ride_t += AI_DT
+		if sq.ride_t < RIDE_IN_S: return false
+		var c := sq.centroid()
+		var foe := sq.target_squad
+		if foe == null or foe.alive_count() == 0:
+			var one: Fighter = null
+			for m in sq.alive_members():
+				if m.target != null: one = m.target
+			foe = one.group if one != null else null
+		if foe == null: return false
+		var away := foe.centroid().direction_to(c)
+		for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
+			var p := nav.project_passable((c + away.rotated(turn) * RIDE_OUT).clamp(Vector2(30, 30), Vector2(map.width_px - 30, map.height_px - 30)), c)
+			var route := nav.find_path(c, p)
+			if route.is_empty() or p.distance_to(c) < RIDE_OUT * 0.5: continue
+			_reset_order_members(sq)
+			sq.ride = "out"
+			sq.ride_foe = foe
+			sq.order = "move"
+			sq.target_squad = null
+			sq.anchor = c
+			sq.goal_anchor = p
+			sq.target_heading = p.angle_to_point(foe.centroid())
+			sq.path = route
+			sq.path_i = 0
+			stats["rode_clear"] = int(stats.get("rode_clear", 0)) + 1
+			return true
+		sq.ride_t = 0.0
+		return false
+	sq.ride_t += AI_DT
+	var up := sq.alive_members()
+	var wind: float = up.reduce(func(sum, m): return sum + (m.horse_wind if m.mounted else 100.0), 0.0) / maxf(up.size(), 1.0)
+	if sq.ride_t < 9.0 + RIDE_IN_S and (sq.path_i < sq.path.size() or wind < 45.0): return true
+	sq.ride = ""
+	sq.ride_t = 0.0
+	var found := _way_to_fight(sq, sq.centroid(), sq.ride_foe) if sq.side == "lus" else {}
+	if not found.is_empty(): _set_on(sq, found)
+	sq.cavalry_engaged = false
+	sq.cavalry_flanking = false
+	return false
+
+## R10-A: what became of every man, by his number: {id, side, band, kind, officer, fate, kills, hp, horse}. fate: standing | dead |
+## fled (broke and ran) | withdrew (left in order). horse: "" for a man on foot, else kept | killed | loose.
+func roll() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f in fighters:
+		var fate := "dead" if not f.alive else "fled" if f.panicking or (f.extracted and f.side == "rom") else "withdrew" if f.extracted else "standing"
+		out.append({"id": f.id, "side": f.side, "band": f.group.id, "kind": f.role, "officer": f.is_officer, "fate": fate, "kills": f.kills, "hp": maxf(0.0, f.hp),
+			"horse": "" if f.role not in HORSE else ("kept" if f.horse_lost == "" else f.horse_lost)})
+	return out
 
 ## Localised shock for the men who saw their leader die, with distance and cohesion falloff. R4: Viriato's death weighs on
 ## his band as a centurion's does on his, so a chief who fights alone is a risk to everybody.
@@ -4693,13 +4829,13 @@ func cavalry_terrain_factor(p: Vector2) -> float:
 	return 1.0
 
 func cavalry_can_charge(f: Fighter) -> bool:
-	return f.role == "equites" and f.charge_cd <= 0.0 and f.charge_run >= CAVALRY_CHARGE_RUN and f.fatigue_tier < 2 and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
+	return f.mounted and f.charge_cd <= 0.0 and f.charge_run >= CAVALRY_CHARGE_RUN and f.fatigue_tier < 2 and f.horse_wind > HORSE_BLOWN and cavalry_terrain_factor(f.pos) >= 0.85 and stake_speed_factor(f.pos) >= 1.0
 
 func _braced_spear(defender: Fighter, dir: Vector2) -> bool:
 	return defender.role == "lanceiro" and defender.group != null and defender.group.order == "defend" and defender.group.formation == Formation2D.FormationType.LINE and not defender.panicking and defender.stagger_t <= 0.0 and defender.stamina >= 10.0 and defender.vel.length_squared() <= 22.0 * 22.0 and _classify_arc(defender, dir) == "front"
 
 func _fighter_speed(f: Fighter) -> float:
-	var base := CAVALRY_SPEED if f.role == "equites" else f.pace
+	var base := f.horse_speed * (1.0 if f.horse_wind > HORSE_BLOWN else 0.72) if f.mounted else f.pace
 	if f.role == "fundeiro": base += 10.0
 	if f.group != null and f.group.formation == Formation2D.FormationType.COLUMN:
 		base *= 1.12
@@ -4709,6 +4845,7 @@ func _fighter_speed(f: Fighter) -> float:
 	if f.group != null and f.group.stealth and raid != null: base *= float(raid.t.stealth_speed)
 	if f.group != null and f.group.raid_escort > 0 and raid != null: base *= float(raid.t.escort_speed)
 	if f.blocking and not f.panicking: base *= 0.72
+	if f.mounted: return base * f.speed_mult     # the horse's legs, not his
 	if f.fatigue_tier == 1: base *= 0.90
 	elif f.fatigue_tier == 2: base *= 0.74
 	if f.wounded: base *= 0.86

@@ -46,7 +46,7 @@ static func cell(px: int) -> Vector2i:
 ## A person sprite whose frame is selected by `set_frame`. Origin = the feet.
 static func make_person(role: String, look: int, px: int) -> Sprite2D:
 	var sp := Sprite2D.new()
-	if role == "equites":
+	if role in ["equites", "ginete"]:     # R10-A: the Lusitanian horseman borrows the Roman one until he has a sheet of his own (docs/cavalry-assets.md)
 		sp.texture = tex("equites")
 		sp.hframes = COLUMNS
 		sp.vframes = 1

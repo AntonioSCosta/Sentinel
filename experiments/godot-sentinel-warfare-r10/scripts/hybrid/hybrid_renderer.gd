@@ -7,6 +7,7 @@ extends Node2D
 ##   - Discreet selection foot-ticks shown ONLY in Mode A / Tactical Pause (or briefly on squad select in Mode B).
 ##   - Order confirmations are brief, thin, understated ground marks that fade cleanly.
 
+const HORSE_TINT := Color(0.80, 0.90, 0.74)     # R10-A, temporary: tells a Lusitanian horseman from the Roman whose sheet he borrows
 const Motion = preload("res://scripts/hybrid/warrior_motion.gd")
 const WILD_TINT := Color(0.86, 0.70, 0.52)
 const TrapVisual = preload("res://scripts/hybrid/trap_visual.gd")
@@ -180,6 +181,17 @@ func rebuild_world_nodes() -> void:
 		_depth.add_child(root)
 		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
 			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false, "settled": Color.TRANSPARENT}
+
+## R10-A: his horse is gone, or he has fallen from it: from here on he is drawn as a man on foot.
+func _set_afoot(d: Dictionary, f: HybridSim.Fighter) -> void:
+	var kind := str(HybridSim.drill_of(f.role).horse.afoot)
+	var sp := VauArt.make_person(kind, d.look, 32)
+	sp.flip_h = d.sp.flip_h
+	d.root.add_child(sp)
+	d.sp.queue_free()
+	d.sp = sp
+	d.role = kind
+	d["afoot"] = true
 
 func _clear_depth_nodes() -> void:
 	for k in _nodes:
@@ -399,19 +411,19 @@ func step_visuals(dt: float) -> void:
 		if f.alive and absf(f.vel.x) > 4.0 and not f.blocking and f.windup_t <= 0.0 and f.throw_windup_t <= 0.0 and f.strike_anim_t <= 0.0 and f.dodge_t <= 0.0:
 			face_left = f.vel.x < 0.0
 		sp.flip_h = face_left
-		if f.role == "equites":
+		if f.role in HybridSim.HORSE and not d.has("afoot") and (not f.mounted or not f.alive): _set_afoot(d, f)
+		if d.has("afoot"): sp = d.sp
+		if f.role in HybridSim.HORSE and not d.has("afoot"):
 			# Authored joint poses, driven by distance travelled (not a sliding sprite).
 			var frame := VauArt.FRAME_IDLE
-			if not f.alive: frame = VauArt.FRAME_FALLEN
-			elif f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE
+			if f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE
 			elif f.windup_t > 0.0: frame = VauArt.FRAME_WIND
 			elif f.vel.length_squared() > 24.0: frame = int(f.anim_t) % 8
 			VauArt.set_frame(sp, frame)
 			sp.rotation = 0.0
 			sp.position = action_offset
 			sp.scale = Vector2.ONE
-			sp.modulate = sky_tint * (Color(0.78, 0.76, 0.72) if not f.alive else Color.WHITE)
-			root.z_index = -1 if not f.alive else 0
+			sp.modulate = sky_tint * (HORSE_TINT if f.side == "lus" else Color.WHITE)
 			continue
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint * WILD_TINT if sim.wild and f.side == "rom" else sky_tint)     # R6A: the same clothes as ours, older and browner
@@ -621,6 +633,11 @@ func _draw_under(c: Node2D) -> void:
 				var p := sim.map.tile_to_world(tile.x, tile.y)
 				var strength := minf(clampf((burn_age - ignition) / 0.3, 0.0, 1.0), clampf(o.active_t / 1.7, 0.0, 1.0))
 				_draw_singed_tile(c, p, burn_age, strength, i)
+	for h in sim.fallen_horses:
+		if not _view.has_point(h.pos): continue
+		c.draw_set_transform(h.pos, 0.0, Vector2(-1.0 if h.left else 1.0, 1.0))
+		c.draw_texture_rect_region(VauArt.tex("equites"), Rect2(-20.0, -19.0, 56.0, 28.0), Rect2(11 * 72 + 16, 28, 56, 28), VauArt.SKY_TINT[map_renderer.sky] * Color(0.80, 0.77, 0.74) * (HORSE_TINT if h.side == "lus" else Color.WHITE))
+		c.draw_set_transform(Vector2.ZERO)
 	# R5C: a thin bar under every man for as long as his band is chosen; a dark red one under every Roman, so that in the press
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
 	if sim.raid == null or is_paused_view:
@@ -786,10 +803,14 @@ func _draw_over(c: Node2D) -> void:
 			var col := Color(0.54, 0.72, 0.46) if f.side == "lus" else Color(0.80, 0.24, 0.20)
 			if f.is_hero and frac < 0.38: col = Color(0.88, 0.24, 0.18)
 			c.draw_rect(Rect2(bp, Vector2(bw * frac, 1.5)), col)
+		if f.mounted and f.horse_hp < f.horse_max - 0.5:     # R10-A: and his horse, in its own colour, below
+			var hb := base + Vector2(-8.0, -27.0)
+			c.draw_rect(Rect2(hb - Vector2(1, 1), Vector2(18, 3.5)), Color(0.05, 0.05, 0.05, 0.68))
+			c.draw_rect(Rect2(hb, Vector2(16.0 * f.horse_hp / f.horse_max, 1.5)), Color(0.86, 0.66, 0.36))
 
 	# A raised spear and narrow ground chevron telegraph a mounted charge.
 	for rider in sim.fighters:
-		if rider.role != "equites" or not rider.alive or not rider.charge_windup or rider.extracted: continue
+		if not rider.mounted or not rider.alive or not rider.charge_windup or rider.extracted: continue
 		var forward := rider.windup_dir
 		var tip := rider.pos + forward * 29.0
 		var side := forward.orthogonal() * 6.0
