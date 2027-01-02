@@ -57,6 +57,7 @@ static func deserialize(text: String, ctx: SimContext = null) -> Dictionary:
 	WorldUpgrade.to_v3(state, ctx)   # then fills what the world lacks; a no-op on a current save
 	Outlaws.init(state, ctx)
 	Trade.init(state, ctx)
+	Resistance.init(state, ctx)
 	if not state.intel.has("game"):
 		Hunting.read_signs(state, ctx)     # R6A: a campaign saved before there was anybody in the hills
 	var why := _check(state)
@@ -149,6 +150,10 @@ static func _check(state: Dictionary) -> String:
 		if rids.has(p.id) or int(p.men) < 0:
 			return "roman:" + str(p.id)
 		rids[p.id] = true
+	for b in Warbands.all(state):
+		if rids.has(b.id) or int(b.men) < 0 or int(b.hurt) < 0 or int(b.hurt) > int(b.men):
+			return "warband:" + str(b.id)
+		rids[b.id] = true
 	var pending: Variant = state.encounter.pending
 	if pending != null and state.encounter.receipts.has(pending.encounter_id):
 		return "pending_already_applied"

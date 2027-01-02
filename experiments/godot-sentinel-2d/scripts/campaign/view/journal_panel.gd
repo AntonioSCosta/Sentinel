@@ -12,6 +12,12 @@ func rebuild() -> void:
 	clear()
 	head(strings.t("ui.nav.journal"), strings.t("ui.close"))
 	var list := scroller(box, Vector2(980, 640), 3)
+	var open := Resistance.heard(state)     # R9-A: what is still to be answered, or done
+	if not open.is_empty():
+		text(list, strings.t("ui.res.journal"), GOLD, 17)
+	for a in open:
+		text(list, strings.t("ui.res.journal." + str(a.state), {"id": strings.name_of(ctx, a.from), "ask": strings.t("ask.name." + str(a.kind)), "left": NetworkPanel.left(state, strings, a)}),
+			Color("e9cf8f") if a.state == "promised" else INK, 15, 950)
 	var entries: Array = state.chronicle.duplicate()
 	entries.reverse()
 	var day := -1

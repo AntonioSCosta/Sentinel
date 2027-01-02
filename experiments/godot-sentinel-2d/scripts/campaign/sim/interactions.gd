@@ -107,6 +107,8 @@ static func smith_price(state: Dictionary, ctx: SimContext, id: String) -> int:
 static func run(state: Dictionary, ctx: SimContext, id: String, action: String, resolver: Variant = null) -> Dictionary:
 	if action.begins_with("war_"):
 		return War.act(state, ctx, id, action)
+	if action.begins_with("res_"):     # R9-A
+		return Resistance.act(state, ctx, id, action)
 	var offered := false
 	for a in available(state, ctx, id):
 		if a.id == action:

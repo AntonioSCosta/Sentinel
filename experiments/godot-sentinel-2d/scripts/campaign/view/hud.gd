@@ -603,7 +603,7 @@ func _refresh_card() -> void:
 		elif mission == "camp_assault":
 			_text(box, strings.t("ui.enc.camp_objective", {"n": HybridCampaignAdapter.mission_requirement(req)}), GOLD, 14)
 	for a in req.sides[0].get("allies", []):
-		_text(box, strings.t("ui.enc.allies.warband" if a.id == "warband" else "ui.enc.allies", {"id": strings.name_of(ctx, a.id), "n": a.men}), GOLD, 14)
+		_text(box, strings.t("ui.enc.allies.warband" if a.id == "warband" else "ui.enc.allies", {"id": strings.name_of(ctx, a.id), "home": strings.name_of(ctx, str(a.get("home", "penedo"))), "n": a.men}), GOLD, 14)
 	if fort or req.site.get("village") is Dictionary:
 		_place_lines(box, req)
 	elif ctx.rules.has("valley") and real_battle:

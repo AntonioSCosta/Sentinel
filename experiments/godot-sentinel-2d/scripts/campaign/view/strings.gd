@@ -73,6 +73,17 @@ func name_of(ctx: SimContext, id: String) -> String:
 	return id
 
 
+## A choice of the rules ({id, key, args}) as the words on its button, or on its tip with `prefix` "act.tip.".
+func option(ctx: SimContext, o: Dictionary, prefix := "act.") -> String:
+	var args: Dictionary = o.get("args", {}).duplicate()
+	for k in args:
+		if k in ["id", "from"]:
+			args[k] = name_of(ctx, str(args[k]))
+		elif k == "ask":
+			args[k] = t("ask.name." + str(args[k]))
+	return t(prefix + str(o.get("key", o.id)), args)
+
+
 ## One chronicle entry as a sentence.
 func chronicle(ctx: SimContext, e: Dictionary) -> String:
 	var args := {}
@@ -109,6 +120,8 @@ func chronicle(ctx: SimContext, e: Dictionary) -> String:
 				args[k] = t("war.where." + str(v))
 			"game":
 				args[k] = t("game.%s%s" % [v, ".one" if int(e.args.get("n", 2)) == 1 else ""])
+			"ask":
+				args[k] = t("ask.name." + str(v))
 			"rank":
 				args[k] = t("rank." + str(v))
 			"item":

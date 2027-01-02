@@ -20,6 +20,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		if ctx.rules.has("valley"):
 			Company.village_care(state, ctx, dt)
 		Rome.tick(state, ctx, dt)
+		Warbands.tick(state, ctx, dt)
 		War.tick(state, ctx, dt)
 		Outlaws.tick(state, ctx, dt)
 		Hunting.tick(state, ctx)
@@ -28,6 +29,7 @@ static func step(state: Dictionary, ctx: SimContext, ticks: int) -> int:
 		Vision.update_intel(state, ctx)
 		Waylay.tick(state, ctx)
 		Exploration.tick(state, ctx)
+		Resistance.tick(state, ctx)
 		Encounters.detect(state, ctx, before)
 		if Clock.day_of(state.hours) != day_before:
 			_new_day(state, ctx)
@@ -50,8 +52,10 @@ static func _new_day(state: Dictionary, ctx: SimContext) -> void:
 	Company.day(state, ctx)
 	Rome.day(state, ctx)
 	War.day(state, ctx)
+	Warbands.day(state, ctx)
 	Outlaws.day(state, ctx)
 	Trade.day(state, ctx)
+	Resistance.day(state, ctx)
 	Exploration.day(state, ctx)
 	if state.company.warriors.is_empty():
 		War.lost(state, ctx)
@@ -71,7 +75,7 @@ static func _company(state: Dictionary, ctx: SimContext, dt: float) -> void:
 	if target != null and target.has("party"):
 		var known: Dictionary = state.intel.known.get(target.party, {})
 		var p := Rome.party(state, target.party)
-		if known.is_empty() or not p.active:
+		if known.is_empty() or p.is_empty() or not p.active:     # they may be gone for good: a band that broke up
 			c.target = null
 		elif c.path.is_empty() or int(state.ticks) % 4 == 0:
 			c.path = ctx.region.path(Vision.company_pos(state), Vector2(known.pos[0], known.pos[1]), "lus", state.intel.paths)

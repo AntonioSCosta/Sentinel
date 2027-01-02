@@ -217,7 +217,7 @@ static func defend(state: Dictionary, ctx: SimContext, p: Dictionary, s: Diction
 		Company.bury(state, w, "")
 		Company.drop_kit(state, w)   # his arms stay with the people he died for
 		Company.mourned(state, ctx, w)
-	var young := Settlements.lose_young(s, roundi(militia(ctx, s) * 0.3 * (0.3 if held else harm)))
+	var young := Settlements.lose_young(ctx, s, roundi(militia(ctx, s) * 0.3 * (0.3 if held else harm)))
 	if held:
 		Settlements.saved(state, ctx, s, 1.0)
 		Rome.set_goal(p, {"kind": "return"})

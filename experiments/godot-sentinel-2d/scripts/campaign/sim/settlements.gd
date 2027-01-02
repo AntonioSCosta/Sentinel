@@ -109,6 +109,7 @@ static func levy(state: Dictionary, ctx: SimContext, s: Dictionary, n: int) -> v
 	var free := floori(float(youth_cap(ctx, s)) / float(ctx.campaign.levy.free))
 	var over := maxi(0, int(s.away) + n - maxi(free, int(s.away)))
 	s.away = int(s.away) + n
+	s.volunteers = mini(int(s.volunteers), youth(ctx, s))
 	if over > 0:
 		shift(state, ctx, s, float(ctx.campaign.levy.trust) * over, 0.0, "sons_taken")
 
@@ -174,11 +175,12 @@ static func _volunteers(state: Dictionary, ctx: SimContext, s: Dictionary, d: in
 	Chronicle.add(state, ctx, "volunteer", {"id": s.id})
 
 
-## The village's own dead: young men it no longer has to give.
-static func lose_young(s: Dictionary, n: int) -> int:
-	var from_volunteers := mini(n, int(s.volunteers))
-	s.volunteers = int(s.volunteers) - from_volunteers
-	s.away = int(s.away) + n - from_volunteers
+## The village's own dead: young men it no longer has to give. R9-A: a volunteer still at home was one of them too, and does not
+## come back as another young man.
+static func lose_young(ctx: SimContext, s: Dictionary, n: int) -> int:
+	n = mini(n, youth(ctx, s))
+	s.away = int(s.away) + n
+	s.volunteers = mini(maxi(0, int(s.volunteers) - n), youth(ctx, s))
 	return n
 
 
@@ -191,6 +193,7 @@ static func saved(state: Dictionary, ctx: SimContext, s: Dictionary, kept: float
 	shift(state, ctx, s, float(v.defended_trust) * kept, float(v.defended_fear) * kept, "defended")
 	s.volunteers = mini(int(s.volunteers) + int(v.volunteers_on_defence), youth(ctx, s))
 	Rome.gain(state, ctx, ctx.rules.rome.village_defended)
+	Resistance.talk(state, ctx, s, "neighbour_saved")
 	for w in state.company.warriors + Company.mending(state):
 		if w.origin == s.id:
 			Company.shift_loyalty(w, float(ctx.rules.loyalty.home_saved) * kept)
@@ -222,6 +225,8 @@ static func raid_done(state: Dictionary, ctx: SimContext, s: Dictionary, kind: S
 			s.until = Clock.day_of(state.hours) + int(punish.days)
 			Company.searched(state, ctx, s, harm.get("fought", []))
 		shift(state, ctx, s, 0.0, float(punish.fear) * ruin, "punished")
+		if ruin >= 0.5:
+			Resistance.talk(state, ctx, s, "neighbour_punished")
 	else:
 		s.food = float(s.food) * (1.0 - float(r.requisition_food_loss) * grain)
 		shift(state, ctx, s, 0.0, float(r.requisition_fear) * grain, "requisitioned")
