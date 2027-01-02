@@ -18,7 +18,7 @@ const TURNS := [["turn_left", "Turn left (Q)"], ["turn_right", "Turn right (E)"]
 const ORDERS := [["attack", "Attack nearest (C)"], ["hold", "Hold (V)"], ["follow", "Follow Viriato (Z)"], ["retreat", "Retreat (R)"]]
 const MODE := [["viriato", "Play as Viriato (B)"], ["pause", "Pause (Space)"], ["leave", "End battle"]]
 const HELP := {
-	"forming": "Drag with the right button to draw the line you want: it faces the enemy, hold Ctrl for the other way. Click or drag a box to choose bands, Shift adds, Ctrl+A takes all.",
+	"forming": "Drag with the right button to draw the line you want: it faces the enemy, hold Ctrl for the other way. Click or drag a box to choose bands, a double click takes all of a kind, Shift adds, Ctrl+A takes everybody.",
 	"battle": "Right click: go there, or attack the enemy under the pointer. Right drag: draw a line. 1-9 choose a band, Ctrl+A all. WASD and the wheel move the view.",
 	"viriato": "WASD moves Viriato, Shift runs, left button strikes, right button blocks, F throws, Ctrl dodges. The bands still take 1-9, C, V, Z and R. B gives the view back.",
 }

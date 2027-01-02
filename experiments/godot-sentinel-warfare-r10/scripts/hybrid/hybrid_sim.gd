@@ -348,6 +348,8 @@ class Squad extends RefCounted:
 	var turned_share := 0.0      # of its men at blows, how many fight somebody who is not in front of it
 	var lost_share := 0.0        # of the men it came with, how many have been killed
 	var _slot_cols := 0          # R10-A: the front and the way it faced when its men last took their places
+	var _firm := 0              # of its men, how many stood in the line the last time it was looked at
+	var _left := {}             # those who fell and whose place has been filled
 	var _placed := 999.0
 	# R10-A
 	var foe_gap := 0.0                       # no foe is nearer to any man of it than this (HybridSim._find_neighbours)
@@ -2749,8 +2751,9 @@ func _men_tick(third: int) -> void:
 		if f.panicking or f.wavering or f.support_allies == 0:
 			f.cohesion = 0.0
 		else:
-			var coh := clampf(float(f.support_allies) / 2.5, 0.0, 0.60)
 			var footing := (1.0 - f.rough * f.broken) * (0.3 if f.turned else 1.0)     # R10-A: a wall of shields needs ground to stand on, and the enemy in front of it
+			# R10-A.5: and so does the help of the men beside him. It used to count in full among trees, and in a band of twenty everybody has somebody beside him.
+			var coh := clampf(float(f.support_allies) / 2.5, 0.0, 0.60) * (1.0 - f.rough * f.broken)
 			if f.group != null:
 				if f.group.formation == Formation2D.FormationType.LINE:
 					coh += 0.30 * footing
@@ -2872,13 +2875,17 @@ func _squad_tick() -> void:
 		var n := rsq.alive_count()
 		if n == 0 or rsq.routed: continue
 		var panicked_in_sq := 0
+		var shaken := rsq.members.size() - n
 		for m in rsq.alive_members():
 			if m.panicking: panicked_in_sq += 1
+			if m.panicking or m.wavering: shaken += 1
 		if n <= 2 and rsq.morale < 52.0:
 			rsq.morale = maxf(0.0, rsq.morale - 0.8)
 		rsq.wavering = rsq.morale < 42.0
 		var majority_panicked := panicked_in_sq * 5 >= n * 3  # >= 60% panicked
-		var broken := (rsq.morale <= (WILD_BREAK if wild else 16.0)) or majority_panicked or (n == 1 and rsq.morale < 30.0)
+		# R10-A.5: a band breaks when its men do. Its nerve is worn down by every blow any of them takes, and whole bands of steady
+		# men in good order used to run after one or two of them had fallen.
+		var broken := (rsq.morale <= (WILD_BREAK if wild else 16.0) and (wild or shaken * 3 >= rsq.members.size())) or majority_panicked or (n == 1 and rsq.morale < 30.0)
 		if broken:
 			rsq.routed = true
 			rsq.wavering = true
@@ -3375,6 +3382,13 @@ func _step_squad(sq: Squad, dt: float) -> void:
 	if sq.side == "lus" and (sq.camp_march or (sq.order in ["move", "defend", "attack", "follow"] and sq.path_i < sq.path.size())):
 		_watch_headway(sq, al, dt)
 
+	var firm := 0
+	for f in al:
+		if not f.panicking: firm += 1
+	if firm < sq._firm and sq._slot_cols > 1 and not sq.camp_march:
+		_close_ranks(sq, sq._slot_cols)
+		al = sq.alive_members()
+	sq._firm = firm
 	var slots := sq._slot_cache
 	if sq._slot_n != al.size() or (al.size() > 1 and files_of(al.size(), sq.formation, sq.files) != sq._slot_cols) or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
 		var cols := files_of(al.size(), sq.formation, sq.files)
@@ -4790,6 +4804,39 @@ func _take_places(sq: Squad, heading: float, cols: int) -> void:
 		rank.sort_custom(func(a: Fighter, b: Fighter): return a.pos.dot(right) < b.pos.dot(right))
 		out.append_array(rank)
 	out.append_array(rest)
+	sq.members = out
+
+## R10-A.5: where a man falls or runs, the one behind him steps up, and his file closes. Places used to be dealt out again in
+## order, so for every man who fell the whole band behind him moved one place sideways in the middle of the fight.
+func _close_ranks(sq: Squad, cols: int) -> void:
+	var files: Array = []
+	for c in cols: files.append([])
+	var gone: Array[Fighter] = []
+	var ran: Array[Fighter] = []
+	var place := 0
+	for m in sq.members:
+		if not m.alive or m.extracted:
+			if sq._left.has(m.id):
+				gone.append(m)
+				continue
+			sq._left[m.id] = true
+			gone.append(m)
+		elif m.panicking: ran.append(m)
+		else: files[place % cols].append(m)
+		place += 1
+	var n := 0
+	for f: Array in files: n += f.size()
+	# The last rank is filled from the longest files.
+	for c in cols:
+		while files[c].size() < (n - c + cols - 1) / cols:
+			var most := 0
+			for k in cols:
+				if files[k].size() - (n - k + cols - 1) / cols > files[most].size() - (n - most + cols - 1) / cols: most = k
+			files[c].append(files[most].pop_back())
+	var out: Array[Fighter] = []
+	for i in n: out.append(files[i % cols][i / cols])
+	out.append_array(ran)
+	out.append_array(gone)
 	sq.members = out
 
 ## R6A.1: the nearest place to `p` that none of the first `n` of `taken` stands on: a rock in the line never puts two men on one spot.

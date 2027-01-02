@@ -423,14 +423,18 @@ func step_visuals(dt: float) -> void:
 		if f.role in HybridSim.HORSE and not d.has("afoot"):
 			# Authored joint poses, driven by distance travelled (not a sliding sprite).
 			var frame := VauArt.FRAME_IDLE
-			if f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE
+			var throw: int = 3 if sp.hframes >= 14 else 0      # a sheet with two more frames has its own throw
+			if f.strike_anim_t > 0.0: frame = VauArt.FRAME_STRIKE + (throw if d.throwing else 0)
 			elif f.windup_t > 0.0: frame = VauArt.FRAME_WIND
+			elif f.throw_windup_t > 0.0: frame = VauArt.FRAME_WIND + throw
 			elif f.vel.length_squared() > 24.0: frame = int(f.anim_t) % 8
+			if f.throw_windup_t > 0.0: d.throwing = true
+			elif f.strike_anim_t <= 0.0: d.throwing = false
 			VauArt.set_frame(sp, frame)
 			sp.rotation = 0.0
 			sp.position = action_offset
 			sp.scale = Vector2.ONE
-			sp.modulate = sky_tint * (HORSE_TINT if f.side == "lus" else Color.WHITE)
+			sp.modulate = sky_tint * (HORSE_TINT if VauArt.borrowed(f.role) else Color.WHITE)
 			continue
 		if Motion.SHEETS.has(d.role):
 			Motion.sync(d, f, sim.sim_time, sky_tint * WILD_TINT if sim.wild and f.side == "rom" else sky_tint)     # R6A: the same clothes as ours, older and browner
@@ -643,7 +647,9 @@ func _draw_under(c: Node2D) -> void:
 	for h in sim.fallen_horses:
 		if not _view.has_point(h.pos): continue
 		c.draw_set_transform(h.pos, 0.0, Vector2(-1.0 if h.left else 1.0, 1.0))
-		c.draw_texture_rect_region(VauArt.tex("equites"), Rect2(-20.0, -19.0, 56.0, 28.0), Rect2(11 * 72 + 16, 28, 56, 28), VauArt.SKY_TINT[map_renderer.sky] * Color(0.80, 0.77, 0.74) * (HORSE_TINT if h.side == "lus" else Color.WHITE))
+		var dull: Color = VauArt.SKY_TINT[map_renderer.sky] * Color(0.80, 0.77, 0.74)
+		if VauArt.borrowed("horse_fallen"): c.draw_texture_rect_region(VauArt.tex("equites"), Rect2(-20.0, -19.0, 56.0, 28.0), Rect2(11 * 72 + 16, 28, 56, 28), dull * (HORSE_TINT if h.side == "lus" else Color.WHITE))
+		else: c.draw_texture_rect_region(VauArt.tex("horse_fallen"), Rect2(Vector2(-36, -53) * FIGURE_SCALE, Vector2(72, 56) * FIGURE_SCALE), Rect2(0, 56 if h.side == "lus" else 0, 72, 56), dull)
 		c.draw_set_transform(Vector2.ZERO)
 	# R5C: a thin bar under every man for as long as his band is chosen; a dark red one under every Roman, so that in the press
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
@@ -716,6 +722,13 @@ func _draw_band_tags(c: Node2D) -> void:
 		c.draw_string(_font, Vector2(-w * 0.5 + 5.0, 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ff9d8a") if sq.wavering else Color(0.94, 0.95, 0.86, 1.0 if sq.selected else 0.75))
 	c.draw_set_transform(Vector2.ZERO)
 
+func _tag(c: Node2D, at: Vector2, text: String, col: Color) -> void:
+	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
+	c.draw_set_transform(at, 0.0, Vector2.ONE / maxf(0.5, get_viewport().get_canvas_transform().get_scale().x))
+	c.draw_rect(Rect2(-w * 0.5, -8.0, w, 16.0), Color(0.06, 0.07, 0.06, 0.85))
+	c.draw_string(_font, Vector2(-w * 0.5 + 5.0, 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	c.draw_set_transform(Vector2.ZERO)
+
 ## Ground-hugging grass flames, never a campfire sprite or a second ball.
 func _draw_singed_tile(c: Node2D, p: Vector2, age: float, strength: float, index: int) -> void:
 	var outline := PackedVector2Array([p + Vector2(-7, -1), p + Vector2(-4, -5), p + Vector2(3, -4), p + Vector2(7, 0), p + Vector2(5, 5), p + Vector2(-3, 6), p + Vector2(-6, 3)])
@@ -777,6 +790,14 @@ func _draw_over(c: Node2D) -> void:
 			var p := s + Vector2(0, 2)
 			c.draw_circle(p, 5.0 * wide, Color(0.04, 0.04, 0.05, 0.75))
 			c.draw_circle(p, 3.6 * wide, Color(1.0, 0.95, 0.70) if valid else Color(1.0, 0.36, 0.28))
+		# R10-A.5: which band it is, how wide and how deep it would stand, and its front rank in one stroke.
+		var front := mini(int(pr.get("files", 0)), slots.size())
+		if front > 1:
+			c.draw_polyline(slots.slice(0, front), Color(0.04, 0.04, 0.05, 0.75), 5.0 * wide)
+			c.draw_polyline(slots.slice(0, front), col, 2.2 * wide)
+		if front > 0 and pr.squad != sim.hero_squad:
+			var back: Vector2 = pr["anchor"] - Vector2.from_angle(pr["heading"]) * (float(ceili(slots.size() / float(front))) * 15.0 + 20.0 * wide)
+			_tag(c, back, "%d   %s" % [pr.squad.key, tr("%d wide, %d deep") % [front, ceili(slots.size() / float(front))]], Color(0.94, 0.95, 0.86) if valid else Color("ff9d8a"))
 		if pr.get("problem", "") != "": _plate(c, pr["anchor"] + Vector2(12, -24), pr.problem, Color(1.0, 0.36, 0.28))
 		var anc: Vector2 = pr["anchor"]
 		var hd: float = float(pr["heading"])

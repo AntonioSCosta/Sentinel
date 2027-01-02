@@ -144,7 +144,7 @@ func _judge(n: int, act: String, rows: Array[Dictionary]) -> void:
 			var went: Vector2 = b.men[id][0] - a.men[id][0]
 			others += (went - b.men[id][1] * b.dt).length_squared()
 			others_n += 1
-			if went.dot(b.men[id][1]) < -0.01: others_back += 1
+			if went.dot(b.men[id][1].normalized()) < -0.5: others_back += 1     # half a pixel: what an eye can see
 		if (a.vel - b.vel).length() > 2.0 or (b.vel as Vector2).length() < 20.0 and act not in ["stand", "fight"] or absf(a.zoom - b.zoom) > 0.001 or (act == "fight" and (a.sim != b.sim or i > 1 and rows[i - 2].sim != a.sim)):     # a blow is a step forward
 			was_screen = Vector2.INF
 			continue
@@ -158,7 +158,7 @@ func _judge(n: int, act: String, rows: Array[Dictionary]) -> void:
 		was_screen = screen
 	if others_n > 200:
 		if report or live: print("%d %-6s the others: drawn %.2f px off an even walk, going back in %.1f %% of %d" % [n, act, sqrt(others / others_n), 100.0 * others_back / others_n, others_n])
-		check(others_back < others_n * (0.06 if act == "fight" else 0.01), "%d, %s: others are drawn going back" % [n, act])     # in a fight they are shoved
+		check(others_back < others_n * (0.03 if act == "fight" else 0.01), "%d, %s: others are drawn going back" % [n, act])     # in a fight they are shoved
 	if count < 5: return
 	var rms := func(k: String) -> float: return sqrt(sum[k] / count)
 	if report or live: print("%d %-6s %3d even frames | simulation %.2f px, drawn %.2f px, on the screen %.2f px | goes back in %d frames" % [n, act, count, rms.call("sim"), rms.call("drawn"), rms.call("screen"), back])

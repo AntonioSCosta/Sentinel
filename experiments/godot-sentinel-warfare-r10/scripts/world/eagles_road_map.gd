@@ -132,6 +132,9 @@ func broken_at(p: Vector2) -> float:
 	if cover[n] >= 0.45: bad = maxf(bad, 0.85)
 	elif kind[n] == TileKind.HEATHER: bad = maxf(bad, 0.4)
 	if n > width_tiles and n < elev.size() - width_tiles and (elev[n - 1] != elev[n + 1] or elev[n - width_tiles] != elev[n + width_tiles]): bad = maxf(bad, 0.8)
+	# R10-A.5: a boulder two paces away is a gap in the rank as well.
+	var w := width_tiles * 2
+	if bad < 0.7 and n >= w and n < cost.size() - w and (cost[n - 2] <= 0.0 or cost[n + 2] <= 0.0 or cost[n - w] <= 0.0 or cost[n + w] <= 0.0): bad = 0.7
 	return bad
 
 func speed_factor_at(p: Vector2) -> float:

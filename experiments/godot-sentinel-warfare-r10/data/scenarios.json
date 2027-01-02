@@ -11,24 +11,24 @@
   "scenarios": [
     { "id": "small_infantry", "title": "Small infantry fight", "about": "Two bands against a detachment. The size of today's battles.", "ground": "open", "land": { "walls": 1, "crags": 0.6, "forest": 0.08 }, "men": [25, 50], "gap": 520,
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.4 }, { "name": "Blades", "role": "espadeiro", "share": 0.4 } ],
-      "rom": [ { "name": "Velites", "role": "velite", "share": 0.25, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.75 } ] },
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.25, "post": "front" }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.75 } ] },
     { "id": "medium_infantry", "title": "Infantry battle", "about": "Several bands a side, on a field with a few rocks and trees.", "ground": "open", "land": { "walls": 1, "crags": 0.6, "forest": 0.10 }, "men": [100, 150],
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.4 }, { "name": "Blades", "role": "espadeiro", "share": 0.4 } ],
-      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.8 } ] },
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.8 } ] },
     { "id": "open_field", "title": "Large open field", "about": "Flat ground, where a Roman line is at its best. Do not meet it front to front.", "ground": "open", "land": { "walls": 0, "crags": 0.4, "forest": 0.03 }, "men": [200, 300],
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.4 }, { "name": "Blades", "role": "espadeiro", "share": 0.4 } ],
-      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.8 } ] },
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.8 } ] },
     { "id": "woodland", "title": "Battle in the woods", "about": "Trees and slopes pull a formed line apart. Light men lose much less.", "ground": "woodland", "men": [100, 200],
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.15, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.35 }, { "name": "Blades", "role": "espadeiro", "share": 0.5 } ],
-      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.8 } ] },
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.8 } ] },
     { "id": "cavalry", "title": "Cavalry encounter", "about": "Horse on both wings. They charge, ride clear and come again; a horse can die under its rider.", "ground": "open", "land": { "walls": 0, "crags": 0.2, "forest": 0.04 }, "men": [60, 120],
       "lus": [ { "name": "Riders", "role": "ginete", "share": 0.5, "post": "wing", "most": 15 }, { "name": "Spears", "role": "lanceiro", "share": 0.5 } ],
-      "rom": [ { "name": "Equites", "role": "equites", "share": 0.4, "post": "wing", "most": 15 }, { "name": "Century", "role": "legionario", "share": 0.6 } ] },
+      "rom": [ { "name": "Equites", "role": "equites", "share": 0.4, "post": "wing", "most": 15 }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.6 } ] },
     { "id": "formation", "title": "Forming up", "about": "No hurry: the Romans hold their ground until you come. Try the formations.", "ground": "open", "land": { "walls": 0, "crags": 0.0, "forest": 0.02, "scarps": 0 }, "men": [150, 300], "hunt": false,
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.35 }, { "name": "Riders", "role": "ginete", "share": 0.1, "post": "wing", "most": 15 }, { "name": "Blades", "role": "espadeiro", "share": 0.35 } ],
-      "rom": [ { "name": "Century", "role": "legionario", "share": 1.0 } ] },
+      "rom": [ { "name": "Century", "role": "legionario", "least": 16, "share": 1.0 } ] },
     { "id": "stress", "title": "Stress test", "about": "As many as the engine will carry. Every one of them fights; expect it to run slowly.", "ground": "open", "land": { "walls": 0, "crags": 0.4, "forest": 0.03 }, "men": [500],
       "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.4 }, { "name": "Blades", "role": "espadeiro", "share": 0.4 } ],
-      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.8 } ] }
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "least": 16, "share": 0.8 } ] }
   ]
 }

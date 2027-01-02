@@ -81,7 +81,7 @@ func _muster(kinds: Array, men: int, side: String) -> Array:
 		var k: Dictionary = kinds[i]
 		var n := left if i == kinds.size() - 1 else mini(left, roundi(men * float(k.share)))
 		left -= n
-		var bands := ceili(n / float(mini(band, int(k.get("most", 50)))))
+		var bands := maxi(1, roundi(n / float(int(k.least)))) if int(k.get("least", 0)) > band else ceili(n / float(mini(band, int(k.get("most", 50)))))
 		for b in bands:
 			var size := n / bands + (1 if b < n % bands else 0)
 			var roles := []

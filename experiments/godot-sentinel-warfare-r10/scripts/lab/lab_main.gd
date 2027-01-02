@@ -187,7 +187,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			sim.input_aim_world = at
 			sim.queue_hero_attack()
 	elif b.button_index == MOUSE_BUTTON_LEFT:
-		if b.pressed: _box_from = b.position
+		if b.pressed and b.double_click: _choose_kind()
+		elif b.pressed: _box_from = b.position
 		elif _box_from != Vector2.INF:
 			_choose(Rect2(cam.screen_to_world(_box_from), Vector2.ZERO).expand(at), _box_from.distance_to(b.position) < CLICK, b.shift_pressed)
 			_box_from = Vector2.INF
@@ -219,6 +220,12 @@ func _choose(box: Rect2, click: bool, more: bool) -> void:
 	else:
 		hit = _bands().filter(func(q): return q.alive_members().any(func(m): return box.has_point(m.pos)))
 	for q in _bands(): q.selected = (q.selected and more) != (q in hit) if click else q in hit or (more and q.selected)
+
+
+## A second click on a band takes every band of its kind.
+func _choose_kind() -> void:
+	var kinds := _bands().filter(func(q): return q.selected).map(func(q): return q.role)
+	for q in _bands(): q.selected = q.role in kinds and q.alive_count() > 0
 
 
 ## A right click: in the battle the bands go there or at the enemy under the pointer; forming up, they stand there side by side.
@@ -255,9 +262,11 @@ func _draw_order() -> void:
 	_moves = sim.line_up(who, _line_from, to) if _faces_them(_line_from, to) != Input.is_key_pressed(KEY_CTRL) else sim.line_up(who, to, _line_from)
 	var why := sim.deployment.problem(_moves) if sim.deployment != null else ""
 	var shown: Array[Dictionary] = []
+	# Together they do not fit: the bands that cannot stand there even alone are shown in red, or all of them when it is their sum.
+	var bad := _moves.filter(func(m): return why != "" and sim.deployment.problem([m], who) != "")
 	for m in _moves:
-		var ok: bool = why == "" if sim.deployment != null else sim.nav.validate_destination(m.squad.centroid(), m.at).valid
-		shown.append({"squad": m.squad, "origin": m.squad.centroid(), "path": PackedVector2Array(), "anchor": m.at, "heading": m.heading, "slots": m.slots, "valid": ok, "problem": tr(why) if m == _moves[0] else ""})
+		var ok: bool = why == "" or not bad.is_empty() and m not in bad if sim.deployment != null else sim.nav.validate_destination(m.squad.centroid(), m.at).valid
+		shown.append({"squad": m.squad, "origin": m.squad.centroid(), "path": PackedVector2Array(), "anchor": m.at, "heading": m.heading, "slots": m.slots, "files": sim.files_of(m.slots.size(), m.form, m.files), "valid": ok, "problem": tr(why) if m == (_moves[0] if bad.is_empty() else bad[0]) else ""})
 	battle_renderer.set_preview(shown)
 
 

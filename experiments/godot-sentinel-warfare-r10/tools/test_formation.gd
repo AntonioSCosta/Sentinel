@@ -41,6 +41,7 @@ func _initialize() -> void:
 	for men in [60, 300, 500]: _deployment(men)
 	_deployment(300, "rocky")
 	_in_battle()
+	_ranks_close()
 	print("FORMATION: %d checks, %d failed" % [ran, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -75,6 +76,34 @@ func _shape() -> void:
 	for i in 120: sim.step()
 	var far: float = sim.fighters.map(func(f): return f.pos.distance_to(stood[f.id])).max()
 	check(far < 12.0, "two seconds after the start nobody has changed places (%.0f px at most)" % far)
+	sim.dispose()
+
+
+## Men fall here and there: the one behind steps up, nobody else changes his place, and no name is lost or doubled.
+func _ranks_close() -> void:
+	var sim := battle(300)
+	sim.hunt = false
+	for i in 30: sim.step()
+	var sq: HybridSim.Squad = sim.rom_squads.filter(func(q): return q.role == "legionario")[0]
+	sq.files = 5
+	for i in 30: sim.step()
+	var up := sq.alive_members()
+	var names := sq.members.map(func(m): return m.id)
+	var fallen: HybridSim.Fighter = up[2]
+	fallen.alive = false
+	for i in 6: sim.step()
+	var now := sq.alive_members()
+	check(now[2] == up[7] and now[7] == up[12], "the man behind takes the place of the fallen one, and the next one his")
+	check(range(10).all(func(i): return i in [2, 7] or now[i] == up[i]), "the others of the first two ranks stay where they are")
+	up[0].panicking = true
+	up[6].extracted = true
+	for i in 6: sim.step()
+	now = sq.alive_members()
+	check(now[0] == up[5] and now[1] == up[1] and now[-1] == up[0], "one who runs leaves his place too, and is out of the line")
+	var after := sq.members.map(func(m): return m.id)
+	names.sort()
+	after.sort()
+	check(names == after, "nobody is lost or doubled by it")
 	sim.dispose()
 
 

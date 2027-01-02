@@ -5,8 +5,8 @@
     "viriato": { "gap": [28, 28], "drill": 0.5, "rough": 0.2, "pace": 58, "load": 0.86 },
     "legionario": { "gap": [26, 26], "drill": 1.0, "rough": 1.0, "pace": 44, "load": 1.08, "relief": true, "throws": { "ammo": 2, "reach": 95, "damage": 23, "pierce": 0.12 } },
     "velite": { "gap": [32, 34], "drill": 0.25, "rough": 0.35, "pace": 54, "load": 0.9 },
-    "equites": { "gap": [46, 40], "drill": 0.5, "rough": 1.0, "pace": 54, "load": 0.96, "horse": { "speed": 76, "strength": 135, "sure": 0.0, "afoot": "legionario" } },
-    "ginete": { "gap": [46, 42], "drill": 0.25, "rough": 0.4, "pace": 57, "load": 0.88, "throws": { "ammo": 3, "reach": 95, "damage": 18, "pierce": 0.0 }, "horse": { "speed": 86, "strength": 110, "sure": 0.45, "afoot": "lanceiro" } },
+    "equites": { "gap": [46, 40], "drill": 0.5, "rough": 1.0, "pace": 54, "load": 0.96, "horse": { "speed": 76, "strength": 95, "sure": 0.0, "afoot": "legionario" } },
+    "ginete": { "gap": [46, 42], "drill": 0.25, "rough": 0.4, "pace": 57, "load": 0.88, "throws": { "ammo": 3, "reach": 95, "damage": 18, "pierce": 0.0 }, "horse": { "speed": 86, "strength": 80, "sure": 0.45, "afoot": "lanceiro" } },
     "espadeiro": { "gap": [30, 30], "drill": 0.35, "rough": 0.3, "pace": 58, "load": 0.86, "throws": { "ammo": 2, "reach": 100, "damage": 18, "pierce": 0.0 } },
     "lanceiro": { "gap": [28, 28], "drill": 0.55, "rough": 0.45, "pace": 58, "load": 0.9, "throws": { "ammo": 1, "reach": 100, "damage": 18, "pierce": 0.0 } },
     "fundeiro": { "gap": [32, 36], "drill": 0.1, "rough": 0.2, "pace": 58, "load": 0.86 }

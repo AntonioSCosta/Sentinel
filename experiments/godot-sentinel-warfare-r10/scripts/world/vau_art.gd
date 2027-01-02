@@ -74,12 +74,12 @@ static func cell(px: int) -> Vector2i:
 ## A person sprite whose frame is selected by `set_frame`. Origin = the feet.
 static func make_person(role: String, look: int, px: int) -> Sprite2D:
 	var sp := Sprite2D.new()
-	if role in ["equites", "ginete"]:     # R10-A: the Lusitanian horseman borrows the Roman one until he has a sheet of his own (docs/cavalry-assets.md)
-		sp.texture = tex("equites")
-		sp.hframes = COLUMNS
-		sp.vframes = 1
+	if role in ["equites", "ginete"]:     # the size of the sheet says how many frames and looks it has (docs/cavalry-assets.md)
+		sp.texture = tex("equites" if borrowed(role) else role)
+		sp.hframes = sp.texture.get_width() / 72
+		sp.vframes = sp.texture.get_height() / 56
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sp.set_meta("row", 0)
+		sp.set_meta("row", look % sp.vframes)
 		sp.offset.y = -25.0
 		set_frame(sp, FRAME_IDLE)
 		return sp
@@ -106,7 +106,11 @@ static func apply_size(sp: Sprite2D, px: int) -> void:
 	sp.offset.y = 3.0 - float(px) * 0.875
 
 static func set_frame(sp: Sprite2D, col: int) -> void:
-	sp.frame = int(sp.get_meta("row")) * COLUMNS + col
+	sp.frame = int(sp.get_meta("row")) * sp.hframes + col
+
+## R10-A.5: the Lusitanian horseman borrows the Roman one until assets/vau/ginete.png is there.
+static func borrowed(role: String) -> bool:
+	return not ResourceLoader.exists("res://assets/vau/%s.png" % role)
 
 ## Which of the four looks a soldier wears (stable per soldier id).
 static func look_of(uid: int) -> int:
