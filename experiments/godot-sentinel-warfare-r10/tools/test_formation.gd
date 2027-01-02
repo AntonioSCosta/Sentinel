@@ -66,6 +66,15 @@ func _shape() -> void:
 	var narrow: float = turn.call(4)
 	var broad: float = turn.call(25)
 	check(broad > narrow * 2.5 and broad < 20.0, "a front of 25 takes longer to face about (%.1f s) than one of 4 (%.1f s)" % [broad, narrow])
+	# They take the places they stand nearest to: a band that is where it should be does not stir.
+	sim.dispose()
+	sim = battle(300)
+	sim.hunt = false
+	var stood := {}
+	for f in sim.fighters: stood[f.id] = f.pos
+	for i in 120: sim.step()
+	var far: float = sim.fighters.map(func(f): return f.pos.distance_to(stood[f.id])).max()
+	check(far < 12.0, "two seconds after the start nobody has changed places (%.0f px at most)" % far)
 	sim.dispose()
 
 
@@ -84,6 +93,7 @@ func _deployment(men: int, ground := "open") -> void:
 		check(not moves.is_empty(), "%s: room for '%s'" % [what, order])
 		if moves.is_empty(): continue
 		check(moves.size() == dep.bands().size(), "%s: everybody has a place in '%s'" % [what, order])
+		check(moves.all(func(m): return absf(angle_difference(m.heading, 0.0)) < 0.9), "%s: '%s' faces the enemy" % [what, order])
 		check(dep.place(moves), "%s: '%s' is taken up" % [what, order])
 		var near := closest(sim.fighters.filter(func(f): return f.side == "lus").map(func(f): return f.pos))
 		check(near >= 15.9, "%s: nobody stands on anybody in '%s' (%.1f px)" % [what, order, near])

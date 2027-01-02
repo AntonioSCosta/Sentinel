@@ -256,7 +256,7 @@ func turned(squads: Array, by: float) -> Array:
 
 ## The bands side by side at a place, facing one way, each as wide as it is and in the order it already has from left to right.
 func abreast(squads: Array, dest: Vector2, heading: float, change := {}) -> Array:
-	var right := Vector2.from_angle(heading).orthogonal()
+	var right := -Vector2.from_angle(heading).orthogonal()
 	var row := squads.duplicate()
 	row.sort_custom(func(a, b): return a.anchor.dot(right) < b.anchor.dot(right))
 	var width := func(q) -> float:
@@ -399,7 +399,7 @@ func drawn_up(order: String) -> Array:
 	if hand.is_empty(): hand = own
 	var usual := 0.0
 	for q in hand: usual += (sim.files_of(q.alive_count(), 0) - 1) * sim.gap_of(0, q.role).y + HybridSim.BAND_GAP
-	var right := ahead.orthogonal()
+	var right := -ahead.orthogonal()     # Godot's turns to the left of the way the sim faces
 	var wide: float = usual * {"deep": 0.5, "reserve": 0.55}.get(order, 1.0)
 	for back in range(0, 420, 30):
 		for side in [0.0, 60.0, -60.0, 120.0, -120.0]:

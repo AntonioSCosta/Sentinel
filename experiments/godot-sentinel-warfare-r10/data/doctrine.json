@@ -1,12 +1,13 @@
 {
-  "about": "R10-A: how each kind of man is trained and equipped to fight. It says nothing about whose side he is on. gap: px from rank to rank and from file to file, in Line.",
+  "about": "R10-A: how each kind of man is trained and equipped to fight. Never whose side he is on: the simulation reads these by kind, and what wins on a given ground comes out of them. gap: px from rank to rank and from file to file, in Line. drill: how much order he can keep in a formed line (0..1). rough: how much of it broken ground, wood or slope takes away. pace: walking speed in px/s. load: what his kit adds to every effort. relief: the tired man of the front rank is replaced by the one behind him. throws: javelins he carries besides his hand weapon, how far he throws them and what they do (pierce is taken off the chance to stop them with a shield). Sources and what is only our guess: docs/asymmetry.md.",
   "kinds": {
-    "": { "gap": [28, 28] },
-    "legionario": { "gap": [26, 26] },
-    "velite": { "gap": [32, 34] },
-    "equites": { "gap": [46, 40] },
-    "espadeiro": { "gap": [30, 30] },
-    "lanceiro": { "gap": [28, 28] },
-    "fundeiro": { "gap": [32, 36] }
+    "": { "gap": [28, 28], "drill": 0.3, "rough": 0.5, "pace": 54, "load": 1.0 },
+    "viriato": { "gap": [28, 28], "drill": 0.5, "rough": 0.2, "pace": 58, "load": 0.86 },
+    "legionario": { "gap": [26, 26], "drill": 1.0, "rough": 1.0, "pace": 44, "load": 1.08, "relief": true, "throws": { "ammo": 2, "reach": 95, "damage": 23, "pierce": 0.12 } },
+    "velite": { "gap": [32, 34], "drill": 0.25, "rough": 0.35, "pace": 54, "load": 0.9 },
+    "equites": { "gap": [46, 40], "drill": 0.5, "rough": 1.0, "pace": 54, "load": 0.96 },
+    "espadeiro": { "gap": [30, 30], "drill": 0.35, "rough": 0.3, "pace": 58, "load": 0.86, "throws": { "ammo": 2, "reach": 100, "damage": 18, "pierce": 0.0 } },
+    "lanceiro": { "gap": [28, 28], "drill": 0.55, "rough": 0.45, "pace": 58, "load": 0.9, "throws": { "ammo": 1, "reach": 100, "damage": 18, "pierce": 0.0 } },
+    "fundeiro": { "gap": [32, 36], "drill": 0.1, "rough": 0.2, "pace": 58, "load": 0.86 }
   }
 }
