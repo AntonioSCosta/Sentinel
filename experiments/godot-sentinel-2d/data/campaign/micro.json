@@ -88,10 +88,12 @@
     "bread_below": 0.8, "bread_least": 6, "bread_most": 14, "guard_men": 3, "guard_days": 3, "robbed_days": 4,
     "timber": 6, "timber_days": 6, "distance_fear": 45, "distance_days": 4, "distance_relief": -8,
     "kept_trust": 5, "done_trust": 3, "broken_trust": -10, "ignored_trust": -2,
-    "owed_most": 4, "favour_cost": {"news": 1, "food": 1, "men": 2, "band": 2}, "favour_days": 2, "favour_food": 6, "lean_trust": -8, "news_km": 6,
+    "owed_most": 4, "favour_cost": {"news": 1, "food": 1, "men": 2, "band": 2, "muster": 3}, "favour_days": 2, "favour_food": 6, "lean_trust": -8, "news_km": 6,
     "help_days": 5, "talk_km": 14, "talk": {"neighbour_punished": [0, 4], "neighbour_saved": [2, -2]},
     "band_men": 12, "band_least": 5, "band_hours": 72, "band_fear": 4, "band_mend_days": 2, "band_join_days": 4, "band_lost_trust": -8,
-    "band_sight_km": 2.5, "band_reach_km": 14
+    "band_sight_km": 2.5, "band_reach_km": 14,
+    "muster_about": "R9-B.1. A sworn community calls out its sons for `days` beside its warband, with what bread it can spare and ours for the rest: stay is the share of its young men who never leave, least the fewest worth calling, rest the days before it can be asked again once they are home, grief the trust lost for each one who dies.",
+    "muster": {"days": 8, "stay": 0.25, "least": 6, "rest": 10, "grief": -1.0}
   },
   "war": {
     "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man (at most max), less men_per_cart for every convoy lost, never under min. offer_*: once he is here he courts sworn communities; offer_price is what it takes to match him. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
@@ -117,6 +119,8 @@
     "food_per_man": 6.7,
     "men_per_cart": 5,
     "broken_men": 18,
+    "host_about": "R9-B.1. What landed with Vetilius and waits at the Via Romana: men is all there will ever be (84 with the 48 he leads is an open battle for 84 of ours, by real fights; 108 was lost every time). They are sent for when a battle went against him or when this many villagers (called) are under arms, arrive in days, stay and then rest so many.",
+    "host": {"men": 36, "called": 30, "days": 3, "stay": 8, "rest": 12},
     "refused_men": 3,
     "hungry_men": 2,
     "failures_end": 6,

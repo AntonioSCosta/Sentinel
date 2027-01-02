@@ -306,12 +306,18 @@ static func allies(state: Dictionary, ctx: SimContext, p: Dictionary, cp: Vector
 	var out := []
 	if not r.has("ally_km") or not War.on(state):
 		return out
-	var by := {}     # shortcut: one warband to a battle, the nearest; more when the battle has room for another contingent
+	var by := {}     # the nearest, and every other one on the march with us (R9-B.1)
 	for b in Warbands.all(state):
 		if Warbands.fit(b) >= 3 and Warbands.at(b).distance_to(cp) <= minf(float(r.ally_km), Warbands.at(by).distance_to(cp) if not by.is_empty() else INF):
 			by = b
 	if not by.is_empty():
 		out.append({"id": "warband", "men": Warbands.fit(by), "band": by.id, "home": by.home})
+		for b in Warbands.all(state):
+			if b.id != by.id and b.task == "with" and Warbands.fit(b) >= 3 and Warbands.at(b).distance_to(cp) <= float(r.ally_km):
+				out.append({"id": "warband:" + str(b.home), "men": Warbands.fit(b), "band": b.id, "home": b.home})
+		for a in out:
+			var b := Warbands.by_id(state, a.band)
+			if b.has("term") and int(b.men) > int(b.base) * 2: a["green"] = true     # most of them left a plough yesterday
 	if int(p.men) < Company.fit_count(state, ctx) or p.kind == "fort":
 		return out
 	var near := {}
@@ -372,7 +378,7 @@ static func _apply_allies(state: Dictionary, ctx: SimContext, req: Dictionary, r
 		var n := int(a.dead)
 		if n <= 0:
 			continue
-		if a.id == "warband":
+		if str(a.id).begins_with("warband"):
 			var b := Warbands.by_id(state, req.sides[0].allies[i].get("band", "band_penedo"))     # a request frozen before R9-A names no band
 			if not b.is_empty():
 				Warbands.fell(state, ctx, b, n)

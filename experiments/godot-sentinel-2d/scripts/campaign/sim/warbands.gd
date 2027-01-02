@@ -5,7 +5,8 @@ extends RefCounted
 ## from it for good, and nobody replaces him but another of its sons. `state.warbands`:
 ##   {id, home, leader, men, hurt, fallen, food, since, pos, path, task, target, until}
 ## `men` are alive, `hurt` of them cannot fight. task: "" (at home, or on the way there) | with | road | guard (`target`).
-## Numbers: rules.resistance.band_*. Saves with R2's single `war.band` are converted once (`init`).
+## R9-B.1, only while more of its village are called out for some days (`call_out`): term (the day they go home), base (how many it
+## was before them), dead0. Numbers: rules.resistance.band_* and muster. Saves with R2's single `war.band` are converted once (`init`).
 
 
 static func all(state: Dictionary) -> Array:
@@ -120,11 +121,71 @@ static func fell(state: Dictionary, ctx: SimContext, b: Dictionary, n: int) -> v
 	b.men = int(b.men) - n
 	b.hurt = mini(int(b.hurt), int(b.men))
 	b.fallen = int(b.fallen) + n
+	if b.has("term"):     # he was to be home in a week
+		Settlements.shift(state, ctx, Settlements.by_id(state, b.home), float(ctx.rules.resistance.muster.grief) * n, 0.0, "sons_fell")
 	if int(b.men) > 0:
 		return
 	state.warbands.erase(b)
 	Chronicle.add(state, ctx, "war_band_lost", {"from": b.home, "n": b.fallen})
 	Settlements.shift(state, ctx, Settlements.by_id(state, b.home), float(ctx.rules.resistance.band_lost_trust), 4.0, "band_lost")
+
+
+# --- called out for some days (R9-B.1) -----------------------------------------------------------------------------
+
+## The sons `s` would send out beside its warband, for so many days: {n, days, food, ours, why}. Some always stay with the herds and
+## the walls. The village gives the bread it can spare above its winter reserve, and the company what is missing, down to two days of its own.
+static func could_call(state: Dictionary, ctx: SimContext, s: Dictionary) -> Dictionary:
+	var r: Dictionary = ctx.rules.resistance.muster
+	var each := float(r.days) / float(ctx.campaign.men_per_food)
+	var free := maxi(0, Settlements.youth(ctx, s) - int(s.volunteers) - ceili(Settlements.youth_cap(ctx, s) * float(r.stay)))
+	var theirs := Settlements.spare_food(s)
+	var ours := maxf(0.0, float(state.company.food) - 2.0 * Company.food_per_day(state, ctx, "plain"))
+	var n := mini(free, floori((theirs + ours) / each))
+	var b := of(state, s.id)
+	var why := ""
+	if not b.is_empty() and at(b).distance_to(ctx.region.site_pos(s.id)) > 1.5: why = "band_away"
+	elif Clock.day_of(state.hours) < int(s.get("muster_rest", 0)): why = "muster_rest"
+	elif free < int(r.least): why = "youth"
+	elif n < int(r.least) or s.hungry: why = "no_spare"
+	return {"n": n, "days": int(r.days), "food": ceili(minf(theirs, n * each)), "ours": ceili(maxf(0.0, n * each - theirs)), "why": why}
+
+
+## `n` of them take up arms for `days`, in the warband of their village or as one if it has none.
+static func call_out(state: Dictionary, ctx: SimContext, s: Dictionary, n: int, days: int) -> void:
+	var d := Clock.day_of(state.hours)
+	var b := of(state, s.id)
+	if b.is_empty():
+		b = _new(ctx, s.id, 0, d)
+		state.warbands.append(b)
+	var bread := n * days / float(ctx.campaign.men_per_food)
+	var theirs := minf(Settlements.spare_food(s), bread)
+	s.away = int(s.away) + n
+	s.food = float(s.food) - theirs
+	state.company.food = maxf(0.0, float(state.company.food) - (bread - theirs))
+	b.merge({"base": int(b.men), "dead0": int(b.fallen), "term": d + days, "men": int(b.men) + n, "food": float(b.food) + bread}, true)
+	if b.task == "with":
+		b.until = maxf(float(b.until), float(state.hours) + days * 24.0)
+	s["muster_rest"] = d + days + int(ctx.rules.resistance.muster.rest)
+
+
+## The days are over and they are home: the living go back to their fields, with what bread is left.
+static func _dismiss(state: Dictionary, ctx: SimContext, b: Dictionary) -> void:
+	var s := Settlements.by_id(state, b.home)
+	var n := maxi(0, int(b.men) - int(b.base))
+	s.away = maxi(0, int(s.away) - n)
+	s.food = float(s.food) + float(b.food)
+	Chronicle.add(state, ctx, "muster_home", {"id": b.home, "n": n, "dead": int(b.fallen) - int(b.dead0)})
+	b.men = int(b.men) - n
+	b.hurt = mini(int(b.hurt), int(b.men))
+	b.food = 0.0
+	for k in ["base", "dead0", "term"]: b.erase(k)
+	if int(b.men) == 0:
+		state.warbands.erase(b)
+
+
+## Whether they eat their own bread today, beside us or not.
+static func _own_bread(ctx: SimContext, b: Dictionary) -> bool:
+	return b.has("term") and float(b.food) >= int(b.men) / float(ctx.campaign.men_per_food)
 
 
 # --- the clock ------------------------------------------------------------------------------------------------------
@@ -201,16 +262,24 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 		if not willing(state, s):
 			disband(state, ctx, b.home)
 			continue
+		if b.has("term") and d >= int(b.term):
+			if at_home(ctx, b):
+				_dismiss(state, ctx, b)
+				continue
+			if b.task != "":
+				Chronicle.add(state, ctx, "war_band_home", {"from": b.home, "men": b.men})
+				_send(state, ctx, b, "", "")
 		if at_home(ctx, b):
-			s.food = float(s.food) + float(b.food)     # what they did not eat on the road
-			b.food = 0.0
+			if not b.has("term"):
+				s.food = float(s.food) + float(b.food)     # what they did not eat on the road
+				b.food = 0.0
 			if d % int(r.band_mend_days) == 0 and int(b.hurt) > 0 and not s.hungry:
 				b.hurt = int(b.hurt) - 1
 			elif d % int(r.band_join_days) == 0 and int(b.men) < int(r.band_men) and Settlements.youth(ctx, s) > int(s.volunteers) and s.situation == "free":
 				b.men = int(b.men) + 1
 				s.away = int(s.away) + 1
 			continue
-		if beside(state, ctx, b):     # they eat from the company's stores (Company.food_per_day)
+		if beside(state, ctx, b) and not _own_bread(ctx, b):     # they eat from the company's stores (Company.food_per_day)
 			continue
 		var eat := int(b.men) / float(ctx.campaign.men_per_food)
 		if float(b.food) < eat and b.task != "":
@@ -235,6 +304,8 @@ static func _send(state: Dictionary, ctx: SimContext, b: Dictionary, task: Strin
 	b.task = task
 	b.target = target
 	b.until = float(state.hours) + float(ctx.rules.resistance.band_hours)
+	if b.has("term") and task == "with":     # for as long as they were called
+		b.until = maxf(b.until, float(state.hours) + (int(b.term) - Clock.day_of(state.hours)) * 24.0)
 	b.path = ctx.region.path(at(b), to, "lus", {})
 
 
@@ -245,9 +316,9 @@ static func beside(state: Dictionary, ctx: SimContext, b: Dictionary) -> bool:
 	return b.task == "with" and at(b).distance_to(Vision.company_pos(state)) <= float(ctx.rules.encounter.get("ally_km", 0.0))
 
 
-## R5C: allied men on the march with the company, who eat from its stores.
+## R5C: allied men on the march with the company, who eat from its stores (R9-B.1: once the bread they brought is gone).
 static func marching_with(state: Dictionary, ctx: SimContext) -> int:
-	return all(state).reduce(func(n, b): return n + (int(b.men) if beside(state, ctx, b) else 0), 0)
+	return all(state).reduce(func(n, b): return n + (int(b.men) if beside(state, ctx, b) and not _own_bread(ctx, b) else 0), 0)
 
 
 ## A warband set to guard `id` and standing in it, or {}.
@@ -282,10 +353,11 @@ static func orders(state: Dictionary, ctx: SimContext, home: String) -> Array:
 	var out := []
 	var weak := "band_weak" if fit(b) < 4 else ""
 	var args := {"from": home, "men": fit(b)}
+	var doors := "own_doors" if weak == "" and b.has("term") and Resistance.threat_of(state, Settlements.by_id(state, home)) in Resistance.HARD else weak     # they stand in front of them
 	if b.task != "with" and ctx.rules.encounter.has("ally_km"):
-		out.append({"id": "war_band_with", "enabled": weak == "", "why": weak, "args": args})
+		out.append({"id": "war_band_with", "enabled": doors == "", "why": doors, "args": args})
 	if b.task != "road" and ctx.rules.get("war", {}).has("road_post"):
-		var why := weak
+		var why: String = doors
 		if why == "" and War.scouted(state, ctx, Vector2(ctx.rules.war.road_post[0], ctx.rules.war.road_post[1])):
 			why = "road_searched"
 		out.append({"id": "war_band_road", "enabled": why == "", "why": why, "args": args})

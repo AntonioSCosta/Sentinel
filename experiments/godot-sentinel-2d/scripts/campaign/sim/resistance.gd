@@ -355,6 +355,13 @@ static func favours(state: Dictionary, ctx: SimContext, id: String) -> Array:
 			why = "too_far"
 		var cost := int(r.favour_cost[x[0]])
 		out.append(_o("res_" + x[0], why, x[2].merged({"cost": cost, "owed": owed(state, id), "trust": roundi(float(r.lean_trust) * maxi(0, cost - owed(state, id)))})))
+	if r.has("muster") and not Warbands.of(state, id).has("term"):     # R9-B.1
+		var call := Warbands.could_call(state, ctx, s)
+		var no: String = all_why if all_why != "" else ("need_sworn" if not (War.sworn(state, id) or s.posture == "comprometida") else str(call.why))
+		if no == "" and not _here(state, ctx, id):
+			no = "too_far"
+		var price := int(r.favour_cost.muster)
+		out.append(_o("res_muster", no, {"n": call.n, "days": call.days, "food": call.food, "ours": call.ours, "cost": price, "owed": owed(state, id), "trust": roundi(float(r.lean_trust) * maxi(0, price - owed(state, id)))}))
 	return out
 
 
@@ -408,8 +415,12 @@ static func _favour(state: Dictionary, ctx: SimContext, s: Dictionary, what: Str
 			state.company.food = float(state.company.food) + int(args.n)
 		"men":     # they wait at the village with their own weapon, like any volunteer (Commands.recruit counts them out)
 			s.volunteers = int(s.volunteers) + int(args.n)
-		"band":     # armed men in a village are seen, and Rome counts them against it
-			told.n = int(Warbands.raise(state, ctx, s.id).men)
+		"band", "muster":     # armed men in a village are seen, and Rome counts them against it
+			if what == "muster":
+				Warbands.call_out(state, ctx, s, int(args.n), int(args.days))
+				told["days"] = int(args.days)
+			else:
+				told.n = int(Warbands.raise(state, ctx, s.id).men)
 			Settlements.shift(state, ctx, s, 0.0, float(ctx.rules.resistance.band_fear), "armed_for_us")
 			if War.on(state):
 				state.war.suspect[s.id] = int(state.war.suspect.get(s.id, 0)) + 1
