@@ -125,6 +125,18 @@ func reachable(p: Vector2) -> bool:
 	var t := world_to_tile(p)
 	return reach[idx(t.x, t.y)] == 1
 
+## R10-A: how much the ground at a place pulls a formed line apart, 0 (meadow, road) .. 1: bad going, trees, the lip of a slope.
+func broken_at(p: Vector2) -> float:
+	var n := clampi(int(p.y / TILE), 0, height_tiles - 1) * width_tiles + clampi(int(p.x / TILE), 0, width_tiles - 1)
+	var bad := clampf((cost[n] - 1.05) / 0.9, 0.0, 1.0) if cost[n] > 0.0 else 1.0
+	if cover[n] >= 0.45: bad = maxf(bad, 0.85)
+	elif kind[n] == TileKind.HEATHER: bad = maxf(bad, 0.4)
+	if n > width_tiles and n < elev.size() - width_tiles and (elev[n - 1] != elev[n + 1] or elev[n - width_tiles] != elev[n + width_tiles]): bad = maxf(bad, 0.8)
+	# R10-A.5: a boulder two paces away is a gap in the rank as well.
+	var w := width_tiles * 2
+	if bad < 0.7 and n >= w and n < cost.size() - w and (cost[n - 2] <= 0.0 or cost[n + 2] <= 0.0 or cost[n - w] <= 0.0 or cost[n + w] <= 0.0): bad = 0.7
+	return bad
+
 func speed_factor_at(p: Vector2) -> float:
 	var c := cost[clampi(int(p.y / TILE), 0, height_tiles - 1) * width_tiles + clampi(int(p.x / TILE), 0, width_tiles - 1)]
 	if c <= 0.0: return 0.35
