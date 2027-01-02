@@ -109,8 +109,10 @@ static func set_frame(sp: Sprite2D, col: int) -> void:
 	sp.frame = int(sp.get_meta("row")) * sp.hframes + col
 
 ## R10-A.5: the Lusitanian horseman borrows the Roman one until assets/vau/ginete.png is there.
-static func borrowed(role: String) -> bool:
-	return not ResourceLoader.exists("res://assets/vau/%s.png" % role)
+static var _borrowed := {}
+static func borrowed(role: String) -> bool:     # asked for every horseman in every frame, and the disk is slow to answer
+	if not _borrowed.has(role): _borrowed[role] = not ResourceLoader.exists("res://assets/vau/%s.png" % role)
+	return _borrowed[role]
 
 ## Which of the four looks a soldier wears (stable per soldier id).
 static func look_of(uid: int) -> int:
