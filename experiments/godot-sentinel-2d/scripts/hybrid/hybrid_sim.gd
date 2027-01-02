@@ -305,6 +305,10 @@ class Squad extends RefCounted:
 	var _slot_heading := 999.0
 	var _slot_form := -1
 	var _slot_n := -1
+	# R10-A
+	var foe_gap := 0.0                       # no foe is nearer to any man of it than this (HybridSim._find_neighbours)
+	var way_out := PackedVector2Array()      # its way off the field, and where that leads (HybridSim._way_out)
+	var way_to := Vector2.INF
 
 	func alive_members() -> Array[Fighter]:
 		var out: Array[Fighter] = []
@@ -388,6 +392,22 @@ var rom_squads: Array[Squad] = []
 var fighters: Array[Fighter] = []
 var _side := {"lus": [] as Array[Fighter], "rom": [] as Array[Fighter]}   # the same men by side, in the order of `fighters`
 var _leaders: Array[Fighter] = []
+# R10-A: the men of each side by the square of the field they stand in: the first of a square, and who comes after whom.
+# Made every third step; STALE_PX is more than anybody covers meanwhile, so whoever asks adds it to his reach and misses nobody.
+const CELL := 48.0
+# A crowd takes turns: with more people than these on the field each man and each band is stepped every second, or every third,
+# step of the clock (every fourth, the very largest), by as much time as has gone by. Viriato in the player's hand, the missiles and the clock itself never wait.
+const TURNS := [[130, 1], [260, 2], [400, 3], [100000, 4]]
+const STALE_PX := 24.0
+var _cols := 1
+var _rows := 1
+var _head := {"lus": PackedInt32Array(), "rom": PackedInt32Array()}
+var _next := PackedInt32Array()
+var _at := PackedVector2Array()     ## where each stood when the squares were made
+var _push := PackedVector2Array()
+var one_core := false     ## the crowd looks round one after another, as the test that compares the two asks
+var turns := 1            ## in how many turns everybody is stepped once
+var beat := 0             ## how often that has happened; the same as tick_count when nobody has to wait
 var _near: Array[PackedInt32Array] = []   # R5A: who stands near whom this step, so a crowd costs what it touches and not its square
 var _touch: Array[PackedInt32Array] = []  # R5C: of those, the ones close enough to jostle him
 var cart: Cart = null
@@ -500,7 +520,10 @@ func dispose() -> void:
 	_side.lus.clear()
 	_side.rom.clear()
 	_leaders.clear()
+	turns = 1
+	beat = 0
 	_near.clear()
+	_next.clear()
 	_touch.clear()
 	objects.clear()
 	ambush_zones.clear()
@@ -757,7 +780,7 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		var csr := sample_road(cart.road_dist)
 		cart.pos = csr["pos"]; cart.heading = float(csr["heading"])
 
-	var ruid := 100
+	var ruid := maxi(100, uid)     # R10-A: from 100 up as ever, but never a number one of a hundred companions already has
 	for rd: Dictionary in data.get("romans", []):
 		var roles: Array = rd.get("roles", [])
 		if roles.is_empty(): continue
@@ -804,6 +827,13 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 			sq.morale = WILD_HEART
 			sq.morale_anchor = WILD_HEART
 		rom_squads.append(sq)
+	for t: Array in TURNS:
+		if fighters.size() <= t[0]:
+			turns = t[1]
+			break
+	_near.resize(fighters.size())
+	_touch.resize(fighters.size())
+	_push.resize(fighters.size())
 	for i in fighters.size():
 		var f := fighters[i]
 		f.idx = i
@@ -973,6 +1003,7 @@ func _lay_fence(without: WorldObject = null) -> void:
 			if _fence.has(t): continue
 			_fence[t] = map.cost[t]
 			map.cost[t] = 0.0
+	nav.ground_changed()
 	walls = built or not _fence.is_empty()
 
 func _preparation_point(kind: String, impact: Vector2, angle: float) -> Vector2:
@@ -1070,6 +1101,7 @@ func _palisade_problem(at: Vector2, axis: Vector2) -> String:
 
 func _drop_fence() -> void:
 	for t: int in _fence: map.cost[t] = _fence[t]
+	if not _fence.is_empty(): nav.ground_changed()
 	_fence.clear()
 	walls = built
 
@@ -1642,7 +1674,7 @@ func cmd_retreat(squads: Array) -> void:
 		for m in sq.alive_members():
 			if m.panicking: continue
 			m.retreating = true
-			m.flee_path = nav.find_path(m.pos, ex_pt)
+			m.flee_path = PackedVector2Array()
 			m.flee_i = 0
 			anim_event.emit({"type": "disengage", "id": m.id, "side": m.side, "pos": m.pos, "dir": (ex_pt - m.pos).normalized()})
 		active.append(sq)
@@ -1723,6 +1755,7 @@ func step(dt := FIXED_DT) -> void:
 	if ended or deployment != null: return
 	sim_time += dt
 	tick_count += 1
+	nav.look_for_changes()
 	war_horn_cd = maxf(0.0, war_horn_cd - dt)
 
 	for o in objects:
@@ -1742,24 +1775,30 @@ func step(dt := FIXED_DT) -> void:
 			if raid != null and aftermath.is_empty(): raid.tick(AI_DT)
 			if place != null and aftermath.is_empty(): place.tick(AI_DT)
 			_squad_tick()
-		2: _update_terrain_flags()
+		2: _update_terrain_flags(0, 2)
 		3: _men_tick(0)
+		4: _update_terrain_flags(1, 2)
 		5: _men_tick(1)
 		7: _men_tick(2)
 
 	_step_cart(dt)
-	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null:
-		_step_squad(hero_squad, dt)
-	for sq in lus_squads:
-		_step_squad(sq, dt)
-	for sq in rom_squads:
-		_step_squad(sq, dt)
-
+	beat = tick_count / turns
+	_step_bands(dt)
 	_step_fighters(dt)
 	_step_projectiles(dt)
 	if place != null: place.step(dt)
 	_update_mission(dt)
-	_check_end()
+	if tick_count % turns == 0: _check_end()
+
+## The bands whose turn it is.
+func _step_bands(dt: float) -> void:
+	var turn := tick_count % turns
+	if control_mode == ControlMode.MODE_A_TACTICAL and hero_squad != null and turn == 0:
+		_step_squad(hero_squad, dt * turns, true)
+	for i in lus_squads.size():
+		if i % turns == turn: _step_squad(lus_squads[i], dt * turns, true)
+	for i in rom_squads.size():
+		if (i + 1) % turns == turn: _step_squad(rom_squads[i], dt * turns, true)
 
 func fire_roll_progress(o: WorldObject, active: float) -> float:
 	return clampf((FIRE_ROLL_TRAVEL_S + FIRE_ROLL_BURN_S - active) / FIRE_ROLL_TRAVEL_S, 0.0, 1.0)
@@ -1841,10 +1880,10 @@ func _step_fire_roll(o: WorldObject, before: float) -> void:
 			o.cart_contact = true
 			cart.stalled_t = maxf(cart.stalled_t, float(o.effect.get("stall_s", 6.0)))
 
-func _update_terrain_flags() -> void:
-	var lus := _steady("lus")
-	var rom := _steady("rom")
-	for f in fighters:
+## Everybody, or only every second man: a step of a large battle has no time for all of them.
+func _update_terrain_flags(from := 0, every := 1) -> void:
+	for i in range(from, fighters.size(), every):
+		var f := fighters[i]
 		if not f.alive or f.extracted: continue
 		var t := map.world_to_tile(f.pos)
 		var tk := map.tile_kind(t.x, t.y)
@@ -1859,7 +1898,7 @@ func _update_terrain_flags() -> void:
 					if f.pos.distance_squared_to(z["pos"]) <= float(z["r"]) * float(z["r"]):
 						in_grove = true; break
 			var quiet := not f.running and f.strike_anim_t <= 0.0 and f.windup_t <= 0.0 and f.cooldown_t <= 0.25
-			var rom_too_close := in_grove and quiet and _any_near(rom, f.pos, 56.0)
+			var rom_too_close := in_grove and quiet and f.group.foe_gap <= 56.0 and _count_steady("rom", f.pos, 56.0, 1) > 0
 			var was_hidden := f.concealed
 			f.concealed = in_grove and quiet and not rom_too_close
 			if f.concealed:
@@ -1871,7 +1910,7 @@ func _update_terrain_flags() -> void:
 			f.concealed = false
 
 		# Coiled combat ready stance when enemy is within 108px
-		f.in_combat = (not f.panicking) and _any_near(rom if f.side == "lus" else lus, f.pos, 108.0)
+		f.in_combat = not f.panicking and f.group.foe_gap <= 108.0 and (f.foes_near > 0 or _count_steady("rom" if f.side == "lus" else "lus", f.pos, 108.0, 1) > 0)
 
 # ─────────────────────────── Viriato Direct Action Feel (Mode B) ───────────────────────────
 
@@ -2433,7 +2472,7 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 	f.blocking = false
 	f.guard_pause_t = 0.0
 	var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
-	f.flee_path = nav.find_path(f.pos, exit_pt)
+	f.flee_path = PackedVector2Array()     # R10-A: found on his turn (`_flee`), not with everybody else's at once
 	f.flee_i = 0
 	var flee_dir := (exit_pt - f.pos).normalized()
 	if not f.shield_dropped:
@@ -2445,11 +2484,10 @@ func _trigger_fighter_panic(f: Fighter) -> void:
 	if f.side == "rom":
 		stats["rom_panicked"] += 1
 	# Bounded localized contagion with per-fighter cooldown (prevents instantaneous cascades!)
-	var r2 := CONTAGION_RADIUS * CONTAGION_RADIUS
-	for o in fighters:
-		if o != f and o.side == f.side and o.alive and not o.extracted and not o.panicking and not o.is_hero:
-			if o.morale_cd_t <= 0.0 and o.pos.distance_squared_to(f.pos) < r2:
-				_shock_morale(o, 6.5, true)
+	for j in _men_within(f.side, f.pos, CONTAGION_RADIUS):
+		var o := fighters[j]
+		if o != f and not o.panicking and not o.is_hero and o.morale_cd_t <= 0.0:
+			_shock_morale(o, 6.5, true)
 	sfx_requested.emit("rout", f.pos)
 
 func _try_rally_fighter(f: Fighter) -> void:
@@ -2477,15 +2515,10 @@ func _try_rally_fighter(f: Fighter) -> void:
 
 ## One third of the men: cohesion, mutual shield support, isolation pressure, morale recovery and rally.
 func _men_tick(third: int) -> void:
-	var lus := _steady("lus")
-	var rom := _steady("rom")
 	for i in range(third, fighters.size(), 3):
 		var f := fighters[i]
 		if not f.alive or f.extracted: continue
-		var allies_close := _count_near(lus if f.side == "lus" else rom, f.pos, 44.0) - (0 if f.panicking else 1)
-		var foes_close := _count_near(rom if f.side == "lus" else lus, f.pos, 56.0)
-		f.support_allies = maxi(0, allies_close)
-		f.foes_near = foes_close
+		var foes_close := f.foes_near
 		f.shared_support = campaign and f.side == "lus" and _has_steady_groupmate(f)
 		f.led = f.side == "lus" and not f.is_hero and not f.panicking and hero != null and hero.alive and not hero.extracted and not hero.panicking \
 			and f.pos.distance_squared_to(hero.pos) <= LEAD_RADIUS * LEAD_RADIUS
@@ -2542,7 +2575,9 @@ func _men_tick(third: int) -> void:
 		_evaluate_fighter_composure(f)
 
 ## The whole round at once (tests); `step` spreads it.
-func _ai_tick() -> void:
+func _ai_tick() -> void:     # all at once, outside a step: whoever calls it may have moved men by hand
+	_find_neighbours()
+	for i in fighters.size(): _look_if_up(i)
 	_squad_tick()
 	for third in 3: _men_tick(third)
 
@@ -3024,7 +3059,9 @@ func _camp_step_route(f: Fighter, dt: float) -> void:
 	f.has_goal = true
 	f.running = dist > 42.0 and f.fatigue_tier < 2
 
-func _step_squad(sq: Squad, dt: float) -> void:
+## `looked`: the step has just put everybody in his square. Whoever calls this outside a step may have moved men by hand.
+func _step_squad(sq: Squad, dt: float, looked := false) -> void:
+	if not looked: _find_neighbours()
 	sq.quiet_t += dt
 	if sq.order_pulse_t > 0.0:
 		sq.order_pulse_t = maxf(0.0, sq.order_pulse_t - dt)
@@ -3086,12 +3123,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		if f.panicking:
 			f.target = null
 			var exit_pt := roman_exit if f.side == "rom" else _nearest_exit_for(f.pos)
-			if f.flee_path.is_empty():
-				f.flee_path = nav.find_path(f.pos, exit_pt)
-				f.flee_i = 0
-			while f.flee_i < f.flee_path.size() and f.pos.distance_to(f.flee_path[f.flee_i]) < 24.0:
-				f.flee_i += 1
-			f.goal = f.flee_path[f.flee_i] if f.flee_i < f.flee_path.size() else exit_pt
+			_flee(f, exit_pt)
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
@@ -3102,12 +3134,7 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		if sq.order == "retreat":
 			f.target = null
 			var ex_pt := roman_exit if sq.side == "rom" else sq.goal_anchor
-			if f.flee_path.is_empty():
-				f.flee_path = nav.find_path(f.pos, ex_pt)
-				f.flee_i = 0
-			while f.flee_i < f.flee_path.size() and f.pos.distance_to(f.flee_path[f.flee_i]) < 24.0:
-				f.flee_i += 1
-			f.goal = f.flee_path[f.flee_i] if f.flee_i < f.flee_path.size() else ex_pt
+			_flee(f, ex_pt)
 			f.has_goal = true
 			f.running = true
 			f.retreating = true
@@ -3156,7 +3183,8 @@ func _step_squad(sq: Squad, dt: float) -> void:
 		var foe := f.target
 		var keep := foe != null and foe.alive and not foe.extracted and not foe.panicking and f.pos.distance_to(foe.pos) <= search_r * 1.15
 		# A man at blows looks round for a better foe half as often as one still closing in.
-		if not keep or ((tick_count + f.id) & (15 if f.pos.distance_squared_to(foe.pos) < 45.0 * 45.0 else 7)) == 0:
+		# R10-A: one with nobody in reach, or only a back to run after, looks up once in four steps, each on his own.
+		if (not keep and (foe != null and not foe.panicking or ((beat + f.idx) & 3) == 0)) or keep and ((beat + f.id) & (15 if f.pos.distance_squared_to(foe.pos) < 45.0 * 45.0 else 7)) == 0:
 			foe = _pick_duel_target(f, search_r, sq.target_squad)
 			_aim_at(f, foe)
 
@@ -3214,6 +3242,31 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			f.has_goal = dist_slot > 5.0
 			f.running = (dist_slot > 42.0 or sq.order == "attack") and f.fatigue_tier < 2
 
+## R10-A: his next step off the field. An army that runs does not look for its ways all on one step: each man on his own one
+## of eight, and until then he simply makes off in the right direction.
+func _flee(f: Fighter, to: Vector2) -> void:
+	if f.flee_path.is_empty():
+		if (beat + f.idx) % maxi(2, 8 / turns) != 0:
+			f.goal = to
+			return
+		f.flee_path = _way_out(f, to)
+		f.flee_i = 0
+	while f.flee_i < f.flee_path.size() and f.pos.distance_to(f.flee_path[f.flee_i]) < 24.0:
+		f.flee_i += 1
+	f.goal = f.flee_path[f.flee_i] if f.flee_i < f.flee_path.size() else to
+
+## The way is looked for once for the whole band; each man joins it at the furthest corner he can see, and only one who sees
+## none of it looks for a way of his own.
+func _way_out(f: Fighter, to: Vector2) -> PackedVector2Array:
+	if nav.clear_line(f.pos, to): return PackedVector2Array([to])
+	var sq := f.group
+	if sq.way_out.is_empty() or sq.way_to != to:
+		sq.way_out = nav.find_path(sq.centroid(), to)
+		sq.way_to = to
+	for i in range(sq.way_out.size() - 1, -1, -1):
+		if nav.clear_line(f.pos, sq.way_out[i]): return sq.way_out.slice(i)
+	return nav.find_path(f.pos, to)
+
 func _aim_at(f: Fighter, foe: Fighter) -> void:
 	if f.target == foe: return
 	f.combat_angle = NAN
@@ -3224,7 +3277,6 @@ func _aim_at(f: Fighter, foe: Fighter) -> void:
 ## The foe a man on the march has to fight: one at arm's length, between him and where he is going. Those beside or behind
 ## him he leaves, or no order could ever take a band out of a fight.
 func _in_the_way(f: Fighter, goal: Vector2) -> Fighter:
-	if f.idx >= _near.size(): return null
 	var reach := 38.0 if f.weapon == WeaponKind.SPEAR else 28.0
 	var way := (goal - f.pos).normalized()
 	var best: Fighter = null
@@ -3260,7 +3312,7 @@ func _approach(f: Fighter, foe: Fighter, point: Vector2) -> Vector2:
 
 ## Whether a stone or javelin gets there: sheer rock stops it. Asked again every few steps.
 func _clear_shot(f: Fighter, foe: Fighter) -> bool:
-	if ((tick_count + f.id) & 7) == 0:
+	if ((beat + f.id) & 7) == 0:
 		f.shot_clear = true
 		var n := int(f.pos.distance_to(foe.pos) / 12.0)
 		for i in range(1, n):
@@ -3327,86 +3379,211 @@ func _combat_slot(f: Fighter, foe: Fighter, radius: float) -> Vector2:
 	f.combat_angle = angle
 	return best
 
+## R10-A: looked for outwards, square by square, until nobody further off could be a better choice: the same man as weighing
+## the whole enemy army would find (tools/test_scale.gd), for what the nearest few cost.
 func _pick_duel_target(f: Fighter, max_r: float, pref_sq: Squad) -> Fighter:
+	if _next.size() != fighters.size(): _find_neighbours()
+	if f.group != null and f.group.foe_gap > max_r: return null
 	var best: Fighter = null
 	var best_score := 1e9
 	var roman := f.side == "rom"
 	var at := f.pos
-	for o: Fighter in _side["lus" if roman else "rom"]:
-		var d := at.distance_to(o.pos)
-		if d > max_r or not o.alive or o.extracted or (o.group == f.shun and f.shun_t > 0.0): continue
-		if roman and o.concealed and d > 58.0: continue
-		# Raid: before the alarm a Roman fights only a raider who turned on him; after it, only raiders he has seen.
-		if raid != null and roman and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
-		var score := d
-		if o.panicking: score += 65.0
-		var load := o.attackers_count - (1 if f.target == o else 0)
-		if load >= 1: score += float(load) * 46.0
-		if load >= 2: score += 120.0
-		if pref_sq != null and o.group == pref_sq: score -= 24.0
-		if o == f.target: score -= 10.0
-		if score >= best_score:
-			continue
-		# V3.1: prefer a foe on our side of a river or cliff before one across it
-		if d > 26.0 and not nav.clear_line(f.pos, o.pos):
-			score += 140.0
-		if score < best_score:
-			best_score = score; best = o
+	var head: PackedInt32Array = _head["lus" if roman else "rom"]
+	var men := fighters
+	var next := _next
+	var stood := _at
+	var cx := clampi(int(at.x / CELL), 0, _cols - 1)
+	var cy := clampi(int(at.y / CELL), 0, _rows - 1)
+	for ring in int((max_r + STALE_PX) / CELL) + 2:
+		# The least anybody from here on can score: his distance, less all there is to be taken off it.
+		if (ring - 1) * CELL - STALE_PX - 34.0 > best_score: break
+		for y in range(maxi(0, cy - ring), mini(_rows, cy + ring + 1)):
+			var pace := 1 if ring == 0 or absi(y - cy) == ring else 2 * ring
+			for x in range(cx - ring, cx + ring + 1, pace):
+				if x < 0 or x >= _cols: continue
+				var j := head[y * _cols + x]
+				while j >= 0:
+					var k := j
+					j = next[j]
+					# The same bound for him alone, from where he was when the squares were made.
+					if at.distance_to(stood[k]) - STALE_PX > minf(max_r, best_score + 34.0): continue
+					var o := men[k]
+					var d := at.distance_to(o.pos)
+					if d > max_r or not o.alive or o.extracted or (o.group == f.shun and f.shun_t > 0.0): continue
+					if roman and o.concealed and d > 58.0: continue
+					# Raid: before the alarm a Roman fights only a raider who turned on him; after it, only raiders he has seen.
+					if raid != null and roman and o.target != f and (raid.alert < RaidWatch.Alert.ALARM or o.rom_known_t <= 0.0): continue
+					var score := d
+					if o.panicking: score += 65.0
+					var load := o.attackers_count - (1 if f.target == o else 0)
+					if load >= 1: score += float(load) * 46.0
+					if load >= 2: score += 120.0
+					if pref_sq != null and o.group == pref_sq: score -= 24.0
+					if o == f.target: score -= 10.0
+					if score > best_score or (score == best_score and o.idx > best.idx): continue
+					# V3.1: prefer a foe on our side of a river or cliff before one across it
+					if d > 26.0 and not nav.clear_line(f.pos, o.pos):
+						score += 140.0
+					if score < best_score or (score == best_score and o.idx < best.idx):
+						best_score = score; best = o
 	return best
 
-## Fills `_near`: for each man on the field, the others within NEAR_PX of him, in the order of `fighters`. The margin over the
-## widest personal space is more than two men cover in the three steps it is used for, so nobody who matters is missed.
+## Puts everybody on the field in the squares he stands in.
 func _find_neighbours() -> void:
-	const CELL := 48.0
-	const NEAR_PX := 46.0
-	const TOUCH_PX := 34.0
-	var cols := int(map.width_px / CELL) + 1
-	var rows := int(map.height_px / CELL) + 1
-	var head := PackedInt32Array()
-	head.resize(cols * rows)
-	head.fill(-1)
+	_cols = int(map.width_px / CELL) + 1
+	_rows = int(map.height_px / CELL) + 1
+	var lus := PackedInt32Array()
+	lus.resize(_cols * _rows)
+	lus.fill(-1)
+	var rom := lus.duplicate()
 	var n := fighters.size()
 	var next := PackedInt32Array()
 	next.resize(n)
-	var at := PackedVector2Array()
-	at.resize(n)
-	_near.resize(n)
-	_touch.resize(n)
+	_at.resize(n)
 	for i in range(n - 1, -1, -1):
 		var f := fighters[i]
 		if not f.alive or f.extracted: continue
-		at[i] = f.pos
-		var c := clampi(int(f.pos.y / CELL), 0, rows - 1) * cols + clampi(int(f.pos.x / CELL), 0, cols - 1)
-		next[i] = head[c]
-		head[c] = i
-	for i in n:
-		var found := PackedInt32Array()
-		var close := PackedInt32Array()
-		var f := fighters[i]
-		if f.alive and not f.extracted:
-			var p := at[i]
-			var cx := clampi(int(p.x / CELL), 0, cols - 1)
-			var cy := clampi(int(p.y / CELL), 0, rows - 1)
-			for y in range(maxi(0, cy - 1), mini(rows, cy + 2)):
-				for x in range(maxi(0, cx - 1), mini(cols, cx + 2)):
-					var j := head[y * cols + x]
-					while j >= 0:
-						if j != i and p.distance_squared_to(at[j]) < NEAR_PX * NEAR_PX: found.append(j)
-						j = next[j]
-			found.sort()
-			for j in found:
-				if p.distance_squared_to(at[j]) < TOUCH_PX * TOUCH_PX: close.append(j)
-		_near[i] = found
-		_touch[i] = close
+		_at[i] = f.pos
+		var c := clampi(int(f.pos.y / CELL), 0, _rows - 1) * _cols + clampi(int(f.pos.x / CELL), 0, _cols - 1)
+		if f.side == "lus":
+			next[i] = lus[c]
+			lus[c] = i
+		else:
+			next[i] = rom[c]
+			rom[c] = i
+	_head = {"lus": lus, "rom": rom}
+	_next = next
+	_measure_gaps()
 
-func _step_fighters(dt: float) -> void:
-	if tick_count % 3 == 1 or _near.size() != fighters.size(): _find_neighbours()
+## One man looks round him, once, for everything that needs to know who stands near: who is within an arm's length or jostles
+## him (`_near`, `_touch`), how many of his own and of theirs are still in the fight close by, and which way he is pushed
+## (`_push`). It reads the others and writes only what is his, so a crowd can do it on several cores at once.
+func _look_round(i: int) -> void:
+	var f := fighters[i]
+	const NEAR2 := 39.0 * 39.0         # a spear's reach
+	const TOUCH2 := 24.0 * 24.0        # HARD_MIN_DIST and what two men cover on their way to it
+	const SLACK := 8.0      # a square may be three steps old
+	var near := PackedInt32Array()
+	var touch := PackedInt32Array()
+	var push := Vector2.ZERO
+	var allies := 0
+	var foes := 0
+	var p := f.pos
+	var ours := f.side == "lus"
+	var men := fighters
+	var next := _next
+	var at := _at
+	for side in 1 if f.group != null and f.group.foe_gap > 64.0 else 2:
+		var head: PackedInt32Array = _head["lus" if ours == (side == 0) else "rom"]
+		var reach := 46.0 + SLACK if side == 0 else 56.0 + SLACK
+		var close2 := 44.0 * 44.0 if side == 0 else 56.0 * 56.0
+		var wide2 := reach * reach
+		var room := PERSONAL_R_FRIEND if side == 0 else PERSONAL_R_ENEMY
+		var x0 := maxi(0, int((p.x - reach) / CELL))
+		var x1 := mini(_cols, int((p.x + reach) / CELL) + 1)
+		for y in range(maxi(0, int((p.y - reach) / CELL)), mini(_rows, int((p.y + reach) / CELL) + 1)):
+			for x in range(x0, x1):
+				var j := head[y * _cols + x]
+				while j >= 0:
+					var k := j
+					j = next[j]
+					if k == i or p.distance_squared_to(at[k]) > wide2: continue
+					var o := men[k]
+					if not o.alive or o.extracted: continue
+					var diff := p - o.pos
+					var d2 := diff.length_squared()
+					if d2 <= close2 and not o.panicking:
+						if side == 0: allies += 1
+						else: foes += 1
+					if d2 >= NEAR2: continue
+					near.append(k)
+					if d2 < TOUCH2: touch.append(k)
+					if d2 >= room * room or d2 < 0.0004: continue
+					if walls and not nav.clear_line(p, o.pos): continue
+					var d := sqrt(d2)
+					push += (diff / d) * ((room - d) * 3.8 + maxf(0.0, 14.0 - d) * 4.5)
+	_near[i] = near
+	_touch[i] = touch
+	f.support_allies = allies
+	f.foes_near = foes
+	_push[i] = push
+
+## How far each band is at least from the nearest foe: the distance between the boxes the bands stand in.
+func _measure_gaps() -> void:
+	var ours: Array[Squad] = lus_squads.duplicate()
+	if hero_squad != null: ours.append(hero_squad)
+	var boxes := [[], []]
+	var sides := [ours, rom_squads]
+	for k in 2:
+		for sq: Squad in sides[k]:
+			var low := Vector2.INF
+			var high := -Vector2.INF
+			for m in sq.members:
+				if not m.alive or m.extracted: continue
+				low = low.min(m.pos)
+				high = high.max(m.pos)
+			sq.foe_gap = INF
+			if low.x <= high.x: boxes[k].append([sq, low, high])
+	for a: Array in boxes[0]:
+		for b: Array in boxes[1]:
+			var apart: Vector2 = ((a[1] as Vector2) - b[2]).max((b[1] as Vector2) - a[2]).max(Vector2.ZERO)
+			var gap := apart.length() - 2.0 * STALE_PX
+			a[0].foe_gap = minf(a[0].foe_gap, gap)
+			b[0].foe_gap = minf(b[0].foe_gap, gap)
+
+func _look_if_up(i: int) -> void:
+	if fighters[i].alive and not fighters[i].extracted: _look_round(i)
+
+## The men of a side within `r` of `p` who are on the field, in the order of `fighters`.
+func _men_within(side: String, p: Vector2, r: float) -> PackedInt32Array:
+	if _next.size() != fighters.size(): _find_neighbours()
+	var head: PackedInt32Array = _head[side]
+	var out := PackedInt32Array()
+	var reach := r + STALE_PX
+	for y in range(maxi(0, int((p.y - reach) / CELL)), mini(_rows, int((p.y + reach) / CELL) + 1)):
+		for x in range(maxi(0, int((p.x - reach) / CELL)), mini(_cols, int((p.x + reach) / CELL) + 1)):
+			var j := head[y * _cols + x]
+			while j >= 0:
+				var o := fighters[j]
+				if o.pos.distance_squared_to(p) <= r * r and o.alive and not o.extracted: out.append(j)
+				j = _next[j]
+	out.sort()
+	return out
+
+## How many men of a side still in the fight stand within `r` of `p`; no further than `enough`.
+func _count_steady(side: String, p: Vector2, r: float, enough := 9999) -> int:
+	if _next.size() != fighters.size(): _find_neighbours()
+	var head: PackedInt32Array = _head[side]
+	var n := 0
+	var r2 := r * r
+	var reach := r + STALE_PX
+	for y in range(maxi(0, int((p.y - reach) / CELL)), mini(_rows, int((p.y + reach) / CELL) + 1)):
+		for x in range(maxi(0, int((p.x - reach) / CELL)), mini(_cols, int((p.x + reach) / CELL) + 1)):
+			var j := head[y * _cols + x]
+			while j >= 0:
+				var o := fighters[j]
+				if o.pos.distance_squared_to(p) <= r2 and o.alive and not o.extracted and not o.panicking:
+					n += 1
+					if n >= enough: return n
+				j = _next[j]
+	return n
+
+func _step_fighters(step_dt: float) -> void:
+	if tick_count % 3 == 1 or _next.size() != fighters.size(): _find_neighbours()
+	var turn := tick_count % turns
+	var dt := step_dt * turns
+	if turns == 1 or one_core:
+		for i in range(turn, fighters.size(), turns): _look_if_up(i)
+	else:
+		nav.clear_line(Vector2.ZERO, Vector2.ZERO)     # the ground is looked at again, if need be, before several ask about it
+		var all := ceili((fighters.size() - turn) / float(turns))
+		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(k): _look_if_up(turn + k * turns), all, -1, true))
 	var ease16 := 1.0 - exp(-dt * 16.0)
 	var ease12 := 1.0 - exp(-dt * 12.0)
 	var ease11 := 1.0 - exp(-dt * 11.0)
 	var ease10 := 1.0 - exp(-dt * 10.0)
 	var ease6 := 1.0 - exp(-dt * 6.0)
-	for i in fighters.size():
+	for i in range(turn, fighters.size(), turns):
 		var f := fighters[i]
 		if not f.alive:
 			if f.death_t > 0.0:
@@ -3414,6 +3591,7 @@ func _step_fighters(dt: float) -> void:
 				f.knock_off = f.knock_off.lerp(Vector2.ZERO, ease10)
 			continue
 		if f.extracted: continue
+		var sep := _push[i]
 		if f.is_hero and control_mode == ControlMode.MODE_B_HYBRID:
 			continue
 
@@ -3486,7 +3664,6 @@ func _step_fighters(dt: float) -> void:
 				if f.role == "equites": sp *= cavalry_terrain_factor(f.pos)
 				seek = to.normalized() * sp
 
-		var sep := _separation_vec(f, i)
 		var desired := seek + sep
 		# Our men step round one another; a Roman keeps his place in the rank, except among walls (R5C).
 		var nimble := f.side == "lus" or walls or raid != null or f.role == "equites"
@@ -3579,7 +3756,7 @@ func _step_fighters(dt: float) -> void:
 			_try_start_ai_attack(f)
 
 	# Hard positional depenetration pass
-	for i in fighters.size():
+	for i in range(turn, fighters.size(), turns):
 		var a := fighters[i]
 		if not a.alive or a.extracted: continue
 		for j in _touch[i]:
@@ -3920,8 +4097,8 @@ func _first_projectile_target(p: Projectile, previous: Vector2) -> Fighter:
 	# Preserve the proven AI combat balance. Only direct Viriato throws use
 	# swept first-contact selection; other fighters keep their previous hit rule.
 	if p.attacker == null or not p.attacker.is_hero:
-		for f: Fighter in _side["lus" if p.side == "rom" else "rom"]:
-			if p.pos.distance_squared_to(f.pos) <= HIT_RADIUS * HIT_RADIUS and f.alive and not f.extracted and f.dodge_t <= 0.0: return f
+		for j in _men_within("lus" if p.side == "rom" else "rom", p.pos, HIT_RADIUS):
+			if fighters[j].dodge_t <= 0.0: return fighters[j]
 		return null
 	var best: Fighter = null
 	var best_t := INF
@@ -4241,21 +4418,6 @@ func _avoidance(f: Fighter, my_idx: int, seek: Vector2) -> Vector2:
 		return -lateral * pressure
 	return Vector2.ZERO
 
-func _separation_vec(f: Fighter, my_idx: int) -> Vector2:
-	var push := Vector2.ZERO
-	for j in _touch[my_idx]:
-		var o := fighters[j]
-		if not o.alive or o.extracted: continue
-		var diff := f.pos - o.pos
-		var d2 := diff.length_squared()
-		var r := PERSONAL_R_FRIEND if o.side == f.side else PERSONAL_R_ENEMY
-		if d2 >= r * r or d2 < 0.0004: continue
-		if walls and not nav.clear_line(f.pos, o.pos): continue
-		var d := sqrt(d2)
-		var strength := (r - d) * 3.8 + maxf(0.0, 14.0 - d) * 4.5
-		push += (diff / d) * strength
-	return push
-
 ## Horses lose their advantage on broken slopes and in constricted terrain.
 func cavalry_terrain_factor(p: Vector2) -> float:
 	var t := map.world_to_tile(p)
@@ -4300,26 +4462,6 @@ func _slide_passable(from: Vector2, to: Vector2) -> Vector2:
 	if map.passable(Vector2(to.x, from.y)): return Vector2(to.x, from.y)
 	if map.passable(Vector2(from.x, to.y)): return Vector2(from.x, to.y)
 	return from
-
-## Where the men of a side who are still in the fight stand, for a round that asks about all of them.
-func _steady(side: String) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for f: Fighter in _side[side]:
-		if f.alive and not f.extracted and not f.panicking: out.append(f.pos)
-	return out
-
-static func _count_near(men: PackedVector2Array, p: Vector2, r: float) -> int:
-	var n := 0
-	var r2 := r * r
-	for q in men:
-		if q.distance_squared_to(p) <= r2: n += 1
-	return n
-
-static func _any_near(men: PackedVector2Array, p: Vector2, r: float) -> bool:
-	var r2 := r * r
-	for q in men:
-		if q.distance_squared_to(p) <= r2: return true
-	return false
 
 func _count_side_near(p: Vector2, r: float, side: String) -> int:
 	var n := 0

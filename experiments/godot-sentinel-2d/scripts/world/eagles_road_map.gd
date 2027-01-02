@@ -115,11 +115,10 @@ func passable_tile(tx: int, ty: int) -> bool:
 	if not in_bounds(tx, ty): return false
 	return cost[idx(tx, ty)] > 0.0
 
-func passable(p: Vector2) -> bool:
-	if p.x < 8.0 or p.y < 8.0 or p.x > width_px - 8.0 or p.y > height_px - 8.0:
+func passable(p: Vector2) -> bool:     # written out: a crowd asks it thousands of times a step
+	if p.x < 8.0 or p.y < 8.0 or p.x > width_tiles * TILE - 8.0 or p.y > height_tiles * TILE - 8.0:
 		return false
-	var t := world_to_tile(p)
-	return cost[idx(t.x, t.y)] > 0.0
+	return cost[int(p.y / TILE) * width_tiles + int(p.x / TILE)] > 0.0
 
 func reachable(p: Vector2) -> bool:
 	if not passable(p): return false
@@ -127,8 +126,7 @@ func reachable(p: Vector2) -> bool:
 	return reach[idx(t.x, t.y)] == 1
 
 func speed_factor_at(p: Vector2) -> float:
-	var t := world_to_tile(p)
-	var c := cost[idx(t.x, t.y)]
+	var c := cost[clampi(int(p.y / TILE), 0, height_tiles - 1) * width_tiles + clampi(int(p.x / TILE), 0, width_tiles - 1)]
 	if c <= 0.0: return 0.35
 	return clampf(1.0 / sqrt(c), 0.52, 1.12)
 
