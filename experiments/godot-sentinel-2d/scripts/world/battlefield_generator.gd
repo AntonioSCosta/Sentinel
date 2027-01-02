@@ -23,6 +23,8 @@ var spec: Dictionary
 var map: EaglesRoadMap
 var rng := RandomNumberGenerator.new()
 var road_d := PackedFloat32Array()      # tiles from the road's middle, up to 8
+var legion := 8                         # R10-B: men to a maniple and to a band of velites, larger on a larger field
+var velites := 6
 var _walk := PackedInt32Array()         # summed-area tables: tiles one can walk on, tiles that hide a man
 var _hide := PackedInt32Array()
 
@@ -131,6 +133,8 @@ func _build(attempt: int, bare: bool) -> Dictionary:
 	var size: Dictionary = {}
 	for row in rules().sizes:
 		if size.is_empty() and men <= int(row.men): size = row
+	legion = int(size.get("legion", rules().legion))
+	velites = int(size.get("velites", rules().velites))
 	var f: Dictionary = rules().families[spec.family]
 	rng.seed = hash([int(spec.seed), str(spec.family), attempt])
 	map = EaglesRoadMap.new()
@@ -451,7 +455,7 @@ func _plan(land: Dictionary) -> Dictionary:
 	var rom := points[i]
 	var along := (points[i + 1] - points[i - 1]).normalized()
 	var ambush: bool = spec.initiative == "prepared"
-	var gap := maxf(float(land.gap_px["ambush" if ambush else ("roman" if spec.initiative == "roman" else "meeting")]), _apart(ceili(spec.lus / 3.0), int(rules().legion)))
+	var gap := maxf(float(land.gap_px["ambush" if ambush else ("roman" if spec.initiative == "roman" else "meeting")]), _apart(ceili(spec.lus / 3.0), legion))
 	var turn := (PI * 0.5 if ambush else [0.0, PI * 0.3, PI * 0.5][rng.randi_range(0, 2)] as float) * (1.0 if rng.randf() < 0.5 else -1.0)
 	if not ambush and _column() and absf(turn) < 1.2:      # met from the front, the head of the column is nearer than its middle
 		var blocks := _blocks()
@@ -476,7 +480,7 @@ func _plan(land: Dictionary) -> Dictionary:
 
 ## How far from its middle a block of `men` reaches (HybridSim draws a line up two deep, four to ten abreast, 28 px between men).
 static func _reach(men: int) -> float:
-	var front := clampf(ceilf(men / 2.0), 4.0, 10.0)
+	var front := clampf(ceilf(men / 2.0), 4.0, maxf(10.0, ceilf(men / 4.0)))
 	return maxf((front - 1.0) * 14.0, (ceilf(men / front) - 1.0) * 14.0)
 
 
@@ -596,8 +600,9 @@ func _road_length(upto: int) -> float:
 	return d
 
 
+## On the march along the road; but a force large enough for larger bands that sees us coming is drawn up for battle (R10-B).
 func _column() -> bool:
-	return map.road_style != "" and spec.initiative != "roman"
+	return map.road_style != "" and spec.initiative != "roman" and (legion <= int(rules().legion) or spec.initiative == "prepared")
 
 
 ## The Romans in blocks of one kind: [[role, men]], light men first.
@@ -607,7 +612,7 @@ func _blocks() -> Array:
 		var men := 0
 		for g in spec.groups:
 			if ("legionario" if g.role == "legionario" else "velite") == role: men += int(g.men)
-		var most := int(rules().legion if role == "legionario" else rules().velites)
+		var most := legion if role == "legionario" else velites
 		var n := ceili(men / float(most))
 		for i in n:
 			blocks.append([role, men / n + (1 if i < men % n else 0)])
@@ -633,13 +638,14 @@ func _romans(plan: Dictionary) -> Array:
 		var heading := face.angle()
 		if column:
 			# the wagon's place is `start`: legionaries before and behind it, velites ahead of everybody
-			var step := (125.0 + 70.0 * i) if role == "velite" else (52.0 + 62.0 * (i / 2)) * (1.0 if i % 2 == 0 else -1.0)
+			var deep := 28.0 * maxf(0.0, ceilf(int(blocks[k][1]) / (_reach(int(blocks[k][1])) / 14.0 + 1.0)) - 2.0)     # R10-B: a large maniple is deeper than the two ranks these distances were made for
+			var step := (125.0 + 70.0 * i + deep * (i + 1)) if role == "velite" else (52.0 + 62.0 * (i / 2) + deep * (i / 2 + 0.5)) * (1.0 if i % 2 == 0 else -1.0)
 			var on := _road_at(clampf(start + step, 40.0, length - 40.0))
 			want = on[0]
 			heading = on[1]
 		else:
 			var n: int = blocks.filter(func(b): return b[0] == role).size()
-			want = plan.rom + face * (46.0 if role == "velite" else 0.0) + face.orthogonal() * (float(i) - (n - 1) * 0.5) * 92.0
+			want = plan.rom + face * (46.0 if role == "velite" else 0.0) + face.orthogonal() * (float(i) - (n - 1) * 0.5) * maxf(92.0, 2.0 * _reach(int(blocks[k][1])) + 40.0)
 		want = want.clamp(Vector2(60, 60), Vector2(map.width_px - 60, map.height_px - 60))
 		var officer: bool = role == "legionario" and i < officers
 		out.append({"id": 101 + k, "name": "Velites" if role == "velite" else ("Centurion's Maniple" if officer else "Maniple"), "pos": _post(want, int(blocks[k][1]), "", taken),
