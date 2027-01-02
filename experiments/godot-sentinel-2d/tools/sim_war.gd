@@ -9,9 +9,11 @@ extends SceneTree
 ## --resist=keep|refuse|lean (R9-A): what is done about the communities' requests: promised and kept when the company can, refused, or
 ##   kept and then called in (food when short, a warband from every sworn community); without it nobody answers them
 ## --nohelp (R9-A): the talkers never lend a hand with the work
+## host (R9-B.1): the arms plan until Vetilius is here; then calls out every sworn village that will come, gathers them and goes
+##   after him when the numbers are fair. Its friends die in the same proportion as the company, which the plain test adapter leaves out.
 ## --captain=fair|greedy|generous|open (R4): how the spoils are divided, with a drill or a skill whenever there is time
 
-const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy", "helper"]     # helper (R9-A): lends its backs to one village after another and says nothing else to anybody
+const PLANS := ["idle", "diplomat", "road", "guerrilla", "refusal", "arms", "hunger", "wanderer", "newcomer", "carer", "reckless", "warden", "envoy", "helper", "host"]     # helper (R9-A): lends its backs to one village after another and says nothing else to anybody
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_refused", "war_submitted", "convoy_left", "threat",
 	"war_band_home", "war_band_struck", "war_band_held", "overrun", "war_pact_broken", "war_hurried", "war_hungry"]
 const WALK := 0.4       ## h/s while marching (speed 3)
@@ -68,7 +70,8 @@ func _initialize() -> void:
 
 func play(plan: String, seed: int) -> Dictionary:
 	var s := WorldGen.new_campaign(seed, ctx)
-	var fighter := TestTacticalAdapter.new(ctx.rules)
+	var fighter := Friends.new(ctx.rules) if plan == "host" else TestTacticalAdapter.new(ctx.rules)
+	var hosts := {"called": 0, "most": 0, "fell": 0, "largest": 0, "host": 0}     # R9-B.1
 	var t := 0.0
 	var quiet := 0.0
 	var longest := 0.0
@@ -93,9 +96,12 @@ func play(plan: String, seed: int) -> Dictionary:
 				if s.encounter.pending == null:
 					t += THINK
 					continue
+			if plan == "host":
+				strong = TestTacticalAdapter.ratio(s.encounter.pending, ctx.rules) >= 1.1
+				hosts.largest = maxi(hosts.largest, int(s.encounter.pending.sides[1].at_start) + _ours(s.encounter.pending))
 			if plan == "reckless" or plan == "warden" and place in ["village", "roman_fort"]:
 				strong = true
-			if (strong and wild) or (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden"]) or not s.encounter.pending.conditions.withdrawal_allowed:
+			if (strong and wild) or (strong and plan in ["road", "guerrilla", "arms", "hunger", "reckless", "newcomer", "warden", "host"]) or not s.encounter.pending.conditions.withdrawal_allowed:
 				if Commands.fight(s, ctx, fighter).ok:
 					fights += 1
 					var won: bool = s.encounter.receipts.values()[-1].outcome == "vitoria"
@@ -113,7 +119,7 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 			continue
-		if (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (trading and _trade(s, hills)) or (bands == "fight" and _clear(s)) or (resist != "" and _answer(s)) or _decide(plan, s):
+		if (plan == "host" and _gather(s)) or (captain != "" and _manage(s)) or (guards > 0 and _post(s)) or (hunting and _forage(s, hills)) or (trading and _trade(s, hills)) or (bands == "fight" and _clear(s)) or (resist != "" and _answer(s)) or _decide(plan, s):
 			acts += 1
 			if trace: print(snappedf(s.hours / 24.0 - 167, 0.01), " ", s.company.pos, " ", s.company.stance, " food ", s.company.food, " ", s.chronicle[-1].code, " ", Warbands.all(s))
 			t += THINK
@@ -122,6 +128,9 @@ func play(plan: String, seed: int) -> Dictionary:
 			longest = maxf(longest, quiet)
 			quiet = 0.0
 		WorldSim.step(s, ctx, 1)
+		if plan == "host":
+			hosts.most = maxi(hosts.most, Warbands.all(s).reduce(func(n, b): return n + (int(b.men) if b.task == "with" else 0), 0))
+			if s.war.get("host", {}).get("state", "") == "with": hosts.host = 1
 		if hills.seen == 0.0 and s.intel.known.values().any(func(k): return k.get("kind", "") == "bandit"): hills.seen = t / 60.0     # minutes of play
 		if trace and int(s.ticks) % 96 == 0:
 			var p := Rome.party(s, "praetor")
@@ -140,12 +149,53 @@ func play(plan: String, seed: int) -> Dictionary:
 				quiet = 0.0
 			seen = s.chronicle.size()
 	var e: Variant = s.war.ending
+	hosts.called = s.chronicle.filter(func(x): return x.code == "favour_muster").size()
+	hosts.fell = s.chronicle.filter(func(x): return x.code == "muster_home").reduce(func(n, x): return n + int(x.args.dead), 0)
 	return {"end": e.id if e != null else str(s.over), "min": t / 60.0, "acts": acts, "fights": fights, "wait": longest,
 		"first": maxf(0.0, first), "day": Clock.day_of(s.hours) - 167, "pacts": s.war.pacts.keys(), "sub": s.war.submitted.keys(),
 		"men0": s.war.men0, "men": s.company.warriors.size(), "fail": s.war.failures, "hungry": s.war.hungry, "food": int(s.company.food),
-		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "hills": hills, "terms": terms, "asks": _asks(s), "lent": s.settlements.map(func(x): return int(x.away)), "bands": Warbands.all(s).map(func(b): return [b.home, b.men, b.fallen]), "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
+		"silver": int(s.company.silver), "left": s.company.get("deserted", []).size(), "dead": s.company.fallen.size(), "places": places, "hills": hills, "hosts": hosts, "terms": terms, "asks": _asks(s), "lent": s.settlements.map(func(x): return int(x.away)), "bands": Warbands.all(s).map(func(b): return [b.home, b.men, b.fallen]), "posts": s.chronicle.filter(func(x): return x.code == "posted").size(), "stood": ["held", "broken", "hid"].map(func(k): return s.chronicle.filter(func(x): return x.code == "garrison_" + k).size()), "skills": s.company.warriors.filter(func(x): return x.path != "").size(),
 		"veterans": s.company.warriors.filter(func(x): return Company.rank(ctx, x).id == "veterano").size(),
 		"loyal": roundi(s.company.warriors.reduce(func(a, x): return a + float(x.loyalty), 0.0) / maxf(1.0, s.company.warriors.size()))}
+
+
+static func _ours(req: Dictionary) -> int:
+	return req.sides[0].warriors.size() + req.sides[0].get("allies", []).reduce(func(n, a): return n + int(a.men), 0)
+
+
+## The test adapter, with the friends bleeding as the company does.
+class Friends extends TestTacticalAdapter:
+	func resolve(request: Dictionary) -> Dictionary:
+		var out := super(request)
+		var asked: Array = request.sides[0].get("allies", [])
+		if not asked.is_empty():
+			var odds := ratio(request, _rules)
+			var risk := clampf(0.35 / maxf(0.1, odds), 0.03, 0.6) * (0.6 if out.outcome == "vitoria" else 1.4 if out.outcome == "derrota" else 1.0) * 0.35
+			out["telemetry"] = {"allies": asked.map(func(a): return {"id": a.id, "dead": mini(int(a.men), roundi(int(a.men) * risk))})}
+		return out
+
+
+## R9-B.1: one step of calling the villages out, bringing them together and going after Vetilius.
+func _gather(s: Dictionary) -> bool:
+	var c: Dictionary = s.company
+	var p := Rome.party(s, "praetor")
+	if not s.war.came or not p.active or float(c.busy_until) > float(s.hours):
+		return false
+	var at: String = Company.settlement_here(s, ctx, Vision.company_pos(s)).get("id", "")
+	if at != "":
+		for o in Resistance.favours(s, ctx, at):
+			if o.id == "res_muster" and o.enabled and int(o.args.trust) >= -16: return Resistance.act(s, ctx, at, o.id).ok
+	for b in Warbands.all(s):
+		if b.has("term") and b.task != "with" and int(b.term) - Clock.day_of(s.hours) > 2 and Warbands.order(s, ctx, b.home, "war_band_with").ok: return true
+	var called := Warbands.all(s).filter(func(b): return b.has("term"))
+	if c.path.is_empty() and called.size() < 3:
+		for id in War.IDS:
+			if id != at and War.sworn(s, id) and Warbands.could_call(s, ctx, Settlements.by_id(s, id)).why == "" and not s.resist.get("asked", {}).has(id) and int(s.resist.owed.get(id, 0)) >= 1:
+				return Commands.move_to(s, ctx, ctx.region.site_pos(id)).ok
+	if called.is_empty() or c.stance == "ambush" or not called.all(func(b): return b.task != "with" or Warbands.beside(s, ctx, b)):
+		return false
+	var men: int = called.reduce(func(n, b): return n + Warbands.fit(b), 0) + Company.fit_count(s, ctx)
+	return c.path.is_empty() and men >= int(p.men) and Vision.company_pos(s).distance_to(Rome.pos_of(p)) > 0.4 and Commands.move_to(s, ctx, Rome.pos_of(p)).ok
 
 
 ## One order, or false to let time pass.
@@ -206,7 +256,7 @@ func _decide(plan: String, s: Dictionary) -> bool:
 			want = "war_band_" + danger
 		if Warbands.order(s, ctx, b.home, want).ok:
 			return true
-	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger", "newcomer"] and Company.fit_count(s, ctx) >= 8:
+	if not c.path.is_empty() or c.stance == "ambush" and plan in ["road", "guerrilla", "arms", "hunger", "newcomer", "host"] and Company.fit_count(s, ctx) >= 8:
 		return false
 	if Company.fit_count(s, ctx) < c.warriors.size() * 0.7:
 		if at in ["vau", "ribeira"]:
@@ -379,7 +429,7 @@ func _wants(plan: String, s: Dictionary, id: String, _at: String) -> bool:
 		return false   # ordered below, one at a time
 	match id:
 		"war_pay": return plan in ["diplomat", "hunger", "newcomer", "carer", "envoy"]
-		"war_refuse": return plan in ["refusal", "guerrilla", "arms"] or plan in ["diplomat", "envoy"] and int(s.company.silver) < 10
+		"war_refuse": return plan in ["refusal", "guerrilla", "arms", "host"] or plan in ["diplomat", "envoy"] and int(s.company.silver) < 10
 		"war_boats_silver": return plan != "road"
 	return true
 
@@ -414,6 +464,6 @@ func _goal(plan: String, s: Dictionary, at: String) -> String:
 		if War.options(s, ctx, id).any(func(o): return (o.enabled or o.why == "too_far") and o.id in ["war_swear", "war_council", "war_boats_silver", "war_boats_work", "war_rally"]):
 			if id != at:
 				return id
-	if plan in ["guerrilla", "arms"] and not w.came or plan == "hunger" and (w.pacts.size() >= 2 or w.came):
+	if plan in ["guerrilla", "arms", "host"] and not w.came or plan == "hunger" and (w.pacts.size() >= 2 or w.came):
 		return "road"
 	return at

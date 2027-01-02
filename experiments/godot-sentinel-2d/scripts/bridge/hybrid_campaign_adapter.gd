@@ -189,7 +189,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 			var key: int = ALLY_KEYS[band]
 			if squads.any(func(q): return q.key == key): key = squads.reduce(func(most, q): return maxi(most, q.key + 1), ALLY_MORE)
 			squads.append({"id": key, "key": key, "name": "%s’s men" % str(a.get("home", "penedo")).capitalize() if band else "Village men", "ally": str(a.id), "militia": true,
-				"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band else 0,
+				"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band and not a.get("green", false) else 0,
 				"roles": range(int(a.men) / n + (1 if part < int(a.men) % n else 0)).map(func(i): return (["espadeiro", "espadeiro", "lanceiro"] if band else ["lanceiro", "lanceiro", "fundeiro"])[i % 3])})
 	if assigned.size() != side.warriors.size() - 1:
 		errors.append("incomplete_group_membership")

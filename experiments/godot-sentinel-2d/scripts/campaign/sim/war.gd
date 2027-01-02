@@ -63,7 +63,7 @@ static func tick(state: Dictionary, ctx: SimContext, _dt: float) -> void:
 			s.raid = null
 	_learn(state, ctx)
 	_informers(state, ctx)
-	if w.came and (not p.active or int(p.men) <= int(ctx.rules.war.broken_men)):
+	if w.came and (not p.active or int(p.men) <= int(ctx.rules.war.broken_men)) and not _falls_back(state, ctx, p):
 		_end(state, ctx, "broken")
 
 
@@ -101,6 +101,7 @@ static func day(state: Dictionary, ctx: SimContext) -> void:
 	if w.came:
 		_offers(state, ctx, d)
 		_hunger(state, ctx, d)
+		_host(state, ctx, d)
 	_note_stage(state, ctx)
 
 
@@ -222,6 +223,64 @@ static func _hunger(state: Dictionary, ctx: SimContext, d: int) -> void:
 		_end(state, ctx, "held" if w.submitted.is_empty() else ("partial" if w.submitted.size() < IDS.size() else "submitted"))
 
 
+## R9-B.1: what landed with him and waits at the Via Romana, {men, state: camp | road | with, day, hit, joined}: a fixed number of men,
+## who come once a battle went against him or villages under arms are too many to miss, stay as long as the depot's bread lasts
+## them and go back. Nobody is added to them, and how strong the company is has no part in it. Older saves get them when asked.
+## shortcut: on the road they are a date and not a party on the map; make them one when something can meet them there.
+static func _the_host(state: Dictionary, ctx: SimContext) -> Dictionary:
+	if not state.war.has("host"):
+		state.war["host"] = {"men": int(ctx.rules.war.host.men), "state": "camp", "day": 0, "hit": false, "joined": 0}
+	return state.war.host
+
+
+static func _host(state: Dictionary, ctx: SimContext, d: int) -> void:
+	if not ctx.rules.war.has("host") or state.over != null:
+		return
+	var r: Dictionary = ctx.rules.war.host
+	var h := _the_host(state, ctx)
+	var p := _praetor(state, ctx)
+	var sp := Rome.supply(ctx, p)
+	var each := float(ctx.rules.forts.food_per_10_men_day) / 10.0 * float(ctx.rules.logistics.eat_mult.hunt)
+	match str(h.state):
+		"camp":
+			var up: int = Warbands.all(state).reduce(func(n, b): return n + (int(b.men) if b.has("term") else 0), 0)
+			if int(h.men) > 0 and p.active and d >= int(h.day) and (h.hit or up >= int(r.called)):
+				h.state = "road"
+				h.day = d + int(r.days)
+				_say(state, ctx, "host_called", {"men": h.men, "days": r.days})
+		"road":
+			if d >= int(h.day) and p.active:
+				var bread := minf(Rome.depot_food(state, ctx), int(h.men) * each * int(r.stay))
+				state.rome.depot_food = float(state.rome.depot_food) - bread
+				sp.food = float(sp.food) + bread
+				sp.carry = float(sp.carry) + int(h.men) * each * int(r.stay)
+				p.men = int(p.men) + int(h.men)
+				h.merge({"state": "with", "day": d + int(r.stay), "joined": int(p.men), "hit": false}, true)
+				_say(state, ctx, "host_joined", {"men": p.men})
+		"with":
+			if d >= int(h.day) or not p.active:
+				var back := mini(int(h.men), floori(float(p.men) * int(h.men) / maxf(1.0, int(h.joined))))
+				sp.carry = maxf(1.0, float(sp.carry) - int(h.men) * each * int(r.stay))
+				var over := maxf(0.0, float(sp.food) - float(sp.carry))     # they take the rest of their bread with them
+				sp.food = float(sp.food) - over
+				state.rome.depot_food = Rome.depot_food(state, ctx) + over
+				p.men = int(p.men) - back
+				h.merge({"men": back, "state": "camp", "day": d + int(r.rest)}, true)
+				_say(state, ctx, "host_left", {"men": back})
+
+
+## Beaten in the field with fresh men still to come, he shuts himself in Castra Alta until they reach him.
+static func _falls_back(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
+	if not ctx.rules.war.has("host") or not p.active or int(p.men) <= 0:
+		return false
+	var h := _the_host(state, ctx)
+	if int(h.men) <= 0 or h.state == "with" or not h.hit:
+		return false
+	if _order_of(p).get("kind", "") != "return":
+		Rome.set_goal(p, {"kind": "return"})
+	return true
+
+
 static func _note_stage(state: Dictionary, ctx: SimContext) -> void:
 	var now := stage(state)
 	if now != int(state.war.stage):
@@ -299,7 +358,7 @@ static func resolve_of(state: Dictionary, ctx: SimContext, id: String) -> Dictio
 	var score := 0
 	for x in parts:
 		score += int(x[1])
-	var men: int = int(p.men) if w.came else int(ctx.rules.war.vetilius_max)   # nobody knows how many yet: they fear the worst
+	var men: int = mini(int(p.men), int(ctx.rules.war.vetilius_max)) if w.came else int(ctx.rules.war.vetilius_max)   # nobody knows how many yet: they fear the worst
 	var need: int = int(r.base) + roundi(men * float(r.get("per_man", 1.0))) + int(r.submitted) * w.submitted.size() + int(r.anger) * int(w.failures)
 	if w.came and str(Rome.supply(ctx, p).state) != "supplied":
 		need -= int(r.hungry_column)
@@ -427,6 +486,8 @@ static func fought(state: Dictionary, ctx: SimContext, req: Dictionary, result: 
 	var w: Dictionary = state.war
 	var seized: bool = result.cargo.disposition == "captured"
 	var at := Vision.company_pos(state)
+	if ctx.rules.war.has("host") and req.sides[1].source.id == ctx.rules.praetor.id and result.outcome == "vitoria":
+		_the_host(state, ctx).hit = true
 	if req.initiative == "prepared":
 		_mark(state, Vector2(req.site.anchor_km[0], req.site.anchor_km[1]))
 		_say(state, ctx, "ground_known", {})

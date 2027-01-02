@@ -217,7 +217,7 @@ func _waylaid(since_h: float) -> void:
 
 ## What ends "wait for news": events that ask for a decision or change what the band can do. Everything else goes by.
 const NEWS := ["war_levy", "war_target", "war_demand", "war_arrived", "war_hurried", "war_refused", "war_submitted", "war_pact_broken", "war_offer", "war_offer_taken",
-	"war_unprotected", "war_levy_thin", "ask_heard", "ask_failed", "war_band_lost", "war_band_hungry", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
+	"war_unprotected", "war_levy_thin", "war_host_called", "war_host_joined", "muster_home", "ask_heard", "ask_failed", "war_band_lost", "war_band_hungry", "war_band_home", "war_band_struck", "war_band_beaten", "war_band_held", "war_crossing", "war_hungry",
 	"men_ready", "garrison_attacked", "garrison_held", "garrison_broken", "garrison_hid", "guards_starving", "guards_unwelcome", "threat", "convoy_left", "overrun", "spotted", "food_low", "men_wavering", "spoils_wait", "deserted", "volunteer", "scouted",
 	"hunt_good", "hunt_partial", "hunt_escaped", "hunt_none", "cut_timber", "cut_straw", "merchant_robbed", "merchant_stripped", "bandits_stole", "travellers_told",
 	"waylay_passed", "waylay_nobody", "waylay_seen", "waylay_blocked"]

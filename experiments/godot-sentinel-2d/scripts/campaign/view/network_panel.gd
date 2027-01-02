@@ -198,7 +198,8 @@ func _between(at: Control, s: Dictionary, wide: float) -> float:
 		used += 74.0
 	var b := Warbands.of(state, s.id)
 	if not b.is_empty():
-		text(at, strings.t("ui.res.band", {"leader": b.leader, "fit": Warbands.fit(b), "hurt": b.hurt, "fallen": b.fallen, "doing": band_doing(ctx, strings, b)}), INK, 15, wide)
+		text(at, strings.t("ui.res.band", {"leader": b.leader, "fit": Warbands.fit(b), "hurt": b.hurt, "fallen": b.fallen, "doing": band_doing(ctx, strings, b)})
+			+ (" " + strings.t("ui.res.band.called", {"n": maxi(0, int(b.men) - int(b.base)), "days": maxi(0, int(b.term) - Clock.day_of(state.hours))}) if b.has("term") else ""), INK, 15, wide)
 		used += 26.0
 	if Resistance.on(state) and Warbands.willing(state, s) and Resistance.stance(state, s) != "lost":
 		var line := row(at, 8)
