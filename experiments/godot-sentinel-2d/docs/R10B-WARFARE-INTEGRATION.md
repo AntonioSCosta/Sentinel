@@ -93,8 +93,8 @@ Pictures in `docs/r10b-warfare/`, all from the running game. The cavalry's art i
 
 ## Checks
 
-- Full regression of 59 suites on the integrated code: 56 clean. Of the other three, `test_deployment` (its time limit, since fixed in
-  `8450f4e`) and `run_tests` (2.26 ms for a limit of 2, with five other suites running) pass when run alone on the final code.
+- Full regression of 59 suites on the final code: 57 clean. `run_tests` missed a time limit (2.06 ms for 2) with five other suites running,
+  and passes alone (96 of 96).
 - **One known failure:** `test_campaign_missions` expects at least one dead in the convoy raid of seed 151, chosen because it used to
   cost a man. That seed now costs two wounded. Over seeds 149 to 158 every raid is won in both versions, with 4 dead and 11 wounded
   before and 2 dead and 14 wounded now. The test was left alone: whether to choose another seed is the maintainer's decision.
