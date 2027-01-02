@@ -95,10 +95,12 @@ func _muster(kinds: Array, men: int, side: String) -> Array:
 ## The line of battle: bands of the line side by side and, when they do not fit, in a second line behind; throwers ahead;
 ## horse on the wings. `facing` -1: in the west, looking east.
 func _draw_up(bands: Array, centre: Vector2, facing: float) -> void:
+	var shape := HybridSim.new(map, null)
 	var rows := {"front": [], "line": [], "wing": []}
 	for b in bands:
-		var abreast: int = front(b.roles.size(), b.roles[0])
-		b["reach"] = Vector2(ceilf(b.roles.size() / float(abreast)) * 28.0, abreast * 28.0)
+		var abreast := shape.files_of(b.roles.size(), b.formation)
+		var gap := shape.gap_of(b.formation, b.roles[0])
+		b["reach"] = Vector2(ceilf(b.roles.size() / float(abreast)) * gap.x, abreast * gap.y)
 		b["heading"] = 0.0 if facing < 0.0 else PI
 		rows[b.post].append(b)
 	var room := map.height_px - EDGE * 2.0
@@ -123,8 +125,3 @@ func _draw_up(bands: Array, centre: Vector2, facing: float) -> void:
 			back += deep + 60.0
 	for i in rows.wing.size():
 		rows.wing[i]["pos"] = Vector2(centre.x + 40.0 * facing, EDGE + rows.wing[i].reach.y * 0.5 if i % 2 == 0 else map.height_px - EDGE - rows.wing[i].reach.y * 0.5) + Vector2(70.0 * facing * (i / 2), 0.0)
-
-
-## Men abreast in a band drawn up by itself: what the engine of R9-A does, ten at the most.
-static func front(men: int, _role: String) -> int:
-	return mini(clampi(ceili(men / 2.0), 4, 10), men)

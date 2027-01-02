@@ -1,0 +1,12 @@
+{
+  "about": "R10-A: how each kind of man is trained and equipped to fight. It says nothing about whose side he is on. gap: px from rank to rank and from file to file, in Line.",
+  "kinds": {
+    "": { "gap": [28, 28] },
+    "legionario": { "gap": [26, 26] },
+    "velite": { "gap": [32, 34] },
+    "equites": { "gap": [46, 40] },
+    "espadeiro": { "gap": [30, 30] },
+    "lanceiro": { "gap": [28, 28] },
+    "fundeiro": { "gap": [32, 36] }
+  }
+}

@@ -62,6 +62,8 @@ const ENGAGE_R := [
 	{"defend": 140.0, "follow": 160.0, "attack": 240.0}]      # Loose (COLUMN)
 const MISSILE_EXPOSURE := [1.0, 1.2, 0.65]     # damage from javelins and stones: Line, Compact, Loose
 const AI_STEPS := 9
+const BAND_GAP := 40.0           # px between two bands drawn up side by side
+const WHEEL_PACE := 92.0         # px/s: the outermost man of a band that turns
 const AI_DT := 0.15
 const SHIELD_ROLES := ["legionario", "lanceiro", "espadeiro", "viriato"]
 const STALL_S := 3.0             # a march that gets nowhere this long looks for another way
@@ -305,6 +307,8 @@ class Squad extends RefCounted:
 	var _slot_heading := 999.0
 	var _slot_form := -1
 	var _slot_n := -1
+	var _slot_cols := 0          # R10-A: the front and the way it faced when its men last took their places
+	var _placed := 999.0
 	# R10-A
 	var foe_gap := 0.0                       # no foe is nearer to any man of it than this (HybridSim._find_neighbours)
 	var way_out := PackedVector2Array()      # its way off the field, and where that leads (HybridSim._way_out)
@@ -459,6 +463,12 @@ var _buf_attack_t := 0.0
 var _buf_throw_t := 0.0
 var _buf_dodge_t := 0.0
 var _want_interact := false
+
+## R10-A: how each kind of man is trained and equipped to fight (data/doctrine.json); "" is what nothing is said about.
+static var _doctrine := {}
+static func drill_of(kind: String) -> Dictionary:
+	if _doctrine.is_empty(): _doctrine = JSON.parse_string(FileAccess.get_file_as_string("res://data/doctrine.json")).kinds
+	return _doctrine.get(kind, _doctrine[""])
 
 func _init(p_map: EaglesRoadMap, p_nav: Nav2D) -> void:
 	map = p_map
@@ -744,7 +754,8 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.formation = int(d.get("formation", Formation2D.FormationType.LINE))
 		sq.order = str(d.get("order", "defend"))
 		sq.selected = (sq.key == 1)
-		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		sq.files = int(d.get("files", 0))
+		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation, false, sq.files, sq.role)
 		var exp_arr: Array = d.get("exp_levels", [])
 		var sq_exp := int(d.get("experience", -1))
 		for i in roles.size():
@@ -800,7 +811,8 @@ func _spawn_from_encounter(data: Dictionary) -> void:
 		sq.raid_tower = bool(rd.get("tower", false))
 		sq.raid_sweep = float(rd.get("sweep", 0.0))
 		for wp: Vector2 in rd.get("route", []): sq.raid_route.append(wp)
-		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation)
+		sq.files = int(rd.get("files", 0))
+		var slots := _compute_spaced_slots(roles.size(), sq.anchor, sq.heading, sq.formation, false, sq.files, sq.role)
 		var has_off := bool(rd.get("officer", false))
 		var exp_arr: Array = rd.get("exp_levels", [])
 		var sq_exp := int(rd.get("experience", -1))
@@ -1496,11 +1508,11 @@ func cmd_move_or_defend(squads: Array, dest: Vector2, heading := NAN, is_defend 
 	var ok_squads: Array[Squad] = []
 	var dest_pts: Array[Vector2] = []
 	var reserved: Array[Vector2] = []
+	var lats := _abreast(squads, right)
 	for idx in squads.size():
 		var sq: Squad = squads[idx]
 		if sq.alive_count() == 0: continue
-		var lat := (float(idx) - float(squads.size() - 1) * 0.5) * 66.0
-		var pt := dest + right * lat
+		var pt := dest + right * lats[idx]
 		var chk := _check_order_destination(sq.centroid(), pt, dest)
 		if not chk["valid"]:
 			why = str(chk["reason"])
@@ -1713,7 +1725,7 @@ func cycle_formation(squads: Array) -> int:
 			_assign_camp_routes(sq, reserved, sq.target_heading)
 			for f in sq.alive_members(): all_slots.append(f.camp_goal)
 		else:
-			var sl := _compute_spaced_slots(sq.alive_count(), sq.centroid(), sq.heading, nxt)
+			var sl := _compute_spaced_slots(sq.alive_count(), sq.centroid(), sq.heading, nxt, false, 0, sq.role)
 			for p in sl: all_slots.append(p)
 		active.append(sq)
 	if not active.is_empty():
@@ -1734,9 +1746,10 @@ func cycle_formation(squads: Array) -> int:
 func preview_formation(squads: Array, dest: Vector2, heading: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var right := Vector2(-sin(heading), cos(heading))
+	var lats := _abreast(squads, right)
 	for idx in squads.size():
 		var sq: Squad = squads[idx]
-		var lat := (float(idx) - float(squads.size() - 1) * 0.5) * 66.0
+		var lat := lats[idx]
 		var chk := _check_order_destination(sq.centroid(), dest + right * lat, dest)
 		var pt: Vector2 = chk["point"] if chk["valid"] else (dest + right * lat)
 		out.append({
@@ -1745,9 +1758,123 @@ func preview_formation(squads: Array, dest: Vector2, heading: float) -> Array[Di
 			"heading": heading,
 			"origin": sq.centroid(),
 			"path": chk["path"],
-			"slots": _compute_spaced_slots(maxi(sq.alive_count(), 1), pt, heading, sq.formation, false, sq.files),
+			"slots": _compute_spaced_slots(maxi(sq.alive_count(), 1), pt, heading, sq.formation, false, sq.files, sq.role),
 		})
 	return out
+
+## How far to the side of one point each of several bands goes: side by side, each as wide as it is, in the order they already
+## stand in from left to right.
+func _abreast(squads: Array, right: Vector2) -> PackedFloat32Array:
+	var order := range(squads.size())
+	order.sort_custom(func(a, b): return squads[a].centroid().dot(right) < squads[b].centroid().dot(right))
+	var wide := func(sq: Squad) -> float: return maxf(66.0, front_of(sq) + BAND_GAP)
+	var x: float = squads.reduce(func(sum, q): return sum + wide.call(q), 0.0) * -0.5
+	var out := PackedFloat32Array()
+	out.resize(squads.size())
+	for i in order:
+		out[i] = x + wide.call(squads[i]) * 0.5
+		x += wide.call(squads[i])
+	return out
+
+## How wide the front of a band is, in px.
+func front_of(sq: Squad) -> float:
+	return (files_of(sq.alive_count(), sq.formation, sq.files) - 1) * gap_of(sq.formation, sq.role).y
+
+## R10-A: the chosen bands drawn up along a line from `a` to `b`, which they face with `a` on their left: [{squad, at, heading,
+## form, files, slots}]. Each gets a part of the front by its numbers, from two ranks deep down to eight; what does not fit goes
+## into a line behind. Throwers stand ahead of the others, horsemen on the two wings, Viriato before the middle.
+func line_up(squads: Array, a: Vector2, b: Vector2) -> Array:
+	var right := (b - a).normalized()
+	var heading := right.angle() - PI * 0.5
+	var fwd := Vector2.from_angle(heading)
+	var up := squads.filter(func(q): return q.alive_count() > 0)
+	up.sort_custom(func(p, q): return p.centroid().dot(right) < q.centroid().dot(right))
+	var horse := up.filter(func(q): return q.role == "equites")
+	var thrown := up.filter(func(q): return q != hero_squad and q not in horse and is_ranged(q))
+	var hand := up.filter(func(q): return q != hero_squad and q not in horse and q not in thrown)
+	if hand.is_empty():
+		hand = thrown if not thrown.is_empty() else horse
+		if thrown.is_empty(): horse = []
+		thrown = []
+	var out := []
+	var middle := (a + b) * 0.5
+	var long := a.distance_to(b)
+	var ends := long * 0.5
+	for rows: Array in [[hand, 0.0, -1.0], [thrown, 74.0, 1.0]]:
+		if rows[0].is_empty(): continue
+		var least: float = rows[0].reduce(func(sum, q): return sum + ceili(q.alive_count() / 8.0) * gap_of(q.formation, q.role).y + BAND_GAP, -BAND_GAP)
+		var lines := clampi(ceili(least / maxf(long, 1.0)), 1, rows[0].size())
+		var ahead: float = rows[1]
+		for line in lines:
+			var row: Array = []
+			for i in rows[0].size():
+				if i % lines == line: row.append(rows[0][i])
+			var men: int = row.reduce(func(sum, q): return sum + q.alive_count(), 0)
+			var free := long - BAND_GAP * (row.size() - 1)
+			var x := 0.0
+			var deep := 0.0
+			var placed := []
+			for q in row:
+				var n: int = q.alive_count()
+				var gap := gap_of(q.formation, q.role)
+				var files := clampi(roundi(free * n / men / gap.y) + 1, ceili(n / 8.0), maxi(1, ceili(n / 2.0)))
+				var wide := (files - 1) * gap.y
+				placed.append([q, x + wide * 0.5, files])
+				x += wide + BAND_GAP
+				deep = maxf(deep, ceili(n / float(files)) * gap.x)
+			var total := x - BAND_GAP
+			ends = maxf(ends, total * 0.5)
+			for p in placed: out.append({"squad": p[0], "at": middle + right * (p[1] - total * 0.5) + fwd * (ahead - deep * 0.5 if rows[2] < 0.0 else ahead + deep * 0.5), "heading": heading, "form": p[0].formation, "files": p[2]})
+			ahead += rows[2] * (deep + 60.0)
+	for i in horse.size():
+		var q: Squad = horse[i]
+		var side := -1.0 if i < horse.size() / 2.0 else 1.0
+		ends += 0.0 if i % 2 == 1 else front_of(q) * 0.5 + BAND_GAP * 1.5
+		out.append({"squad": q, "at": middle + right * side * ends, "heading": heading, "form": q.formation, "files": q.files})
+		if i % 2 == 1: ends += front_of(q) * 0.5 + BAND_GAP
+	if hero_squad in up: out.append({"squad": hero_squad, "at": middle + fwd * 40.0, "heading": heading, "form": hero_squad.formation, "files": 0})
+	for m in out: m["slots"] = _compute_spaced_slots(m.squad.alive_count(), m.at, heading, m.form, false, m.files, m.squad.role)
+	return out
+
+## They go and stand like that (`line_up`), and hold. False when none of them can.
+func cmd_line_up(moves: Array) -> bool:
+	var gone: Array = []
+	for m: Dictionary in moves:
+		var sq: Squad = m.squad
+		if sq.alive_count() == 0: continue
+		var chk := _check_order_destination(sq.centroid(), m.at, m.at)
+		if not chk.valid: continue
+		sq.formation = m.form
+		sq.files = m.files
+		sq.ambush_hold = false
+		sq.anchor = chk.point if chk.path.is_empty() else sq.centroid()
+		sq.goal_anchor = chk.point
+		sq.target_heading = m.heading
+		sq.path = chk.path
+		sq.path_i = 0
+		sq.target_squad = null
+		sq.order = "move"
+		_reset_order_members(sq)
+		gone.append(sq)
+	if gone.is_empty(): return _refuse(Vector2.ZERO if moves.is_empty() else moves[0].at, "No way to get there.")
+	_ack_squads(gone)
+	sfx_requested.emit("order", gone[0].goal_anchor)
+	order_feedback.emit(gone[0].goal_anchor, "move")
+	return true
+
+## So many men more, or fewer, in the front rank, where they stand or on their way.
+func cmd_widen(squads: Array, by: int) -> void:
+	for sq: Squad in squads:
+		var n := sq.alive_count()
+		if n > 1: sq.files = clampi(files_of(n, sq.formation, sq.files) + by, 1, n)
+
+## They turn where they stand.
+func cmd_face(squads: Array, to: Vector2) -> void:
+	for sq: Squad in squads:
+		if sq.alive_count() == 0: continue
+		_reset_order_members(sq)
+		_settle(sq, sq.centroid(), (to - sq.centroid()).angle())
+	_ack_squads(squads)
 
 # ─────────────────────────── Fixed-Step Update ───────────────────────────
 
@@ -3008,7 +3135,7 @@ func _step_cart(dt: float) -> void:
 # the movement order simply because the squad centroid has passed the gate.
 func _assign_camp_routes(sq: Squad, reserved: Array[Vector2], heading: float) -> void:
 	var members := sq.alive_members()
-	var slots := _compute_spaced_slots(members.size(), sq.goal_anchor, heading, sq.formation, false, sq.files)
+	var slots := _compute_spaced_slots(members.size(), sq.goal_anchor, heading, sq.formation, false, sq.files, sq.role)
 	for i in members.size():
 		var f := members[i]
 		var point := slots[i]
@@ -3056,6 +3183,13 @@ func _camp_step_route(f: Fighter, dt: float) -> void:
 	f.has_goal = true
 	f.running = dist > 42.0 and f.fatigue_tier < 2
 
+## R10-A: a band turns no faster than the man at the end of its front rank can walk round: a wide line is slow to face about.
+func _wheel(sq: Squad, to: float, dt: float) -> float:
+	var n := sq.alive_count()
+	var arm := files_of(n, sq.formation, sq.files) * gap_of(sq.formation, sq.role).y * 0.5
+	var eased := lerp_angle(sq.heading, to, 1.0 - exp(-dt * 5.0))
+	return eased if n < 2 else rotate_toward(sq.heading, eased, WHEEL_PACE / maxf(arm, 12.0) * dt)
+
 func _step_squad(sq: Squad, dt: float) -> void:
 	sq.quiet_t += dt
 	if sq.order_pulse_t > 0.0:
@@ -3090,15 +3224,21 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			# slot tolerance, leaving whole formations stationary.
 			var lead := minf(38.0, step_v.length())
 			sq.anchor = nav.project_passable(c + step_v.normalized() * lead, c)
-			sq.heading = lerp_angle(sq.heading, step_v.angle(), 1.0 - exp(-dt * 5.0))
+			sq.heading = _wheel(sq, step_v.angle(), dt)
 	elif sq.order == "defend" or sq.order == "follow":
-		sq.heading = lerp_angle(sq.heading, sq.target_heading, 1.0 - exp(-dt * 5.0))
+		sq.heading = _wheel(sq, sq.target_heading, dt)
 	if sq.side == "lus" and (sq.camp_march or (sq.order in ["move", "defend", "attack", "follow"] and sq.path_i < sq.path.size())):
 		_watch_headway(sq, al, dt)
 
 	var slots := sq._slot_cache
-	if sq._slot_n != al.size() or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
-		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation, sq.side == "rom", sq.files)
+	if sq._slot_n != al.size() or (al.size() > 1 and files_of(al.size(), sq.formation, sq.files) != sq._slot_cols) or sq._slot_form != sq.formation or sq._slot_anchor.distance_squared_to(sq.anchor) > 4.0 or absf(angle_difference(sq._slot_heading, sq.heading)) > 0.06:
+		var cols := files_of(al.size(), sq.formation, sq.files)
+		if al.size() > 1 and not sq.camp_march and (cols != sq._slot_cols or absf(angle_difference(sq._placed, sq.heading)) > 0.7):
+			_take_places(sq, sq.heading, cols)
+			sq._placed = sq.heading
+			sq._slot_cols = cols
+			al = sq.alive_members()
+		slots = _compute_spaced_slots(al.size(), sq.anchor, sq.heading, sq.formation, sq.side == "rom", sq.files, sq.role)
 		sq._slot_cache = slots
 		sq._slot_anchor = sq.anchor
 		sq._slot_heading = sq.heading
@@ -4337,28 +4477,34 @@ func _finish(verdict: String, reason := "") -> void:
 ## R5C: Line (LINE) two ranks deep, so that most of its men can strike; Compact (WEDGE) a block at most four wide, shoulder to
 ## shoulder, for gates and streets; Loose (COLUMN) in open, staggered order. A front wider than the way narrows to it.
 ## Men abreast in a band of `n`: as many as was asked, or as is usual for the formation.
+##
+## R10-A: that was for bands of ten. A large one is drawn up four ranks deep in Line, in a square when Compact, and as wide as
+## the player asks.
 func files_of(n: int, form: int, asked := 0) -> int:
 	if asked > 0: return mini(asked, n)
 	match form:
-		Formation2D.FormationType.WEDGE: return mini(clampi(ceili(n / 4.0), 2, 4), n)
-		Formation2D.FormationType.COLUMN: return mini(clampi(ceili(n / 3.0), 2, 6), n)
-	return mini(clampi(ceili(n / 2.0), 4, 10), n)
+		Formation2D.FormationType.WEDGE: return mini(clampi(ceili(n / 4.0), 2, maxi(4, ceili(sqrt(n)))), n)
+		Formation2D.FormationType.COLUMN: return mini(clampi(ceili(n / 3.0), 2, maxi(6, ceili(n / 4.0))), n)
+	return mini(clampi(ceili(n / 2.0), 4, maxi(10, ceili(n / 4.0))), n)
 
-func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, roman := false, files := 0) -> PackedVector2Array:
+## Between ranks, and between files. In Line it depends on how the kind of man fights (data/doctrine.json).
+func gap_of(form: int, kind := "") -> Vector2:
+	if form == Formation2D.FormationType.WEDGE: return Vector2(23.0, 23.0)
+	if form == Formation2D.FormationType.COLUMN: return Vector2(36.0, 46.0)
+	var g: Array = drill_of(kind).gap
+	return Vector2(g[0], g[1])
+
+func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, roman := false, files := 0, kind := "") -> PackedVector2Array:
 	var fwd := Vector2(cos(heading), sin(heading))
 	var right := Vector2(-fwd.y, fwd.x)
 	var out := PackedVector2Array()
-	var gap := Vector2(28.0, 28.0)      # between ranks, between files
+	var gap := gap_of(form, kind)
 	var cols := files_of(n, form, files)
-	if form == Formation2D.FormationType.WEDGE:
-		gap = Vector2(23.0, 23.0)
-	elif form == Formation2D.FormationType.COLUMN:
-		gap = Vector2(36.0, 46.0)
-		if roman:      # an escort on the road marches in file
-			gap = Vector2(32.0, 36.0)
-			cols = mini(2, n)
+	if form == Formation2D.FormationType.COLUMN and roman:      # an escort on the road marches in file
+		gap = Vector2(32.0, 36.0)
+		cols = mini(2, n)
 	if cols > 2:
-		var room := nav.corridor_width_at(anchor, heading, minf(cols * gap.y * 0.5 + 14.0, 150.0 if files == 0 else 210.0))
+		var room := nav.corridor_width_at(anchor, heading, cols * gap.y * 0.5 + 14.0)
 		while cols > 2 and (cols - 1) * gap.y > room: cols -= 1
 	for i in n:
 		var r := i / cols
@@ -4376,6 +4522,22 @@ func _compute_spaced_slots(n: int, anchor: Vector2, heading: float, form: int, r
 		var cand := anchor + fwd * local.x + right * local.y
 		out[i] = cand if map.passable(cand) else _free_place(nav.project_passable(cand, anchor), anchor, out, i)
 	return out
+
+## The place in the band that suits each man as he stands: the foremost take the front rank, and in every rank they go by who
+## is further left. Without it a band that turns about walks through itself.
+func _take_places(sq: Squad, heading: float, cols: int) -> void:
+	var fwd := Vector2.from_angle(heading)
+	var right := fwd.orthogonal()
+	var up: Array[Fighter] = sq.alive_members()
+	var rest: Array[Fighter] = sq.members.filter(func(m: Fighter): return not m.alive or m.extracted)
+	up.sort_custom(func(a: Fighter, b: Fighter): return a.pos.dot(fwd) > b.pos.dot(fwd))
+	var out: Array[Fighter] = []
+	for from in range(0, up.size(), cols):
+		var rank := up.slice(from, from + cols)
+		rank.sort_custom(func(a: Fighter, b: Fighter): return a.pos.dot(right) < b.pos.dot(right))
+		out.append_array(rank)
+	out.append_array(rest)
+	sq.members = out
 
 ## R6A.1: the nearest place to `p` that none of the first `n` of `taken` stands on: a rock in the line never puts two men on one spot.
 func _free_place(p: Vector2, anchor: Vector2, taken: PackedVector2Array, n: int) -> Vector2:
