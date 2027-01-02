@@ -226,7 +226,7 @@ static func _flee(ctx: SimContext, p: Dictionary, from: Vector2, until: float) -
 ## The company as bandits count it: men on their feet and not away.
 static func strength(state: Dictionary, ctx: SimContext) -> int:
 	var out := Hunting.away(state)
-	return state.company.warriors.filter(func(w): return Company.is_fit(ctx, w) and not out.has(w.id)).size() + War.marching_with(state, ctx)
+	return state.company.warriors.filter(func(w): return Company.is_fit(ctx, w) and not out.has(w.id)).size() + Warbands.marching_with(state, ctx)
 
 
 ## They go for the company only when it is plainly the weaker, not under a truce, and not beside a village.
@@ -238,6 +238,8 @@ static func _dares(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
 ## A cart with too few men round it, or people on the road: they take what there is, once.
 static func _rob_road(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool:
 	var here := Rome.pos_of(p)
+	if Warbands.covers(state, ctx, here, int(p.men)):     # R9-A: not under the eyes of armed men
+		return false
 	for b in state.bands:
 		if b.active and b.kind == "merchant" and b.goal.kind != "stay" and Rome.pos_of(b).distance_to(here) <= 1.0:     # R6B: not among the houses
 			Trade.robbed(state, ctx, p, b)
@@ -274,7 +276,7 @@ static func _rob_road(state: Dictionary, ctx: SimContext, p: Dictionary) -> bool
 static func _steal(state: Dictionary, ctx: SimContext, p: Dictionary, id: String) -> void:
 	var s := Settlements.by_id(state, id)
 	_go(ctx, p, _home(p), {"kind": "home"})
-	if s.is_empty() or not Garrison.guards(state, id).is_empty():
+	if s.is_empty() or not Garrison.guards(state, id).is_empty() or not Warbands.guarding(state, ctx, id).is_empty():
 		return
 	var food := minf(floorf(Settlements.spare_food(s)), ceilf(_eat(ctx, p) * float(ctx.rules.outlaws.steal_days)))
 	if food < 1.0:
@@ -418,6 +420,7 @@ static func fought(state: Dictionary, ctx: SimContext, result: Dictionary, p: Di
 		if not s.is_empty() and s.situation != "burnt":
 			Settlements.shift(state, ctx, s, float(ctx.rules.outlaws.trust), -4.0, "bandits_beaten")
 			cons.append({"code": "band_avenged", "id": id})
+			Resistance.avenged(state, ctx, id, p.id)
 	p.robbed = []
 	if int(p.men) < int(ctx.rules.outlaws.least):
 		scatter(state, p)
@@ -475,11 +478,14 @@ static func settle(state: Dictionary, ctx: SimContext, how: String) -> Dictionar
 		"warn":     # they leave the villages alone for a while, and the company too
 			p["warned"] = float(state.hours) + 24.0 * float(r.warn_days)
 			p.truce = p.warned
+			for id in p.robbed:
+				Resistance.avenged(state, ctx, id, p.id)
 		"join":
 			for id in p.robbed:     # whoever they stole from sees them at Viriato's side
 				var s := Settlements.by_id(state, id)
 				if not s.is_empty():
 					Settlements.shift(state, ctx, s, float(r.join_trust), 0.0, "took_bandits")
+					Resistance.avenged(state, ctx, id, p.id)
 			for i in n:
 				var kind: String = p.arms.pop_front()
 				var w := Company.make_warrior(state, ctx, Commands.ARCH_OF_WEAPON[kind], "hills", "", false)

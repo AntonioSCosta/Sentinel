@@ -81,6 +81,18 @@
     "patrol_min_garrison": 12,
     "food_per_10_men_day": 1.07
   },
+  "resistance": {
+    "about": "R9-A (scripts/campaign/sim/resistance.gd, warbands.gd). Requests: most open at once, gap_days between new ones, cool_days before the same community speaks again, last_days until each lapses. A need is a fact of the simulation: bread_below and bread_* in shares of a winter's reserve and rations; guard_men for guard_days while something threatens; timber shortens a punishment by timber_days; distance is asked by people this afraid (distance_fear) where Rome saw us within near_km. Answers: kept_trust for a promise kept, done_trust for help nobody promised, broken_trust and ignored_trust for the rest. owed: what a community owes us, owed_most at most; favour_cost is what each favour takes from it, and lean_trust the trust lost for each point asked beyond it. talk: trust and fear in every community within talk_km. help_days: how long before a day of work for a village is worth its full trust again. band_*: allied warbands, whose men are always sons of their village.",
+    "most": 3, "gap_days": 1, "cool_days": 4, "log": 12, "word_km": 6, "near_km": 1.5, "seen_days": 2,
+    "last_days": {"bread": 7, "guard": 5, "captives": 14, "bandits": 10, "timber": 8, "distance": 4},
+    "bread_below": 0.8, "bread_least": 6, "bread_most": 14, "guard_men": 3, "guard_days": 3, "robbed_days": 4,
+    "timber": 6, "timber_days": 6, "distance_fear": 45, "distance_days": 4, "distance_relief": -8,
+    "kept_trust": 5, "done_trust": 3, "broken_trust": -10, "ignored_trust": -2,
+    "owed_most": 4, "favour_cost": {"news": 1, "food": 1, "men": 2, "band": 2}, "favour_days": 2, "favour_food": 6, "lean_trust": -8, "news_km": 6,
+    "help_days": 5, "talk_km": 14, "talk": {"neighbour_punished": [0, 4], "neighbour_saved": [2, -2]},
+    "band_men": 12, "band_least": 5, "band_hours": 72, "band_fear": 4, "band_mend_days": 2, "band_join_days": 4, "band_lost_trust": -8,
+    "band_sight_km": 2.5, "band_reach_km": 14
+  },
   "war": {
     "about": "R2 campaign (scripts/campaign/sim/war.gd). start_day: 15 August; Vetilius lands with September; the rains end his season. vetilius_*: his men are base + Castra Alta's stores / food_per_man (at most max), less men_per_cart for every convoy lost, never under min. offer_*: once he is here he courts sworn communities; offer_price is what it takes to match him. resolve: what a community weighs when he demands its submission. want: which community he goes for first.",
     "start_day": 167,
@@ -153,8 +165,6 @@
     "council_food": 12,
     "rally_food": 10,
     "harm_breaks": 2,
-    "band_men": 12,
-    "band_hours": 72,
     "road_post": [
       5.5,
       6.5

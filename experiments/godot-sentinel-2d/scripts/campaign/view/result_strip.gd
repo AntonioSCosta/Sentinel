@@ -120,7 +120,7 @@ static func summarize(before: Dictionary, state: Dictionary, ctx: SimContext) ->
 			if int(k.taken) > 0: out.append({"key": "ui.res.fort_taken", "args": {"n": k.taken}, "good": true})
 			if int(k.burnt) > 0: out.append({"key": "ui.res.fort_burnt", "args": {"n": k.burnt}, "good": true})
 		elif k.code == "allies_fell":
-			out.append({"key": "ui.res.allies.warband" if k.id == "warband" else "ui.res.allies", "args": {"id": k.id, "n": k.n}, "good": false})
+			out.append({"key": "ui.res.allies.warband" if k.id == "warband" else "ui.res.allies", "args": {"id": k.id, "home": k.get("home", ""), "n": k.n}, "good": false})
 		elif k.code == "tribute_recovered":
 			out.append({"key": "ui.res.tribute", "args": {"id": k.id}, "good": true})
 		elif k.code == "group_service":

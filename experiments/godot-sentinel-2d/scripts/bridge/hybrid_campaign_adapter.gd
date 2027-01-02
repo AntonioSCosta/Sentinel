@@ -25,7 +25,7 @@ const PROVIDER_ID := "hybrid_combat_v3"
 const PROVIDER_VERSION := 1
 const GROUNDS := {"o_vau": "o-vau", "mountain_pass": "mountain-pass", "roman_camp": "roman-camp", "field": "field",
 	"village": "village", "roman_fort": "roman-fort"}   ## campaign battlefield id -> hybrid scenario id
-const ALLY_KEYS := {false: 4, true: 5}     ## the key of the men of a village, of the warband
+const ALLY_KEYS := {false: 4, true: 5}     ## the key of the men of a village, of an allied warband
 const EXPERIENCE := {"recruta": 0, "guerreiro": 1, "veterano": 2}
 const ROLE_OF_CLASS := {"sword": "espadeiro", "spear": "lanceiro", "javelin": "lanceiro", "sling": "fundeiro"}
 
@@ -182,7 +182,7 @@ static func to_encounter(req: Dictionary, rules: Dictionary, base: Dictionary, a
 	# R5C: no warriors of ours, so no names; HybridSim finds them room beside the company. They wait outside a camp raided by stealth.
 	for a in side.get("allies", []) if approach != "raid" else []:
 		var band: bool = a.id == "warband"
-		squads.append({"id": ALLY_KEYS[band], "key": ALLY_KEYS[band], "name": "Penedo’s men" if band else "Village men", "ally": str(a.id), "militia": true,
+		squads.append({"id": ALLY_KEYS[band], "key": ALLY_KEYS[band], "name": "%s’s men" % str(a.get("home", "penedo")).capitalize() if band else "Village men", "ally": str(a.id), "militia": true,
 			"pos": hd.pos, "heading": float(hd.get("heading", 0.0)), "formation": Formation2D.FormationType.LINE, "order": "defend", "experience": 1 if band else 0,
 			"roles": range(int(a.men)).map(func(i): return (["espadeiro", "espadeiro", "lanceiro"] if band else ["lanceiro", "lanceiro", "fundeiro"])[i % 3])})
 	if assigned.size() != side.warriors.size() - 1:

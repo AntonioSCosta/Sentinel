@@ -111,4 +111,5 @@ static func _village_news(state: Dictionary, ctx: SimContext, pp: Vector2) -> St
 			reach += float(ctx.rules.war.vau_news_km)
 		if ctx.region.site_pos(s.id).distance_to(pp) <= reach:
 			return "news:" + s.id
-	return ""
+	var seen := Warbands.sees(state, ctx, pp)     # R9-A: allied men on the road send word
+	return "news:" + seen if seen != "" else ""

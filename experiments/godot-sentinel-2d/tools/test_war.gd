@@ -79,7 +79,7 @@ func _pacts() -> void:
 	check(opt(s, "penedo", "war_swear").is_empty() and not opt(s, "penedo", "war_arms").is_empty(), "Penedo wants arms or a deed")
 	s.war.deeds.penedo = true
 	var ribeira: float = Settlements.by_id(s, "ribeira").trust
-	check(War.act(s, ctx, "penedo", "war_swear").ok and s.war.band.men == ctx.rules.war.band_men, "Penedo's men march")
+	check(War.act(s, ctx, "penedo", "war_swear").ok and Warbands.of(s, "penedo").men == ctx.rules.resistance.band_men, "Penedo's men march")
 	check(Settlements.by_id(s, "ribeira").trust < ribeira, "one pact costs another's trust")
 	at(s, "vau")
 	check(opt(s, "penedo", "war_band_road").enabled, "the warband takes orders from afar")
@@ -172,25 +172,25 @@ func _carts() -> void:
 	cv.men = 12
 	cv.cargo = {"food": 40, "silver": 0, "items": []}
 	Rome.set_goal(cv, {"kind": "travel"})
-	road.war.band = {"men": 12, "pos": cv.pos.duplicate(), "path": [], "task": "", "target": "", "until": 0.0}
+	road.warbands = [_band(cv.pos)]
 	for i in 3:
-		road.war.band.task = "road"
-		road.war.band.until = float(road.hours) + 48.0
-		War._band(road, ctx, 0.25)
+		road.warbands[0].task = "road"
+		road.warbands[0].until = float(road.hours) + 48.0
+		Warbands.tick(road, ctx, 0.25)
 	# R5E: and it goes on with what is left, so it is no cart lost: Castra Alta's stores already tell of it
 	check(int(road.war.losses) == 1 and int(road.war.get("carts", 0)) == 0 and float(cv.cargo.food) == 12.0, "one convoy sent against three times is robbed once: %.0f food left" % float(cv.cargo.food))
 	var post := func() -> Dictionary: return War.options(road, ctx, "penedo").filter(func(o): return o.id == "war_band_road")[0]
-	road.war.band = {"men": 12, "pos": Array(ctx.rules.war.road_post).duplicate(), "path": [], "task": "", "target": "", "until": 0.0}
+	road.warbands = [_band(Array(ctx.rules.war.road_post))]
 	road.war.places = []
 	check(post.call().enabled, "Penedo's men can be sent to the road")
 	road.war.places = [[ctx.rules.war.road_post[0], ctx.rules.war.road_post[1], Clock.day_of(road.hours)]]
 	check(post.call().why == "road_searched", "but not where Rome is still searching after the last attack")
 	cv.pos = Array(ctx.rules.war.road_post).duplicate()
 	cv.cargo = {"food": 40, "silver": 0, "items": []}
-	road.war.band.task = "road"
-	road.war.band.until = float(road.hours) + 48.0
-	War._band(road, ctx, 0.25)
-	check(float(cv.cargo.food) == 40.0 and int(road.war.band.men) == 10, "whoever waits there all the same is beaten off")
+	road.warbands[0].task = "road"
+	road.warbands[0].until = float(road.hours) + 48.0
+	Warbands.tick(road, ctx, 0.25)
+	check(float(cv.cargo.food) == 40.0 and Warbands.fit(road.warbands[0]) == 10, "whoever waits there all the same is beaten off")
 
 
 ## A band in plain sight used to lead the column about until it starved with full stores at home.
@@ -351,3 +351,8 @@ func _words() -> void:
 	for m in RegEx.create_from_string("_say\\(state, ctx, \"(\\w+)\"").search_all(war):
 		var code: String = "chr.war_" + m.get_string(1)
 		check(all.en.has(code) or all.en.has(code + ".band") or code.ends_with("_"), "no words for " + code)
+
+
+## Penedo's twelve, standing at `pos` with no orders.
+func _band(pos: Array) -> Dictionary:
+	return {"id": "band_penedo", "home": "penedo", "leader": "x", "men": 12, "hurt": 0, "fallen": 0, "food": 9.0, "since": 0, "pos": pos.duplicate(), "path": [], "task": "", "target": "", "until": 0.0}

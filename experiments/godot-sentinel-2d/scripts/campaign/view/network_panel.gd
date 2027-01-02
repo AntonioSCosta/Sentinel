@@ -37,8 +37,9 @@ func rebuild() -> void:
 		if not there.has(id):
 			pick.erase(id)
 	head(strings.t("ui.nav.villages"), strings.t("ui.close"))
+	_network()
 	var sides := row(box, 18)
-	var cards := scroller(sides, Vector2(CARD_W, 690), 8)
+	var cards := scroller(sides, Vector2(CARD_W, 664), 8)
 	for id in ids:
 		_card(cards, Settlements.by_id(state, id))
 	var page := VBoxContainer.new()
@@ -48,6 +49,23 @@ func rebuild() -> void:
 	if site != "":
 		_page(page, Settlements.by_id(state, site))
 	reset_size()
+
+
+## R9-A: where everybody stands, in one line, worst news first. Names while they fit, numbers when there are many.
+func _network() -> void:
+	if not Resistance.on(state):
+		return
+	var by := {}
+	for s in state.settlements:
+		if Exploration.knows(state, s.id):
+			var st := Resistance.stance(state, s)
+			by[st] = by.get(st, []) + [strings.name_of(ctx, s.id)]
+	var line := row(box, 18)
+	line.name = "Network"
+	for st in ["lost", "pressed", "supports", "friendly", "neutral", "wary"]:
+		if by.has(st):
+			text(line, strings.t("ui.res.net." + st, {"list": ", ".join(by[st]) if by[st].size() <= 4 else str(by[st].size())}),
+				{"lost": RED, "pressed": RED, "supports": GREEN, "friendly": GREEN}.get(st, DIM), 14)
 
 
 func _here(id: String) -> bool:
@@ -84,6 +102,9 @@ func _card(at: Control, s: Dictionary) -> void:
 	var threat := _threat(s)
 	text(col, strings.t("ui.net.threat." + threat) if threat != "" else strings.t("ui.net.quiet"), RED if threat != "" else DIM, 14, wide)
 	text(col, ours(state, ctx, strings, s), GREEN if not Garrison.men_at(state, s.id).is_empty() else DIM, 14, wide)
+	var a := Resistance.ask_of(state, s.id)
+	if a.get("heard", false):
+		text(col, strings.t("ui.res.card." + str(a.state), {"ask": strings.t("ask.name." + str(a.kind))}), GOLD, 14, wide)
 	for c in col.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,13 +162,15 @@ func _page(at: Control, s: Dictionary) -> void:
 	text(at, "%s  ·  %s" % [standing(state, strings, s), strings.t("ui.village.relation", {"trust": roundi(float(s.trust)), "fear": roundi(float(s.fear))})], INK, 15, wide)
 	var threat := _threat(s)
 	text(at, (strings.t("ui.net.threat." + threat) if threat != "" else strings.t("ui.net.quiet.long")) + "  " + CompanyWords._count(strings, "ui.net.militia", Garrison.militia(ctx, s)), RED if threat != "" else DIM, 15, wide)
+	var weighs := Resistance.pressure(state, ctx, s).filter(func(p): return strings.has("ui.res.pressure." + str(p))).map(func(p): return strings.t("ui.res.pressure." + str(p))) if Resistance.on(state) else []
 	var stores := strings.t("ui.families", {"n": s.families, "food": int(s.food)})
 	var feeds := Garrison.food_days(state, ctx, s)
 	if not Garrison.men_at(state, s.id).is_empty():
 		stores += "  ·  " + (strings.t("ui.net.unfed") if feeds < 1 else strings.t("ui.net.feeds.long") if feeds > 30 else CompanyWords._count(strings, "ui.net.feeds", feeds))
-	text(at, stores, RED if feeds < 1 else DIM, 15, wide)
+	text(at, stores + ("" if weighs.is_empty() else "  ·  " + ", ".join(weighs)), RED if feeds < 1 else DIM, 15, wide)
 	var news: Array = state.chronicle.filter(func(e): return str(e.args.get("id", "")) == str(s.id) and e.code != "visit")
-	for e in news.slice(-2):
+	var used := _between(at, s, wide)
+	for e in news.slice(-1 if used > 60.0 else -2):
 		var dt := Clock.date(ctx, Clock.day_of(e.h))
 		text(at, "%s   %s" % [strings.t("ui.co.date", {"day": dt.day_of_month, "month": strings.t("month." + dt.month)}), strings.chronicle(ctx, e)], DIM, 14, wide)
 	var both := row(at, 18)
@@ -155,13 +178,56 @@ func _page(at: Control, s: Dictionary) -> void:
 	var there := Garrison.men_at(state, s.id)
 	with_us.sort_custom(func(a, b): return a.id < b.id if int(a.xp) == int(b.xp) else int(a.xp) > int(b.xp))
 	there.sort_custom(func(a, b): return a.id < b.id if Garrison.is_guard(a) == Garrison.is_guard(b) else Garrison.is_guard(a))
-	_side(both, "with", strings.t("ui.net.with", {"n": state.company.warriors.size()}), with_us, s, here)
-	_side(both, "there", strings.t("ui.net.there", {"id": strings.name_of(ctx, s.id), "n": there.size()}), there, s, here)
+	_side(both, "with", strings.t("ui.net.with", {"n": state.company.warriors.size()}), with_us, s, here, used)
+	_side(both, "there", strings.t("ui.net.there", {"id": strings.name_of(ctx, s.id), "n": there.size()}), there, s, here, used)
 	_orders(at, s, here)
 
 
+## R9-A: what lies between them and us: what they ask, what they owe us and would do for it, and their men in arms. Returns
+## the height it takes, which the lists of men give up.
+func _between(at: Control, s: Dictionary, wide: float) -> float:
+	var used := 0.0
+	var a := Resistance.ask_of(state, s.id)
+	if a.get("heard", false):
+		text(at, "%s: %s  %s" % [Settlements.identity(ctx, s).chief.name, SiteActions.asked(strings, a), strings.t("ask.how." + str(a.kind))], INK, 15, wide)
+		var line := row(at, 10)
+		line.name = "Ask"
+		text(line, "%s, %s" % [strings.t("ui.res.promised" if a.state == "promised" else "ui.res.asks"), left(state, strings, a)], GOLD, 15).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for o in Resistance.answers(state, ctx, s.id):
+			_option(line, s.id, o)
+		used += 74.0
+	var b := Warbands.of(state, s.id)
+	if not b.is_empty():
+		text(at, strings.t("ui.res.band", {"leader": b.leader, "fit": Warbands.fit(b), "hurt": b.hurt, "fallen": b.fallen, "doing": band_doing(ctx, strings, b)}), INK, 15, wide)
+		used += 26.0
+	if Resistance.on(state) and Warbands.willing(state, s) and Resistance.stance(state, s) != "lost":
+		var line := row(at, 8)
+		line.name = "Favours"
+		var n := Resistance.owed(state, s.id)
+		hint(text(line, strings.t("ui.res.owed" + (".none" if n == 0 else ".one" if n == 1 else ""), {"n": n}), DIM, 15), strings.t("ui.res.owed.tip")).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for o in Resistance.favours(state, ctx, s.id):
+			_option(line, s.id, o)
+		used += 34.0
+	return used
+
+
+func _option(at: Control, id: String, o: Dictionary) -> void:
+	button(at, strings.option(ctx, o), func(): command.emit("act", [id, o.id]), o.enabled, SiteActions.option_tip(strings, ctx, id, o)).name = str(o.id)
+
+
+static func band_doing(ctx: SimContext, strings: Strings, b: Dictionary) -> String:
+	if b.task == "":
+		return strings.t("ui.res.band.home" if Warbands.at_home(ctx, b) else "ui.res.band.back")
+	return strings.t("ui.res.band." + str(b.task), {"id": strings.name_of(ctx, b.target)})
+
+
+## How long a request still stands, in words.
+static func left(state: Dictionary, strings: Strings, a: Dictionary) -> String:
+	return CompanyWords._count(strings, "ui.res.left", maxi(0, int(a.until) - Clock.day_of(state.hours)))
+
+
 ## One of the two lists. Men are chosen with a click, or carried to the other side.
-func _side(at: Control, which: String, title: String, men: Array, s: Dictionary, here: bool) -> void:
+func _side(at: Control, which: String, title: String, men: Array, s: Dictionary, here: bool, less := 0.0) -> void:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = SIDE_W
 	at.add_child(col)
@@ -174,7 +240,7 @@ func _side(at: Control, which: String, title: String, men: Array, s: Dictionary,
 		for x in sets:
 			if not x[1].is_empty():
 				button(top, strings.t(x[0], {"n": x[1].size()}), func(): _choose(x[1]), true, "", 13)
-	var list := scroller(col, Vector2(SIDE_W, 352), 2)
+	var list := scroller(col, Vector2(SIDE_W, 326.0 - less), 2)
 	list.get_parent().name = "Side_" + which
 	(list.get_parent() as Control).set_drag_forwarding(Callable(), func(_at, d): return _takes(d, which), func(_at, d): _carried(d, s))
 	for w in men:
