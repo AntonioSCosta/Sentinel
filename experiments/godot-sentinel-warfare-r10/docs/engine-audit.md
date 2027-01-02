@@ -1,5 +1,7 @@
 # R10-A: audit of the battle engine
 
+> Superseded by measurements: every finding below was later reproduced with the engine running and fixed in the lab's copy. See the [README](../README.md).
+
 Read from `develop` at `311296d`. The battle code (`scripts/hybrid`, `scripts/sim`) is identical in PR #93 (`7b5af82`), so this holds for both.
 Line numbers are of `experiments/godot-sentinel-2d/scripts/hybrid/hybrid_sim.gd` unless another file is named.
 
