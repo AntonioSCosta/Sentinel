@@ -109,13 +109,16 @@ func _survey() -> void:
 	if ambush and across == "" and far_side() < men_room(): across = "There is little room on the far side of the road here."
 	if float(_r.works) > 0.0:     # a palisade is carried closer to them than a band dares to stand
 		_flood(from, reach * float(_r.works), minf(float(_r.foe), float(rules().works_foe)), middle, toward, near * (float(_r.ahead) + 0.25), WORKS)
+	var watch := Array(_foes)
+	var close := func(at_: Vector2) -> bool: return watch.any(func(p): return p.distance_to(at_) < float(rules().wall))
 	for q in own:       # where they were posted they may stay, unless that is under the enemy's nose
 		for f in q.members:
-			if Array(_foes).any(func(p): return p.distance_to(f.pos) < float(rules().wall)): continue
+			if close.call(f.pos): continue
 			var t := map.world_to_tile(f.pos)
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
-					if map.passable_tile(t.x + dx, t.y + dy) and (dx == 0 and dy == 0 or not Array(_foes).any(func(p): return p.distance_to(map.tile_to_world(t.x + dx, t.y + dy)) < float(rules().wall))): ground[map.idx(t.x + dx, t.y + dy)] = MEN
+					var n := map.idx(t.x + dx, t.y + dy)
+					if map.passable_tile(t.x + dx, t.y + dy) and ground[n] != MEN and (dx == 0 and dy == 0 or not close.call(map.tile_to_world(t.x + dx, t.y + dy))): ground[n] = MEN
 
 
 ## The tiles the smallest band needs to stand in.
