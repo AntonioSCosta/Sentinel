@@ -23,13 +23,14 @@ func frames(n: int) -> void:
 	for i in n: await process_frame
 
 
-func mouse(button: int, at: Vector2, down: bool, shift := false) -> void:
+func mouse(button: int, at: Vector2, down: bool, shift := false, twice := false) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = button
 	e.pressed = down
 	e.position = at
 	e.global_position = at
 	e.shift_pressed = shift
+	e.double_click = twice
 	root.push_input(e, true)
 
 
@@ -144,6 +145,23 @@ func _initialize() -> void:
 	await press("Compact")
 	check(band.formation == 1, "and it can close up")
 	await press("Line")
+	var spot := on_screen(band.members[0].pos - Vector2(0, 12))
+	await click(MOUSE_BUTTON_LEFT, spot)
+	mouse(MOUSE_BUTTON_LEFT, spot, true, false, true)
+	mouse(MOUSE_BUTTON_LEFT, spot, false)
+	await frames(1)
+	var kind := sim.lus_squads.filter(func(q): return q.role == band.role)
+	check(kind.size() > 1 and dep.chosen().size() == kind.size() and dep.chosen().all(func(q): return q.role == band.role), "a second click takes all %d bands of its kind" % kind.size())
+	await key(KEY_A, true)
+	mouse(MOUSE_BUTTON_RIGHT, on_screen(mid + Vector2(-60, -330)), true)      # a line that runs into the others' ground
+	point(on_screen(mid + Vector2(900, 330)))
+	lab._draw_order()
+	var shown: Array = lab.battle_renderer._preview
+	check(shown.any(func(m): return m.valid) and shown.any(func(m): return not m.valid), "of a line that does not fit only the bands in the way are shown in red (%d of %d)" % [shown.filter(func(m): return not m.valid).size(), shown.size()])
+	check(shown.all(func(m): return m.files >= 1 and m.files <= m.slots.size()), "with how wide each would stand")
+	await save("03b-does-not-fit")
+	mouse(MOUSE_BUTTON_RIGHT, on_screen(mid + Vector2(900, 330)), false)
+	await frames(2)
 
 	await key(KEY_ENTER)
 	check(sim.deployment == null, "Enter begins the battle")

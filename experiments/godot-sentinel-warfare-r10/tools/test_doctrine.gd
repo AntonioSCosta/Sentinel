@@ -58,6 +58,8 @@ func _initialize() -> void:
 			sim.step()
 			if sim.tick_count % 30 == 0 and sim._side.rom.any(func(f): return f.foes_near > 0):
 				busy.n += 1
+				var at_blows: Array = sim._side.lus.filter(func(f): return f.alive and not f.panicking and f.foes_near > 0)
+				busy["mixed"] = busy.get("mixed", 0.0) + at_blows.filter(func(f): return _among_them(sim, f)).size() / maxf(at_blows.size(), 1.0)
 				for side in ["lus", "rom"]: busy[side] += sim._side[side].filter(func(f): return f.alive and not f.panicking and f.foes_near > 0).size() / maxf(_up(sim._side[side]), 1.0)
 			if sim.tick_count % 30 == 0:
 				for f in sim._side.rom:
@@ -78,11 +80,19 @@ func _initialize() -> void:
 		if OS.get_cmdline_user_args().has("--rows"):
 			print("ROW ", JSON.stringify({"on": opt.on, "men": int(opt.men) / 2, "band": sim.rom_squads[0].members.size(), "seed": int(opt.from) + k, "won": who, "us_left": left_us, "them_left": left_them, "us_dead": sim.stats.lus_dead, "them_dead": sim.stats.rom_dead,
 				"us_fled": sim._side.lus.filter(func(f): return f.alive and (f.panicking or f.extracted)).size(), "them_fled": sim._side.rom.filter(func(f): return f.alive and (f.panicking or f.extracted)).size(),
-				"order": order / maxf(looks, 1.0), "us_busy": busy.lus / maxf(busy.n, 1.0), "them_busy": busy.rom / maxf(busy.n, 1.0), "t": sim.sim_time}))
+				"order": order / maxf(looks, 1.0), "mixed": busy.get("mixed", 0.0) / maxf(busy.n, 1.0), "us_busy": busy.lus / maxf(busy.n, 1.0), "them_busy": busy.rom / maxf(busy.n, 1.0), "t": sim.sim_time}))
 		sim.dispose()
 	print("%-9s %d against %d, %d seeds: Romans win %d, Lusitanians %d, neither %d | dead %d Romans, %d Lusitanians | Roman order in the fight %.2f | %d javelins, %d relieved | %.0f s | wounds given by Romans %d by hand %d thrown, by Lusitanians %d and %d" % [
 		opt.on, int(opt.men) / 2, int(opt.men) / 2 - 1, int(opt.seeds), won.them, won.us, won.nobody, sum.theirs, sum.ours, sum.order, sum.thrown, sum.relieved, sum.time, sum.rom_hand, sum.rom_missile, sum.lus_hand, sum.lus_missile])
 	quit()
+
+
+## He has steady enemies before him and behind him: the two lines have gone through each other.
+func _among_them(sim: HybridSim, f: HybridSim.Fighter) -> bool:
+	var dirs := []
+	for o in sim._side.rom:
+		if o.alive and not o.panicking and o.pos.distance_squared_to(f.pos) < 45.0 * 45.0: dirs.append(f.pos.direction_to(o.pos))
+	return dirs.any(func(a): return dirs.any(func(b): return a.dot(b) < -0.5))
 
 
 func _up(men: Array) -> int:
@@ -140,6 +150,8 @@ func _rules() -> void:
 	var side: float = sim._compute_block_chance(d, a, "flank", false)
 	d.order_kept = 0.0
 	check(with > sim._compute_block_chance(d, a, "front", false) + 0.1 and side == sim._compute_block_chance(d, a, "flank", false), "order helps the shield in front and not on the flank")
+	d.order_kept = 0.4
+	check(sim._wall(d) < 0.15, "a line that is half broken is worth little (%.2f)" % sim._wall(d))
 	for n in sim.map.cover.size(): sim.map.cover[n] = 0.0      # on the meadow again
 	for i in 300: sim.step()
 	# A death weighs on a band by what part of it the man was.
@@ -172,4 +184,21 @@ func _rules() -> void:
 	check(big.members.size() == big.members.filter(func(m): return big.members.count(m) == 1).size(), "and nobody is lost or doubled by it")
 	sim._relieve(big)
 	check(big.alive_members()[1] == behind, "the worn one is not sent back in")
+	sim.dispose()
+	# Two Romans shoulder to shoulder and a third behind the gap: nobody walks between the first two to reach him.
+	sim = battle("open", 40, 5)
+	var ours := sim.lus_squads[0]
+	var us: HybridSim.Fighter = ours.members[0]
+	var three := sim.rom_squads[0].members.slice(0, 3)
+	for o in sim.fighters: if o != us and o not in three: o.extracted = true
+	us.pos = three[0].pos + Vector2(-200, 0)
+	three[0].pos = us.pos + Vector2(30, -12)
+	three[1].pos = us.pos + Vector2(30, 12)
+	three[2].pos = us.pos + Vector2(62, 0)
+	sim._aim_at(us, three[2])
+	ours.order = "attack"
+	ours.target_squad = sim.rom_squads[0]
+	sim.step()
+	sim.step()
+	check(us.target in [three[0], three[1]], "he fights the man in front, not the one behind him")
 	sim.dispose()

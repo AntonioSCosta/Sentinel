@@ -69,9 +69,11 @@ const ENGAGE_R := [
 const MISSILE_EXPOSURE := [1.0, 1.2, 0.65]     # damage from javelins and stones: Line, Compact, Loose
 const AI_STEPS := 9
 # R10-A: what order is worth to a man who stands in it: to his shield in front, to what he takes there, to his nerve.
-const ORDER_BLOCK := 0.16
-const ORDER_TAKEN := 0.22
-const ORDER_NERVE := 0.5
+const ORDER_BLOCK := 0.22
+const ORDER_TAKEN := 0.35
+const ORDER_NERVE := 0.7
+const WALL_FROM := 0.35          # R10-A.5: a wall of shields is worth nothing until this much of it stands, and everything at WALL_FULL
+const WALL_FULL := 0.85
 const LOST_NERVE := 70.0         # taken off the nerve of a band that has lost everybody; of one that has lost a third, a third of it
 const TURNED_NERVE := 30.0       # and of one whose men all fight enemies who are not in front of it
 const RELIEF_S := 1.2            # a band looks this often for men to relieve
@@ -2623,7 +2625,7 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 		_: base = 0.0
 	if base <= 0.0:
 		return 0.0
-	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28 + (defender.order_kept * ORDER_BLOCK if arc == "front" else 0.0) + _spear_wall_bonus(defender, arc) + defender.block_bonus
+	var ch := base + _exp_block_bonus(defender.experience) + defender.cohesion * 0.28 + (_wall(defender) * ORDER_BLOCK if arc == "front" else 0.0) + _spear_wall_bonus(defender, arc) + defender.block_bonus
 	if defender.led: ch += LEAD_BLOCK
 	if attacker != null: ch -= attacker.pierce
 	if defender.guard_pause_t > 0.0 or defender.blocking:
@@ -2655,12 +2657,16 @@ func _compute_block_chance(defender: Fighter, attacker: Fighter, arc: String, is
 func _share(sq: Squad) -> float:
 	return minf(1.0, BAND_OF_OLD / maxf(1.0, sq.members.size()))
 
+## How much of a wall of shields he stands in: half a line is not half as good as a whole one.
+func _wall(f: Fighter) -> float:
+	return clampf((f.order_kept - WALL_FROM) / (WALL_FULL - WALL_FROM), 0.0, 1.0)
+
 ## `himself`: what he saw is his own affair; the band has been charged for it once already.
 func _shock_morale(f: Fighter, amount: float, respect_cd := false, himself := false) -> void:
 	if f == null or not f.alive or f.extracted or f.is_hero: return
 	if respect_cd and f.morale_cd_t > 0.0:
 		return
-	var mit := _exp_morale_mult(f.experience) * (1.0 - f.cohesion * 0.35) * (1.0 - f.order_kept * ORDER_NERVE)
+	var mit := _exp_morale_mult(f.experience) * (1.0 - f.cohesion * 0.35) * (1.0 - _wall(f) * ORDER_NERVE)
 	var eff_amt := amount * mit
 	f.morale = clampf(f.morale - eff_amt, 0.0, 100.0)
 	if f.group != null and not himself:
@@ -3498,6 +3504,14 @@ func _step_squad(sq: Squad, dt: float) -> void:
 			continue
 		if foe != null and sq.order != "move":
 			var d := f.pos.distance_to(foe.pos)
+			# R10-A.5: he fights the man in front of him. He used to walk between two Romans to a less busy one behind them, and
+			# two lines went through each other until they were one heap.
+			if d > 40.0 and not ranged and not f.mounted:
+				var front := _in_the_way(f, foe.pos)
+				if front != null and front != foe:
+					foe = front
+					_aim_at(f, foe)
+					d = f.pos.distance_to(foe.pos)
 			if ranged:
 				var ideal_r := (190.0 if f.on_high_ground else 165.0) if f.role == "fundeiro" else 115.0
 				if d > ideal_r or not _clear_shot(f, foe):
@@ -4343,7 +4357,7 @@ func _damage_fighter(t: Fighter, dmg: float, attacker: Fighter, dir: Vector2) ->
 	# Experimental pacing: preserve directional advantage, avoid instant melee collapse.
 	if attacker != null:
 		dmg *= 0.72
-		if t.order_kept > 0.0 and _classify_arc(t, dir) == "front": dmg *= 1.0 - ORDER_TAKEN * t.order_kept
+		if t.order_kept > 0.0 and _classify_arc(t, dir) == "front": dmg *= 1.0 - ORDER_TAKEN * _wall(t)
 	if t.mounted and attacker != null and rng.randf() < (HORSE_SHOT if attacker.pos.distance_squared_to(t.pos) > 46.0 * 46.0 else HORSE_HIT):
 		fx_requested.emit({"kind": "damage", "id": t.id, "pos": t.pos, "dir": dir, "scale": clampf(dmg / 22.0, 0.6, 1.4)})
 		t.horse_hp -= dmg
@@ -4541,7 +4555,7 @@ func _step_projectiles(dt: float) -> void:
 				fx_requested.emit({"kind": "shield_block", "pos": p.pos, "dir": dir, "scale": 1.15})
 				sfx_requested.emit("shield_block", p.pos)
 				anim_event.emit({"type": "block_impact", "id": f.id, "attacker_id": p.attacker.id if p.attacker != null else 0, "side": f.side, "pos": f.pos, "dir": dir, "chip_dmg": 0.0, "cohesive": true})
-			elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and f.has_shield and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) + f.order_kept * ORDER_BLOCK - (0.14 if p.kind == "javelin" else 0.0) - p.pierce, 0.05, 0.80):
+			elif (not p.ambush_shot) and arc == "front" and f.role in ["legionario", "lanceiro", "espadeiro"] and f.stagger_t <= 0.0 and not f.panicking and f.has_shield and not f.shield_dropped and f.stamina >= 5.0 and rng.randf() < clampf(0.44 + f.cohesion * 0.28 + _exp_block_bonus(f.experience) + _wall(f) * ORDER_BLOCK - (0.14 if p.kind == "javelin" else 0.0) - p.pierce, 0.05, 0.80):
 				# Cohesive frontal shield block against missile fire!
 				f.block_recoil_t = 0.20
 				_consume_stamina(f, 5.5 * (1.0 - f.cohesion * 0.25))
