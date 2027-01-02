@@ -395,26 +395,28 @@ func drawn_up(order: String) -> Array:
 	var middle: Vector2 = own.reduce(func(sum, q): return sum + _home[q.id].at, Vector2.ZERO) / own.size()
 	var foe := _enemy if not _foes.is_empty() else middle + Vector2.from_angle(own[-1].heading) * 200.0
 	var ahead := (foe - middle).normalized()
-	var hand := own.filter(func(q): return q != sim.hero_squad and q.role != "equites" and not sim.is_ranged(q))
+	var hand := own.filter(func(q): return q != sim.hero_squad and not sim.is_horse(q) and not sim.is_ranged(q))
 	if hand.is_empty(): hand = own
 	var usual := 0.0
 	for q in hand: usual += (sim.files_of(q.alive_count(), 0) - 1) * sim.gap_of(0, q.role).y + HybridSim.BAND_GAP
 	var right := -ahead.orthogonal()     # Godot's turns to the left of the way the sim faces
 	var wide: float = usual * {"deep": 0.5, "reserve": 0.55}.get(order, 1.0)
-	for back in range(0, 420, 30):
-		for side in [0.0, 60.0, -60.0, 120.0, -120.0]:
-			var at_: Vector2 = middle + ahead * (60.0 - back) + right * side
-			var moves := sim.line_up(own, at_ - right * wide * 0.5, at_ + right * wide * 0.5)
-			if order == "horns" and hand.size() > 2:
-				var row := moves.filter(func(m): return m.squad in hand)
-				row.sort_custom(func(p, q): return p.at.dot(right) < q.at.dot(right))
-				for m in [row[0], row[-1]]:
-					var out := -1.0 if m == row[0] else 1.0
-					var arm: float = (m.files - 1) * sim.gap_of(m.form, m.squad.role).y * 0.5
-					m.heading = wrapf(m.heading - out * 0.6, -PI, PI)
-					m.at += ahead * (arm * sin(0.6)) - right * out * (arm * (1.0 - cos(0.6)))
-					m.slots = sim._compute_spaced_slots(m.squad.alive_count(), m.at, m.heading, m.form, false, m.files, m.squad.role)
-			if problem(moves) == "": return moves
+	for n in 126:       # as wide as it should be wherever there is room for that, and only then narrower
+		var back := n / 9 % 7 * 60
+		var side: float = [0.0, 50.0, -50.0, 100.0, -100.0, 160.0, -160.0, 220.0, -220.0][n % 9]
+		var at_: Vector2 = middle + ahead * (60.0 - back) + right * side
+		var half: float = wide * [0.5, 0.34][n / 63]
+		var moves := sim.line_up(own, at_ - right * half, at_ + right * half)
+		if order == "horns" and hand.size() > 2:
+			var row := moves.filter(func(m): return m.squad in hand)
+			row.sort_custom(func(p, q): return p.at.dot(right) < q.at.dot(right))
+			for m in [row[0], row[-1]]:
+				var out := -1.0 if m == row[0] else 1.0
+				var arm: float = (m.files - 1) * sim.gap_of(m.form, m.squad.role).y * 0.5
+				m.heading = wrapf(m.heading - out * 0.6, -PI, PI)
+				m.at += ahead * (arm * sin(0.6)) - right * out * (arm * (1.0 - cos(0.6)))
+				m.slots = sim._compute_spaced_slots(m.squad.alive_count(), m.at, m.heading, m.form, false, m.files, m.squad.role)
+		if problem(moves) == "": return moves
 	return []
 
 

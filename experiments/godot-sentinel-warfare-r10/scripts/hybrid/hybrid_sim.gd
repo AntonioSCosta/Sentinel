@@ -1902,12 +1902,15 @@ func line_up(squads: Array, a: Vector2, b: Vector2) -> Array:
 			ends = maxf(ends, total * 0.5)
 			for p in placed: out.append({"squad": p[0], "at": middle + right * (p[1] - total * 0.5) + fwd * (ahead - deep * 0.5 if rows[2] < 0.0 else ahead + deep * 0.5), "heading": heading, "form": p[0].formation, "files": p[2]})
 			ahead += rows[2] * (deep + 60.0)
+	var reach := {-1.0: ends, 1.0: ends}
 	for i in horse.size():
 		var q: Squad = horse[i]
 		var side := -1.0 if i < horse.size() / 2.0 else 1.0
-		ends += 0.0 if i % 2 == 1 else front_of(q) * 0.5 + BAND_GAP * 1.5
-		out.append({"squad": q, "at": middle + right * side * ends, "heading": heading, "form": q.formation, "files": q.files})
-		if i % 2 == 1: ends += front_of(q) * 0.5 + BAND_GAP
+		var files := q.files if q.files > 0 else maxi(4, ceili(q.alive_count() / 3.0))     # horse stands three deep
+		var half := (files - 1) * gap_of(q.formation, q.role).y * 0.5
+		var out_by: float = reach[side] + half + BAND_GAP * 1.5
+		reach[side] = out_by + half
+		out.append({"squad": q, "at": middle + right * side * out_by, "heading": heading, "form": q.formation, "files": files})
 	if hero_squad in up: out.append({"squad": hero_squad, "at": middle + fwd * 40.0, "heading": heading, "form": hero_squad.formation, "files": 0})
 	for m in out: m["slots"] = _compute_spaced_slots(m.squad.alive_count(), m.at, heading, m.form, false, m.files, m.squad.role)
 	return out
@@ -4448,7 +4451,7 @@ func roll() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for f in fighters:
 		var fate := "dead" if not f.alive else "fled" if f.panicking or (f.extracted and f.side == "rom") else "withdrew" if f.extracted else "standing"
-		out.append({"id": f.id, "side": f.side, "band": f.group.id, "kind": f.role, "officer": f.is_officer, "fate": fate, "kills": f.kills, "hp": maxf(0.0, f.hp),
+		out.append({"id": f.id, "side": f.side, "band": f.group.id, "kind": f.role, "officer": f.is_officer, "fate": fate, "kills": f.kills, "hp": maxf(0.0, f.hp), "max_hp": f.max_hp,
 			"horse": "" if f.role not in HORSE else ("kept" if f.horse_lost == "" else f.horse_lost)})
 	return out
 

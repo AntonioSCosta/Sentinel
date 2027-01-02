@@ -765,15 +765,18 @@ func _draw_over(c: Node2D) -> void:
 		var valid: bool = pr["valid"]
 		var col := Color(0.90, 0.84, 0.64, 0.82) if valid else Color(0.88, 0.28, 0.24, 0.82)
 		var slots: PackedVector2Array = pr["slots"]
+		var wide := maxf(1.0, 1.0 / maxf(0.1, get_viewport().get_canvas_transform().get_scale().x))     # R10-A: seen from as far as a whole army needs
 		for s in slots:
 			var p := s + Vector2(0, 2)
-			c.draw_line(p + Vector2(-4.5, 0), p + Vector2(4.5, 0), Color(0.04, 0.04, 0.05, 0.5), 2.4)
-			c.draw_line(p + Vector2(-4.0, 0), p + Vector2(4.0, 0), col, 1.4)
+			c.draw_circle(p, 5.0 * wide, Color(0.04, 0.04, 0.05, 0.75))
+			c.draw_circle(p, 3.6 * wide, Color(1.0, 0.95, 0.70) if valid else Color(1.0, 0.36, 0.28))
 		if pr.get("problem", "") != "": _plate(c, pr["anchor"] + Vector2(12, -24), pr.problem, Color(1.0, 0.36, 0.28))
 		var anc: Vector2 = pr["anchor"]
 		var hd: float = float(pr["heading"])
 		var fwd := Vector2(cos(hd), sin(hd))
-		c.draw_line(anc, anc + fwd * 18.0, col, 1.6)
+		var tip := anc + fwd * (42.0 + 12.0 * wide)
+		var wing := fwd.orthogonal() * 9.0 * wide
+		c.draw_colored_polygon(PackedVector2Array([tip, tip - fwd * 15.0 * wide + wing, tip - fwd * 15.0 * wide - wing]), Color(col, 1.0))
 
 	# 3. Active combat cues ONLY (enemy windup steel glint, Viriato active Caetra block, thin micro-HP when hurt)
 	for f in sim.fighters:
