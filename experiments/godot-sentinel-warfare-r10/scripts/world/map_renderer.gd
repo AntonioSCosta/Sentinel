@@ -72,6 +72,9 @@ var _authored_ground: Texture2D
 var _o3_ruins := false
 var _roman_camp := false
 var battle_lighting := false
+var _crowns := {}                    ## 32 px square -> the crowns over it, as [rect, number in _canopies]
+var _fade := PackedFloat32Array()    ## per crown, how solid it is to be, and how solid it is
+var _alpha := PackedFloat32Array()
 var open_country := false           # the scene composes its own surroundings: no wall of trees around the map
 var _ambient: CanvasModulate
 var _battle_lights: Array[Dictionary] = []
@@ -815,19 +818,12 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 	var recompute := _fade_clock >= 0.066
 	if recompute:
 		_fade_clock = 0.0
-	for pair in _canopies:
-		var sp: Sprite2D = pair[0]
-		if recompute:
-			# Test the whole silhouette, including head and shoulders.
-			var rect: Rect2 = pair[1].grow_individual(10, 0, 10, 30)
-			var under := false
-			for up in unit_positions:
-				if rect.has_point(up):
-					under = true
-					break
-			sp.set_meta("fade", 0.19 if under else 1.0)
-		var goal: float = sp.get_meta("fade", 1.0)
-		sp.modulate.a = move_toward(sp.modulate.a, goal, dt * (10.0 if goal < 1.0 else 4.0))
+	if recompute or _fade.size() != _canopies.size(): _look_under(unit_positions)
+	for i in _canopies.size():
+		var goal := _fade[i]
+		if _alpha[i] == goal: continue
+		_alpha[i] = move_toward(_alpha[i], goal, dt * (10.0 if goal < 1.0 else 4.0))
+		(_canopies[i][0] as Sprite2D).modulate.a = _alpha[i]
 	for pair in _ruin_occluders:
 		var sp: Sprite2D = pair[0]
 		if recompute:
@@ -842,6 +838,26 @@ func update_visuals(dt: float, unit_positions: Array) -> void:
 	fx.queue_redraw()
 	if stream_fx != null:
 		stream_fx.queue_redraw()
+
+## Which crowns have somebody under them. R10-A: asked of the men (which crowns reach the square he is in), not of every crown
+## about every man.
+func _look_under(unit_positions: Array) -> void:
+	const SQUARE := 32.0
+	if _fade.size() != _canopies.size():
+		_crowns.clear()
+		_alpha.resize(_canopies.size())
+		_fade.resize(_canopies.size())
+		for i in _canopies.size():
+			_alpha[i] = (_canopies[i][0] as Sprite2D).modulate.a
+			# The whole silhouette, including head and shoulders.
+			var rect: Rect2 = _canopies[i][1].grow_individual(10, 0, 10, 30)
+			for y in range(floori(rect.position.y / SQUARE), floori(rect.end.y / SQUARE) + 1):
+				for x in range(floori(rect.position.x / SQUARE), floori(rect.end.x / SQUARE) + 1):
+					_crowns.get_or_add(Vector2i(x, y), []).append([rect, i])
+	_fade.fill(1.0)
+	for p: Vector2 in unit_positions:
+		for c: Array in _crowns.get(Vector2i((p / SQUARE).floor()), []):
+			if _fade[c[1]] == 1.0 and (c[0] as Rect2).has_point(p): _fade[c[1]] = 0.19
 
 func house_positions() -> Array[Vector2]:
 	return _house_pos

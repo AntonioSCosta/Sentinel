@@ -4,9 +4,12 @@ extends RefCounted
 ## Adapted from TacticalNavigation (commit 2337e0d): A* with binary heap, string-pull smoothing,
 ## destination accessibility validation with explicit reasons, and corridor width probing.
 
-const _DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
-
 var map: EaglesRoadMap
+var searches := 0                    ## ways searched for so far, for the tests and the benchmark
+var _astar: AStarGrid2D
+var _open := PackedInt32Array()
+var _seen := PackedFloat32Array()    ## map.cost as it was when the two above were made
+var _stale := true
 
 func _init(p_map: EaglesRoadMap) -> void:
 	map = p_map
@@ -34,74 +37,43 @@ func validate_destination(from: Vector2, to: Vector2) -> Dictionary:
 func clear_line(a: Vector2, b: Vector2) -> bool:
 	# map.passable() written out: this is asked tens of thousands of times a second
 	const T := EaglesRoadMap.TILE
+	if _stale: _look_again()
 	var cost := map.cost
+	var open := _open
 	var w := map.width_tiles
 	var right := map.width_px - 8.0
 	var bottom := map.height_px - 8.0
 	var dist := a.distance_to(b)
 	var steps := int(dist / 6.0) + 1
-	for i in steps + 1:
+	var pace := dist / float(steps)
+	var i := 0
+	while i <= steps:
 		var p := a.lerp(b, float(i) / float(steps))
-		if p.x < 8.0 or p.y < 8.0 or p.x > right or p.y > bottom or cost[int(p.y / T) * w + int(p.x / T)] <= 0.0:
+		if p.x < 8.0 or p.y < 8.0 or p.x > right or p.y > bottom:
 			return false
+		var t := int(p.y / T) * w + int(p.x / T)
+		if cost[t] <= 0.0:
+			return false
+		# R10-A: with nothing in the way for so many tiles around, the samples inside them need no looking at.
+		i += maxi(1, int((open[t] - 1) * T / pace)) if pace > 0.0 else 1
 	return true
 
+## R10-A: the engine's own A* (the same steps and the same costs as the one in GDScript it replaces, some thirty times faster).
 func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	if clear_line(from, to) and map.passable(to):
 		return PackedVector2Array([to])
+	if _stale: _look_again()
 	var s := _nearest_open(map.world_to_tile(from))
 	var g := map.world_to_tile(to)
 	if not map.passable_tile(g.x, g.y):
 		return PackedVector2Array()
-	var si := map.idx(s.x, s.y)
-	var gi := map.idx(g.x, g.y)
-	var w := map.width_tiles
-	var h := map.height_tiles
-	var cost := map.cost
-	var gcost := PackedFloat64Array()
-	gcost.resize(w * h)
-	gcost.fill(INF)
-	gcost[si] = 0.0
-	var came := PackedInt32Array()
-	came.resize(w * h)
-	came.fill(-1)
-	var closed := PackedByteArray()
-	closed.resize(w * h)
-	var heap: Array = [[0.0, si]]
-	while not heap.is_empty():
-		var cur: int = _pop(heap)[1]
-		if cur == gi:
-			break
-		if closed[cur] == 1:
-			continue
-		closed[cur] = 1
-		var cx := cur % w
-		var cy := cur / w
-		var here := gcost[cur]
-		for d: Vector2i in _DIRS:
-			var nx := cx + d.x; var ny := cy + d.y
-			if nx < 0 or ny < 0 or nx >= w or ny >= h: continue
-			var ni := ny * w + nx
-			var k := cost[ni]
-			if k <= 0.0 or closed[ni] == 1: continue
-			var diagonal := d.x != 0 and d.y != 0
-			if diagonal and (cost[cy * w + nx] <= 0.0 or cost[ny * w + cx] <= 0.0):
-				continue
-			var ng: float = here + k * (1.414 if diagonal else 1.0)
-			if ng < gcost[ni]:
-				gcost[ni] = ng
-				came[ni] = cur
-				_push(heap, [ng + Vector2(nx - g.x, ny - g.y).length(), ni])
-	if gi != si and came[gi] < 0:
+	searches += 1
+	var cells := _astar.get_id_path(s, g)
+	if cells.is_empty():
 		return PackedVector2Array()
-	var cells: Array[int] = []
-	var c := gi
-	while c != si:
-		cells.push_front(c)
-		c = came[c]
 	var pts := PackedVector2Array()
-	for ci in cells:
-		pts.append(map.tile_to_world(ci % map.width_tiles, ci / map.width_tiles))
+	for i in range(1, cells.size()):
+		pts.append(map.tile_to_world(cells[i].x, cells[i].y))
 	if pts.is_empty() or pts[pts.size() - 1].distance_to(to) > 4.0:
 		pts.append(to)
 	# String-pull smoothing
@@ -116,6 +88,40 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		anchor = pts[j]
 		i = j + 1
 	return out
+
+## The ground changed (a palisade went up or came down), or has not been looked at yet: `_open` is how many tiles away the
+## nearest tile nobody can stand on is, the outermost ring of the map counting as one, and `_astar` the same ground for the engine.
+func _look_again() -> void:
+	var w := map.width_tiles
+	var h := map.height_tiles
+	var cost := map.cost
+	if _astar == null:
+		_astar = AStarGrid2D.new()
+		_astar.region = Rect2i(0, 0, w, h)
+		_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_EUCLIDEAN
+		_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_EUCLIDEAN
+		_astar.update()
+	for i in cost.size():
+		if _seen.size() == cost.size() and _seen[i] == cost[i]: continue
+		var at := Vector2i(i % w, i / w)
+		_astar.set_point_solid(at, cost[i] <= 0.0)
+		_astar.set_point_weight_scale(at, maxf(cost[i], 0.0))
+	_open.resize(w * h)
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			_open[i] = 0 if cost[i] <= 0.0 else (1 if x == 0 or y == 0 or x == w - 1 or y == h - 1 else mini(mini(_open[i - 1], _open[i - w]), mini(_open[i - w - 1], _open[i - w + 1])) + 1)
+	for y in range(h - 2, 0, -1):
+		for x in range(w - 2, 0, -1):
+			var i := y * w + x
+			if _open[i] > 1: _open[i] = mini(_open[i], mini(mini(_open[i + 1], _open[i + w]), mini(_open[i + w - 1], _open[i + w + 1])) + 1)
+	_seen = cost.duplicate()
+	_stale = false
+
+## To be called by whoever writes in map.cost.
+func ground_changed() -> void:
+	_stale = true
 
 ## Every tile that can be walked to from `from` (1), with the tiles in `shut` closed.
 func region_from(from: Vector2, shut := PackedInt32Array()) -> PackedByteArray:
@@ -145,19 +151,22 @@ func corridor_width_at(pos: Vector2, heading: float, max_half := 34.0) -> float:
 	for look: float in [0.0, 18.0]:
 		var probe: Vector2 = pos + fwd * look
 		if not map.passable(probe): continue
-		var rc := 0.0; var lc := 0.0
-		var s := 5.0
-		while s <= max_half:
-			if map.passable(probe + right * s): rc = s
-			else: break
-			s += 5.0
-		s = 5.0
-		while s <= max_half:
-			if map.passable(probe - right * s): lc = s
-			else: break
-			s += 5.0
-		min_w = minf(min_w, rc + lc)
+		min_w = minf(min_w, _room(probe, right, max_half) + _room(probe, -right, max_half))
 	return min_w
+
+## How far one can go that way, in paces of 5 px, before something bars it. R10-A: over open ground in as few looks as there are.
+func _room(from: Vector2, dir: Vector2, max_half: float) -> float:
+	if _stale: _look_again()
+	var free := 0.0
+	var s := 5.0
+	while s <= max_half:
+		var p := from + dir * s
+		if not map.passable(p): break
+		var t := map.idx(int(p.x / EaglesRoadMap.TILE), int(p.y / EaglesRoadMap.TILE))
+		var more := maxi(0, int((_open[t] - 1) * EaglesRoadMap.TILE / 5.0))
+		free = minf(s + more * 5.0, floorf(max_half / 5.0) * 5.0)
+		s += (more + 1) * 5.0
+	return free
 
 func project_passable(desired: Vector2, fallback: Vector2) -> Vector2:
 	if map.passable(desired) and map.reachable(desired) and clear_line(fallback, desired):
@@ -186,26 +195,3 @@ func _nearest_open(t: Vector2i) -> Vector2i:
 				var q := Vector2i(clampi(t.x + dx, 0, map.width_tiles - 1), clampi(t.y + dy, 0, map.height_tiles - 1))
 				if map.passable_tile(q.x, q.y): return q
 	return t
-
-static func _push(h: Array, e: Array) -> void:
-	h.append(e)
-	var i := h.size() - 1
-	while i > 0:
-		var p := (i - 1) / 2
-		if h[p][0] <= h[i][0]: break
-		var tmp = h[p]; h[p] = h[i]; h[i] = tmp; i = p
-
-static func _pop(h: Array) -> Array:
-	var top: Array = h[0]
-	var last: Array = h.pop_back()
-	if not h.is_empty():
-		h[0] = last
-		var i := 0
-		while true:
-			var l := i * 2 + 1; var r := l + 1; var m := i
-			if l < h.size() and h[l][0] < h[m][0]: m = l
-			if r < h.size() and h[r][0] < h[m][0]: m = r
-			if m == i: break
-			var tmp = h[m]; h[m] = h[i]; h[i] = tmp; i = m
-	return top
-

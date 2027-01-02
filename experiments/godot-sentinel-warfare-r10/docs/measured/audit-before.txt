@@ -1,0 +1,27 @@
+1 identity   100 people: 100 numbers, 0 men share theirs with an enemy
+1 identity   198 people: 198 numbers, 0 men share theirs with an enemy
+1 identity   200 people: 199 numbers, 1 men share theirs with an enemy
+1 identity   300 people: 249 numbers, 51 men share theirs with an enemy
+1 identity   500 people: 349 numbers, 151 men share theirs with an enemy
+2 search     100 people out of reach: 7.12 ms a step; everybody looking for a foe once: 2.22 ms
+2 search     200 people out of reach: 16.49 ms a step; everybody looking for a foe once: 8.67 ms
+2 search     300 people out of reach: 28.93 ms a step; everybody looking for a foe once: 19.71 ms
+2 search     500 people out of reach: 57.83 ms a step; everybody looking for a foe once: 49.75 ms
+3 retreat    100 people, open: the order 7.9 ms, worst step after it 8.2 ms; all the Romans breaking at once, worst step 13.9 ms
+3 retreat    100 people, rocky: the order 38.3 ms, worst step after it 38.3 ms; all the Romans breaking at once, worst step 92.0 ms
+3 retreat    200 people, open: the order 7.2 ms, worst step after it 59.0 ms; all the Romans breaking at once, worst step 28.0 ms
+3 retreat    200 people, rocky: the order 210.7 ms, worst step after it 210.7 ms; all the Romans breaking at once, worst step 216.2 ms
+3 retreat    300 people, open: the order 10.6 ms, worst step after it 23.5 ms; all the Romans breaking at once, worst step 56.2 ms
+3 retreat    300 people, rocky: the order 191.7 ms, worst step after it 191.7 ms; all the Romans breaking at once, worst step 650.3 ms
+3 retreat    500 people, open: the order 21.0 ms, worst step after it 40.2 ms; all the Romans breaking at once, worst step 193.7 ms
+3 retreat    500 people, rocky: the order 840.6 ms, worst step after it 840.6 ms; all the Romans breaking at once, worst step 90.0 ms
+4 front      10 men: Line 5 abreast, Compact 3, Loose 4; asked for 30: 10
+4 front      20 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 20
+4 front      40 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 30
+4 front      80 men: Line 10 abreast, Compact 4, Loose 6; asked for 30: 30
+5 horse      19 Equites on 18 Blades, 45 s, four seeds together: 56 charges home, 0 thrown back, 21 of ours dead, 2 riders dead, 24 fled; a horse is never lost without its rider: the engine has one body for both
+5 horse      19 Equites on 18 Spears, 45 s, four seeds together: 56 charges home, 0 thrown back, 16 of ours dead, 12 riders dead, 27 fled; a horse is never lost without its rider: the engine has one body for both
+6 order      41 Blades against 42 legionaries, front to front on open ground, six seeds: we win 5, the Romans 0, undecided after 100 s 1; dead 48 of ours, 13 Romans
+6 order      standing, Roman: cohesion 0.90, morale 100, 5 men abreast
+6 order      standing, ours: cohesion 1.00, morale 100, 5 men abreast
+7 missiles   thrown by the Romans in 40 s, by kind of man: { "velite": 61 } (legionaries in the field: 25)

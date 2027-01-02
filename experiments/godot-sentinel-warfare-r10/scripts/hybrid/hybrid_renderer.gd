@@ -44,6 +44,7 @@ var show_interact_prompt := false
 var is_paused_view := false
 var _font: Font = ThemeDB.fallback_font
 var _t := 0.0
+var _view := Rect2()
 var _particles: HybridCombatParticles
 var _dash: Texture2D
 var _capture_border: Line2D
@@ -175,14 +176,10 @@ func rebuild_world_nodes() -> void:
 		var sp := VauArt.make_person(visual_role, look, 32)
 		var base_sc := 1.08 if f.is_hero else (1.05 if f.is_officer else 1.0)
 		sp.scale = Vector2(base_sc, base_sc)
-		var material := ShaderMaterial.new()
-		material.shader = DAMAGE_SHADER
-		material.set_shader_parameter("flash_modifier", 0.0)
-		sp.material = material
 		root.add_child(sp)
 		_depth.add_child(root)
 		_nodes[f.id] = {"root": root, "sp": sp, "base_sc": base_sc,
-			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false}
+			"role": "viriato" if f.is_hero else visual_role, "look": look, "ammo": f.ammo, "throwing": false, "settled": Color.TRANSPARENT}
 
 func _clear_depth_nodes() -> void:
 	for k in _nodes:
@@ -286,12 +283,19 @@ func add_fx(ev: Dictionary) -> void:
 		if _nodes.has(fid):
 			var d: Dictionary = _nodes[fid]
 			var sprite: Sprite2D = d.sp
-			var material := sprite.material as ShaderMaterial
+			if not _in_view(pos): return
+			# R10-A: only a man being struck has a material of his own; the others, who share their sheets, are drawn together.
+			if not d.has("flash"):
+				d["flash"] = ShaderMaterial.new()
+				d.flash.shader = DAMAGE_SHADER
+			var material: ShaderMaterial = d.flash
+			sprite.material = material
 			if d.has("flash_tween") and d.flash_tween.is_valid():
 				d.flash_tween.kill()
 			material.set_shader_parameter("flash_modifier", 1.0)
 			var tween := sprite.create_tween()
 			tween.tween_property(material, "shader_parameter/flash_modifier", 0.0, 0.10)
+			tween.tween_callback(func(): sprite.material = null)
 			d["flash_tween"] = tween
 		_particles.burst("impact", pos + Vector2(0,-12), dir)
 		return
@@ -308,6 +312,7 @@ func add_fx(ev: Dictionary) -> void:
 	# Ignore permanent ground blobs / giant radial rings — let animation, dust & sparks carry impacts!
 	if kind in ["shield_drop", "bleed_drop", "morale_break", "rally_wave", "order_complete"]:
 		return
+	if not _in_view(pos): return
 	var dur := 0.24
 	if kind in ["hero_slash", "hero_heavy", "hero_spear"]: dur = 0.22
 	elif kind == "parry": dur = 0.34
@@ -320,9 +325,14 @@ func add_fx(ev: Dictionary) -> void:
 	e["dur"] = dur
 	_fx.append(e)
 
+## The part of the field on the screen, with room for a figure round it: nobody outside it costs anything to draw.
+func _in_view(p: Vector2) -> bool:
+	return _view.size == Vector2.ZERO or _view.has_point(p)
+
 func step_visuals(dt: float) -> void:
 	_t += dt
 	if sim == null: return
+	_view = (get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(70.0)
 	_sync_capture_lines()
 	var sky_tint: Color = VauArt.SKY_TINT[map_renderer.sky] if map_renderer != null else Color.WHITE
 
@@ -372,11 +382,16 @@ func step_visuals(dt: float) -> void:
 		var sp: Sprite2D = d["sp"]
 		var bsc: float = float(d["base_sc"])
 
-		if f.extracted or (f.side == "rom" and f.alive and not f.lus_seen):
-			root.visible = false   # a raid, or a camp nobody scouted: only Romans a Lusitanian can actually see are drawn
+		if f.extracted or (f.side == "rom" and f.alive and not f.lus_seen) or not _view.has_point(f.pos):
+			if root.visible: root.visible = false   # a raid, or a camp nobody scouted: only Romans a Lusitanian can actually see are drawn
 			continue
-		root.visible = true
-		root.position = f.pos.round()
+		if not root.visible: root.visible = true
+		if not f.alive:
+			if d.settled == sky_tint: continue     # he lies where he fell
+			if f.death_t <= 0.0: d.settled = sky_tint
+		# A man who waits his turn goes on as he was going.
+		var late := posmod(sim.tick_count - f.idx, sim.turns)
+		root.position = (f.pos + f.vel * (late * HybridSim.FIXED_DT)).round() if late > 0 and f.alive else f.pos.round()
 		var action_offset := f.lunge_off + f.knock_off
 		# Free movement uses real travel direction. Aim remains independent for
 		# Viriato's attacks, throws, shields and dodges.
@@ -610,7 +625,7 @@ func _draw_under(c: Node2D) -> void:
 	# of a big fight friend and foe can still be told apart, brighter when a chosen band is after him.
 	if sim.raid == null or is_paused_view:
 		for f in sim.fighters:
-			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen: _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
+			if f.side == "rom" and f.alive and not f.extracted and f.lus_seen and _view.has_point(f.pos): _foot_bar(c, f.pos, Color(0.80, 0.22, 0.16, 0.50))
 	var check_squads: Array[HybridSim.Squad] = []
 	if (sim.control_mode == HybridSim.ControlMode.MODE_A_TACTICAL or sim.deployment != null) and sim.hero_squad != null:
 		check_squads.append(sim.hero_squad)
@@ -745,7 +760,7 @@ func _draw_over(c: Node2D) -> void:
 
 	# 3. Active combat cues ONLY (enemy windup steel glint, Viriato active Caetra block, thin micro-HP when hurt)
 	for f in sim.fighters:
-		if not f.alive or f.extracted: continue
+		if not f.alive or f.extracted or not _view.has_point(f.pos): continue
 		var base := f.pos + f.lunge_off + f.knock_off
 
 		if not f.is_hero and f.windup_t > 0.0:
