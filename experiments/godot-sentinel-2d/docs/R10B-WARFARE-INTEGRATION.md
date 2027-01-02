@@ -64,6 +64,33 @@ Nothing here reads the size of the world or the number of places. Ground comes f
 request's list, any length. R7-A and R7-B.1 are not merged here. Files both would touch: `encounters.gd` (this branch does not) and
 `fields.json`.
 
+## Speed
+
+GTX 1060, 1600×900, no vsync, one window at a time and nothing else running. `tools/capture_large_battle.gd`, real time, bands sent forward
+by a script. Against develop (`713cb03`), first 25 s:
+
+| | develop | here |
+|---|---|---|
+| 50, open | 153 fps, 99% 11.8 ms | 165 fps, 99% 10.6 ms |
+| 100, woodland | 53 fps, 99% 32.1 ms | 77 fps, 99% 18.6 ms |
+| 150, open | 39 fps, 99% 51.6 ms | 86 fps, 99% 18.7 ms |
+
+Here only, first 45 s:
+
+| | fps | median | 95% | 99% | loading |
+|---|---|---|---|---|---|
+| 100, woodland | 58 | 15.6 ms | 34.0 | 57.2 | 0.6 s |
+| 200, open | 64 | 15.4 ms | 22.6 | 28.6 | 0.7 s |
+| 200, rocky, rain | 53 | 18.2 ms | 27.3 | 29.8 | 0.7 s |
+| 300, open | 43 | 21.6 ms | 33.2 | 41.8 | 0.9 s |
+| 300, woodland, night | 42 | 23.1 ms | 30.8 | 33.1 | 0.9 s |
+| 500, open | 30 | 32.3 ms | 48.8 | 55.3 | 1.2 s |
+
+500 is experimental: playable at 30 fps on this machine and no better. Woodland at 100 gets slower after the first half minute; not looked
+into. Retreat, aftermath and the campaign map were not measured apart.
+
+Pictures in `docs/r10b-warfare/`, all from the running game. The cavalry's art is provisional.
+
 ## Checks
 
 - Full regression of 59 suites on the integrated code: 56 clean. Of the other three, `test_deployment` (its time limit, since fixed in
