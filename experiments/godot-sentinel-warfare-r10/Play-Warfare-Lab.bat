@@ -9,4 +9,6 @@ if not exist "%GODOT_BIN%" (
 )
 rem The first start imports the pictures and sounds; without it the scene does not open.
 "%GODOT_BIN%" --headless --path "%~dp0." --import >nul 2>&1
+rem Godot itself sometimes crashes in its first import (seen once in four); the second goes on where it stopped.
+if errorlevel 1 "%GODOT_BIN%" --headless --path "%~dp0." --import >nul 2>&1
 start "" "%GODOT_BIN%" --path "%~dp0."
