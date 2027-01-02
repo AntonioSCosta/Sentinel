@@ -15,7 +15,7 @@
 
 ## Limits
 
-- Cavalry fights are slow to decide: in three test battles of 60 people, one minute each, there were 20 to 43 charges, 5 dead and one horse killed in each.
+- Cavalry fights are slow to decide: in three test battles of 60 people, one minute each, there were 22 to 37 charges, 2 to 4 dead and one or two horses killed in each.
 - A riderless horse disappears at once. Nobody can remount, and no horse is carried back to a campaign.
 - Viriato fights on foot.
 
@@ -29,16 +29,4 @@ There is **one** horseman drawing in the project: the 12-frame Roman prototype s
 
 ## What has to be drawn
 
-Same format as the sheet in use: PNG with alpha, one row, 12 cells of 72×56 px, facing right, feet on the same line (25 px below the centre of the cell), no shadow, nearest-neighbour pixels, same palette and light as `assets/vau/people32.png`.
-
-Frames: 0–7 gallop (a full stride), 8 standing, 9 spear drawn back, 10 spear thrust, 11 horse and rider fallen.
-
-| # | File | What | Notes |
-|---|---|---|---|
-| 1 | `ginete.png` | Lusitanian horseman | Small round concave shield (caetra), javelins in the shield hand, spear. Linen corselet or plain tunic, bare head or sinew or leather cap. No saddle with a frame and **no stirrups**. Small, light horse. |
-| 2 | `equites.png` (new) | Roman horseman of about 150 BC | Mail or bronze, round cavalry shield, bronze helmet, spear. No stirrups. Must be told from 1 by outline alone at 32 px. |
-| 3 | `horse_fallen.png` | Dead horse without a rider, 2 coats | One cell each. Replaces the cut-out. |
-| 4 | `horse_loose.png` | Riderless horse running, 8 frames + standing | Only needed when loose horses stay on the field. |
-| 5 | `ginete.png`, second row | Throwing from the saddle: 2 frames | Today the thrust frames are used for the javelin. |
-
-Optional after that: four looks per side, as the men on foot have. Order of value: 1, 3, 2, 5, 4.
+[cavalry-assets.md](cavalry-assets.md) has files, sizes, frames, timing and annotated pictures for the art team.

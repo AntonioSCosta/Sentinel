@@ -90,6 +90,10 @@ func _initialize() -> void:
 	check(formed < loose * 0.6, "a charge does less to a formed line (%d) than to men in no order (%d)" % [formed, loose])
 	sim.dispose()
 
+	for id in ["equites", "ginete", "horse_fallen"]:     # whatever sheets there are, the game can cut them (docs/cavalry-assets.md)
+		if VauArt.borrowed(id): continue
+		var size := Vector2i(VauArt.tex(id).get_size())
+		check(size.x % 72 == 0 and size.y % 56 == 0 and (size == Vector2i(72, 112) if id == "horse_fallen" else size.x / 72 >= 12), "%s.png is cut into cells of 72 by 56" % id)
 	# Whole fights.
 	var sums := {"charges": 0, "clear": 0, "horses": 0, "afoot": 0, "fought_afoot": 0, "kept": 0}
 	for seed in [3, 8, 12]:
