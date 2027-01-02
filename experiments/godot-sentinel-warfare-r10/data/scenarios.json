@@ -1,0 +1,16 @@
+{
+  "about": "R10-A: the battles of the warfare lab (scripts/lab/war_field.gd). sizes: the field in tiles of 16 px, the first row that holds everybody. gap: pixels between the two lines at the start. Of a scenario: ground is a family of fields.json and land overrides its numbers; men are the sizes the menu offers; share is our part of them; lus and rom list the kinds of men with their share of the army, the last taking what is left.",
+  "gap": 760,
+  "sizes": [
+    { "men": 60, "w": 84, "h": 50 },
+    { "men": 110, "w": 96, "h": 58 },
+    { "men": 160, "w": 112, "h": 68 },
+    { "men": 310, "w": 136, "h": 88 },
+    { "men": 9999, "w": 160, "h": 110 }
+  ],
+  "scenarios": [
+    { "id": "open_field", "title": "Large open field", "ground": "open", "land": { "walls": 0, "crags": 0.4, "forest": 0.03 }, "men": [200, 300, 500],
+      "lus": [ { "name": "Slingers", "role": "fundeiro", "share": 0.2, "post": "front" }, { "name": "Spears", "role": "lanceiro", "share": 0.4 }, { "name": "Blades", "role": "espadeiro", "share": 0.4 } ],
+      "rom": [ { "name": "Velites", "role": "velite", "share": 0.2, "post": "front" }, { "name": "Century", "role": "legionario", "share": 0.8 } ] }
+  ]
+}
