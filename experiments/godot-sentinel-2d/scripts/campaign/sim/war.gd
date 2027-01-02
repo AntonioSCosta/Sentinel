@@ -276,7 +276,7 @@ static func _falls_back(state: Dictionary, ctx: SimContext, p: Dictionary) -> bo
 	var h := _the_host(state, ctx)
 	if int(h.men) <= 0 or h.state == "with" or not h.hit:
 		return false
-	if _order_of(p).get("kind", "") != "return":
+	if _order_of(p).get("kind", "") != "return" and Rome.pos_of(p).distance_to(ctx.region.site_pos(p.home)) > 0.3:
 		Rome.set_goal(p, {"kind": "return"})
 	return true
 

@@ -76,7 +76,7 @@ goes. How each ended, and the men left in the company:
 
 | Captain | Endings |
 |---|---|
-| calls the villages out (`host`) | held 16, partial 4, **broken 18**, starved 19, held 12 |
+| calls the villages out (`host`) | held 16, partial 4, **broken 19**, starved 19, held 12 |
 | fights with arms | partial 7, partial 4, starved 19, partial 4, starved 6 |
 | guerrilla | partial 14, partial 5, partial 5, submitted 3, starved 18 |
 | diplomat | held 18, held 4, starved 16, held 6, starved 21 |

@@ -290,6 +290,18 @@ func _host_beaten() -> void:
 	s.war.host.hit = true
 	War.tick(s, ctx, 0.25)
 	check(s.over == null and p.goal.kind == "return", "beaten in the field with men still to come, he falls back")
+	Rome.set_goal(p, {"kind": "rest", "until": 1e9})
+	p.pos = [ctx.region.site_pos(p.home).x, ctx.region.site_pos(p.home).y]
+	War.tick(s, ctx, 0.25)
+	check(s.over == null and p.goal.kind == "rest", "and stays behind his walls once he is there")
+	# the whole of it, day by day, until they have come and gone
+	var all := rome(s)
+	var seen := {}
+	for i in 16:
+		War._host(s, ctx, Clock.day_of(s.hours) + i)
+		seen[s.war.host.state] = int(p.men)
+		if rome(s) != all: seen["lost"] = i
+	check(seen.get("with", 0) == int(ctx.rules.war.broken_men) + int(ctx.rules.war.host.men) and not seen.has("lost") and p.men > 0, "they reach him there, stay and go back, and the count never changes %s" % str(seen))
 	s.war.host.men = 0
 	War.tick(s, ctx, 0.25)
 	check(s.over == "victory", "beaten with nobody left to send for, he is finished")
